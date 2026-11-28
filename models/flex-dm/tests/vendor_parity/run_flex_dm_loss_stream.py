@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 import hashlib
 import json
 import os
@@ -39,6 +40,59 @@ def _load_stream(stream_dir: Path, dataset: str, seed: int, updates: int):
 def _record_update(file_obj, update: int, indices: list[int]) -> None:
     file_obj.write(json.dumps({"update": update, "sample_ids": indices}) + "\n")
     file_obj.flush()
+
+
+def _run_provenance(root: Path) -> dict[str, str | bool]:
+    from capture_flex_dm_training_s4 import _worktree_provenance
+
+    return _worktree_provenance(root)
+
+
+def _loaded_package_module_paths(root: Path) -> dict[str, str]:
+    from capture_flex_dm_training_s4 import _package_module_paths
+
+    return _package_module_paths(root)
+
+
+def _checked_entrypoint(root: Path, entrypoint: Callable[[], None]) -> dict[str, str]:
+    module_paths = _loaded_package_module_paths(root)
+    entrypoint()
+    return module_paths
+
+
+def _production_wiring(system: str) -> dict[str, object]:
+    if system == "original":
+        return {
+            "logger": {
+                "type": "tf.keras.callbacks.TensorBoard",
+                "tag": "epoch_loss",
+                "interval": "epoch",
+                "directory": "original-cli-run/logs",
+            },
+            "checkpoint": {
+                "type": "tf.keras.callbacks.ModelCheckpoint",
+                "monitor": "val_total_score",
+                "mode": "max",
+                "save_best_only": True,
+                "save_weights_only": True,
+            },
+            "scheduler": "none",
+        }
+
+    return {
+        "logger": {
+            "type": "Lightning default logger",
+            "objective": "train_loss",
+            "on_step": True,
+            "on_epoch": True,
+            "log_every_n_steps": 1,
+        },
+        "checkpoint": {
+            "type": "Lightning Trainer default checkpoint callback",
+            "package_callbacks": "no custom checkpoint callback",
+        },
+        "scheduler": "none; configure_optimizers returns KerasAdam",
+    }
 
 
 def _run_original(args, expected: list[int], output_dir: Path):
@@ -186,6 +240,14 @@ def _run_original(args, expected: list[int], output_dir: Path):
 
         dataspec = OriginalDataSpec(args.dataset, str(data_dir), batch_size=256)
         steps_per_epoch = dataspec.steps_per_epoch("train")
+        from loss_envelope import decision_eligible, required_counts
+
+        counts = required_counts(args.dataset)
+        if (
+            decision_eligible(args.dataset, args.updates)
+            and steps_per_epoch != counts["updates_per_epoch"]
+        ):
+            raise RuntimeError("original training steps per epoch differ from protocol")
         if args.updates > 50 and args.updates % steps_per_epoch:
             raise ValueError("full runs must end at an original epoch boundary")
         epochs = ceil(args.updates / steps_per_epoch)
@@ -200,7 +262,7 @@ def _run_original(args, expected: list[int], output_dir: Path):
             num_epochs=epochs,
             weights=checkpoint,
         )
-        original_main()
+        module_paths = _checked_entrypoint(_ROOT, original_main)
 
     if state["updates"] != args.updates or state["examples"] != args.updates * 256:
         raise RuntimeError(
@@ -214,6 +276,7 @@ def _run_original(args, expected: list[int], output_dir: Path):
                 "checkpoint_optimizer_state_discarded"
             ]
         },
+        module_paths,
     )
 
 
@@ -346,37 +409,36 @@ def _run_package(args, expected: list[int], output_dir: Path):
             "torch_cudnn_allow_tf32": torch.backends.cudnn.allow_tf32,
         }
         accelerator = "cpu" if os.environ.get("CUDA_VISIBLE_DEVICES") == "" else "cuda"
-        traingen_main(
-            [
-                "fit",
-                "--config",
-                str(config),
-                "--seed_everything",
-                str(args.seed),
-                "--trainer.accelerator",
-                accelerator,
-                "--trainer.devices",
-                "1",
-                "--trainer.deterministic",
-                "true",
-                "--trainer.max_steps",
-                str(args.updates),
-                "--trainer.accumulate_grad_batches",
-                "1",
-                "--trainer.log_every_n_steps",
-                "1",
-                "--trainer.default_root_dir",
-                str(output_dir / "package-cli-run"),
-                "--data.init_args.data_dir",
-                str(data_dir),
-                "--data.init_args.train_order_path",
-                str(args.stream_dir / "train-indices.txt"),
-                "--data.init_args.val_order_path",
-                str(args.stream_dir / "val-indices.txt"),
-                "--model.init_args.model_name_or_path",
-                str(model_path),
-            ]
-        )
+        fit_args = [
+            "fit",
+            "--config",
+            str(config),
+            "--seed_everything",
+            str(args.seed),
+            "--trainer.accelerator",
+            accelerator,
+            "--trainer.devices",
+            "1",
+            "--trainer.deterministic",
+            "true",
+            "--trainer.max_steps",
+            str(args.updates),
+            "--trainer.accumulate_grad_batches",
+            "1",
+            "--trainer.log_every_n_steps",
+            "1",
+            "--trainer.default_root_dir",
+            str(output_dir / "package-cli-run"),
+            "--data.init_args.data_dir",
+            str(data_dir),
+            "--data.init_args.train_order_path",
+            str(args.stream_dir / "train-indices.txt"),
+            "--data.init_args.val_order_path",
+            str(args.stream_dir / "val-indices.txt"),
+            "--model.init_args.model_name_or_path",
+            str(model_path),
+        ]
+        module_paths = _checked_entrypoint(_ROOT, lambda: traingen_main(fit_args))
 
     if (
         state["updates"] != args.updates
@@ -387,7 +449,7 @@ def _run_package(args, expected: list[int], output_dir: Path):
         raise RuntimeError(
             f"package fit recorded {state['updates']} updates, expected {args.updates}"
         )
-    return state["updates"], tf32_values, {}
+    return state["updates"], tf32_values, {}, module_paths
 
 
 def main() -> None:
@@ -407,9 +469,14 @@ def main() -> None:
     if args.updates < 1:
         parser.error("--updates must be positive")
 
-    from capture_flex_dm_training_s4 import _worktree_provenance
+    from loss_envelope import decision_eligible, required_counts
 
-    provenance = _worktree_provenance(_ROOT, dry_run=args.updates == 50)
+    try:
+        is_decision = decision_eligible(args.dataset, args.updates)
+    except ValueError as error:
+        parser.error(str(error))
+    counts = required_counts(args.dataset)
+    provenance = _run_provenance(_ROOT)
     if os.environ.get("PYTHONHASHSEED") != str(args.seed):
         raise RuntimeError("PYTHONHASHSEED must be set before Python starts")
     if os.environ.get("CUDA_VISIBLE_DEVICES") is None:
@@ -422,7 +489,7 @@ def main() -> None:
         args.stream_dir, args.dataset, args.seed, args.updates
     )
     args.output_dir.mkdir(parents=True, exist_ok=False)
-    updates, tf32_settings, run_details = (
+    updates, tf32_settings, run_details, module_paths = (
         _run_original(args, expected, args.output_dir)
         if args.system == "original"
         else _run_package(args, expected, args.output_dir)
@@ -435,6 +502,8 @@ def main() -> None:
         "dataset": args.dataset,
         "seed": args.seed,
         "updates": updates,
+        "decision_eligible": is_decision,
+        "required_counts": counts,
         "batch_size": 256,
         "s4_stream_sha256": stream_sha256,
         "cuda_visible_devices": os.environ["CUDA_VISIBLE_DEVICES"],
@@ -443,6 +512,7 @@ def main() -> None:
         "cublas_workspace_config": os.environ["CUBLAS_WORKSPACE_CONFIG"],
         "tf32_settings": tf32_settings,
         "run_details": run_details,
+        "production_wiring": _production_wiring(args.system),
         "update_sample_ids_sha256": hashlib.sha256(ids_path.read_bytes()).hexdigest(),
         "recorded_update_count": len(ids_path.read_text(encoding="utf-8").splitlines()),
         "production_loss_log": (
@@ -466,18 +536,12 @@ def main() -> None:
             if args.system == "package"
             else None
         ),
-        "package_module_paths": _loaded_package_module_paths(),
+        "package_module_paths": module_paths,
     }
     (args.output_dir / "manifest.json").write_text(
         json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8"
     )
     print(json.dumps(manifest, sort_keys=True), flush=True)
-
-
-def _loaded_package_module_paths() -> dict[str, str]:
-    from capture_flex_dm_training_s4 import _package_module_paths
-
-    return _package_module_paths(_ROOT)
 
 
 if __name__ == "__main__":

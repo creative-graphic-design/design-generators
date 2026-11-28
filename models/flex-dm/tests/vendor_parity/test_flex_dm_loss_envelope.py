@@ -1,13 +1,23 @@
-"""Focused checks for production loss-envelope helpers."""
+"""Focused checks for production loss-envelope tooling."""
 
+import hashlib
+import json
 from pathlib import Path
 from runpy import run_path
+import subprocess
+from types import SimpleNamespace
 
 import pytest
 
 
 def _helpers():
     return run_path(str(Path(__file__).with_name("loss_envelope.py")))
+
+
+def _runner(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parent))
+    namespace = run_path(str(Path(__file__).with_name("run_flex_dm_loss_stream.py")))
+    return namespace["_run_provenance"].__globals__
 
 
 def test_epoch_means_match_running_mean_over_each_epoch() -> None:
@@ -30,35 +40,174 @@ def test_batch_id_check_fails_closed_on_reordering() -> None:
         assert_batch_ids([4, 5, 6], [4, 6, 5], 2)
 
 
-def test_envelope_reports_epoch_points_and_uses_inclusive_bounds() -> None:
-    compare_loss_envelope = _helpers()["compare_loss_envelope"]
-    original_epoch_values = {
-        seed: [float(seed + epoch) for epoch in range(2)] for seed in range(3)
-    }
-    package = {seed: [float(seed + update) for update in range(4)] for seed in range(3)}
+def test_short_envelope_input_is_rejected() -> None:
+    compare = _helpers()["compare_loss_envelope"]
+    original = {seed: [float(seed), float(seed + 1)] for seed in range(3)}
+    package = {seed: [float(seed)] * 146 for seed in range(3)}
 
-    result = compare_loss_envelope(original_epoch_values, package, 2)
+    with pytest.raises(ValueError, match="must have 21 epoch losses"):
+        compare(original, package, "crello")
 
-    assert result["aligned_points_per_run"] == 2
+
+def test_full_crello_counts_produce_passing_envelope() -> None:
+    compare = _helpers()["compare_loss_envelope"]
+    original = {seed: [float(seed)] * 21 for seed in range(3)}
+    package = {seed: [float(seed)] * 1533 for seed in range(3)}
+
+    result = compare(original, package, "crello")
+
+    assert result["required_epochs"] == 21
+    assert result["required_updates"] == 1533
+    assert result["aligned_points_per_run"] == 21
+    assert result["original_run_medians"] == {0: 0.0, 1: 1.0, 2: 2.0}
+    assert result["package_run_medians"] == {0: 0.0, 1: 1.0, 2: 2.0}
+    assert (result["a"], result["b"], result["w"]) == (0.0, 2.0, 2.0)
+    assert (result["lower_bound"], result["upper_bound"]) == (-2.0, 4.0)
+    assert result["package_summary"] == 1.0
     assert result["passed"] is True
 
 
-def test_envelope_rejects_unmatched_seed_sets() -> None:
-    compare_loss_envelope = _helpers()["compare_loss_envelope"]
+def test_run_cli_marks_pilots_and_rejects_wrong_decision_count() -> None:
+    eligible = _helpers()["decision_eligible"]
+    counts = _helpers()["required_counts"]
 
-    with pytest.raises(ValueError, match="matched seeds"):
-        compare_loss_envelope({0: [1.0], 1: [1.0], 2: [1.0]}, {0: [1.0]}, 1)
-
-
-def test_envelope_uses_original_epoch_logger_values_directly() -> None:
-    compare_loss_envelope = _helpers()["compare_loss_envelope"]
-    original_epoch_values = {seed: [float(seed), float(seed + 1)] for seed in range(3)}
-    package = {
-        seed: [float(seed), float(seed + 1), float(seed + 1), float(seed + 2)]
-        for seed in range(3)
+    assert eligible("crello", 50) is False
+    assert eligible("rico", 1584) is True
+    assert counts("rico") == {
+        "epochs": 9,
+        "updates": 1584,
+        "updates_per_epoch": 176,
     }
+    with pytest.raises(ValueError, match="exactly 1533 updates"):
+        eligible("crello", 1500)
 
-    result = compare_loss_envelope(original_epoch_values, package, 2)
 
-    assert result["original_run_medians"] == {0: 0.5, 1: 1.5, 2: 2.5}
-    assert result["aligned_points_per_run"] == 2
+def test_dirty_run_provenance_is_rejected(monkeypatch, tmp_path) -> None:
+    runner = _runner(monkeypatch)
+    commands = iter(
+        [
+            ["git", "rev-parse", "--show-toplevel"],
+            ["git", "rev-parse", "HEAD"],
+            ["git", "status", "--porcelain", "--untracked-files=all"],
+        ]
+    )
+    outputs = iter((str(tmp_path) + "\n", "a" * 40 + "\n", "?? dirty.py\n"))
+
+    def git_run(command, **kwargs):
+        assert command == next(commands)
+        assert kwargs["cwd"] == tmp_path
+        return SimpleNamespace(stdout=next(outputs))
+
+    monkeypatch.setattr(subprocess, "run", git_run)
+
+    with pytest.raises(RuntimeError, match="requires a clean git worktree"):
+        runner["_run_provenance"](tmp_path)
+
+
+def test_import_paths_are_checked_before_training_entrypoint(
+    monkeypatch, tmp_path
+) -> None:
+    runner = _runner(monkeypatch)
+    calls = []
+    expected_paths = {"flex_dm": str(tmp_path / "models" / "flex_dm.py")}
+    monkeypatch.setitem(
+        runner,
+        "_loaded_package_module_paths",
+        lambda root: calls.append("paths") or expected_paths,
+    )
+
+    paths = runner["_checked_entrypoint"](tmp_path, lambda: calls.append("training"))
+
+    assert calls == ["paths", "training"]
+    assert paths == expected_paths
+
+
+def test_invalid_import_path_stops_before_training_entrypoint(
+    monkeypatch, tmp_path
+) -> None:
+    runner = _runner(monkeypatch)
+    calls = []
+
+    def reject_paths(root):
+        raise RuntimeError("package module resolves outside git worktree")
+
+    monkeypatch.setitem(runner, "_loaded_package_module_paths", reject_paths)
+    with pytest.raises(RuntimeError, match="outside git worktree"):
+        runner["_checked_entrypoint"](tmp_path, lambda: calls.append("training"))
+
+    assert calls == []
+
+
+def test_analysis_builds_full_artifact_from_synthetic_runs(
+    monkeypatch, tmp_path
+) -> None:
+    test_dir = Path(__file__).parent
+    monkeypatch.syspath_prepend(str(test_dir))
+    analyzer = run_path(str(test_dir / "analyze_flex_dm_loss_envelope.py"))
+    counts = _helpers()["required_counts"]("crello")
+    root = tmp_path / "runs"
+    ids_payload = "{}\n" * counts["updates"]
+    ids_digest = hashlib.sha256(ids_payload.encode()).hexdigest()
+    wiring = {
+        "logger": {"type": "test logger"},
+        "checkpoint": "test checkpoint",
+        "scheduler": "none",
+    }
+    analyzer_globals = analyzer["_analyze_dataset"].__globals__
+    monkeypatch.setitem(
+        analyzer_globals,
+        "_read_original_epoch_losses",
+        lambda log_dir, expected: ([0.0] * expected, list(range(expected))),
+    )
+
+    for system in ("original", "package"):
+        for seed in (0, 1, 2):
+            run_dir = root / "crello" / system / f"seed-{seed}"
+            run_dir.mkdir(parents=True)
+            (run_dir / "update-sample-ids.jsonl").write_text(
+                ids_payload, encoding="utf-8"
+            )
+            manifest = {
+                "status": "passed",
+                "system": system,
+                "dataset": "crello",
+                "seed": seed,
+                "git_worktree_clean": True,
+                "decision_eligible": True,
+                "updates": counts["updates"],
+                "recorded_update_count": counts["updates"],
+                "required_counts": counts,
+                "git_top_level": str(tmp_path),
+                "git_head_sha": "a" * 40,
+                "package_module_paths": {"flex_dm": str(tmp_path / "flex_dm.py")},
+                "update_sample_ids_sha256": ids_digest,
+                "s4_stream_sha256": f"{seed:064x}",
+                "production_wiring": wiring,
+                "tf32_settings": {"test": True},
+            }
+            if system == "package":
+                manifest["recorded_objective_count"] = counts["updates"]
+                (run_dir / "update-objectives.jsonl").write_text(
+                    "".join(
+                        json.dumps({"update": update, "objective": 0.0}) + "\n"
+                        for update in range(1, counts["updates"] + 1)
+                    ),
+                    encoding="utf-8",
+                )
+            (run_dir / "manifest.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+
+    result = analyzer_globals["_analyze_dataset"](root, "crello")
+
+    assert result["envelope"]["passed"] is True
+    assert result["envelope"]["aligned_points_per_run"] == 21
+    assert set(result["production_wiring"]) == {"original", "package"}
+    assert result["source_revision"] == "a" * 40
+
+    pilot_manifest_path = root / "crello" / "package" / "seed-0" / "manifest.json"
+    pilot_manifest = json.loads(pilot_manifest_path.read_text(encoding="utf-8"))
+    pilot_manifest["decision_eligible"] = False
+    pilot_manifest_path.write_text(json.dumps(pilot_manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="not a clean, full-count decision run"):
+        analyzer_globals["_load_run"](root, "crello", "package", 0)
