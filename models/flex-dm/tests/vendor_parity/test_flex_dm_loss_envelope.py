@@ -138,6 +138,43 @@ def test_invalid_import_path_stops_before_training_entrypoint(
     assert calls == []
 
 
+def test_package_launcher_uses_locked_workspace_training_extra(
+    monkeypatch, tmp_path
+) -> None:
+    runner = _runner(monkeypatch)
+    calls = []
+    args = SimpleNamespace(
+        dataset="rico",
+        seed=2,
+        updates=50,
+        asset_dir="/assets",
+        stream_dir=tmp_path / "stream",
+        output_dir=tmp_path / "run",
+    )
+    monkeypatch.setitem(runner, "_ROOT", tmp_path)
+    monkeypatch.setitem(
+        runner,
+        "subprocess",
+        SimpleNamespace(run=lambda command, **kwargs: calls.append((command, kwargs))),
+    )
+
+    runner["_launch_package_workspace"](args)
+
+    command, options = calls[0]
+    assert command[:7] == [
+        "uv",
+        "run",
+        "--locked",
+        "--no-sync",
+        "--package",
+        "flex-dm",
+        "--extra",
+    ]
+    assert command[7] == "training"
+    assert command[-1] == "--workspace-package-worker"
+    assert options == {"cwd": tmp_path, "check": True}
+
+
 def test_analysis_builds_full_artifact_from_synthetic_runs(
     monkeypatch, tmp_path
 ) -> None:

@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 
 _ROOT = Path(__file__).resolve().parents[4]
@@ -93,6 +94,37 @@ def _production_wiring(system: str) -> dict[str, object]:
         },
         "scheduler": "none; configure_optimizers returns KerasAdam",
     }
+
+
+def _launch_package_workspace(args) -> None:
+    command = [
+        "uv",
+        "run",
+        "--locked",
+        "--no-sync",
+        "--package",
+        "flex-dm",
+        "--extra",
+        "training",
+        "python",
+        str(Path(__file__).resolve()),
+        "--system",
+        "package",
+        "--dataset",
+        args.dataset,
+        "--seed",
+        str(args.seed),
+        "--updates",
+        str(args.updates),
+        "--asset-dir",
+        str(args.asset_dir),
+        "--stream-dir",
+        str(args.stream_dir.resolve()),
+        "--output-dir",
+        str(args.output_dir.resolve()),
+        "--workspace-package-worker",
+    ]
+    subprocess.run(command, cwd=_ROOT, check=True)
 
 
 def _run_original(args, expected: list[int], output_dir: Path):
@@ -463,11 +495,18 @@ def main() -> None:
     )
     parser.add_argument("--stream-dir", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--workspace-package-worker", action="store_true")
     args = parser.parse_args()
     if not args.asset_dir:
         parser.error("set --asset-dir or FLEX_DM_ORIGINAL_ASSET_DIR")
     if args.updates < 1:
         parser.error("--updates must be positive")
+    if args.workspace_package_worker and args.system != "package":
+        parser.error("workspace package worker requires --system package")
+
+    if args.system == "package" and not args.workspace_package_worker:
+        _launch_package_workspace(args)
+        return
 
     from loss_envelope import decision_eligible, required_counts
 
