@@ -187,13 +187,16 @@ def test_analysis_builds_full_artifact_from_synthetic_runs(
             }
             if system == "package":
                 manifest["recorded_objective_count"] = counts["updates"]
-                (run_dir / "update-objectives.jsonl").write_text(
-                    "".join(
-                        json.dumps({"update": update, "objective": 0.0}) + "\n"
-                        for update in range(1, counts["updates"] + 1)
-                    ),
-                    encoding="utf-8",
+                objective_payload = "".join(
+                    json.dumps({"update": update, "objective": 0.0}) + "\n"
+                    for update in range(1, counts["updates"] + 1)
                 )
+                (run_dir / "update-objectives.jsonl").write_text(
+                    objective_payload, encoding="utf-8"
+                )
+                manifest["update_objectives_sha256"] = hashlib.sha256(
+                    objective_payload.encode()
+                ).hexdigest()
             (run_dir / "manifest.json").write_text(
                 json.dumps(manifest), encoding="utf-8"
             )
@@ -211,3 +214,43 @@ def test_analysis_builds_full_artifact_from_synthetic_runs(
     pilot_manifest_path.write_text(json.dumps(pilot_manifest), encoding="utf-8")
     with pytest.raises(ValueError, match="not a clean, full-count decision run"):
         analyzer_globals["_load_run"](root, "crello", "package", 0)
+
+
+def test_analysis_rejects_tampered_package_objectives(monkeypatch, tmp_path) -> None:
+    test_dir = Path(__file__).parent
+    monkeypatch.syspath_prepend(str(test_dir))
+    analyzer = run_path(str(test_dir / "analyze_flex_dm_loss_envelope.py"))
+    counts = _helpers()["required_counts"]("crello")
+    run_dir = tmp_path / "runs" / "crello" / "package" / "seed-0"
+    run_dir.mkdir(parents=True)
+    ids_payload = b"{}\n" * counts["updates"]
+    objective_payload = "".join(
+        json.dumps({"update": update, "objective": 0.0}) + "\n"
+        for update in range(1, counts["updates"] + 1)
+    ).encode()
+    (run_dir / "update-sample-ids.jsonl").write_bytes(ids_payload)
+    objective_path = run_dir / "update-objectives.jsonl"
+    objective_path.write_bytes(objective_payload)
+    manifest = {
+        "status": "passed",
+        "system": "package",
+        "dataset": "crello",
+        "seed": 0,
+        "git_worktree_clean": True,
+        "decision_eligible": True,
+        "updates": counts["updates"],
+        "recorded_update_count": counts["updates"],
+        "recorded_objective_count": counts["updates"],
+        "required_counts": counts,
+        "git_top_level": str(tmp_path),
+        "package_module_paths": {"flex_dm": str(tmp_path / "flex_dm.py")},
+        "update_sample_ids_sha256": hashlib.sha256(ids_payload).hexdigest(),
+        "update_objectives_sha256": hashlib.sha256(objective_payload).hexdigest(),
+    }
+    (run_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    objective_path.write_bytes(
+        objective_payload.replace(b'"objective": 0.0', b'"objective": 1.0', 1)
+    )
+
+    with pytest.raises(ValueError, match="objective record differs from its manifest"):
+        analyzer["_load_run"](tmp_path / "runs", "crello", "package", 0)

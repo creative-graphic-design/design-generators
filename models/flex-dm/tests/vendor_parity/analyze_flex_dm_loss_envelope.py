@@ -76,13 +76,18 @@ def _load_run(
         )
         return manifest, losses, steps
 
+    objective_path = run_dir / "update-objectives.jsonl"
+    if hashlib.sha256(objective_path.read_bytes()).hexdigest() != manifest.get(
+        "update_objectives_sha256"
+    ):
+        raise ValueError(f"{run_dir} objective record differs from its manifest")
     if manifest.get("recorded_objective_count") != counts["updates"]:
         raise ValueError(
             f"{run_dir} objective count differs from the required interval"
         )
     return (
         manifest,
-        _read_package_updates(run_dir / "update-objectives.jsonl", counts["updates"]),
+        _read_package_updates(objective_path, counts["updates"]),
         None,
     )
 
