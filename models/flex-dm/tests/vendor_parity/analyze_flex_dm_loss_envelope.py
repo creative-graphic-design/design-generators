@@ -55,6 +55,29 @@ def _load_run(
     ):
         raise ValueError(f"{run_dir} is not a clean, full-count decision run")
 
+    checkpoint = manifest.get("checkpoint_provenance")
+    if (
+        not isinstance(checkpoint, dict)
+        or checkpoint.get("conversion_report_strict") is not True
+        or not isinstance(checkpoint.get("original_best_checkpoint_path"), str)
+        or not checkpoint["original_best_checkpoint_path"]
+        or not isinstance(checkpoint.get("original_best_checkpoint_sha256"), str)
+        or len(checkpoint["original_best_checkpoint_sha256"]) != 64
+        or checkpoint.get("original_best_checkpoint_sha256")
+        != checkpoint.get("conversion_report_source_checkpoint_sha256")
+        or not isinstance(checkpoint.get("package_model_safetensors_sha256"), str)
+        or len(checkpoint["package_model_safetensors_sha256"]) != 64
+        or any(
+            character not in "0123456789abcdef"
+            for character in checkpoint["original_best_checkpoint_sha256"]
+        )
+        or any(
+            character not in "0123456789abcdef"
+            for character in checkpoint["package_model_safetensors_sha256"]
+        )
+    ):
+        raise ValueError(f"{run_dir} has invalid checkpoint provenance")
+
     git_root = Path(str(manifest["git_top_level"])).resolve()
     for module_path in manifest["package_module_paths"].values():
         try:
@@ -126,6 +149,16 @@ def _analyze_dataset(runs_root: Path, dataset: str) -> dict[str, object]:
             raise ValueError(
                 f"{dataset} seed {seed} did not consume the same S4 stream"
             )
+        original_checkpoint = original["checkpoint_provenance"][
+            "original_best_checkpoint_sha256"
+        ]
+        package_checkpoint = package["checkpoint_provenance"][
+            "conversion_report_source_checkpoint_sha256"
+        ]
+        if original_checkpoint != package_checkpoint:
+            raise ValueError(
+                f"{dataset} seed {seed} source checkpoint differs between systems"
+            )
 
     envelope = compare_loss_envelope(losses["original"], losses["package"], dataset)
     return {
@@ -142,6 +175,9 @@ def _analyze_dataset(runs_root: Path, dataset: str) -> dict[str, object]:
                         "update_sample_ids_sha256"
                     ],
                     "tf32_settings": run_records[system][seed]["tf32_settings"],
+                    "checkpoint_provenance": run_records[system][seed][
+                        "checkpoint_provenance"
+                    ],
                 }
                 for seed in (0, 1, 2)
             }

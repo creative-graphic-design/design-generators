@@ -104,6 +104,67 @@ def test_dirty_run_provenance_is_rejected(monkeypatch, tmp_path) -> None:
         runner["_run_provenance"](tmp_path)
 
 
+def _checkpoint_inputs(tmp_path, *, strict=True, mismatched=False):
+    checkpoint = tmp_path / "ours-exp-ft" / "checkpoints" / "best.ckpt"
+    checkpoint.parent.mkdir(parents=True)
+    (checkpoint.parent / "best.ckpt.index").write_bytes(b"index")
+    (checkpoint.parent / "best.ckpt.data-00000-of-00001").write_bytes(b"weights")
+    converted = tmp_path / "converted"
+    converted.mkdir()
+    (converted / "model.safetensors").write_bytes(b"converted weights")
+    digest = hashlib.sha256()
+    for path in sorted(checkpoint.parent.glob("best.ckpt*")):
+        digest.update(path.name.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+    source_hash = digest.hexdigest()
+    if mismatched:
+        source_hash = "0" * 64 if source_hash != "0" * 64 else "1" * 64
+    (converted / "conversion_report.json").write_text(
+        json.dumps({"strict": strict, "source_checkpoint_sha256": source_hash}),
+        encoding="utf-8",
+    )
+    return checkpoint, converted
+
+
+def test_checkpoint_provenance_rejects_mismatched_source_hash(
+    monkeypatch, tmp_path
+) -> None:
+    runner = _runner(monkeypatch)
+    checkpoint, converted = _checkpoint_inputs(tmp_path, mismatched=True)
+
+    with pytest.raises(RuntimeError, match="source checkpoint hash differs"):
+        runner["_checkpoint_provenance"](checkpoint, converted)
+
+
+def test_checkpoint_provenance_rejects_non_strict_conversion(
+    monkeypatch, tmp_path
+) -> None:
+    runner = _runner(monkeypatch)
+    checkpoint, converted = _checkpoint_inputs(tmp_path, strict=False)
+
+    with pytest.raises(RuntimeError, match="conversion report is not strict"):
+        runner["_checkpoint_provenance"](checkpoint, converted)
+
+
+def test_checkpoint_provenance_records_matching_checkpoint_hashes(
+    monkeypatch, tmp_path
+) -> None:
+    runner = _runner(monkeypatch)
+    checkpoint, converted = _checkpoint_inputs(tmp_path)
+
+    result = runner["_checkpoint_provenance"](checkpoint, converted)
+
+    assert (
+        result["original_best_checkpoint_sha256"]
+        == result["conversion_report_source_checkpoint_sha256"]
+    )
+    assert (
+        result["package_model_safetensors_sha256"]
+        == hashlib.sha256(b"converted weights").hexdigest()
+    )
+
+
 def test_import_paths_are_checked_before_training_entrypoint(
     monkeypatch, tmp_path
 ) -> None:
@@ -303,6 +364,13 @@ def test_analysis_builds_full_artifact_from_synthetic_runs(
                 "s4_stream_sha256": f"{seed:064x}",
                 "production_wiring": wiring[system],
                 "tf32_settings": {"test": True},
+                "checkpoint_provenance": {
+                    "original_best_checkpoint_path": "/assets/ours-exp-ft/checkpoints/best.ckpt",
+                    "original_best_checkpoint_sha256": "a" * 64,
+                    "package_model_safetensors_sha256": "c" * 64,
+                    "conversion_report_source_checkpoint_sha256": "a" * 64,
+                    "conversion_report_strict": True,
+                },
             }
             if system == "package":
                 manifest["recorded_objective_count"] = counts["updates"]
@@ -348,6 +416,17 @@ def test_analysis_builds_full_artifact_from_synthetic_runs(
     with pytest.raises(ValueError, match="not a clean, full-count decision run"):
         analyzer_globals["_load_run"](root, "crello", "package", 0)
 
+    pilot_manifest["decision_eligible"] = True
+    pilot_manifest["checkpoint_provenance"]["original_best_checkpoint_sha256"] = (
+        "b" * 64
+    )
+    pilot_manifest["checkpoint_provenance"][
+        "conversion_report_source_checkpoint_sha256"
+    ] = "b" * 64
+    pilot_manifest_path.write_text(json.dumps(pilot_manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="source checkpoint differs"):
+        analyzer_globals["_analyze_dataset"](root, "crello")
+
 
 def test_analysis_rejects_tampered_package_objectives(monkeypatch, tmp_path) -> None:
     test_dir = Path(__file__).parent
@@ -379,6 +458,13 @@ def test_analysis_rejects_tampered_package_objectives(monkeypatch, tmp_path) -> 
         "package_module_paths": {"flex_dm": str(tmp_path / "flex_dm.py")},
         "update_sample_ids_sha256": hashlib.sha256(ids_payload).hexdigest(),
         "update_objectives_sha256": hashlib.sha256(objective_payload).hexdigest(),
+        "checkpoint_provenance": {
+            "original_best_checkpoint_path": "/assets/ours-exp-ft/checkpoints/best.ckpt",
+            "original_best_checkpoint_sha256": "a" * 64,
+            "package_model_safetensors_sha256": "c" * 64,
+            "conversion_report_source_checkpoint_sha256": "a" * 64,
+            "conversion_report_strict": True,
+        },
     }
     (run_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     objective_path.write_bytes(

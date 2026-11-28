@@ -49,6 +49,66 @@ def _run_provenance(root: Path) -> dict[str, str | bool]:
     return _worktree_provenance(root)
 
 
+def _package_model_path(dataset: str) -> Path:
+    model_path = Path(
+        os.environ.get(
+            "FLEX_DM_CONVERTED_DIR",
+            _ROOT / ".cache" / "flex-dm" / "converted",
+        )
+    )
+    if model_path.name == "converted":
+        model_path /= f"flex-dm-{dataset}"
+    return model_path.resolve()
+
+
+def _original_checkpoint_path(dataset: str) -> Path:
+    from training_reference import original_variant_root
+
+    return (original_variant_root(dataset) / "checkpoints" / "best.ckpt").resolve()
+
+
+def _checkpoint_sha256(checkpoint_prefix: Path) -> str:
+    files = sorted(checkpoint_prefix.parent.glob(f"{checkpoint_prefix.name}*"))
+    if not files:
+        raise FileNotFoundError(
+            f"missing TensorFlow checkpoint files: {checkpoint_prefix}"
+        )
+
+    digest = hashlib.sha256()
+    for path in files:
+        digest.update(path.name.encode("utf-8"))
+        digest.update(b"\0")
+        with path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _checkpoint_provenance(
+    original_checkpoint: Path, converted_dir: Path
+) -> dict[str, str | bool]:
+    report_path = converted_dir / "conversion_report.json"
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    if not isinstance(report, dict) or report.get("strict") is not True:
+        raise RuntimeError(f"conversion report is not strict: {report_path}")
+    report_hash = report.get("source_checkpoint_sha256")
+    original_hash = _checkpoint_sha256(original_checkpoint)
+    if report_hash != original_hash:
+        raise RuntimeError(
+            "converted source checkpoint hash differs from the original best.ckpt"
+        )
+    weights_path = converted_dir / "model.safetensors"
+    return {
+        "original_best_checkpoint_path": str(original_checkpoint.resolve()),
+        "original_best_checkpoint_sha256": original_hash,
+        "package_model_safetensors_sha256": hashlib.sha256(
+            weights_path.read_bytes()
+        ).hexdigest(),
+        "conversion_report_source_checkpoint_sha256": report_hash,
+        "conversion_report_strict": True,
+    }
+
+
 def _loaded_package_module_paths(root: Path) -> dict[str, str]:
     from capture_flex_dm_training_s4 import _package_module_paths
 
@@ -136,7 +196,7 @@ def _launch_package_workspace(args) -> None:
     subprocess.run(command, cwd=_ROOT, check=True)
 
 
-def _run_original(args, expected: list[int], output_dir: Path):
+def _run_original(args, expected: list[int], output_dir: Path, checkpoint: Path):
     import tensorflow as tf
 
     if tf.__version__ != "2.15.1":
@@ -172,7 +232,7 @@ def _run_original(args, expected: list[int], output_dir: Path):
     from mfp.main import main as original_main
     from mfp.models.mfp import MFP
     from capture_flex_dm_training_s4 import _original_cli_args
-    from training_reference import original_args, original_variant_root
+    from training_reference import original_args
     from loss_envelope import assert_batch_ids
 
     asset_dir = Path(args.asset_dir)
@@ -273,7 +333,6 @@ def _run_original(args, expected: list[int], output_dir: Path):
             MFP.save_weights = lambda self, *call_args, **call_kwargs: None
 
         params = original_args(args.dataset)
-        checkpoint = original_variant_root(args.dataset) / "checkpoints" / "best.ckpt"
         if not checkpoint.with_suffix(".ckpt.index").is_file():
             raise FileNotFoundError(f"missing Ours-EXP-FT checkpoint: {checkpoint}")
         from math import ceil
@@ -322,7 +381,7 @@ def _run_original(args, expected: list[int], output_dir: Path):
     )
 
 
-def _run_package(args, expected: list[int], output_dir: Path):
+def _run_package(args, expected: list[int], output_dir: Path, model_path: Path):
     import torch
     from lightning.pytorch.callbacks import ModelCheckpoint
 
@@ -440,14 +499,6 @@ def _run_package(args, expected: list[int], output_dir: Path):
         data_dir = Path(args.asset_dir) / "data" / args.dataset
         if (data_dir / args.dataset).is_dir():
             data_dir /= args.dataset
-        model_path = Path(
-            os.environ.get(
-                "FLEX_DM_CONVERTED_DIR",
-                _ROOT / ".cache" / "flex-dm" / "converted",
-            )
-        )
-        if model_path.name == "converted":
-            model_path /= f"flex-dm-{args.dataset}"
         tf32_values = {
             "torch_cuda_matmul_allow_tf32": torch.backends.cuda.matmul.allow_tf32,
             "torch_cudnn_allow_tf32": torch.backends.cudnn.allow_tf32,
@@ -582,14 +633,17 @@ def main() -> None:
         raise RuntimeError("set CUBLAS_WORKSPACE_CONFIG=:4096:8")
     if os.environ.get("TF_DETERMINISTIC_OPS") != "1":
         raise RuntimeError("TF_DETERMINISTIC_OPS=1 is required")
+    original_checkpoint = _original_checkpoint_path(args.dataset)
+    model_path = _package_model_path(args.dataset)
+    checkpoint_provenance = _checkpoint_provenance(original_checkpoint, model_path)
     expected, stream_sha256 = _load_stream(
         args.stream_dir, args.dataset, args.seed, args.updates
     )
     args.output_dir.mkdir(parents=True, exist_ok=False)
     updates, tf32_settings, run_details, module_paths = (
-        _run_original(args, expected, args.output_dir)
+        _run_original(args, expected, args.output_dir, original_checkpoint)
         if args.system == "original"
-        else _run_package(args, expected, args.output_dir)
+        else _run_package(args, expected, args.output_dir, model_path)
     )
     ids_path = args.output_dir / "update-sample-ids.jsonl"
     manifest = {
@@ -608,6 +662,7 @@ def main() -> None:
         "tf_deterministic_ops": os.environ.get("TF_DETERMINISTIC_OPS"),
         "cublas_workspace_config": os.environ["CUBLAS_WORKSPACE_CONFIG"],
         "tf32_settings": tf32_settings,
+        "checkpoint_provenance": checkpoint_provenance,
         "run_details": run_details,
         "production_wiring": _production_wiring(
             args.system, run_details.get("production_wiring")
