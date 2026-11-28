@@ -23,6 +23,75 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _install_tfrecord_protobuf() -> None:
+    from tensorflow.core.example import example_pb2, feature_pb2
+
+    protobuf = ModuleType("tfrecord.example_pb2")
+    for source in (feature_pb2, example_pb2):
+        for name in (
+            "BytesList",
+            "FloatList",
+            "Int64List",
+            "Feature",
+            "Features",
+            "FeatureList",
+            "FeatureLists",
+            "Example",
+            "SequenceExample",
+        ):
+            if hasattr(source, name):
+                setattr(protobuf, name, getattr(source, name))
+    sys.modules["tfrecord.example_pb2"] = protobuf
+
+
+def _original_cli_args(
+    dataset: str,
+    data_dir: Path,
+    job_dir: Path,
+    seed: int,
+    params: Mapping[str, object],
+    *,
+    num_epochs: int,
+    weights: Path | None = None,
+) -> list[str]:
+    args = [
+        "mfp",
+        "--dataset_name",
+        dataset,
+        "--data_dir",
+        str(data_dir),
+        "--job-dir",
+        str(job_dir),
+        "--seed",
+        str(seed),
+        "--batch_size",
+        "256",
+        "--masking_method",
+        str(params["masking_method"]),
+        "--num_epochs",
+        str(num_epochs),
+        "--validation_freq",
+        "10",
+    ]
+    if weights is not None:
+        args.extend(("--weights", str(weights)))
+
+    for flag, key in (
+        ("--latent_dim", "latent_dim"),
+        ("--num_blocks", "num_blocks"),
+        ("--arch_type", "arch_type"),
+        ("--block_type", "block_type"),
+        ("--l2", "l2"),
+        ("--dropout", "dropout"),
+        ("--seq_type", "seq_type"),
+        ("--input_dtype", "input_dtype"),
+        ("--learning_rate", "learning_rate"),
+    ):
+        args.extend((flag, str(params[key])))
+    args.extend(("--verbose", "0"))
+    return args
+
+
 def _worktree_provenance(
     root: Path = _ROOT, *, dry_run: bool = False
 ) -> dict[str, str | bool]:
@@ -193,24 +262,7 @@ def _worker(args: argparse.Namespace) -> None:
     if os.environ.get("TF_DETERMINISTIC_OPS") != "1":
         raise RuntimeError("TF_DETERMINISTIC_OPS=1 is required")
     tf.config.experimental.enable_op_determinism()
-    from tensorflow.core.example import example_pb2, feature_pb2
-
-    protobuf = ModuleType("tfrecord.example_pb2")
-    for source in (feature_pb2, example_pb2):
-        for name in (
-            "BytesList",
-            "FloatList",
-            "Int64List",
-            "Feature",
-            "Features",
-            "FeatureList",
-            "FeatureLists",
-            "Example",
-            "SequenceExample",
-        ):
-            if hasattr(source, name):
-                setattr(protobuf, name, getattr(source, name))
-    sys.modules["tfrecord.example_pb2"] = protobuf
+    _install_tfrecord_protobuf()
 
     vendor_path = _ROOT / "vendor" / "flex-dm"
     for path in (vendor_path, vendor_path / "src" / "mfp"):
@@ -384,45 +436,14 @@ def _worker(args: argparse.Namespace) -> None:
 
     trainer = importlib.import_module("mfp.train")
     trainer.get_callbacks = lambda *call_args, **call_kwargs: []
-    sys.argv = [
-        "mfp",
-        "--dataset_name",
+    sys.argv = _original_cli_args(
         args.dataset,
-        "--data_dir",
-        str(data_dir),
-        "--job-dir",
-        str(output_dir / "original-cli-run"),
-        "--seed",
-        str(args.seed),
-        "--batch_size",
-        "256",
-        "--masking_method",
-        method,
-        "--num_epochs",
-        "500",
-        "--validation_freq",
-        "10",
-        "--latent_dim",
-        str(original_config["latent_dim"]),
-        "--num_blocks",
-        str(original_config["num_blocks"]),
-        "--arch_type",
-        str(original_config["arch_type"]),
-        "--block_type",
-        str(original_config["block_type"]),
-        "--l2",
-        str(original_config["l2"]),
-        "--dropout",
-        str(original_config["dropout"]),
-        "--seq_type",
-        str(original_config["seq_type"]),
-        "--input_dtype",
-        str(original_config["input_dtype"]),
-        "--learning_rate",
-        str(original_config["learning_rate"]),
-        "--verbose",
-        "0",
-    ]
+        data_dir,
+        output_dir / "original-cli-run",
+        args.seed,
+        {**original_config, "masking_method": method},
+        num_epochs=500,
+    )
     original_cli = list(sys.argv)
     original_main()
     imported_paths = _package_module_paths(Path(str(provenance["git_top_level"])))
