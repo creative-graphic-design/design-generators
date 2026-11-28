@@ -130,6 +130,9 @@ def _production_wiring(
     system: str, package_wiring: dict[str, object] | None = None
 ) -> dict[str, object]:
     if system == "original":
+        from loss_envelope import required_counts
+
+        validation_freq = 10
         return {
             "logger": {
                 "type": "tf.keras.callbacks.TensorBoard",
@@ -144,7 +147,13 @@ def _production_wiring(
                 "save_best_only": True,
                 "save_weights_only": True,
             },
-            "validation_cadence": {"check_val_every_n_epoch": 10},
+            "validation_cadence": {
+                "configured_validation_freq": validation_freq,
+                "effective_validation_freq_by_dataset": {
+                    dataset: min(validation_freq, required_counts(dataset)["epochs"])
+                    for dataset in ("crello", "rico")
+                },
+            },
             "scheduler": "none",
         }
 

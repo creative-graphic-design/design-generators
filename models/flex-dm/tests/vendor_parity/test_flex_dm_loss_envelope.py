@@ -187,7 +187,10 @@ def test_import_paths_are_checked_before_training_entrypoint(
     assert paths == final_paths
 
 
-def test_production_wiring_records_effective_checkpoint_and_validation() -> None:
+def test_production_wiring_records_effective_checkpoint_and_validation(
+    monkeypatch,
+) -> None:
+    monkeypatch.syspath_prepend(str(Path(__file__).parent))
     runner = run_path(str(Path(__file__).with_name("run_flex_dm_loss_stream.py")))
     original = runner["_production_wiring"]("original")
     package = runner["_production_wiring"](
@@ -205,7 +208,10 @@ def test_production_wiring_records_effective_checkpoint_and_validation() -> None
 
     assert original["checkpoint"]["monitor"] == "val_total_score"
     assert original["checkpoint"]["mode"] == "max"
-    assert original["validation_cadence"] == {"check_val_every_n_epoch": 10}
+    assert original["validation_cadence"] == {
+        "configured_validation_freq": 10,
+        "effective_validation_freq_by_dataset": {"crello": 10, "rico": 9},
+    }
     assert package["checkpoint"]["monitor"] is None
     assert package["checkpoint"]["mode"] == "min"
     assert package["validation_cadence"] == {"check_val_every_n_epoch": 1}
