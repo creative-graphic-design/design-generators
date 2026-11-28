@@ -56,12 +56,19 @@ def _loaded_package_module_paths(root: Path) -> dict[str, str]:
 
 
 def _checked_entrypoint(root: Path, entrypoint: Callable[[], None]) -> dict[str, str]:
-    module_paths = _loaded_package_module_paths(root)
+    _loaded_package_module_paths(root)
     entrypoint()
-    return module_paths
+    return _loaded_package_module_paths(root)
 
 
-def _production_wiring(system: str) -> dict[str, object]:
+def _check_before_first_step(root: Path, update: int) -> None:
+    if update == 0:
+        _loaded_package_module_paths(root)
+
+
+def _production_wiring(
+    system: str, package_wiring: dict[str, object] | None = None
+) -> dict[str, object]:
     if system == "original":
         return {
             "logger": {
@@ -77,8 +84,12 @@ def _production_wiring(system: str) -> dict[str, object]:
                 "save_best_only": True,
                 "save_weights_only": True,
             },
+            "validation_cadence": {"check_val_every_n_epoch": 10},
             "scheduler": "none",
         }
+
+    if package_wiring is None:
+        raise RuntimeError("package production wiring was not resolved by Lightning")
 
     return {
         "logger": {
@@ -88,10 +99,8 @@ def _production_wiring(system: str) -> dict[str, object]:
             "on_epoch": True,
             "log_every_n_steps": 1,
         },
-        "checkpoint": {
-            "type": "Lightning Trainer default checkpoint callback",
-            "package_callbacks": "no custom checkpoint callback",
-        },
+        "checkpoint": package_wiring["checkpoint"],
+        "validation_cadence": package_wiring["validation_cadence"],
         "scheduler": "none; configure_optimizers returns KerasAdam",
     }
 
@@ -205,6 +214,7 @@ def _run_original(args, expected: list[int], output_dir: Path):
     with ids_path.open("x", encoding="utf-8") as ids_file:
 
         def checked_train_step(model, data):
+            _check_before_first_step(_ROOT, state["updates"])
             if not isinstance(data, dict) or _FINGERPRINT_KEY not in data:
                 raise RuntimeError("production fit did not receive instrumented IDs")
             fingerprint_rows = data.pop(_FINGERPRINT_KEY).numpy()
@@ -314,11 +324,12 @@ def _run_original(args, expected: list[int], output_dir: Path):
 
 def _run_package(args, expected: list[int], output_dir: Path):
     import torch
+    from lightning.pytorch.callbacks import ModelCheckpoint
 
     from flex_dm.training.dataset import FlexDmTfrecordDataset
     from flex_dm.training.lightning_module import FlexDmTrainingModule
     from loss_envelope import assert_batch_ids
-    from traingen.lightning.cli import main as traingen_main
+    from traingen.lightning.cli import lightning_cli_class, main as traingen_main
 
     visible_devices = os.environ["CUDA_VISIBLE_DEVICES"]
     if args.updates == 50 and (visible_devices != "" or torch.cuda.is_available()):
@@ -357,6 +368,7 @@ def _run_package(args, expected: list[int], output_dir: Path):
         return batch
 
     def checked_training_step(module, batch, batch_idx):
+        _check_before_first_step(_ROOT, state["updates"])
         if _ID_KEY not in batch:
             raise RuntimeError("package training step did not receive stream IDs")
         received = batch.pop(_ID_KEY).detach().cpu().tolist()
@@ -470,7 +482,48 @@ def _run_package(args, expected: list[int], output_dir: Path):
             "--model.init_args.model_name_or_path",
             str(model_path),
         ]
-        module_paths = _checked_entrypoint(_ROOT, lambda: traingen_main(fit_args))
+        lightning_cli = lightning_cli_class()
+        original_instantiate_trainer = lightning_cli.instantiate_trainer
+        package_wiring = {}
+
+        def capture_resolved_wiring(cli, *call_args, **call_kwargs):
+            trainer = original_instantiate_trainer(cli, *call_args, **call_kwargs)
+            checkpoints = [
+                callback
+                for callback in trainer.callbacks
+                if isinstance(callback, ModelCheckpoint)
+            ]
+            if len(checkpoints) != 1:
+                raise RuntimeError(
+                    "package training must resolve exactly one checkpoint callback"
+                )
+            checkpoint = checkpoints[0]
+            package_wiring.update(
+                {
+                    "checkpoint": {
+                        "type": (
+                            f"{type(checkpoint).__module__}."
+                            f"{type(checkpoint).__qualname__}"
+                        ),
+                        "monitor": checkpoint.monitor,
+                        "mode": checkpoint.mode,
+                        "source": "Lightning Trainer default callback",
+                    },
+                    "validation_cadence": {
+                        "check_val_every_n_epoch": trainer.check_val_every_n_epoch
+                    },
+                }
+            )
+            return trainer
+
+        lightning_cli.instantiate_trainer = capture_resolved_wiring
+        try:
+            module_paths = _checked_entrypoint(_ROOT, lambda: traingen_main(fit_args))
+        finally:
+            lightning_cli.instantiate_trainer = original_instantiate_trainer
+
+    if not package_wiring:
+        raise RuntimeError("package production wiring was not captured")
 
     if (
         state["updates"] != args.updates
@@ -481,7 +534,12 @@ def _run_package(args, expected: list[int], output_dir: Path):
         raise RuntimeError(
             f"package fit recorded {state['updates']} updates, expected {args.updates}"
         )
-    return state["updates"], tf32_values, {}, module_paths
+    return (
+        state["updates"],
+        tf32_values,
+        {"production_wiring": package_wiring},
+        module_paths,
+    )
 
 
 def main() -> None:
@@ -551,7 +609,9 @@ def main() -> None:
         "cublas_workspace_config": os.environ["CUBLAS_WORKSPACE_CONFIG"],
         "tf32_settings": tf32_settings,
         "run_details": run_details,
-        "production_wiring": _production_wiring(args.system),
+        "production_wiring": _production_wiring(
+            args.system, run_details.get("production_wiring")
+        ),
         "update_sample_ids_sha256": hashlib.sha256(ids_path.read_bytes()).hexdigest(),
         "recorded_update_count": len(ids_path.read_text(encoding="utf-8").splitlines()),
         "production_loss_log": (

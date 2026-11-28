@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from runpy import run_path
 import subprocess
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -109,17 +109,45 @@ def test_import_paths_are_checked_before_training_entrypoint(
 ) -> None:
     runner = _runner(monkeypatch)
     calls = []
-    expected_paths = {"flex_dm": str(tmp_path / "models" / "flex_dm.py")}
+    final_paths = {
+        "flex_dm": str(tmp_path / "models" / "flex_dm.py"),
+        "traingen.lightning": str(tmp_path / "lib" / "traingen" / "lightning.py"),
+    }
+    path_sets = iter(({"flex_dm": final_paths["flex_dm"]}, final_paths))
     monkeypatch.setitem(
         runner,
         "_loaded_package_module_paths",
-        lambda root: calls.append("paths") or expected_paths,
+        lambda root: calls.append("paths") or next(path_sets),
     )
 
     paths = runner["_checked_entrypoint"](tmp_path, lambda: calls.append("training"))
 
-    assert calls == ["paths", "training"]
-    assert paths == expected_paths
+    assert calls == ["paths", "training", "paths"]
+    assert paths == final_paths
+
+
+def test_production_wiring_records_effective_checkpoint_and_validation() -> None:
+    runner = run_path(str(Path(__file__).with_name("run_flex_dm_loss_stream.py")))
+    original = runner["_production_wiring"]("original")
+    package = runner["_production_wiring"](
+        "package",
+        {
+            "checkpoint": {
+                "type": "lightning.pytorch.callbacks.ModelCheckpoint",
+                "monitor": None,
+                "mode": "min",
+                "source": "Lightning Trainer default callback",
+            },
+            "validation_cadence": {"check_val_every_n_epoch": 1},
+        },
+    )
+
+    assert original["checkpoint"]["monitor"] == "val_total_score"
+    assert original["checkpoint"]["mode"] == "max"
+    assert original["validation_cadence"] == {"check_val_every_n_epoch": 10}
+    assert package["checkpoint"]["monitor"] is None
+    assert package["checkpoint"]["mode"] == "min"
+    assert package["validation_cadence"] == {"check_val_every_n_epoch": 1}
 
 
 def test_invalid_import_path_stops_before_training_entrypoint(
@@ -136,6 +164,51 @@ def test_invalid_import_path_stops_before_training_entrypoint(
         runner["_checked_entrypoint"](tmp_path, lambda: calls.append("training"))
 
     assert calls == []
+
+
+def test_lazy_import_outside_worktree_is_rejected_after_entrypoint(
+    monkeypatch, tmp_path
+) -> None:
+    runner = _runner(monkeypatch)
+    capture = run_path(str(Path(__file__).with_name("capture_flex_dm_training_s4.py")))
+    loaded = {"flex_dm": ModuleType("flex_dm")}
+    loaded["flex_dm"].__file__ = str(tmp_path / "models" / "flex_dm.py")
+    scans = []
+
+    def scan_modules(root):
+        scans.append(None)
+        return capture["_package_module_paths"](root, loaded)
+
+    def import_lazy_package_module():
+        lazy = ModuleType("traingen.lazy")
+        lazy.__file__ = str(tmp_path.parent / "outside" / "traingen" / "lazy.py")
+        loaded["traingen.lazy"] = lazy
+
+    monkeypatch.setitem(runner, "_loaded_package_module_paths", scan_modules)
+    with pytest.raises(RuntimeError, match="traingen.lazy.*outside git worktree"):
+        runner["_checked_entrypoint"](tmp_path, import_lazy_package_module)
+
+    assert len(scans) == 2
+
+
+def test_lazy_import_outside_worktree_is_rejected_before_first_step(
+    monkeypatch, tmp_path
+) -> None:
+    runner = _runner(monkeypatch)
+    capture = run_path(str(Path(__file__).with_name("capture_flex_dm_training_s4.py")))
+    loaded = {"flex_dm": ModuleType("flex_dm")}
+    loaded["flex_dm"].__file__ = str(tmp_path / "models" / "flex_dm.py")
+    lazy = ModuleType("traingen.lazy")
+    lazy.__file__ = str(tmp_path.parent / "outside" / "traingen" / "lazy.py")
+    loaded["traingen.lazy"] = lazy
+    monkeypatch.setitem(
+        runner,
+        "_loaded_package_module_paths",
+        lambda root: capture["_package_module_paths"](root, loaded),
+    )
+
+    with pytest.raises(RuntimeError, match="traingen.lazy.*outside git worktree"):
+        runner["_check_before_first_step"](tmp_path, 0)
 
 
 def test_package_launcher_uses_locked_workspace_training_extra(
@@ -186,9 +259,18 @@ def test_analysis_builds_full_artifact_from_synthetic_runs(
     ids_payload = "{}\n" * counts["updates"]
     ids_digest = hashlib.sha256(ids_payload.encode()).hexdigest()
     wiring = {
-        "logger": {"type": "test logger"},
-        "checkpoint": "test checkpoint",
-        "scheduler": "none",
+        "original": {
+            "logger": {"type": "test logger"},
+            "checkpoint": {"monitor": "val_total_score", "mode": "max"},
+            "validation_cadence": {"check_val_every_n_epoch": 10},
+            "scheduler": "none",
+        },
+        "package": {
+            "logger": {"type": "test logger"},
+            "checkpoint": {"monitor": None, "mode": "min"},
+            "validation_cadence": {"check_val_every_n_epoch": 1},
+            "scheduler": "none",
+        },
     }
     analyzer_globals = analyzer["_analyze_dataset"].__globals__
     monkeypatch.setitem(
@@ -219,7 +301,7 @@ def test_analysis_builds_full_artifact_from_synthetic_runs(
                 "package_module_paths": {"flex_dm": str(tmp_path / "flex_dm.py")},
                 "update_sample_ids_sha256": ids_digest,
                 "s4_stream_sha256": f"{seed:064x}",
-                "production_wiring": wiring,
+                "production_wiring": wiring[system],
                 "tf32_settings": {"test": True},
             }
             if system == "package":
@@ -243,6 +325,20 @@ def test_analysis_builds_full_artifact_from_synthetic_runs(
     assert result["envelope"]["passed"] is True
     assert result["envelope"]["aligned_points_per_run"] == 21
     assert set(result["production_wiring"]) == {"original", "package"}
+    assert result["production_wiring"]["original"]["checkpoint"] == {
+        "monitor": "val_total_score",
+        "mode": "max",
+    }
+    assert result["production_wiring"]["original"]["validation_cadence"] == {
+        "check_val_every_n_epoch": 10
+    }
+    assert result["production_wiring"]["package"]["checkpoint"] == {
+        "monitor": None,
+        "mode": "min",
+    }
+    assert result["production_wiring"]["package"]["validation_cadence"] == {
+        "check_val_every_n_epoch": 1
+    }
     assert result["source_revision"] == "a" * 40
 
     pilot_manifest_path = root / "crello" / "package" / "seed-0" / "manifest.json"
