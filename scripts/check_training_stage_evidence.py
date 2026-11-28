@@ -36,6 +36,9 @@ CHECKPOINT_GATE_BASELINE_RELATIVE_PATH = (
 )
 TRAINING_GLOB = "models/*/TRAINING.md"
 STAGES = ("S0", "S1", "S2", "S3", "S4", "S5")
+STAGE_STATUSES = {"pending", "in-progress", "complete"}
+S5_COMMAND_BLANKS = {"gpu-index", "gpu-id", "your cache root", "your audit venv"}
+S5_COMMAND_PLACEHOLDER_RE = re.compile(r"<([^<>]*)>")
 MISSING_SECTION_STAGE = "*"
 PENDING_VALUES = {
     "",
@@ -44,6 +47,7 @@ PENDING_VALUES = {
     "na",
     "not recorded",
     "not run",
+    "none",
     "pending",
     "placeholder",
     "tbd",
@@ -60,6 +64,7 @@ COMMAND_STARTERS = (
     "make ",
     "python ",
     "pytest ",
+    "traingen fit",
     "uv ",
 )
 ARTIFACT_PREFIXES = (
@@ -120,6 +125,7 @@ class StageEvidence:
     command: str
     artifact: str
     result: str
+    status: str = ""
     checkpoint_smoke_command: str = ""
     full_run_config: str = ""
     checkpoint_path: str = ""
@@ -161,7 +167,8 @@ def normalize_value(value: str) -> str:
 
 def normalize_header(value: str) -> str:
     """Normalize a Markdown table header."""
-    return re.sub(r"[^a-z0-9]+", "", value.strip().strip("`").lower())
+    normalized = re.sub(r"[^a-z0-9]+", "", value.strip().strip("`").lower())
+    return "artifact" if normalized == "artifactandsha256" else normalized
 
 
 def is_pending_or_placeholder(value: str) -> bool:
@@ -217,12 +224,107 @@ def is_artifact_path(value: str) -> bool:
 
     artifact = unquote_cell(value)
     normalized = normalize_value(artifact)
-    if normalized in PENDING_VALUES or " " in artifact:
+    if (
+        normalized in PENDING_VALUES
+        or " " in artifact
+        or has_unresolved_placeholder(artifact)
+        or ".." in artifact.split("/")
+    ):
         return False
     if ".." in Path(artifact).parts or artifact.endswith("/TRAINING.md"):
         return False
     return artifact.startswith(ARTIFACT_PREFIXES) or artifact.startswith(
         GITHUB_ARTIFACT_PREFIX
+    )
+
+
+def has_unresolved_placeholder(value: str) -> bool:
+    """Return whether a value still contains a template placeholder."""
+    return re.search(r"<[^>]+>", value) is not None
+
+
+def has_invalid_s5_command_placeholder(value: str) -> bool:
+    """Return whether an S5 command uses a disallowed placeholder form."""
+    command = unquote_cell(value).replace(r"\|", "|")
+    matches = list(S5_COMMAND_PLACEHOLDER_RE.finditer(command))
+    remainder = S5_COMMAND_PLACEHOLDER_RE.sub("", command)
+    if "<" in remainder or ">" in remainder:
+        return True
+
+    for match in matches:
+        placeholder = match.group(1)
+        if placeholder in S5_COMMAND_BLANKS:
+            continue
+        if re.fullmatch(r"[^<>\s|]+(?:\|[^<>\s|]+)+", placeholder):
+            continue
+        return True
+
+    return False
+
+
+def is_not_yet_marker(value: str) -> bool:
+    """Return whether a value explicitly records unfinished work."""
+    if is_pending_or_placeholder(value) or has_unresolved_placeholder(value):
+        return True
+
+    normalized = normalize_value(value)
+    return normalized.startswith(
+        (
+            "pending",
+            "not yet",
+            "not-yet",
+            "not run",
+            "not-run",
+            "in progress",
+            "in-progress",
+            "blocked",
+            "waiting",
+        )
+    )
+
+
+def artifact_path_exists_if_tracked(value: str, root: Path) -> bool:
+    """Check repository paths on disk while leaving cache paths and URLs local-only."""
+    if ";" in value:
+        return all(
+            artifact_path_exists_if_tracked(part, root) for part in value.split(";")
+        )
+
+    quoted_paths = re.findall(r"`([^`]+)`", value)
+    if quoted_paths:
+        remainder = re.sub(r"`[^`]+`", "", value).strip()
+        return not remainder and all(
+            artifact_path_exists_if_tracked(path, root) for path in quoted_paths
+        )
+
+    artifact = unquote_cell(value)
+    if artifact.startswith(".cache/") or artifact.startswith(GITHUB_ARTIFACT_PREFIX):
+        return True
+    if not artifact.startswith(ARTIFACT_PREFIXES):
+        return False
+
+    artifact_path = Path(artifact)
+    return (
+        not artifact_path.is_absolute()
+        and ".." not in artifact_path.parts
+        and (root / artifact_path).is_file()
+        and is_tracked_file(root, artifact_path)
+    )
+
+
+def repository_config_exists(value: str, package: str, root: Path) -> bool:
+    """Check that a full-run config is a tracked repository-relative YAML file."""
+    config = unquote_cell(value)
+    config_path = Path(config)
+    return (
+        not has_unresolved_placeholder(config)
+        and not config_path.is_absolute()
+        and ".." not in config_path.parts
+        and config_path.parts[:2] == ("models", package)
+        and config_path.suffix in {".yaml", ".yml"}
+        and "training" in config_path.parts
+        and (root / config_path).is_file()
+        and is_tracked_file(root, config_path)
     )
 
 
@@ -260,7 +362,10 @@ def s5_artifact_paths_are_valid(manifest: str | None, parity_path: str | None) -
         manifest is not None
         and parity_path is not None
         and is_artifact_path(manifest)
-        and manifest.startswith(ARTIFACT_PREFIXES)
+        and (
+            manifest.startswith(ARTIFACT_PREFIXES)
+            or manifest.startswith(GITHUB_ARTIFACT_PREFIX)
+        )
         and Path(manifest).name == "manifest.json"
         and is_artifact_path(parity_path)
         and parity_path != manifest
@@ -362,6 +467,7 @@ def _parse_stage_evidence_lines(
         optional_positions = {
             name: headers.index(name) if name in headers else None
             for name in (
+                "status",
                 "checkpointsmokecommand",
                 "fullrunconfig",
                 "checkpointpath",
@@ -402,6 +508,11 @@ def _parse_stage_evidence_lines(
                 command=cells[positions["command"]],
                 artifact=cells[positions["artifact"]],
                 result=cells[positions["result"]],
+                status=(
+                    cells[optional_positions["status"]]
+                    if optional_positions["status"] is not None
+                    else ""
+                ),
                 checkpoint_smoke_command=(
                     cells[optional_positions["checkpointsmokecommand"]]
                     if optional_positions["checkpointsmokecommand"] is not None
@@ -433,10 +544,10 @@ def _parse_stage_evidence_lines(
 def parse_stage_evidence_sections(
     text: str,
 ) -> list[tuple[str, dict[str, StageEvidence], set[str]]]:
-    """Parse every exact Stage Evidence section in a training document."""
+    """Parse every Stage Evidence section in a training document."""
     sections = []
     for heading, lines in iter_heading_sections(text):
-        if heading.lower() != "stage evidence":
+        if not heading.lower().endswith("stage evidence"):
             continue
         for evidence, duplicates in _parse_stage_evidence_lines(lines):
             sections.append((heading, evidence, duplicates))
@@ -458,19 +569,99 @@ def training_docs(root: Path) -> list[Path]:
     return sorted(path for path in root.glob(TRAINING_GLOB) if path.is_file())
 
 
-def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceViolation]:
-    """Return evidence violations for one TRAINING.md.
+def training_prose_without_tables(text: str) -> str:
+    """Remove tables and fenced code before scanning reader-facing prose."""
+    prose_lines = []
+    in_fence = False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
 
-    S5 artifact diagnostics run before row-completeness diagnostics without
-    suppressing a completeness diagnostic for an otherwise valid S5 artifact.
-    """
-    text = path.read_text(encoding="utf-8")
-    if not has_s5_claim(text):
-        return []
+        if in_fence or line.lstrip().startswith("|"):
+            continue
+
+        prose_lines.append(line)
+
+    return "\n".join(prose_lines)
+
+
+def prose_claim_violation(clauses: tuple[str, ...], requirement: str) -> str:
+    """Explain which prose claim needs to match the structured S5 status."""
+    hint = 'For unfinished work write "S5 is pending." or "S5 is not claimed.".'
+    claim_kind = (
+        "S5 prose claim"
+        if requirement == "Stage Evidence Status complete"
+        else "S5 result claim"
+    )
+    return f"{claim_kind} requires {requirement}: " + " | ".join(clauses) + ". " + hint
+
+
+def has_stage_evidence_status_column(text: str) -> bool:
+    """Return whether every Stage Evidence table declares a Status column."""
+    saw_table = False
+    for heading, lines in iter_heading_sections(text):
+        if not heading.lower().endswith("stage evidence"):
+            continue
+
+        for line in lines:
+            if not line.lstrip().startswith("|"):
+                continue
+            headers = {normalize_header(cell) for cell in split_markdown_row(line)}
+            if {"stage", "command", "artifact", "result"}.issubset(headers):
+                saw_table = True
+                if "status" not in headers:
+                    return False
+
+    return saw_table
+
+
+def stage_evidence_row_is_complete(
+    row: StageEvidence,
+    root: Path,
+    package: str,
+    full_run_evidence: StageEvidence | None = None,
+) -> bool:
+    """Return whether a completed stage row has its required evidence."""
+    if normalize_value(row.status) != "complete":
+        return False
+
+    if (
+        not is_rerunnable_command(row.command)
+        or not is_artifact_path(row.artifact)
+        or not artifact_path_exists_if_tracked(row.artifact, root)
+        or is_not_yet_marker(row.result)
+    ):
+        return False
+
+    if row.stage != "S3":
+        return True
+
+    if is_pre_rule_full_run_checkpoint(row, full_run_evidence, package, root):
+        return True
+
+    smoke_command = unquote_cell(row.checkpoint_smoke_command)
+    checkpoint_path = unquote_cell(row.checkpoint_path)
+    return (
+        is_rerunnable_command(smoke_command)
+        and is_artifact_path(checkpoint_path)
+        and not has_unresolved_placeholder(checkpoint_path)
+        and artifact_path_exists_if_tracked(checkpoint_path, root)
+        and re.fullmatch(r"[0-9a-fA-F]{64}", unquote_cell(row.checkpoint_sha256))
+        is not None
+    )
+
+
+def complete_s5_evidence_violations(
+    path: Path,
+    root: Path,
+    evidence: dict[str, StageEvidence],
+    duplicates: set[str],
+) -> list[StageEvidenceViolation]:
+    """Validate the full evidence contract after an explicit S5 completion."""
     relative_path = path.relative_to(root).as_posix()
-    evidence_sections = parse_stage_evidence_sections(text)
     violations: list[StageEvidenceViolation] = []
-    if not has_reproduction_results_heading(text):
+    if not has_reproduction_results_heading(path.read_text(encoding="utf-8")):
         violations.append(
             StageEvidenceViolation(
                 relative_path,
@@ -478,68 +669,186 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
                 "S5 result claim requires a Reproduction Results heading",
             )
         )
-    if not evidence_sections:
+
+    for stage in sorted(duplicates):
         violations.append(
             StageEvidenceViolation(
                 relative_path,
-                MISSING_SECTION_STAGE,
-                "S5 result claim requires a Stage Evidence table",
+                stage,
+                "stage evidence table contains duplicate rows for this stage",
             )
         )
-        return violations
-    for _heading, evidence, duplicates in evidence_sections:
-        for stage in sorted(duplicates):
+
+    for stage in STAGES:
+        if stage not in evidence:
             violations.append(
                 StageEvidenceViolation(
                     relative_path,
                     stage,
-                    "stage evidence table contains duplicate rows for this stage",
+                    "S5 marked complete requires exactly one row for every stage",
                 )
             )
-        for stage in STAGES:
-            row = evidence.get(stage)
-            if row is None:
+
+    for stage in STAGES[:-1]:
+        row = evidence.get(stage)
+        if row is None:
+            continue
+
+        if normalize_value(row.status) != "complete":
+            violations.append(
+                StageEvidenceViolation(
+                    relative_path,
+                    stage,
+                    "S5 marked complete requires S0-S4 Status to be complete",
+                )
+            )
+        elif not stage_evidence_row_is_complete(
+            row, root, path.parent.name, evidence.get("S5")
+        ):
+            violations.append(
+                StageEvidenceViolation(
+                    relative_path,
+                    stage,
+                    "stage evidence row has a placeholder command, artifact, or result",
+                )
+            )
+
+    s5 = evidence.get("S5")
+    if s5 is None:
+        return violations
+
+    config_is_valid = repository_config_exists(
+        s5.full_run_config, path.parent.name, root
+    )
+    manifest, parity_path = parse_s5_artifact_paths(s5.artifact)
+    artifact_is_valid = s5_artifact_paths_are_valid(manifest, parity_path)
+    if artifact_is_valid:
+        artifact_is_valid = artifact_path_exists_if_tracked(
+            manifest or "", root
+        ) and artifact_path_exists_if_tracked(parity_path or "", root)
+
+    if is_pending_or_placeholder(s5.artifact):
+        reason = "stage evidence row has a placeholder command, artifact, or result"
+    elif manifest is not None and parity_path is None:
+        reason = "S5 artifact must include an evaluation-path parity artifact reference"
+    elif manifest is None or parity_path is None or not artifact_is_valid:
+        reason = "S5 artifact must cite a repository- or cache-relative manifest.json and evaluation-path parity artifact"
+    elif (
+        not is_rerunnable_command(s5.command)
+        or has_invalid_s5_command_placeholder(s5.command)
+        or is_not_yet_marker(s5.result)
+    ):
+        reason = "stage evidence row has a placeholder command, artifact, or result"
+    elif not config_is_valid:
+        reason = "S5 complete evidence requires a checked-in repository-relative full-run config"
+    else:
+        reason = ""
+
+    if reason:
+        violations.append(StageEvidenceViolation(relative_path, "S5", reason))
+
+    return violations
+
+
+def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceViolation]:
+    """Return evidence violations for one TRAINING.md.
+
+    S5 artifact diagnostics run before row-completeness diagnostics without
+    suppressing a completeness diagnostic for an otherwise valid S5 artifact.
+    """
+    text = path.read_text(encoding="utf-8")
+    relative_path = path.relative_to(root).as_posix()
+    evidence_sections = parse_stage_evidence_sections(text)
+    violations: list[StageEvidenceViolation] = []
+    if evidence_sections and not has_stage_evidence_status_column(text):
+        violations.append(
+            StageEvidenceViolation(
+                relative_path,
+                MISSING_SECTION_STAGE,
+                "Stage Evidence table requires a Status column",
+            )
+        )
+
+    prose = training_prose_without_tables(text)
+    prose_has_s5_claim = has_s5_claim(prose)
+    prose_claim_clauses = s5_claim_clauses(prose) if prose_has_s5_claim else ()
+    if prose_claim_clauses and not evidence_sections:
+        if not has_reproduction_results_heading(text):
+            violations.append(
+                StageEvidenceViolation(
+                    relative_path,
+                    MISSING_SECTION_STAGE,
+                    "S5 result claim requires a Reproduction Results heading",
+                )
+            )
+
+        violations.append(
+            StageEvidenceViolation(
+                relative_path,
+                MISSING_SECTION_STAGE,
+                "S5 result claim requires a Stage Evidence table: "
+                + " | ".join(prose_claim_clauses)
+                + '. For unfinished work write "S5 is pending." or "S5 is not claimed.".',
+            )
+        )
+        return violations
+
+    for _heading, evidence, duplicates in evidence_sections:
+        for stage, row in evidence.items():
+            if normalize_value(row.status) not in STAGE_STATUSES:
                 violations.append(
                     StageEvidenceViolation(
                         relative_path,
                         stage,
-                        "S5 result claim requires a complete evidence row for this stage",
+                        "stage evidence status must be pending, in-progress, or complete",
                     )
                 )
-            elif stage == "S5" and not is_pending_or_placeholder(row.artifact):
-                manifest, parity_path = parse_s5_artifact_paths(row.artifact)
-                if parity_path is None:
-                    violations.append(
-                        StageEvidenceViolation(
-                            relative_path,
-                            stage,
-                            "S5 artifact must include an evaluation-path parity artifact reference",
-                        )
-                    )
-                elif not s5_artifact_paths_are_valid(manifest, parity_path):
-                    violations.append(
-                        StageEvidenceViolation(
-                            relative_path,
-                            stage,
-                            "S5 artifact must cite a repository- or cache-relative manifest.json and evaluation-path parity artifact",
-                        )
-                    )
-                elif not row.is_complete:
-                    violations.append(
-                        StageEvidenceViolation(
-                            relative_path,
-                            stage,
-                            "stage evidence row has a placeholder command, artifact, or result",
-                        )
-                    )
-            elif not row.is_complete:
-                violations.append(
-                    StageEvidenceViolation(
-                        relative_path,
-                        stage,
-                        "stage evidence row has a placeholder command, artifact, or result",
-                    )
+
+        s5 = evidence.get("S5")
+        s5_is_complete = s5 is not None and normalize_value(s5.status) == "complete"
+        if s5_is_complete:
+            violations.extend(
+                complete_s5_evidence_violations(path, root, evidence, duplicates)
+            )
+        elif s5 is not None and (
+            (
+                not is_pending_or_placeholder(s5.artifact)
+                and not has_unresolved_placeholder(s5.artifact)
+            )
+            or (
+                not is_pending_or_placeholder(s5.result)
+                and not is_not_yet_marker(s5.result)
+            )
+        ):
+            violations.append(
+                StageEvidenceViolation(
+                    relative_path,
+                    "S5",
+                    "incomplete S5 Status conflicts with a concrete Artifact or completed Result",
                 )
+            )
+
+        if prose_claim_clauses and not s5_is_complete and s5 is None:
+            violations.append(
+                StageEvidenceViolation(
+                    relative_path,
+                    "S5",
+                    prose_claim_violation(
+                        prose_claim_clauses, "a complete evidence row for this stage"
+                    ),
+                )
+            )
+        elif prose_claim_clauses and not s5_is_complete:
+            violations.append(
+                StageEvidenceViolation(
+                    relative_path,
+                    "S5",
+                    prose_claim_violation(
+                        prose_claim_clauses, "Stage Evidence Status complete"
+                    ),
+                )
+            )
+
     return violations
 
 

@@ -61,7 +61,7 @@ Finish every commit the campaign intends to make, including documentation commit
 
 The package's `TRAINING.md` lists each reproduction check's command, output artifact, and result so another person can rerun it; use the current table format in [the training template](docs/templates/TRAINING.template.md).
 
-Run `uv run --package design-generators scripts/check_training_stage_evidence.py` before opening or updating a PR that touches training reproduction docs.
+Use the protocol's [Status and S5 command rule](docs/training-reproduction.md#evidence-recording) when recording complete S5 commands. Run `uv run --package design-generators scripts/check_training_stage_evidence.py` before opening or updating a PR that touches training reproduction docs. The checker validates Stage Evidence status and scans S5 claims in prose outside the table.
 
 ## Evidence Rules
 

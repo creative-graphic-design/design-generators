@@ -128,7 +128,7 @@
 - `scripts/check_readme_links.py` checks README, guide, and skill files: root and skill links are relative, while package-document links use absolute GitHub URLs.
 - `scripts/check_reader_facing_references.py` scans `docs/*.md` and `models/*/TRAINING.md` for unlinked references, selected reader-facing wording, and duplicate headings.
 - `scripts/check_training_doc_template.py` enforces training-document structure.
-- `scripts/check_training_stage_evidence.py` checks S5 evidence in `models/*/TRAINING.md` when its S5 detector identifies a claim.
+- `scripts/check_training_stage_evidence.py` validates Stage Evidence status and checks S5 prose claims outside the table.
 - `tests/test_docs_generation.py` checks `docs/**/*.md` pages outside `docs/plans/` for icon and tags frontmatter.
 - `lib/laygen/tests/test_common.py` checks the shared layout-output schema.
 
