@@ -60,6 +60,69 @@ def _training_module(monkeypatch, *, dataset: str, columns, groups, task_id: int
     return training_module.FlexDmTrainingModule("tiny")
 
 
+def test_loaded_training_module_stays_in_training_mode_through_validation(
+    monkeypatch, tmp_path
+) -> None:
+    pytest.importorskip("lightning")
+    pytest.importorskip("traingen")
+    from lightning.pytorch import Trainer
+    from torch.utils.data import DataLoader, Dataset
+    from flex_dm.training import lightning_module as training_module
+
+    columns = {
+        "length": _column("categorical", 3, sequence=False),
+        "type": _column("categorical", 6),
+    }
+    config = FlexDmConfig(
+        dataset_name="crello",
+        input_columns=columns,
+        attribute_groups={"type": ("type",)},
+        max_seq_length=2,
+        latent_dim=8,
+        num_blocks=0,
+        masking_method="type",
+        l2=0,
+    )
+    FlexDmForMaskedDocumentModeling(config).save_pretrained(tmp_path)
+    module = training_module.FlexDmTrainingModule(str(tmp_path))
+
+    assert all(child.training for child in module.model.modules())
+
+    monkeypatch.setattr(
+        training_module,
+        "sample_training_tasks",
+        lambda *args, **kwargs: torch.full((1,), 2),
+    )
+
+    class TinyDataset(Dataset):
+        def __len__(self) -> int:
+            return 1
+
+        def __getitem__(self, index: int) -> dict[str, torch.Tensor]:
+            del index
+            return {
+                "length": torch.tensor([1]),
+                "type": torch.tensor([[1], [2]]),
+            }
+
+    batches = DataLoader(TinyDataset(), batch_size=1)
+    trainer = Trainer(
+        accelerator="cpu",
+        devices=1,
+        max_epochs=1,
+        limit_train_batches=1,
+        limit_val_batches=1,
+        num_sanity_val_steps=0,
+        logger=False,
+        enable_checkpointing=False,
+        enable_model_summary=False,
+        enable_progress_bar=False,
+    )
+    trainer.fit(module, train_dataloaders=batches, val_dataloaders=batches)
+
+    assert all(child.training for child in module.model.modules())
+
+
 def test_crello_condition_uses_original_type_labels_not_mask_tokens(
     monkeypatch,
 ) -> None:

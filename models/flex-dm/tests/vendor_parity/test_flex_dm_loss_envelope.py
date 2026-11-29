@@ -479,3 +479,40 @@ def test_analysis_rejects_tampered_package_objectives(monkeypatch, tmp_path) -> 
 
     with pytest.raises(ValueError, match="objective record differs from its manifest"):
         analyzer["_load_run"](tmp_path / "runs", "crello", "package", 0)
+
+
+def test_original_epoch_reader_loads_tensor_events_from_train_directory(
+    monkeypatch, tmp_path
+) -> None:
+    pytest.importorskip("tensorboard")
+    from tensorboard.compat.proto import event_pb2, summary_pb2, tensor_pb2, types_pb2
+    from tensorboard.summary.writer.event_file_writer import EventFileWriter
+
+    test_dir = Path(__file__).parent
+    monkeypatch.syspath_prepend(str(test_dir))
+    analyzer = run_path(str(test_dir / "analyze_flex_dm_loss_envelope.py"))
+    log_dir = tmp_path / "logs"
+    train_dir = log_dir / "train"
+    train_dir.mkdir(parents=True)
+    writer = EventFileWriter(str(train_dir))
+    for step, loss in enumerate((2.5, 1.25)):
+        value = tensor_pb2.TensorProto(
+            dtype=types_pb2.DT_FLOAT,
+            float_val=[loss],
+        )
+        writer.add_event(
+            event_pb2.Event(
+                wall_time=float(step + 1),
+                step=step,
+                summary=summary_pb2.Summary(
+                    value=[summary_pb2.Summary.Value(tag="epoch_loss", tensor=value)]
+                ),
+            )
+        )
+    writer.flush()
+    writer.close()
+
+    losses, steps = analyzer["_read_original_epoch_losses"](log_dir, 2)
+
+    assert losses == [2.5, 1.25]
+    assert steps == [0, 1]

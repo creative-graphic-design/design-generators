@@ -22,6 +22,7 @@ class FlexDmTrainingModule(LightningModule):
         """Load the converted starting checkpoint."""
         super().__init__()
         self.model = FlexDmForMaskedDocumentModeling.from_pretrained(model_name_or_path)
+        self.model.train()
         self.latest_step_trace: dict[str, Shaped[Tensor, "..."]] = {}
 
     def prepare_batch(

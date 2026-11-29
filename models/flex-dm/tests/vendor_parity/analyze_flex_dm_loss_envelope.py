@@ -23,17 +23,23 @@ def _read_original_epoch_losses(
     log_dir: Path, expected: int
 ) -> tuple[list[float], list[int]]:
     from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+    from tensorboard.util import tensor_util
 
-    accumulator = EventAccumulator(str(log_dir), size_guidance={"scalars": 0})
+    train_log_dir = log_dir / "train"
+    accumulator = EventAccumulator(str(train_log_dir), size_guidance={"tensors": 0})
     accumulator.Reload()
-    values = accumulator.Scalars("epoch_loss")
+    try:
+        values = accumulator.Tensors("epoch_loss")
+    except KeyError as error:
+        raise ValueError(f"{train_log_dir} has no epoch_loss tensor events") from error
     steps = [int(value.step) for value in values]
     expected_steps = list(range(expected))
     if steps != expected_steps:
         raise ValueError(
-            f"{log_dir} must contain epoch_loss at native steps {expected_steps}"
+            f"{train_log_dir} must contain epoch_loss at native steps {expected_steps}"
         )
-    return [float(value.value) for value in values], steps
+    losses = [float(tensor_util.make_ndarray(value.tensor_proto)) for value in values]
+    return losses, steps
 
 
 def _load_run(
