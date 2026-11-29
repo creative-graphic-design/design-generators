@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-FENCE_START_RE = re.compile(r"^\s*(```|~~~)")
+FENCE_START_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 
 def split_markdown_row(line: str) -> list[str]:
@@ -40,26 +40,33 @@ def is_table_delimiter(line: str) -> bool:
 
 def iter_unfenced_lines(text: str) -> Iterable[str]:
     """Yield Markdown lines outside fenced code blocks."""
-    in_fence = False
-    fence_marker = ""
+    fence_character = ""
+    fence_length = 0
 
     for line in text.splitlines():
         match = FENCE_START_RE.match(line)
 
-        if match:
-            marker = match.group(1)
+        if not fence_character and match:
+            marker, info = match.groups()
+            if marker[0] == "`" and "`" in info:
+                yield line
+                continue
 
-            if not in_fence:
-                in_fence = True
-                fence_marker = marker
-            elif marker == fence_marker:
-                in_fence = False
-                fence_marker = ""
+            fence_character = marker[0]
+            fence_length = len(marker)
+            continue
+
+        if fence_character:
+            closing_pattern = (
+                rf"^ {{0,3}}{re.escape(fence_character)}{{{fence_length},}}[ \t]*$"
+            )
+            if re.match(closing_pattern, line):
+                fence_character = ""
+                fence_length = 0
 
             continue
 
-        if not in_fence:
-            yield line
+        yield line
 
 
 def iter_heading_sections_with_level(

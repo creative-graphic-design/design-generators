@@ -26,6 +26,7 @@ from devharness.baselines import (
 from devharness.markdown import (
     is_table_delimiter,
     iter_heading_sections,
+    iter_unfenced_lines,
     split_markdown_row,
 )
 
@@ -39,6 +40,16 @@ STAGES = ("S0", "S1", "S2", "S3", "S4", "S5")
 STAGE_STATUSES = {"pending", "in-progress", "complete"}
 S5_COMMAND_BLANKS = {"gpu-index", "gpu-id", "your cache root", "your audit venv"}
 S5_COMMAND_PLACEHOLDER_RE = re.compile(r"<([^<>]*)>")
+S5_COMMAND_SHELL_VARIABLE_RE = re.compile(
+    r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?:[^}]*)\}|([A-Za-z_][A-Za-z0-9_]*))"
+)
+S5_COMMAND_LOOP_RE = re.compile(
+    r"\bfor\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\s+([^;]+);\s*do\b"
+)
+S5_COMMAND_ASSIGNMENT_RE = re.compile(
+    r"(?:^|[;\s'\"])(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(?:'([^']*)'|\"([^\"]*)\"|([^\s;&]+))"
+)
+S5_COMMAND_LOCAL_PATH_SUFFIXES = ("_DIR", "_ROOT", "_VENV", "_TREE")
 MISSING_SECTION_STAGE = "*"
 PENDING_VALUES = {
     "",
@@ -257,6 +268,51 @@ def has_invalid_s5_command_placeholder(value: str) -> bool:
             continue
 
         if re.fullmatch(r"[^<>\s|]+(?:\|[^<>\s|]+)+", placeholder):
+            continue
+
+        return True
+
+    return False
+
+
+def has_invalid_s5_command_shell_variable(value: str) -> bool:
+    """Return whether a shell variable is neither assigned nor machine-specific."""
+    command = unquote_cell(value).replace(r"\|", "|")
+    assignments: dict[str, list[str]] = {}
+    for match in S5_COMMAND_ASSIGNMENT_RE.finditer(command):
+        assignment_value = next(
+            (group for group in match.groups()[1:] if group is not None), ""
+        )
+        assignments.setdefault(match.group(1), []).append(assignment_value)
+
+    for match in S5_COMMAND_LOOP_RE.finditer(command):
+        assignments.setdefault(match.group(1), []).append(match.group(2).strip())
+
+    for match in S5_COMMAND_SHELL_VARIABLE_RE.finditer(command):
+        name = match.group(1) or match.group(2)
+        assigned_values = assignments.get(name, [])
+        if assigned_values:
+            if "SEED" in name.upper():
+                values = [
+                    item
+                    for assignment in assigned_values
+                    for item in assignment.split()
+                ]
+                if not values or any(
+                    re.fullmatch(r"-?\d+", item) is None for item in values
+                ):
+                    return True
+
+            continue
+
+        if "SEED" in name.upper():
+            return True
+
+        if (
+            name == "GPU"
+            or name.endswith("_GPU")
+            or name.endswith(S5_COMMAND_LOCAL_PATH_SUFFIXES)
+        ):
             continue
 
         return True
@@ -574,19 +630,9 @@ def training_docs(root: Path) -> list[Path]:
 
 def training_prose_without_tables(text: str) -> str:
     """Remove tables and fenced code before scanning reader-facing prose."""
-    prose_lines = []
-    in_fence = False
-    for line in text.splitlines():
-        if line.lstrip().startswith("```"):
-            in_fence = not in_fence
-            continue
-
-        if in_fence or line.lstrip().startswith("|"):
-            continue
-
-        prose_lines.append(line)
-
-    return "\n".join(prose_lines)
+    return "\n".join(
+        line for line in iter_unfenced_lines(text) if not line.lstrip().startswith("|")
+    )
 
 
 def prose_claim_violation(clauses: tuple[str, ...], requirement: str) -> str:
@@ -739,6 +785,7 @@ def complete_s5_evidence_violations(
     elif (
         not is_rerunnable_command(s5.command)
         or has_invalid_s5_command_placeholder(s5.command)
+        or has_invalid_s5_command_shell_variable(s5.command)
         or is_not_yet_marker(s5.result)
     ):
         reason = "stage evidence row has a placeholder command, artifact, or result"

@@ -458,6 +458,52 @@ def test_complete_s5_rejects_disallowed_command_placeholders(
     }
 
 
+@pytest.mark.parametrize(
+    ("command", "expected_invalid"),
+    [
+        ('uv run train full --seed="$SEED"', True),
+        (
+            "bash -c 'for SEED in 0 1 2; do uv run train full --seed=\"$SEED\"; done'",
+            False,
+        ),
+        (
+            "bash -c 'SEED=3; uv run train full --seed=\"$SEED\"'",
+            False,
+        ),
+        (
+            "bash -c 'ARM=package; uv run train full --seed=3 --arm=\"$ARM\"'",
+            False,
+        ),
+        ('uv run train full --seed=3 --output="$OUTPUT_DIR"', False),
+        ('uv run train full --seed=3 --arm="$ARM"', True),
+        ('uv run train full --seed=3 --commit="$SOURCE_COMMIT"', True),
+        ('uv run train full --seed=3 --extra="$UNKNOWN"', True),
+        (
+            'bash -c \'for SEED in 1 "$OTHER"; do uv run train full --seed="$SEED"; done\'',
+            True,
+        ),
+    ],
+)
+def test_complete_s5_shell_variables_need_assignment_or_machine_path_name(
+    tmp_path: Path, command: str, expected_invalid: bool
+) -> None:
+    table = complete_stage_evidence_table().replace(
+        "`uv run train full`", f"`{command}`"
+    )
+    write_training_md(
+        tmp_path,
+        "layout-dm",
+        f"## Reproduction Results\n\nPackage training reproduction is achieved with training-seed n=3.\n\n{table}",
+    )
+
+    if expected_invalid:
+        assert check_training_stage_evidence.current_entries(tmp_path) == {
+            "models/layout-dm/TRAINING.md\tS5\tstage evidence row has a placeholder command, artifact, or result"
+        }
+    else:
+        assert check_training_stage_evidence.current_entries(tmp_path) == set()
+
+
 def test_incomplete_s5_command_is_not_subject_to_placeholder_rule(
     tmp_path: Path,
 ) -> None:
@@ -689,13 +735,15 @@ Package training reproduction is achieved with training-seed n=3.
     )
 
     entries = check_training_stage_evidence.current_entries(tmp_path)
-    assert len(entries) == 1
-    entry = next(iter(entries))
-    assert entry.startswith(
-        "models/layout-dm/TRAINING.md\tS5\tS5 result claim requires a complete evidence row for this stage:"
+    expected = (
+        "models/layout-dm/TRAINING.md\tS5\tS5 result claim requires a complete "
+        "evidence row for this stage: # Training ## Reproduction Results Package "
+        "training reproduction is achieved with training-seed n=3 | # Training "
+        "## Reproduction Results Package training reproduction is achieved with "
+        'training-seed n=3. For unfinished work write "S5 is pending." or '
+        '"S5 is not claimed.".'
     )
-    assert "training-seed n=3." in entry
-    assert 'write "S5 is pending." or "S5 is not claimed."' in entry
+    assert entries == {expected}
 
 
 def test_non_s5_artifact_rules_are_unchanged(tmp_path: Path) -> None:
@@ -758,6 +806,29 @@ S5 verdict is accepted.
     assert check_training_stage_evidence.current_entries(tmp_path) == {
         "models/layout-dm/TRAINING.md\t*\tS5 result claim requires a Reproduction Results heading"
     }
+
+
+@pytest.mark.parametrize(
+    ("opening", "short_closing", "closing"),
+    [("~~~", "````", "~~~~"), ("````", "```", "`````")],
+)
+def test_s5_claim_inside_commonmark_fence_is_ignored(
+    opening: str, short_closing: str, closing: str
+) -> None:
+    text = (
+        "S5 is pending.\n"
+        f"{opening}text\n"
+        "S5 is complete with training-seed n=3.\n"
+        f"{short_closing}\n"
+        "Still fenced.\n"
+        f"{closing}\n"
+    )
+
+    prose = check_training_stage_evidence.training_prose_without_tables(text)
+
+    assert "S5 is pending." in prose
+    assert "S5 is complete with training-seed n=3." not in prose
+    assert not check_training_stage_evidence.has_s5_claim(prose)
 
 
 def test_s5_claim_with_complete_stage_evidence_passes(tmp_path: Path) -> None:

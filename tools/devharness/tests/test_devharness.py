@@ -209,3 +209,27 @@ three
         ("Second", ["two"]),
         ("Third", ["three"]),
     ]
+
+
+def test_markdown_fences_follow_commonmark_marker_length_rules() -> None:
+    text = """\
+before
+````python
+hidden backtick text
+```
+still hidden
+~~~~
+still hidden
+`````
+middle
+~~~text
+hidden tilde text
+~~
+still hidden
+````
+still hidden
+~~~~
+after
+"""
+
+    assert list(markdown.iter_unfenced_lines(text)) == ["before", "middle", "after"]
