@@ -183,7 +183,7 @@ The checker treats a Markdown table with a `Stage` column under a heading ending
 
 In a complete S5 `Command`, only `<gpu-index>`, `<gpu-id>`, `<your cache root>`, and `<your audit venv>` may stay blank. A choice list uses `<a|b>` with literal alternatives that contain no spaces or nested placeholders. Every training seed is written as a real value, including each seed in a multi-seed command. This lets readers rerun the same runs while leaving only machine-specific values blank.
 
-In a complete S5 `Command`, an unassigned shell variable may name only a GPU or local path: `GPU`, a name ending in `_GPU`, `_DIR`, `_ROOT`, `_VENV`, or `_TREE`. Assign other shell variables in the command. Assigned values must be nonempty; do not use command substitutions such as `$()` or backticks. Assign every seed variable real numeric values.
+In a complete S5 `Command`, an unassigned shell variable may name only a GPU or local path: `GPU`, a name ending in `_GPU`, `_DIR`, `_ROOT`, `_VENV`, or `_TREE`. Assign other shell variables in the command. Assigned values must be nonempty. The checker rejects assignment values containing `$(` or backticks ([checker implementation](../scripts/check_training_stage_evidence.py#L312)). Assign every seed variable real numeric values.
 
 Reviewers check that each evidence command produces the cited artifact and supports that stage's claim. A checker baseline records an existing gap; a passing check with that baseline does not establish missing stage evidence. Document an unavailable artifact or untracked helper as a replay limitation until its source or generation command is available. Keep historical measurements separate from evidence that authorizes a new run or a broader reproduction claim.
 
