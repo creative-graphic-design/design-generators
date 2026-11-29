@@ -255,8 +255,10 @@ def has_invalid_s5_command_placeholder(value: str) -> bool:
         placeholder = match.group(1)
         if placeholder in S5_COMMAND_BLANKS:
             continue
+
         if re.fullmatch(r"[^<>\s|]+(?:\|[^<>\s|]+)+", placeholder):
             continue
+
         return True
 
     return False
@@ -300,6 +302,7 @@ def artifact_path_exists_if_tracked(value: str, root: Path) -> bool:
     artifact = unquote_cell(value)
     if artifact.startswith(".cache/") or artifact.startswith(GITHUB_ARTIFACT_PREFIX):
         return True
+
     if not artifact.startswith(ARTIFACT_PREFIXES):
         return False
 
@@ -1233,7 +1236,7 @@ def checkpoint_gate_entries(root: Path) -> set[str]:
     for path in training_docs(root):
         text = path.read_text(encoding="utf-8")
         relative_path = path.relative_to(root).as_posix()
-        claimed = has_s5_claim(text)
+        claimed = has_s5_claim(training_prose_without_tables(text))
         signature_entry = f"{relative_path}\t{s5_record_signature(text)}"
         grandfathered_claim = claimed and signature_entry in grandfathered
         new_claim = claimed and not grandfathered_claim

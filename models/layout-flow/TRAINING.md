@@ -92,16 +92,14 @@ S5 is pending because seed application for the earlier runs was not recorded.
 
 ## Reproduction Results
 
-S5 is pending because seed application for the earlier runs was not recorded.
-
-Earlier RICO25 and PubLayNet runs reported training seeds `42975`, `42976`, and `42977`, epoch 1000, and evaluation seed `42975`. Seed application was not recorded, so these metrics do not count as S5.
+Earlier RICO25 and PubLayNet measurements below have no recorded seed application and do not count as S5. They reported training seeds `42975`, `42976`, and `42977`, epoch 1000, and evaluation seed `42975`. Seed application was not recorded, so these metrics do not count as S5.
 
 | Dataset   | System                  | Status                | Stat scope        |                FID |         Alignment |           Overlap |              mIoU | Loss evidence |
 | --------- | ----------------------- | --------------------- | ----------------- | -----------------: | ----------------: | ----------------: | ----------------: | ------------- |
-| RICO25    | original implementation | `earlier run, not S5` | training-seed n=3 |  6.3907 +/- 0.8031 | 0.2236 +/- 0.0163 | 0.5735 +/- 0.0365 | 0.5631 +/- 0.0200 | -             |
-| RICO25    | ours                    | `earlier run, not S5` | training-seed n=3 |  5.7111 +/- 0.7459 | 0.2359 +/- 0.0086 | 0.5730 +/- 0.0202 | 0.5562 +/- 0.0102 | -             |
-| PubLayNet | original implementation | `earlier run, not S5` | training-seed n=3 | 13.9420 +/- 2.4765 | 0.1219 +/- 0.0098 | 0.0390 +/- 0.0147 | 0.4229 +/- 0.0092 | -             |
-| PubLayNet | ours                    | `earlier run, not S5` | training-seed n=3 | 13.6507 +/- 1.1766 | 0.1160 +/- 0.0008 | 0.0363 +/- 0.0069 | 0.4151 +/- 0.0014 | -             |
+| RICO25    | original implementation | not-yet-run (earlier runs do not count as S5) | training-seed n=3 |  6.3907 +/- 0.8031 | 0.2236 +/- 0.0163 | 0.5735 +/- 0.0365 | 0.5631 +/- 0.0200 | -             |
+| RICO25    | ours                    | not-yet-run (earlier runs do not count as S5) | training-seed n=3 |  5.7111 +/- 0.7459 | 0.2359 +/- 0.0086 | 0.5730 +/- 0.0202 | 0.5562 +/- 0.0102 | -             |
+| PubLayNet | original implementation | not-yet-run (earlier runs do not count as S5) | training-seed n=3 | 13.9420 +/- 2.4765 | 0.1219 +/- 0.0098 | 0.0390 +/- 0.0147 | 0.4229 +/- 0.0092 | -             |
+| PubLayNet | ours                    | not-yet-run (earlier runs do not count as S5) | training-seed n=3 | 13.6507 +/- 1.1766 | 0.1160 +/- 0.0008 | 0.0363 +/- 0.0069 | 0.4151 +/- 0.0014 | -             |
 
 ### Authors' Released-Checkpoint Reference
 

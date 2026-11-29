@@ -419,6 +419,17 @@ def test_complete_s5_accepts_allowed_command_placeholders(
     assert check_training_stage_evidence.current_entries(tmp_path) == set()
 
 
+def test_checkpoint_gate_ignores_claim_patterns_inside_evidence_tables(
+    tmp_path: Path,
+) -> None:
+    table = stage_evidence_table_with_s5_changes(
+        status="pending", artifact="pending", result="Pending: awaiting the rerun."
+    ).replace("Pending: awaiting the rerun.", "training-seed n=3 was accepted.")
+    write_training_md(tmp_path, "layout-dm", table)
+
+    assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == set()
+
+
 @pytest.mark.parametrize(
     "placeholder",
     [
@@ -456,7 +467,7 @@ def test_incomplete_s5_command_is_not_subject_to_placeholder_rule(
     write_training_md(
         tmp_path,
         "layout-dm",
-        f"## Reproduction Results\n\nPackage training reproduction is achieved with training-seed n=3.\n\n{table}",
+        f"## Reproduction Results\n\nS5 is pending.\n\n{table}",
     )
 
     assert check_training_stage_evidence.current_entries(tmp_path) == set()
@@ -475,7 +486,7 @@ def test_condition_specific_stage_evidence_heading_is_parsed(
     )
 
     assert check_training_stage_evidence.parse_stage_evidence_sections(
-        (tmp_path / "models/layout-dm/TRAINING.md").read_text(encoding="utf-8")
+        (tmp_path / "models" / "layout-dm" / "TRAINING.md").read_text(encoding="utf-8")
     )
     assert check_training_stage_evidence.current_entries(tmp_path) == set()
 
@@ -1475,7 +1486,9 @@ def test_pre_rule_full_run_checkpoint_rejects_missing_source_commit(
         if part.startswith("source_commit=")
     )
     path.write_text(
-        original.replace(f"source_commit={source_commit}", "source commit not recorded"),
+        original.replace(
+            f"source_commit={source_commit}", "source commit not recorded"
+        ),
         encoding="utf-8",
     )
 
