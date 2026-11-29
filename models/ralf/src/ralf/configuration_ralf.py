@@ -1,6 +1,8 @@
 """Configuration for RALF checkpoints."""
 
+import os
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Final, Literal, cast
 
 from transformers import PretrainedConfig
@@ -59,6 +61,14 @@ GEOMETRY_KEYS: Final[tuple[RalfGeometryKey, ...]] = (
     "width",
     "height",
 )
+
+
+def _ralf_cache_path(relative_parts: Sequence[str]) -> str | None:
+    cache_root = os.environ.get("RALF_CACHE_DIR")
+    if not cache_root:
+        return None
+
+    return str(Path(cache_root).joinpath(*relative_parts))
 
 
 class RalfConfig(PretrainedConfig):
@@ -142,6 +152,22 @@ class RalfConfig(PretrainedConfig):
         **kwargs: str | int | float | bool | None,
     ) -> None:
         """Initialize configuration values."""
+        cache_dataset_name = "cgl" if dataset_name.startswith("cgl") else "pku"
+        if resnet_weights_path is None:
+            resnet_weights_path = _ralf_cache_path(
+                ("PRECOMPUTED_WEIGHT_DIR", "resnet50_a1_0-14fe96d1.pth")
+            )
+
+        if fidnet_weights_path is None:
+            fidnet_weights_path = _ralf_cache_path(
+                (
+                    "PRECOMPUTED_WEIGHT_DIR",
+                    "fidnet",
+                    cache_dataset_name,
+                    "model_best.pth.tar",
+                )
+            )
+
         labels = (
             id2label_for_dataset(dataset_name)
             if id2label is None

@@ -9,6 +9,7 @@ from typing import TypedDict, cast
 
 import pytest
 import torch
+import yaml
 from jaxtyping import Shaped
 from PIL import Image
 
@@ -64,6 +65,135 @@ def _sample(
         "width": [0.25],
         "height": [0.25],
     }
+
+
+def test_training_cache_paths_resolve_from_ralf_cache_dir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cache_dir = tmp_path / "cache"
+    monkeypatch.setenv("RALF_CACHE_DIR", str(cache_dir))
+    monkeypatch.setenv("RALF_DATA_ROOT", str(cache_dir / "dataset"))
+
+    config = RalfConfig(dataset_name="cgl")
+    data = RalfDataModule(config=config)
+
+    assert config.resnet_weights_path == str(
+        cache_dir / "PRECOMPUTED_WEIGHT_DIR" / "resnet50_a1_0-14fe96d1.pth"
+    )
+    assert config.fidnet_weights_path == str(
+        cache_dir / "PRECOMPUTED_WEIGHT_DIR" / "fidnet" / "cgl" / "model_best.pth.tar"
+    )
+    assert data.data_root == str(cache_dir / "dataset")
+    assert data.retrieval_index_path == str(
+        cache_dir
+        / "PRECOMPUTED_WEIGHT_DIR"
+        / "retrieval_indexes"
+        / "cgl_train_dreamsim_wo_head_table_between_dataset_indexes_top_k32.pt"
+    )
+    assert data.validation_retrieval_index_path == str(
+        cache_dir
+        / "PRECOMPUTED_WEIGHT_DIR"
+        / "retrieval_indexes"
+        / "cgl_val_dreamsim_wo_head_table_between_dataset_indexes_top_k32.pt"
+    )
+
+
+def test_explicit_training_cache_paths_override_ralf_cache_dir(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("RALF_CACHE_DIR", "/unused/cache")
+    config = RalfConfig(
+        resnet_weights_path="explicit-resnet.pth",
+        fidnet_weights_path="explicit-fidnet.pth",
+    )
+
+    data = RalfDataModule(
+        config=config,
+        retrieval_index_path="explicit-train.pt",
+        validation_retrieval_index_path="explicit-validation.pt",
+    )
+
+    assert config.resnet_weights_path == "explicit-resnet.pth"
+    assert config.fidnet_weights_path == "explicit-fidnet.pth"
+    assert data.retrieval_index_path == "explicit-train.pt"
+    assert data.validation_retrieval_index_path == "explicit-validation.pt"
+
+
+def test_training_cache_paths_require_ralf_cache_dir(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("RALF_CACHE_DIR", raising=False)
+
+    with pytest.raises(ValueError, match="RALF_CACHE_DIR"):
+        RalfDataModule(config=_small_config())
+
+
+def test_cgl_label_s5_config_matches_the_recorded_recipe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("RALF_CACHE_DIR", raising=False)
+    config_path = (
+        Path(__file__).parents[1] / "configs" / "training" / "cgl-label-s5.yaml"
+    )
+    config = cast(dict[str, object], yaml.safe_load(config_path.read_text()))
+    trainer = cast(dict[str, object], config["trainer"])
+    model = cast(dict[str, object], config["model"])
+    model_args = cast(dict[str, object], model["init_args"])
+    model_config = cast(dict[str, object], model_args["config"])
+    model_config_args = cast(dict[str, object], model_config["init_args"])
+    data = cast(dict[str, object], config["data"])
+    data_args = cast(dict[str, object], data["init_args"])
+    data_config = cast(dict[str, object], data_args["config"])
+    data_config_args = cast(dict[str, object], data_config["init_args"])
+
+    assert config["seed_everything"] == 1
+    assert trainer["max_epochs"] == 50
+    assert trainer["gradient_clip_val"] == 0.1
+    assert trainer["deterministic"] == "warn"
+    assert trainer["log_every_n_steps"] == 1
+    assert model_config_args["dataset_name"] == "cgl"
+    assert model_config_args["task"] == "label"
+    assert model_config_args["resnet_weights_path"] is None
+    assert model_config_args["fidnet_weights_path"] is None
+    assert model_args["learning_rate"] == 0.0001
+    assert model_args["weight_decay"] == 0.0001
+    assert model_args["clip_max_norm"] == 0.1
+    assert model_args["epochs"] == 50
+    assert model_args["scheduler"] == "multi_step"
+    assert model_args["scheduler_milestones"] == [0.7]
+    assert model_args["condition_type"] == "label"
+    assert data_config_args["dataset_name"] == "cgl"
+    assert data_config_args["resnet_weights_path"] is None
+    assert data_config_args["fidnet_weights_path"] is None
+    assert data_args["data_root"] is None
+    assert data_args["retrieval_index_path"] is None
+    assert data_args["validation_retrieval_index_path"] is None
+    assert data_args["batch_size"] == 32
+    assert data_args["num_workers"] == 4
+
+    training_module = RalfTrainingModule(
+        config=_small_config(),
+        learning_rate=cast(float, model_args["learning_rate"]),
+        weight_decay=cast(float, model_args["weight_decay"]),
+        clip_max_norm=cast(float, model_args["clip_max_norm"]),
+        epochs=cast(int, model_args["epochs"]),
+        scheduler=cast(str, model_args["scheduler"]),
+        scheduler_milestones=tuple(
+            cast(list[float], model_args["scheduler_milestones"])
+        ),
+        condition_type=cast(str, model_args["condition_type"]),
+    )
+    optimizer_config = cast(dict[str, object], training_module.configure_optimizers())
+    optimizer = cast(torch.optim.AdamW, optimizer_config["optimizer"])
+    scheduler = cast(
+        torch.optim.lr_scheduler.MultiStepLR, optimizer_config["lr_scheduler"]
+    )
+
+    assert isinstance(optimizer, torch.optim.AdamW)
+    assert optimizer.defaults["lr"] == 0.0001
+    assert any(group["weight_decay"] == 0.0001 for group in optimizer.param_groups)
+    assert scheduler.milestones == {35: 1}
+    assert training_module.clip_max_norm == 0.1
 
 
 def test_package_declares_runtime_jaxtyping_dependency() -> None:

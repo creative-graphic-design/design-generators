@@ -60,10 +60,11 @@ The accepted CGL stream uses the transforms `image`, `sort_label`, and `sort_lex
 
 Training configs live under `models/ralf/configs/training`.
 
-| Config     | Dataset | Seed mode                              | Purpose                                         |
-| ---------- | ------- | -------------------------------------- | ----------------------------------------------- |
-| `cgl.yaml` | CGL     | fixed seed, deterministic warning mode | Package-local Lightning training and CGL parity |
-| `pku.yaml` | PKU     | fixed seed, deterministic warning mode | Package-local training and PKU parity           |
+| Config              | Dataset | Seed mode                              | Purpose                                         |
+| ------------------- | ------- | -------------------------------------- | ----------------------------------------------- |
+| `cgl.yaml`          | CGL     | fixed seed, deterministic warning mode | Package-local Lightning training and CGL parity |
+| `cgl-label-s5.yaml` | CGL     | fixed seed, deterministic warning mode | Full-run label-conditioned S5 configuration     |
+| `pku.yaml`          | PKU     | fixed seed, deterministic warning mode | Package-local training and PKU parity           |
 
 ## CGL unconditional training
 
