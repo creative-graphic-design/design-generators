@@ -204,10 +204,19 @@ def test_condition_type_maps_canonical_conditions_to_vendor_tasks() -> None:
     assert _condition_type("relation") == ("relation", "relation")
 
 
-def test_completion_condition_matches_vendor_partial_preprocessor() -> None:
+def test_completion_condition_matches_vendor_partial_preprocessor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from training_reference import require_vendor
 
-    require_vendor(Path(os.environ["RALF_CACHE_DIR"]))
+    monkeypatch.setenv("PARITY_REQUIRE", "1")
+    cache_dir = Path(
+        os.environ.get(
+            "RALF_CACHE_DIR",
+            str(Path(__file__).parents[4] / ".cache" / "ralf" / "cache"),
+        )
+    )
+    require_vendor(cache_dir)
     from datasets import ClassLabel, Features, Sequence as DatasetSequence, Value
     from image2layout.train.helpers.layout_tokenizer import LayoutSequenceTokenizer
     from image2layout.train.helpers.task import get_condition

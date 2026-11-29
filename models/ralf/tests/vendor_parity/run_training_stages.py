@@ -292,10 +292,23 @@ def _parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--cache-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--device",
+        choices=("cuda", "cpu"),
+        default="cuda",
+        help=(
+            "CPU is for loader-stream checks and CPU smokes; CPU runs are not "
+            "evidence. Stage evidence must use the device recorded in "
+            "TRAINING.md. "
+            "Default: cuda."
+        ),
+    )
     parser.add_argument("--steps", type=int, default=None)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--seed", type=int, default=1)
     args = parser.parse_args()
+    if not args.cache_dir.is_absolute():
+        parser.error("--cache-dir must be absolute")
     args.stage = RalfTrainingStage[args.stage.lower()]
     return args
 
@@ -411,9 +424,10 @@ def _load_context(
     ):
         if not path.exists():
             raise FileNotFoundError(f"required RALF parity asset is missing: {path}")
+    data_root = _data_root(args.cache_dir)
     data = RalfDataModule(
         config=config,
-        data_root=str(args.cache_dir / "dataset"),
+        data_root=str(data_root),
         retrieval_index_path=str(train_index),
         validation_retrieval_index_path=str(val_index),
         batch_size=args.batch_size,
@@ -446,6 +460,15 @@ def _load_context(
             "relationship_table": relationship_table,
         },
     )
+
+
+def _data_root(cache_dir: Path) -> Path:
+    value = os.environ.get("RALF_DATA_ROOT")
+    data_root = Path(value) if value is not None else cache_dir / "dataset"
+    if not data_root.is_absolute():
+        raise ValueError("RALF_DATA_ROOT must be absolute")
+
+    return data_root
 
 
 def _recipe_epochs(
@@ -530,10 +553,20 @@ def _build_vendor_scheduler(
     )
 
 
-def _device() -> torch.device:
+def _device(requested: str, stage: RalfTrainingStage) -> torch.device:
+    if requested == "cpu":
+        if stage is not RalfTrainingStage.s4:
+            raise RuntimeError("CPU is supported only for the loader-stream check")
+
+        return torch.device("cpu")
+
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA is required for RALF training parity")
     return torch.device("cuda")
+
+
+def _gate_eligible(device: torch.device) -> bool:
+    return device.type == "cuda"
 
 
 def _move_batch(batch: RalfTrainingBatch, device: torch.device) -> RalfTrainingBatch:
@@ -1495,6 +1528,7 @@ class RalfS3TraceCallback(Callback):
         )
         self.memory_sample_started_at = time.monotonic()
         self.memory_sample_last_at = 0.0
+        self.cuda_enabled = False
         if self.memory_samples_path is not None:
             self.memory_samples_path.parent.mkdir(parents=True, exist_ok=True)
             if not self.memory_samples_path.exists():
@@ -1536,20 +1570,21 @@ class RalfS3TraceCallback(Callback):
             return
 
         nvidia_smi_memory_used_mib = ""
-        completed = subprocess.run(
-            [
-                "nvidia-smi",
-                "--query-gpu=memory.used",
-                "--format=csv,noheader,nounits",
-                "-i",
-                "0",
-            ],
-            capture_output=True,
-            check=False,
-            text=True,
-        )
-        if completed.returncode == 0:
-            nvidia_smi_memory_used_mib = completed.stdout.strip()
+        if self.cuda_enabled:
+            completed = subprocess.run(
+                [
+                    "nvidia-smi",
+                    "--query-gpu=memory.used",
+                    "--format=csv,noheader,nounits",
+                    "-i",
+                    "0",
+                ],
+                capture_output=True,
+                check=False,
+                text=True,
+            )
+            if completed.returncode == 0:
+                nvidia_smi_memory_used_mib = completed.stdout.strip()
 
         with self.memory_samples_path.open("a", newline="") as handle:
             csv.DictWriter(
@@ -1574,10 +1609,18 @@ class RalfS3TraceCallback(Callback):
                     "epoch": epoch,
                     "batch_idx": batch_idx,
                     "optimizer_step": optimizer_step,
-                    "memory_allocated_bytes": int(torch.cuda.memory_allocated()),
-                    "memory_reserved_bytes": int(torch.cuda.memory_reserved()),
-                    "max_memory_allocated_bytes": int(
-                        torch.cuda.max_memory_allocated()
+                    "memory_allocated_bytes": (
+                        int(torch.cuda.memory_allocated())
+                        if self.cuda_enabled
+                        else None
+                    ),
+                    "memory_reserved_bytes": (
+                        int(torch.cuda.memory_reserved()) if self.cuda_enabled else None
+                    ),
+                    "max_memory_allocated_bytes": (
+                        int(torch.cuda.max_memory_allocated())
+                        if self.cuda_enabled
+                        else None
                     ),
                     "nvidia_smi_memory_used_mib": nvidia_smi_memory_used_mib,
                 }
@@ -1641,7 +1684,10 @@ class RalfS3TraceCallback(Callback):
                 "first divergence at S3.deterministic_warn_only; "
                 "PyTorch deterministic algorithms are not configured for warning mode"
             )
-        torch.cuda.reset_peak_memory_stats()
+        self.cuda_enabled = ralf_module.device.type == "cuda"
+        if self.cuda_enabled:
+            torch.cuda.reset_peak_memory_stats()
+
         package_rng = capture_rng_state()
         torch.backends.cudnn.deterministic = True
         torch.backends.cudnn.benchmark = False
@@ -2055,8 +2101,10 @@ class RalfS3TraceCallback(Callback):
                         self.state_sync_copy_integrity_records
                     ),
                     "first_divergence": self.first_divergence,
-                    "peak_memory_allocated_bytes": int(
-                        torch.cuda.max_memory_allocated()
+                    "peak_memory_allocated_bytes": (
+                        int(torch.cuda.max_memory_allocated())
+                        if self.cuda_enabled
+                        else None
                     ),
                 },
                 indent=2,
@@ -2099,7 +2147,9 @@ class RalfS3TraceCallback(Callback):
             }
         )
         gc.collect()
-        torch.cuda.empty_cache()
+        if self.cuda_enabled:
+            torch.cuda.empty_cache()
+
         self._record_memory_sample(
             epoch=trainer.current_epoch,
             batch_idx=-1,
@@ -2220,7 +2270,9 @@ class RalfS3TraceCallback(Callback):
             "final_scheduler_outputs": final_scheduler_outputs,
             "logging": self.logging_trace,
             "state_sync_copy_integrity": self.state_sync_copy_integrity_records,
-            "peak_memory_allocated_bytes": int(torch.cuda.max_memory_allocated()),
+            "peak_memory_allocated_bytes": (
+                int(torch.cuda.max_memory_allocated()) if self.cuda_enabled else None
+            ),
             "checkpoint": {
                 "best_model_path": best_path.as_posix(),
                 "last_model_path": last_path.as_posix(),
@@ -3025,7 +3077,7 @@ def _s4(
     )
 
     data_cfg = get_mock_train_cfg(
-        config.max_seq_length, str(args.cache_dir / "dataset" / dataset_dir)
+        config.max_seq_length, str(_data_root(args.cache_dir) / dataset_dir)
     )
     vendor_dataset, vendor_features = vendor_get_dataset(
         dataset_cfg=data_cfg.dataset,
@@ -3384,7 +3436,7 @@ def main() -> int:
     if os.environ.get("PARITY_REQUIRE") != "1":
         raise RuntimeError("PARITY_REQUIRE=1 is required; refusing an all-skip result")
     source_gate = _source_gate_metadata()
-    device = _device()
+    device = _device(args.device, args.stage)
     config, data, context = _load_context(args)
     if args.stage is RalfTrainingStage.s0:
         result = _s0(args, config, data, context, device)
@@ -3411,15 +3463,20 @@ def main() -> int:
             "condition": args.condition,
             "command": " ".join(sys.argv),
             "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"),
-            "gpu_name": torch.cuda.get_device_name(device),
+            "device": str(device),
+            "gate_eligible": _gate_eligible(device),
+            "gpu_name": torch.cuda.get_device_name(device)
+            if device.type == "cuda"
+            else None,
             "torch_version": torch.__version__,
             "runtime_environment": {
                 "python": sys.executable,
-                "cuda_runtime": torch.version.cuda,
+                "cuda_runtime": torch.version.cuda if device.type == "cuda" else None,
                 "pytorch_cuda_alloc_conf": os.environ.get("PYTORCH_CUDA_ALLOC_CONF"),
             },
             "source_gate": source_gate,
             "cache_dir": str(args.cache_dir),
+            "data_root": str(_data_root(args.cache_dir)),
             "ralf_file": str(Path(ralf.__file__).resolve()),
             "package_commit": subprocess.check_output(
                 ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
