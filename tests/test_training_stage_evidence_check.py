@@ -1343,6 +1343,20 @@ def test_supplemental_stage_table_rejects_invalid_status_value(tmp_path: Path) -
     }
 
 
+def test_stage_status_only_table_cannot_claim_complete_s5(tmp_path: Path) -> None:
+    write_training_md(
+        tmp_path,
+        "layout-dm",
+        "## Reproduction Results\n\nS5 evidence is described below.\n\n"
+        "### PKU Stage Evidence\n\n"
+        "| Stage | Status |\n| ----- | ------ |\n| S5 | complete |\n",
+    )
+
+    assert check_training_stage_evidence.current_entries(tmp_path) == {
+        "models/layout-dm/TRAINING.md\tS5\tcomplete S5 row requires Command, Artifact, and Result columns"
+    }
+
+
 def test_pipe_prefixed_prose_claim_is_not_removed_as_a_table() -> None:
     claim = "| S5 reproduction is complete."
 

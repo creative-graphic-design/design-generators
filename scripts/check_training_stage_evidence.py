@@ -935,6 +935,16 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
                         "stage evidence status must be pending, in-progress, or complete",
                     )
                 )
+            elif stage == "S5" and normalize_value(status) == "complete":
+                required_s5_headers = {"command", "artifact", "result"}
+                if not required_s5_headers.issubset(headers):
+                    violations.append(
+                        StageEvidenceViolation(
+                            relative_path,
+                            "S5",
+                            "complete S5 row requires Command, Artifact, and Result columns",
+                        )
+                    )
 
     prose = training_prose_without_tables(text)
     prose_has_s5_claim = has_s5_claim(prose)
