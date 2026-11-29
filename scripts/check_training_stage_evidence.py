@@ -15,6 +15,7 @@ import subprocess
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 import yaml
 from devharness.baselines import (
@@ -47,7 +48,7 @@ S5_COMMAND_LOOP_RE = re.compile(
     r"\bfor\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\s+([^;]+);\s*do\b"
 )
 S5_COMMAND_ASSIGNMENT_RE = re.compile(
-    r"(?:^|[;\s'\"])(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(?:'([^']*)'|\"([^\"]*)\"|([^\s;&]+))"
+    r"""(?:^|[;\s'\"])(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(?:'([^']*)'|"([^"]*)"|([^\s;&'\"]+))"""
 )
 S5_COMMAND_LOCAL_PATH_SUFFIXES = ("_DIR", "_ROOT", "_VENV", "_TREE")
 MISSING_SECTION_STAGE = "*"
@@ -239,14 +240,25 @@ def is_artifact_path(value: str) -> bool:
         normalized in PENDING_VALUES
         or " " in artifact
         or has_unresolved_placeholder(artifact)
-        or ".." in artifact.split("/")
+        or has_artifact_path_traversal(artifact)
     ):
         return False
-    if ".." in Path(artifact).parts or artifact.endswith("/TRAINING.md"):
+    if artifact.endswith("/TRAINING.md"):
         return False
     return artifact.startswith(ARTIFACT_PREFIXES) or artifact.startswith(
         GITHUB_ARTIFACT_PREFIX
     )
+
+
+def has_artifact_path_traversal(value: str) -> bool:
+    """Return whether a repository or GitHub artifact path traverses upward."""
+    path = urlsplit(value).path if value.startswith(GITHUB_ARTIFACT_PREFIX) else value
+    while True:
+        decoded_path = unquote(path)
+        if decoded_path == path:
+            return ".." in path.split("/")
+
+        path = decoded_path
 
 
 def has_unresolved_placeholder(value: str) -> bool:
@@ -278,28 +290,32 @@ def has_invalid_s5_command_placeholder(value: str) -> bool:
 def has_invalid_s5_command_shell_variable(value: str) -> bool:
     """Return whether a shell variable is neither assigned nor machine-specific."""
     command = unquote_cell(value).replace(r"\|", "|")
-    assignments: dict[str, list[str]] = {}
+    assignments: dict[str, list[tuple[int, list[str]]]] = {}
     for match in S5_COMMAND_ASSIGNMENT_RE.finditer(command):
         assignment_value = next(
             (group for group in match.groups()[1:] if group is not None), ""
         )
-        assignments.setdefault(match.group(1), []).append(assignment_value)
+        assignments.setdefault(match.group(1), []).append(
+            (match.end(), [assignment_value])
+        )
 
     for match in S5_COMMAND_LOOP_RE.finditer(command):
-        assignments.setdefault(match.group(1), []).append(match.group(2).strip())
+        assignments.setdefault(match.group(1), []).append(
+            (match.end(), match.group(2).split())
+        )
 
     for match in S5_COMMAND_SHELL_VARIABLE_RE.finditer(command):
         name = match.group(1) or match.group(2)
-        assigned_values = assignments.get(name, [])
-        if assigned_values:
+        preceding_assignments = [
+            assignment
+            for assignment in assignments.get(name, [])
+            if assignment[0] <= match.start()
+        ]
+        if preceding_assignments:
+            assigned_values = max(preceding_assignments, key=lambda item: item[0])[1]
             if "SEED" in name.upper():
-                values = [
-                    item
-                    for assignment in assigned_values
-                    for item in assignment.split()
-                ]
-                if not values or any(
-                    re.fullmatch(r"-?\d+", item) is None for item in values
+                if not assigned_values or any(
+                    re.fullmatch(r"-?\d+", item) is None for item in assigned_values
                 ):
                     return True
 

@@ -471,6 +471,10 @@ def test_complete_s5_rejects_disallowed_command_placeholders(
             False,
         ),
         (
+            "bash -c 'uv run train full --seed=\"$SEED\"; SEED=3; :'",
+            True,
+        ),
+        (
             "bash -c 'ARM=package; uv run train full --seed=3 --arm=\"$ARM\"'",
             False,
         ),
@@ -502,6 +506,19 @@ def test_complete_s5_shell_variables_need_assignment_or_machine_path_name(
         }
     else:
         assert check_training_stage_evidence.current_entries(tmp_path) == set()
+
+
+def test_complete_s5_does_not_infer_missing_model_specific_seed_flag(
+    tmp_path: Path,
+) -> None:
+    write_training_md(
+        tmp_path,
+        "layout-dm",
+        "## Reproduction Results\n\nPackage reproduction is accepted.\n\n"
+        + complete_stage_evidence_table(),
+    )
+
+    assert check_training_stage_evidence.current_entries(tmp_path) == set()
 
 
 def test_incomplete_s5_command_is_not_subject_to_placeholder_rule(
@@ -996,6 +1013,8 @@ def test_artifact_path_allows_project_github_urls() -> None:
         "../outside/trace.json",
         "models/layout-dm/TRAINING.md",
         ".cache/pkg/../trace.json",
+        "https://github.com/creative-graphic-design/design-generators/blob/main/models/pkg/%2e%2e/other/manifest.json",
+        "https://github.com/creative-graphic-design/design-generators/blob/main/models/pkg/%252e%252e/other/manifest.json",
     ],
 )
 def test_artifact_path_rejects_traversal_and_self_reference(artifact: str) -> None:
