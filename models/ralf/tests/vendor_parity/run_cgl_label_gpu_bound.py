@@ -107,6 +107,18 @@ def _process_group_exists(process_group: int) -> bool:
     return True
 
 
+def _child_environment(gpu_index: int | None, *, cpu_smoke: bool) -> dict[str, str]:
+    environment = os.environ.copy()
+    if cpu_smoke:
+        environment["CUDA_VISIBLE_DEVICES"] = ""
+    elif gpu_index is None:
+        raise ValueError("a production probe requires a GPU index")
+    else:
+        environment["CUDA_VISIBLE_DEVICES"] = str(gpu_index)
+
+    return environment
+
+
 def _run(
     command: list[str],
     *,
@@ -116,7 +128,7 @@ def _run(
     data_root: Path | None,
     cpu_smoke: bool,
 ) -> dict[str, object]:
-    environment = os.environ.copy()
+    environment = _child_environment(gpu_index, cpu_smoke=cpu_smoke)
     process = subprocess.Popen(
         command,
         cwd=ROOT,
@@ -188,6 +200,7 @@ def _run(
         "gate_eligible": not cpu_smoke,
         "duration_seconds": duration,
         "gpu_index": gpu_index,
+        "child_cuda_visible_devices": environment.get("CUDA_VISIBLE_DEVICES"),
         "data_root": None if data_root is None else str(data_root),
         "sample_count": len(rows),
         "process_sample_count": sum(len(samples) for _, samples in rows),

@@ -315,6 +315,19 @@ def test_gpu_bound_cpu_smoke_reaps_child_and_writes_samples(tmp_path: Path) -> N
     assert str(result["child_pid"]) in {row["process_pid"] for row in telemetry}
 
 
+def test_gpu_sampler_binds_training_to_the_sampled_device(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runner = _load("ralf_gpu_bound_environment", RUNNERS / "run_cgl_label_gpu_bound.py")
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "91")
+
+    production_environment = runner._child_environment(4, cpu_smoke=False)
+    smoke_environment = runner._child_environment(None, cpu_smoke=True)
+
+    assert production_environment["CUDA_VISIBLE_DEVICES"] == "4"
+    assert smoke_environment["CUDA_VISIBLE_DEVICES"] == ""
+
+
 def test_stage_device_policy_limits_cpu_to_s4_and_marks_it_non_evidence(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
