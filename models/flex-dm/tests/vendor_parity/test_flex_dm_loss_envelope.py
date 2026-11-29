@@ -315,14 +315,94 @@ def test_package_launcher_uses_locked_workspace_training_extra(
     assert options == {"cwd": tmp_path, "check": True}
 
 
-def test_analysis_builds_full_artifact_from_synthetic_runs(
-    monkeypatch, tmp_path
-) -> None:
-    test_dir = Path(__file__).parent
-    monkeypatch.syspath_prepend(str(test_dir))
-    analyzer = run_path(str(test_dir / "analyze_flex_dm_loss_envelope.py"))
+def _git_output(repo_root: Path, *arguments: str) -> str:
+    result = subprocess.run(
+        ["git", *arguments],
+        cwd=repo_root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout.strip()
+
+
+def _synthetic_source_repo(tmp_path: Path) -> tuple[Path, str, str]:
+    repo_root = tmp_path / "source"
+    repo_root.mkdir()
+    source_files = {
+        repo_root / "vendor" / "flex-dm" / "reference.py": "ORIGINAL = 1\n",
+        repo_root
+        / "models"
+        / "flex-dm"
+        / "tests"
+        / "vendor_parity"
+        / "run_flex_dm_loss_stream.py": "RUNNER = 1\n",
+        repo_root
+        / "models"
+        / "flex-dm"
+        / "tests"
+        / "vendor_parity"
+        / "training_reference.py": "REFERENCE = 1\n",
+        repo_root
+        / "models"
+        / "flex-dm"
+        / "tests"
+        / "vendor_parity"
+        / "capture_flex_dm_training_s4.py": "CAPTURE = 1\n",
+        repo_root
+        / "models"
+        / "flex-dm"
+        / "src"
+        / "flex_dm"
+        / "model.py": "MODEL = 1\n",
+        repo_root
+        / "models"
+        / "flex-dm"
+        / "configs"
+        / "training"
+        / "flex_dm_crello.yaml": "CONFIG = 1\n",
+    }
+    for path, content in source_files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+    subprocess.run(["git", "init", "-q"], cwd=repo_root, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=repo_root, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "test@example.invalid"],
+        cwd=repo_root,
+        check=True,
+    )
+    subprocess.run(["git", "add", "--all"], cwd=repo_root, check=True)
+    subprocess.run(
+        ["git", "commit", "-m", "Create protected execution surfaces"],
+        cwd=repo_root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    original_head = _git_output(repo_root, "rev-parse", "HEAD")
+
+    (repo_root / "notes.txt").write_text("unprotected change\n", encoding="utf-8")
+    subprocess.run(["git", "add", "notes.txt"], cwd=repo_root, check=True)
+    subprocess.run(
+        ["git", "commit", "-m", "Change an unprotected file"],
+        cwd=repo_root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    package_head = _git_output(repo_root, "rev-parse", "HEAD")
+    return repo_root, original_head, package_head
+
+
+def _write_synthetic_analysis_runs(
+    repo_root: Path,
+    runs_root: Path,
+    original_head: str,
+    package_head: str,
+) -> tuple[dict[str, int], dict[str, dict[str, object]]]:
     counts = _helpers()["required_counts"]("crello")
-    root = tmp_path / "runs"
     ids_payload = "{}\n" * counts["updates"]
     ids_digest = hashlib.sha256(ids_payload.encode()).hexdigest()
     wiring = {
@@ -339,16 +419,10 @@ def test_analysis_builds_full_artifact_from_synthetic_runs(
             "scheduler": "none",
         },
     }
-    analyzer_globals = analyzer["_analyze_dataset"].__globals__
-    monkeypatch.setitem(
-        analyzer_globals,
-        "_read_original_epoch_losses",
-        lambda log_dir, expected: ([0.0] * expected, list(range(expected))),
-    )
 
-    for system in ("original", "package"):
+    for system, head in (("original", original_head), ("package", package_head)):
         for seed in (0, 1, 2):
-            run_dir = root / "crello" / system / f"seed-{seed}"
+            run_dir = runs_root / "crello" / system / f"seed-{seed}"
             run_dir.mkdir(parents=True)
             (run_dir / "update-sample-ids.jsonl").write_text(
                 ids_payload, encoding="utf-8"
@@ -363,9 +437,18 @@ def test_analysis_builds_full_artifact_from_synthetic_runs(
                 "updates": counts["updates"],
                 "recorded_update_count": counts["updates"],
                 "required_counts": counts,
-                "git_top_level": str(tmp_path),
-                "git_head_sha": "a" * 40,
-                "package_module_paths": {"flex_dm": str(tmp_path / "flex_dm.py")},
+                "git_top_level": str(repo_root),
+                "git_head_sha": head,
+                "package_module_paths": {
+                    "flex_dm": str(
+                        repo_root
+                        / "models"
+                        / "flex-dm"
+                        / "src"
+                        / "flex_dm"
+                        / "model.py"
+                    )
+                },
                 "update_sample_ids_sha256": ids_digest,
                 "s4_stream_sha256": f"{seed:064x}",
                 "production_wiring": wiring[system],
@@ -394,6 +477,29 @@ def test_analysis_builds_full_artifact_from_synthetic_runs(
                 json.dumps(manifest), encoding="utf-8"
             )
 
+    return counts, wiring
+
+
+def test_analysis_builds_full_artifact_from_synthetic_runs(
+    monkeypatch, tmp_path
+) -> None:
+    test_dir = Path(__file__).parent
+    monkeypatch.syspath_prepend(str(test_dir))
+    analyzer = run_path(str(test_dir / "analyze_flex_dm_loss_envelope.py"))
+    repo_root, original_head, package_head = _synthetic_source_repo(tmp_path)
+    root = tmp_path / "runs"
+    counts, wiring = _write_synthetic_analysis_runs(
+        repo_root, root, original_head, package_head
+    )
+    analyzer_globals = analyzer["_analyze_dataset"].__globals__
+    monkeypatch.setitem(analyzer_globals, "_REPO_ROOT", repo_root)
+    monkeypatch.setitem(
+        analyzer_globals,
+        "_read_original_epoch_losses",
+        lambda log_dir, expected: ([0.0] * expected, list(range(expected))),
+    )
+
+    analysis_head = _git_output(repo_root, "rev-parse", "HEAD")
     result = analyzer_globals["_analyze_dataset"](root, "crello")
 
     assert result["envelope"]["passed"] is True
@@ -413,7 +519,28 @@ def test_analysis_builds_full_artifact_from_synthetic_runs(
     assert result["production_wiring"]["package"]["validation_cadence"] == {
         "check_val_every_n_epoch": 1
     }
-    assert result["source_revision"] == "a" * 40
+    assert result["analysis_head_sha"] == analysis_head
+    assert result["run_provenance"]["original"][0]["git_head_sha"] == original_head
+    assert result["run_provenance"]["package"][0]["git_head_sha"] == package_head
+    assert result["run_provenance"]["original"][0]["surface_diff"] == {
+        "unchanged": True,
+        "changed_paths": [],
+    }
+    assert result["run_provenance"]["package"][0]["surface_diff"] == {
+        "unchanged": True,
+        "changed_paths": [],
+    }
+    assert {
+        run["git_head_sha"] for run in result["run_provenance"]["original"].values()
+    } == {original_head}
+    assert {
+        run["git_head_sha"] for run in result["run_provenance"]["package"].values()
+    } == {package_head}
+    assert all(
+        run["surface_diff"] == {"unchanged": True, "changed_paths": []}
+        for system_runs in result["run_provenance"].values()
+        for run in system_runs.values()
+    )
 
     pilot_manifest_path = root / "crello" / "package" / "seed-0" / "manifest.json"
     pilot_manifest = json.loads(pilot_manifest_path.read_text(encoding="utf-8"))
@@ -432,6 +559,90 @@ def test_analysis_builds_full_artifact_from_synthetic_runs(
     pilot_manifest_path.write_text(json.dumps(pilot_manifest), encoding="utf-8")
     with pytest.raises(ValueError, match="source checkpoint differs"):
         analyzer_globals["_analyze_dataset"](root, "crello")
+
+
+def test_analysis_rejects_mixed_heads_with_changed_execution_surface(
+    monkeypatch, tmp_path
+) -> None:
+    test_dir = Path(__file__).parent
+    monkeypatch.syspath_prepend(str(test_dir))
+    analyzer = run_path(str(test_dir / "analyze_flex_dm_loss_envelope.py"))
+    repo_root, original_head, package_head = _synthetic_source_repo(tmp_path)
+    runs_root = tmp_path / "runs"
+    _write_synthetic_analysis_runs(repo_root, runs_root, original_head, package_head)
+    analyzer_globals = analyzer["_analyze_dataset"].__globals__
+    monkeypatch.setitem(analyzer_globals, "_REPO_ROOT", repo_root)
+    monkeypatch.setitem(
+        analyzer_globals,
+        "_read_original_epoch_losses",
+        lambda log_dir, expected: ([0.0] * expected, list(range(expected))),
+    )
+
+    vendor_source = repo_root / "vendor" / "flex-dm" / "reference.py"
+    vendor_source.write_text("ORIGINAL = 2\n", encoding="utf-8")
+    subprocess.run(["git", "add", "--all"], cwd=repo_root, check=True)
+    subprocess.run(
+        ["git", "commit", "-m", "Change original execution surface"],
+        cwd=repo_root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    with pytest.raises(ValueError, match="original execution surface changed"):
+        analyzer_globals["_analyze_dataset"](runs_root, "crello")
+
+
+def test_analysis_rejects_run_head_that_is_not_an_ancestor(
+    monkeypatch, tmp_path
+) -> None:
+    test_dir = Path(__file__).parent
+    monkeypatch.syspath_prepend(str(test_dir))
+    analyzer = run_path(str(test_dir / "analyze_flex_dm_loss_envelope.py"))
+    repo_root, original_head, package_head = _synthetic_source_repo(tmp_path)
+    runs_root = tmp_path / "runs"
+    _write_synthetic_analysis_runs(repo_root, runs_root, original_head, package_head)
+    analyzer_globals = analyzer["_analyze_dataset"].__globals__
+    monkeypatch.setitem(analyzer_globals, "_REPO_ROOT", repo_root)
+    monkeypatch.setitem(
+        analyzer_globals,
+        "_read_original_epoch_losses",
+        lambda log_dir, expected: ([0.0] * expected, list(range(expected))),
+    )
+
+    subprocess.run(
+        ["git", "switch", "-c", "unrelated", original_head],
+        cwd=repo_root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    unrelated_file = repo_root / "unrelated.txt"
+    unrelated_file.write_text("not in the analysis history\n", encoding="utf-8")
+    subprocess.run(["git", "add", "unrelated.txt"], cwd=repo_root, check=True)
+    subprocess.run(
+        ["git", "commit", "-m", "Create unrelated run head"],
+        cwd=repo_root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    unrelated_head = _git_output(repo_root, "rev-parse", "HEAD")
+    subprocess.run(
+        ["git", "switch", "--detach", package_head],
+        cwd=repo_root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    package_manifest_path = (
+        runs_root / "crello" / "package" / "seed-0" / "manifest.json"
+    )
+    package_manifest = json.loads(package_manifest_path.read_text(encoding="utf-8"))
+    package_manifest["git_head_sha"] = unrelated_head
+    package_manifest_path.write_text(json.dumps(package_manifest), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="is not an ancestor of analysis HEAD"):
+        analyzer_globals["_analyze_dataset"](runs_root, "crello")
 
 
 def test_analysis_rejects_tampered_package_objectives(monkeypatch, tmp_path) -> None:

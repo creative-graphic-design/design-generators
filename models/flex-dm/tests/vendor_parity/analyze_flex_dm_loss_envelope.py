@@ -6,8 +6,98 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 
 from loss_envelope import compare_loss_envelope, required_counts
+
+_REPO_ROOT = Path(__file__).resolve().parents[4]
+_EXECUTION_SURFACES = {
+    "original": (
+        "vendor/flex-dm",
+        "models/flex-dm/tests/vendor_parity/run_flex_dm_loss_stream.py",
+        "models/flex-dm/tests/vendor_parity/training_reference.py",
+        "models/flex-dm/tests/vendor_parity/capture_flex_dm_training_s4.py",
+    ),
+    "package": (
+        "models/flex-dm/src/flex_dm",
+        "models/flex-dm/configs/training",
+        "models/flex-dm/tests/vendor_parity/run_flex_dm_loss_stream.py",
+    ),
+}
+
+
+def _current_head() -> str:
+    result = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=_REPO_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout.strip()
+
+
+def _run_head_provenance(
+    system: str, run_head_sha: str, analysis_head_sha: str
+) -> dict[str, object]:
+    ancestor = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", run_head_sha, analysis_head_sha],
+        cwd=_REPO_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if ancestor.returncode == 1:
+        raise ValueError(
+            f"{system} run head {run_head_sha} is not an ancestor of analysis "
+            f"HEAD {analysis_head_sha}"
+        )
+    if ancestor.returncode != 0:
+        raise RuntimeError(
+            f"could not verify {system} run head {run_head_sha}: "
+            f"{ancestor.stderr.strip()}"
+        )
+
+    surface_paths = _EXECUTION_SURFACES[system]
+    diff = subprocess.run(
+        [
+            "git",
+            "diff",
+            "--name-status",
+            "--no-renames",
+            "-z",
+            run_head_sha,
+            analysis_head_sha,
+            "--",
+            *surface_paths,
+        ],
+        cwd=_REPO_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    fields = diff.stdout.split("\0")
+    changed_paths = [
+        {"status": fields[index], "path": fields[index + 1]}
+        for index in range(0, len(fields) - 1, 2)
+    ]
+    surface_diff = {
+        "unchanged": not changed_paths,
+        "changed_paths": changed_paths,
+    }
+    if changed_paths:
+        raise ValueError(
+            f"{system} execution surface changed between run head "
+            f"{run_head_sha} and analysis HEAD {analysis_head_sha}: "
+            f"{changed_paths}"
+        )
+
+    return {
+        "git_head_sha": run_head_sha,
+        "analysis_head_sha": analysis_head_sha,
+        "execution_surface_paths": list(surface_paths),
+        "surface_diff": surface_diff,
+    }
 
 
 def _read_package_updates(path: Path, expected: int) -> list[float]:
@@ -121,13 +211,17 @@ def _load_run(
     )
 
 
-def _analyze_dataset(runs_root: Path, dataset: str) -> dict[str, object]:
+def _analyze_dataset(
+    runs_root: Path, dataset: str, analysis_head_sha: str | None = None
+) -> dict[str, object]:
     counts = required_counts(dataset)
     run_records = {system: {} for system in ("original", "package")}
     losses = {system: {} for system in ("original", "package")}
     native_steps = {}
     wiring = {}
-    revisions = set()
+    source_provenance = {system: {} for system in run_records}
+    if analysis_head_sha is None:
+        analysis_head_sha = _current_head()
 
     for system in run_records:
         for seed in (0, 1, 2):
@@ -136,14 +230,14 @@ def _analyze_dataset(runs_root: Path, dataset: str) -> dict[str, object]:
             losses[system][seed] = values
             if steps is not None:
                 native_steps[seed] = steps
-            revisions.add(manifest["git_head_sha"])
+            source_provenance[system][seed] = _run_head_provenance(
+                system, str(manifest["git_head_sha"]), analysis_head_sha
+            )
             current_wiring = manifest["production_wiring"]
             if system in wiring and wiring[system] != current_wiring:
                 raise ValueError(f"{dataset} {system} production wiring varies by seed")
             wiring[system] = current_wiring
 
-    if len(revisions) != 1:
-        raise ValueError(f"{dataset} runs do not share one committed source revision")
     for seed in (0, 1, 2):
         original = run_records["original"][seed]
         package = run_records["package"][seed]
@@ -169,13 +263,14 @@ def _analyze_dataset(runs_root: Path, dataset: str) -> dict[str, object]:
     envelope = compare_loss_envelope(losses["original"], losses["package"], dataset)
     return {
         "required_counts": counts,
-        "source_revision": revisions.pop(),
+        "analysis_head_sha": analysis_head_sha,
         "envelope": envelope,
         "native_original_logger_steps": native_steps,
         "production_wiring": wiring,
         "run_provenance": {
             system: {
                 seed: {
+                    **source_provenance[system][seed],
                     "s4_stream_sha256": run_records[system][seed]["s4_stream_sha256"],
                     "update_sample_ids_sha256": run_records[system][seed][
                         "update_sample_ids_sha256"
@@ -198,13 +293,15 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
 
+    analysis_head_sha = _current_head()
     datasets = {
-        dataset: _analyze_dataset(args.runs_root, dataset)
+        dataset: _analyze_dataset(args.runs_root, dataset, analysis_head_sha)
         for dataset in ("crello", "rico")
     }
     passed = all(result["envelope"]["passed"] for result in datasets.values())
     artifact = {
         "status": "passed" if passed else "failed",
+        "analysis_head_sha": analysis_head_sha,
         "minimum_updates": 1500,
         "datasets": datasets,
     }
