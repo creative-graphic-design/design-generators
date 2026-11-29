@@ -925,12 +925,10 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
         stage_index = headers.index("stage")
         status_index = headers.index("status")
         for cells in rows:
-            if stage_index >= len(cells):
+            if stage_index >= len(cells) or not cells[stage_index].strip():
                 continue
 
             stage = cells[stage_index].strip().upper()
-            if stage not in STAGES:
-                continue
 
             status = cells[status_index] if status_index < len(cells) else ""
             if normalize_value(status) not in STAGE_STATUSES:

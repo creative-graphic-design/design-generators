@@ -1317,6 +1317,31 @@ def test_stage_evidence_table_detection_uses_section_and_stage_header() -> None:
     assert check_training_stage_evidence.has_stage_evidence_status_column(with_status)
 
 
+def test_stage_evidence_table_detection_rule() -> None:
+    table_lines = [
+        "| Stage | Artifact | Result |",
+        "| ----- | -------- | ------ |",
+        "| S1 | .cache/refinement/s1.json | PASS |",
+    ]
+
+    assert check_training_stage_evidence.is_stage_evidence_table(
+        "CGL refinement-conditioned stage evidence", table_lines, 0
+    )
+    assert not check_training_stage_evidence.is_stage_evidence_table(
+        "Supplemental results", table_lines, 0
+    )
+    assert not check_training_stage_evidence.is_stage_evidence_table(
+        "CGL refinement-conditioned stage evidence",
+        ["| Artifact | Result |", "| -------- | ------ |"],
+        0,
+    )
+    assert not check_training_stage_evidence.is_stage_evidence_table(
+        "CGL refinement-conditioned stage evidence",
+        ["| Stage | Artifact | Result |", "not a table delimiter"],
+        0,
+    )
+
+
 def test_supplemental_stage_table_requires_status_column(tmp_path: Path) -> None:
     write_training_md(
         tmp_path,
@@ -1344,6 +1369,23 @@ def test_supplemental_stage_table_rejects_invalid_status_value(tmp_path: Path) -
 
     assert check_training_stage_evidence.current_entries(tmp_path) == {
         "models/layout-dm/TRAINING.md\tS1\tstage evidence status must be pending, in-progress, or complete"
+    }
+
+
+def test_stage_status_is_validated_for_diagnostic_stage_labels(
+    tmp_path: Path,
+) -> None:
+    write_training_md(
+        tmp_path,
+        "layout-dm",
+        "### Dataset Stage Evidence\n\n"
+        "| Stage | Status | Command | Artifact | Result |\n"
+        "| ----- | ------ | ------- | -------- | ------ |\n"
+        "| S3 natural | run | `uv run pytest s3` | .cache/s3.json | PASS |\n",
+    )
+
+    assert check_training_stage_evidence.current_entries(tmp_path) == {
+        "models/layout-dm/TRAINING.md\tS3 NATURAL\tstage evidence status must be pending, in-progress, or complete"
     }
 
 
