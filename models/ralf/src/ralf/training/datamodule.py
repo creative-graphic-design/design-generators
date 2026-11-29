@@ -15,7 +15,7 @@ from torch import Tensor
 from torch.utils.data import DataLoader, Dataset
 from torchvision.transforms.functional import to_tensor
 
-from ..configuration_ralf import RalfConfig
+from ..configuration_ralf import RalfConfig, _ralf_cache_path
 from ..datasets import RalfNormalizedSample, normalize_org_sample
 from ..retrieval import (
     RalfRetrievalTable,
@@ -363,9 +363,40 @@ class RalfDataModule(LightningDataModule):
         validation_split: str = "val",
     ) -> None:
         """Initialize the package training data module."""
+        cache_dataset_name = "cgl" if config.dataset_name.startswith("cgl") else "pku"
+        if retrieval_index_path is None:
+            retrieval_index_path = _ralf_cache_path(
+                (
+                    "PRECOMPUTED_WEIGHT_DIR",
+                    "retrieval_indexes",
+                    f"{cache_dataset_name}_train_dreamsim_wo_head_table_between_dataset_indexes_top_k32.pt",
+                )
+            )
+
+        if validation_retrieval_index_path is None:
+            validation_retrieval_index_path = _ralf_cache_path(
+                (
+                    "PRECOMPUTED_WEIGHT_DIR",
+                    "retrieval_indexes",
+                    f"{cache_dataset_name}_val_dreamsim_wo_head_table_between_dataset_indexes_top_k32.pt",
+                )
+            )
+
+        if retrieval_index_path is None:
+            raise ValueError(
+                "retrieval_index_path or RALF_CACHE_DIR is required for training"
+            )
+
+        if validation_retrieval_index_path is None:
+            raise ValueError(
+                "validation_retrieval_index_path or RALF_CACHE_DIR is required for training"
+            )
+
         super().__init__()
         self.config = config
-        self.data_root = data_root or os.environ.get("RALF_DATA_ROOT")
+        self.data_root = (
+            data_root if data_root is not None else os.environ.get("RALF_DATA_ROOT")
+        )
         self.retrieval_index_path = retrieval_index_path
         self.validation_retrieval_index_path = validation_retrieval_index_path
         self.batch_size = batch_size
