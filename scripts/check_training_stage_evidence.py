@@ -45,6 +45,9 @@ CHECKPOINT_GATE_BASELINE_RELATIVE_PATH = (
     Path("scripts") / "training_s5_checkpoint_gate_baseline.txt"
 )
 TRAINING_GLOB = "models/*/TRAINING.md"
+EVIDENCE_GLOB = "models/*/training-evidence.yaml"
+GENERATED_START = "<!-- training-stage-evidence:generated:start -->"
+GENERATED_END = "<!-- training-stage-evidence:generated:end -->"
 STAGES = ("S0", "S1", "S2", "S3", "S4", "S5")
 MISSING_SECTION_STAGE = "*"
 PENDING_VALUES = {
@@ -309,6 +312,9 @@ class TrainingEvidence(BaseModel):
         if len(set(scope_ids)) != len(scope_ids):
             raise ValueError("training evidence scopes must be unique")
 
+        if any(set(scope.stages) != set(STAGES) for scope in self.scopes):
+            raise ValueError("every training evidence scope must define S0-S5")
+
         return self
 
 
@@ -506,6 +512,209 @@ def load_training_evidence(path: Path, root: Path = ROOT) -> TrainingEvidence:
     return evidence
 
 
+def evidence_tables(evidence: TrainingEvidence) -> list[str]:
+    """Render the generated tables for one package evidence file."""
+    tables = [render_stage_evidence_table(scope) for scope in evidence.scopes]
+    if evidence.package == "ralf":
+        tables.insert(0, render_evidence_index(evidence))
+
+    return tables
+
+
+def render_stage_evidence_table(scope: EvidenceScope) -> str:
+    """Render one dataset and condition as a Stage Evidence Markdown table."""
+    headers = (
+        "Stage",
+        "Status",
+        "Command",
+        "Checkpoint Smoke Command",
+        "Full-run Config",
+        "Artifact",
+        "Result",
+        "Checkpoint Path",
+        "Checkpoint SHA-256",
+    )
+    rows = []
+    for stage_name in STAGES:
+        stage = scope.stages.get(stage_name)
+        if stage is None:
+            continue
+
+        smoke = "not required"
+        if stage.checkpoint_smoke is not None:
+            smoke = " ".join(
+                shlex.quote(f"{key}={value}")
+                for key, value in stage.checkpoint_smoke.environment.items()
+            )
+            argv = shlex.join(stage.checkpoint_smoke.argv)
+            smoke = f"{smoke} {argv}".strip()
+
+        if stage_name == "S5":
+            artifact_parts = []
+            if stage.manifest is not None:
+                artifact_parts.append(_markdown_cell(stage.manifest, code=True))
+
+            if stage.evaluation_path_parity is not None:
+                artifact_parts.append(
+                    "evaluation-path-parity: "
+                    + _markdown_cell(stage.evaluation_path_parity, code=True)
+                )
+
+            artifact_parts.extend(
+                _markdown_cell(path, code=True) for path in stage.artifact_paths
+            )
+        else:
+            artifact_parts = [
+                _markdown_cell(path, code=True) for path in stage.artifact_paths
+            ]
+
+        artifact = "; ".join(artifact_parts) if artifact_parts else "pending"
+        rows.append(
+            (
+                stage_name,
+                stage.status,
+                _markdown_cell(stage.command, code=True),
+                _markdown_cell(smoke, code=True),
+                _markdown_cell(
+                    scope.full_run_config
+                    if stage_name == "S5" and scope.full_run_config is not None
+                    else "not required",
+                    code=True,
+                ),
+                artifact,
+                _markdown_cell(stage.result),
+                _markdown_cell(stage.checkpoint_path or "not required", code=True),
+                _markdown_cell(stage.checkpoint_sha256 or "not required", code=True),
+            )
+        )
+
+    return _markdown_table(headers, rows)
+
+
+def render_evidence_index(evidence: TrainingEvidence) -> str:
+    """Render the RALF condition status and S5 artifact index."""
+    headers = (
+        "Dataset",
+        "Condition",
+        "S5 Status",
+        "Training Seeds",
+        "Manifest",
+        "Evaluation-Path Parity",
+    )
+    rows = []
+    for scope in evidence.scopes:
+        s5 = scope.stages.get("S5")
+        rows.append(
+            (
+                scope.dataset,
+                scope.condition or "default",
+                s5.status if s5 is not None else "pending",
+                ", ".join(str(seed) for seed in scope.training_seeds) or "pending",
+                _markdown_cell(
+                    s5.manifest if s5 and s5.manifest else "pending", code=True
+                ),
+                _markdown_cell(
+                    s5.evaluation_path_parity
+                    if s5 and s5.evaluation_path_parity
+                    else "pending",
+                    code=True,
+                ),
+            )
+        )
+
+    return _markdown_table(headers, rows)
+
+
+def _markdown_cell(value: str, code: bool = False) -> str:
+    """Escape table separators and flatten a YAML value for Markdown."""
+    escaped = " ".join(value.split()).replace("|", r"\|").replace("`", "&#96;")
+    is_placeholder = (
+        is_pending_or_placeholder(escaped) or escaped.lower() == "not required"
+    )
+    return f"`{escaped}`" if code and not is_placeholder else escaped
+
+
+def _markdown_table(headers: tuple[str, ...], rows: list[tuple[str, ...]]) -> str:
+    """Render aligned Markdown rows with escaped cell contents."""
+    widths = [len(header) for header in headers]
+    for row in rows:
+        for index, cell in enumerate(row):
+            widths[index] = max(widths[index], len(cell))
+
+    def format_row(cells: tuple[str, ...]) -> str:
+        return (
+            "| "
+            + " | ".join(cell.ljust(widths[index]) for index, cell in enumerate(cells))
+            + " |"
+        )
+
+    divider = tuple("-" * width for width in widths)
+    return "\n".join(
+        (format_row(headers), format_row(divider), *(format_row(row) for row in rows))
+    )
+
+
+def generated_regions(text: str) -> tuple[list[str], str, list[str]]:
+    """Return generated table bodies, prose without them, and marker errors."""
+    regions: list[str] = []
+    prose: list[str] = []
+    body: list[str] | None = None
+    errors: list[str] = []
+    for line in text.splitlines():
+        if line.strip() == GENERATED_START:
+            if body is not None:
+                errors.append("generated Stage Evidence markers are nested")
+            else:
+                body = []
+
+            continue
+        if line.strip() == GENERATED_END:
+            if body is None:
+                errors.append("generated Stage Evidence end marker has no start")
+            else:
+                regions.append("\n".join(body))
+                body = None
+
+            continue
+        if body is None:
+            prose.append(line)
+        else:
+            body.append(line)
+
+    if body is not None:
+        errors.append("generated Stage Evidence start marker has no end")
+
+    return regions, "\n".join(prose), errors
+
+
+def replace_generated_regions(text: str, tables: list[str]) -> str:
+    """Replace existing generated regions in order, preserving authored text."""
+    regions, _prose, errors = generated_regions(text)
+    if errors or len(regions) != len(tables):
+        raise ValueError("generated marker count does not match YAML records")
+
+    lines = text.splitlines()
+    output: list[str] = []
+    replacement_index = 0
+    inside = False
+    for line in lines:
+        if line.strip() == GENERATED_START:
+            output.extend((line, tables[replacement_index]))
+            replacement_index += 1
+            inside = True
+            continue
+
+        if line.strip() == GENERATED_END:
+            output.append(line)
+            inside = False
+            continue
+
+        if not inside:
+            output.append(line)
+
+    return "\n".join(output) + ("\n" if text.endswith("\n") else "")
+
+
 def validate_unique_yaml_keys(document: Node | None) -> None:
     """Reject duplicate YAML mapping keys before safe loading overwrites them."""
     visited: set[int] = set()
@@ -590,7 +799,11 @@ def s5_claim_clauses(text: str) -> tuple[str, ...]:
 def s5_record_signature(text: str) -> str:
     """Return a stable fingerprint for a document's recorded full-run claim."""
     stage_rows = []
-    for _heading, evidence, _duplicates in parse_stage_evidence_sections(text):
+    sections = parse_stage_evidence_sections(text)
+    if not sections:
+        sections = parse_legacy_stage_evidence_sections(text)
+
+    for _heading, evidence, _duplicates in sections:
         row = evidence.get("S5")
         if row is not None:
             stage_rows.append((row.command, row.artifact, row.result))
@@ -702,7 +915,20 @@ def _parse_stage_evidence_lines(
 def parse_stage_evidence_sections(
     text: str,
 ) -> list[tuple[str, dict[str, MarkdownStageEvidence], set[str]]]:
-    """Parse every exact Stage Evidence section in a training document."""
+    """Parse only explicitly marked generated Stage Evidence tables."""
+    sections = []
+    regions, _prose, _errors = generated_regions(text)
+    for index, region in enumerate(regions):
+        for evidence, duplicates in _parse_stage_evidence_lines(region.splitlines()):
+            sections.append((f"generated region {index + 1}", evidence, duplicates))
+
+    return sections
+
+
+def parse_legacy_stage_evidence_sections(
+    text: str,
+) -> list[tuple[str, dict[str, MarkdownStageEvidence], set[str]]]:
+    """Parse authored tables while a package has not migrated to YAML."""
     sections = []
     for heading, lines in iter_heading_sections(text):
         if heading.lower() != "stage evidence":
@@ -734,12 +960,63 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
     suppressing a completeness diagnostic for an otherwise valid S5 artifact.
     """
     text = path.read_text(encoding="utf-8")
-    if not has_s5_claim(text):
-        return []
     relative_path = path.relative_to(root).as_posix()
-    evidence_sections = parse_stage_evidence_sections(text)
     violations: list[StageEvidenceViolation] = []
-    if not has_reproduction_results_heading(text):
+    regions, prose, marker_errors = generated_regions(text)
+    evidence_path = path.parent / "training-evidence.yaml"
+    if evidence_path.is_file():
+        try:
+            evidence = load_training_evidence(evidence_path, root)
+        except (OSError, ValueError) as error:
+            return [
+                StageEvidenceViolation(
+                    relative_path,
+                    MISSING_SECTION_STAGE,
+                    f"invalid training evidence YAML: {error}",
+                )
+            ]
+
+        if evidence.package != path.parent.name:
+            marker_errors.append("YAML package does not match its model directory")
+
+        expected_tables = evidence_tables(evidence)
+        if marker_errors or len(regions) != len(expected_tables):
+            marker_errors.append(
+                "generated Stage Evidence regions do not match YAML records"
+            )
+        elif any(
+            actual.strip() != expected.strip()
+            for actual, expected in zip(regions, expected_tables)
+        ):
+            marker_errors.append(
+                "generated Stage Evidence table is out of sync with YAML"
+            )
+
+        if marker_errors:
+            violations.append(
+                StageEvidenceViolation(
+                    relative_path,
+                    MISSING_SECTION_STAGE,
+                    "; ".join(sorted(set(marker_errors))),
+                )
+            )
+
+        evidence_sections = parse_stage_evidence_sections(text)
+    else:
+        if regions or marker_errors:
+            violations.append(
+                StageEvidenceViolation(
+                    relative_path,
+                    MISSING_SECTION_STAGE,
+                    "generated Stage Evidence regions require training-evidence.yaml",
+                )
+            )
+        evidence_sections = parse_legacy_stage_evidence_sections(text)
+
+    if not has_s5_claim(prose):
+        return violations
+
+    if not has_reproduction_results_heading(prose):
         violations.append(
             StageEvidenceViolation(
                 relative_path,
@@ -747,6 +1024,7 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
                 "S5 result claim requires a Reproduction Results heading",
             )
         )
+
     if not evidence_sections:
         violations.append(
             StageEvidenceViolation(
@@ -755,6 +1033,7 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
                 "S5 result claim requires a Stage Evidence table",
             )
         )
+
         return violations
     for _heading, evidence, duplicates in evidence_sections:
         for stage in sorted(duplicates):
@@ -809,6 +1088,7 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
                         "stage evidence row has a placeholder command, artifact, or result",
                     )
                 )
+
     return violations
 
 
@@ -818,6 +1098,19 @@ def current_entries(root: Path) -> set[str]:
     for path in training_docs(root):
         violations = violations_for_training_doc(path, root)
         entries.update(violation.as_baseline_entry() for violation in violations)
+
+    for evidence_path in root.glob(EVIDENCE_GLOB):
+        if not (evidence_path.parent / "TRAINING.md").is_file():
+            relative_path = evidence_path.relative_to(root).as_posix()
+            entries.add(
+                f"{relative_path}\t{MISSING_SECTION_STAGE}\ttraining evidence has no TRAINING.md"
+            )
+            try:
+                load_training_evidence(evidence_path, root)
+            except (OSError, ValueError) as error:
+                entries.add(
+                    f"{relative_path}\t{MISSING_SECTION_STAGE}\tinvalid training evidence YAML: {error}"
+                )
 
     return entries
 
@@ -1205,7 +1498,11 @@ def checkpoint_gate_entries(root: Path) -> set[str]:
         signature_entry = f"{relative_path}\t{s5_record_signature(text)}"
         grandfathered_claim = claimed and signature_entry in grandfathered
         new_claim = claimed and not grandfathered_claim
-        sections = parse_stage_evidence_sections(text)
+        sections = (
+            parse_stage_evidence_sections(text)
+            if (path.parent / "training-evidence.yaml").is_file()
+            else parse_legacy_stage_evidence_sections(text)
+        )
 
         if not sections:
             if new_claim:
