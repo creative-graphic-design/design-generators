@@ -67,6 +67,32 @@ def test_full_crello_counts_produce_passing_envelope() -> None:
     assert result["passed"] is True
 
 
+def test_envelope_accepts_six_original_seeds_and_three_package_seeds() -> None:
+    compare = _helpers()["compare_loss_envelope"]
+    original = {seed: [float(seed)] * 21 for seed in range(6)}
+    package = {seed: [float(seed)] * 1533 for seed in range(3)}
+
+    result = compare(original, package, "crello")
+
+    assert result["original_run_medians"] == {seed: float(seed) for seed in range(6)}
+    assert result["package_run_medians"] == {seed: float(seed) for seed in range(3)}
+    assert (result["a"], result["b"], result["w"]) == (0.0, 5.0, 5.0)
+    assert result["package_summary"] == 1.0
+    assert result["passed"] is True
+
+
+@pytest.mark.parametrize("original_count,package_count", [(2, 3), (3, 2)])
+def test_envelope_rejects_fewer_than_three_seeds(
+    original_count: int, package_count: int
+) -> None:
+    compare = _helpers()["compare_loss_envelope"]
+    original = {seed: [0.0] * 21 for seed in range(original_count)}
+    package = {seed: [0.0] * 1533 for seed in range(package_count)}
+
+    with pytest.raises(ValueError, match="at least three seeds"):
+        compare(original, package, "crello")
+
+
 def test_run_cli_marks_pilots_and_rejects_wrong_decision_count() -> None:
     eligible = _helpers()["decision_eligible"]
     counts = _helpers()["required_counts"]
@@ -401,6 +427,9 @@ def _write_synthetic_analysis_runs(
     runs_root: Path,
     original_head: str,
     package_head: str,
+    *,
+    original_seeds: tuple[int, ...] = (0, 1, 2),
+    package_seeds: tuple[int, ...] = (0, 1, 2),
 ) -> tuple[dict[str, int], dict[str, dict[str, object]]]:
     counts = _helpers()["required_counts"]("crello")
     ids_payload = "{}\n" * counts["updates"]
@@ -420,8 +449,11 @@ def _write_synthetic_analysis_runs(
         },
     }
 
-    for system, head in (("original", original_head), ("package", package_head)):
-        for seed in (0, 1, 2):
+    for system, head, seeds in (
+        ("original", original_head, original_seeds),
+        ("package", package_head, package_seeds),
+    ):
+        for seed in seeds:
             run_dir = runs_root / "crello" / system / f"seed-{seed}"
             run_dir.mkdir(parents=True)
             (run_dir / "update-sample-ids.jsonl").write_text(
@@ -478,6 +510,89 @@ def _write_synthetic_analysis_runs(
             )
 
     return counts, wiring
+
+
+def test_analysis_accepts_six_original_runs_and_three_package_runs(
+    monkeypatch, tmp_path
+) -> None:
+    test_dir = Path(__file__).parent
+    monkeypatch.syspath_prepend(str(test_dir))
+    analyzer = run_path(str(test_dir / "analyze_flex_dm_loss_envelope.py"))
+    repo_root, original_head, package_head = _synthetic_source_repo(tmp_path)
+    runs_root = tmp_path / "runs"
+    _write_synthetic_analysis_runs(
+        repo_root,
+        runs_root,
+        original_head,
+        package_head,
+        original_seeds=(0, 1, 2, 3, 4, 5),
+    )
+    analyzer_globals = analyzer["_analyze_dataset"].__globals__
+    monkeypatch.setitem(analyzer_globals, "_REPO_ROOT", repo_root)
+    monkeypatch.setitem(
+        analyzer_globals,
+        "_read_original_epoch_losses",
+        lambda log_dir, expected: (
+            [float(log_dir.parents[1].name.removeprefix("seed-"))] * expected,
+            list(range(expected)),
+        ),
+    )
+
+    result = analyzer_globals["_analyze_dataset"](runs_root, "crello")
+
+    assert result["seed_ids"] == {
+        "original": [0, 1, 2, 3, 4, 5],
+        "package": [0, 1, 2],
+    }
+    assert result["envelope"]["a"] == 0.0
+    assert result["envelope"]["b"] == 5.0
+    assert result["run_provenance"]["original"][5]["s4_stream_sha256"] == (f"{5:064x}")
+    assert set(result["run_provenance"]["package"]) == {0, 1, 2}
+
+
+def test_analysis_rejects_missing_original_seed(monkeypatch, tmp_path) -> None:
+    test_dir = Path(__file__).parent
+    monkeypatch.syspath_prepend(str(test_dir))
+    analyzer = run_path(str(test_dir / "analyze_flex_dm_loss_envelope.py"))
+    repo_root, original_head, package_head = _synthetic_source_repo(tmp_path)
+    runs_root = tmp_path / "runs"
+    _write_synthetic_analysis_runs(
+        repo_root,
+        runs_root,
+        original_head,
+        package_head,
+        original_seeds=(0, 1, 3, 4, 5),
+    )
+    analyzer_globals = analyzer["_analyze_dataset"].__globals__
+    monkeypatch.setitem(analyzer_globals, "_REPO_ROOT", repo_root)
+    monkeypatch.setitem(
+        analyzer_globals,
+        "_read_original_epoch_losses",
+        lambda log_dir, expected: ([0.0] * expected, list(range(expected))),
+    )
+
+    with pytest.raises(ValueError, match="seed runs must be contiguous"):
+        analyzer_globals["_analyze_dataset"](runs_root, "crello")
+
+
+def test_analysis_rejects_module_path_outside_execution_surface(
+    monkeypatch, tmp_path
+) -> None:
+    test_dir = Path(__file__).parent
+    monkeypatch.syspath_prepend(str(test_dir))
+    analyzer = run_path(str(test_dir / "analyze_flex_dm_loss_envelope.py"))
+    repo_root, original_head, package_head = _synthetic_source_repo(tmp_path)
+    runs_root = tmp_path / "runs"
+    _write_synthetic_analysis_runs(repo_root, runs_root, original_head, package_head)
+    manifest_path = runs_root / "crello" / "package" / "seed-0" / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["package_module_paths"] = {
+        "flex_dm": str(repo_root / "unlisted-module.py")
+    }
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="outside the package execution surface"):
+        analyzer["_load_run"](runs_root, "crello", "package", 0)
 
 
 def test_analysis_builds_full_artifact_from_synthetic_runs(
@@ -672,7 +787,12 @@ def test_analysis_rejects_tampered_package_objectives(monkeypatch, tmp_path) -> 
         "recorded_objective_count": counts["updates"],
         "required_counts": counts,
         "git_top_level": str(tmp_path),
-        "package_module_paths": {"flex_dm": str(tmp_path / "flex_dm.py")},
+        "package_module_paths": {
+            "flex_dm": str(
+                tmp_path / "models" / "flex-dm" / "src" / "flex_dm" / "flex_dm.py"
+            )
+        },
+        "s4_stream_sha256": "0" * 64,
         "update_sample_ids_sha256": hashlib.sha256(ids_payload).hexdigest(),
         "update_objectives_sha256": hashlib.sha256(objective_payload).hexdigest(),
         "checkpoint_provenance": {

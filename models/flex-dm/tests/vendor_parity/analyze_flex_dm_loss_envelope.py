@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 
 from loss_envelope import compare_loss_envelope, required_counts
@@ -14,14 +15,38 @@ _REPO_ROOT = Path(__file__).resolve().parents[4]
 _EXECUTION_SURFACES = {
     "original": (
         "vendor/flex-dm",
+        "models/flex-dm/src/flex_dm",
+        "models/flex-dm/configs/training",
+        "lib/traingen/src",
+        "lib/traingen-parity/src",
+        "lib/laygen/src",
         "models/flex-dm/tests/vendor_parity/run_flex_dm_loss_stream.py",
         "models/flex-dm/tests/vendor_parity/training_reference.py",
         "models/flex-dm/tests/vendor_parity/capture_flex_dm_training_s4.py",
+        "models/flex-dm/tests/vendor_parity/loss_envelope.py",
+        "pyproject.toml",
+        "uv.lock",
+        "models/flex-dm/pyproject.toml",
+        "lib/traingen/pyproject.toml",
+        "lib/traingen-parity/pyproject.toml",
+        "lib/laygen/pyproject.toml",
     ),
     "package": (
         "models/flex-dm/src/flex_dm",
         "models/flex-dm/configs/training",
         "models/flex-dm/tests/vendor_parity/run_flex_dm_loss_stream.py",
+        "models/flex-dm/tests/vendor_parity/training_reference.py",
+        "models/flex-dm/tests/vendor_parity/capture_flex_dm_training_s4.py",
+        "models/flex-dm/tests/vendor_parity/loss_envelope.py",
+        "lib/traingen/src",
+        "lib/traingen-parity/src",
+        "lib/laygen/src",
+        "pyproject.toml",
+        "uv.lock",
+        "models/flex-dm/pyproject.toml",
+        "lib/traingen/pyproject.toml",
+        "lib/traingen-parity/pyproject.toml",
+        "lib/laygen/pyproject.toml",
     ),
 }
 
@@ -109,6 +134,44 @@ def _read_package_updates(path: Path, expected: int) -> list[float]:
     return [float(row["objective"]) for row in rows]
 
 
+def _discovered_seeds(runs_root: Path, dataset: str, system: str) -> list[int]:
+    system_dir = runs_root / dataset / system
+    seeds = sorted(
+        int(match.group(1))
+        for path in system_dir.glob("seed-*")
+        if (match := re.fullmatch(r"seed-(\d+)", path.name)) and path.is_dir()
+    )
+    if len(seeds) < 3:
+        raise ValueError(f"{dataset} {system} requires at least three seed runs")
+    if seeds != list(range(len(seeds))):
+        raise ValueError(f"{dataset} {system} seed runs must be contiguous from zero")
+
+    return seeds
+
+
+def _validate_module_paths(
+    manifest: dict[str, object], run_dir: Path, system: str, git_root: Path
+) -> None:
+    module_paths = manifest.get("package_module_paths")
+    if not isinstance(module_paths, dict):
+        raise ValueError(f"{run_dir} has no recorded module paths")
+
+    surface_paths = _EXECUTION_SURFACES[system]
+    for module_path in module_paths.values():
+        try:
+            relative_path = Path(str(module_path)).resolve().relative_to(git_root)
+        except ValueError as error:
+            raise ValueError(f"{run_dir} records an out-of-worktree module") from error
+        if not any(
+            relative_path == Path(surface) or Path(surface) in relative_path.parents
+            for surface in surface_paths
+        ):
+            raise ValueError(
+                f"{run_dir} records module outside the {system} execution surface: "
+                f"{relative_path.as_posix()}"
+            )
+
+
 def _read_original_epoch_losses(
     log_dir: Path, expected: int
 ) -> tuple[list[float], list[int]]:
@@ -175,11 +238,11 @@ def _load_run(
         raise ValueError(f"{run_dir} has invalid checkpoint provenance")
 
     git_root = Path(str(manifest["git_top_level"])).resolve()
-    for module_path in manifest["package_module_paths"].values():
-        try:
-            Path(module_path).resolve().relative_to(git_root)
-        except ValueError as error:
-            raise ValueError(f"{run_dir} records an out-of-worktree module") from error
+    _validate_module_paths(manifest, run_dir, system, git_root)
+    for digest_key in ("s4_stream_sha256", "update_sample_ids_sha256"):
+        digest = manifest.get(digest_key)
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ValueError(f"{run_dir} has an invalid {digest_key}")
 
     ids_path = run_dir / "update-sample-ids.jsonl"
     ids_payload = ids_path.read_bytes()
@@ -223,8 +286,11 @@ def _analyze_dataset(
     if analysis_head_sha is None:
         analysis_head_sha = _current_head()
 
+    seed_lists = {
+        system: _discovered_seeds(runs_root, dataset, system) for system in run_records
+    }
     for system in run_records:
-        for seed in (0, 1, 2):
+        for seed in seed_lists[system]:
             manifest, values, steps = _load_run(runs_root, dataset, system, seed)
             run_records[system][seed] = manifest
             losses[system][seed] = values
@@ -238,7 +304,7 @@ def _analyze_dataset(
                 raise ValueError(f"{dataset} {system} production wiring varies by seed")
             wiring[system] = current_wiring
 
-    for seed in (0, 1, 2):
+    for seed in sorted(set(seed_lists["original"]) & set(seed_lists["package"])):
         original = run_records["original"][seed]
         package = run_records["package"][seed]
         if (
@@ -263,6 +329,7 @@ def _analyze_dataset(
     envelope = compare_loss_envelope(losses["original"], losses["package"], dataset)
     return {
         "required_counts": counts,
+        "seed_ids": seed_lists,
         "analysis_head_sha": analysis_head_sha,
         "envelope": envelope,
         "native_original_logger_steps": native_steps,
@@ -280,7 +347,7 @@ def _analyze_dataset(
                         "checkpoint_provenance"
                     ],
                 }
-                for seed in (0, 1, 2)
+                for seed in seed_lists[system]
             }
             for system in run_records
         },
