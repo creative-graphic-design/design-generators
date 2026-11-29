@@ -313,8 +313,11 @@ def has_invalid_s5_command_shell_variable(value: str) -> bool:
         ]
         if preceding_assignments:
             assigned_values = max(preceding_assignments, key=lambda item: item[0])[1]
+            if not assigned_values or any(not item.strip() for item in assigned_values):
+                return True
+
             if "SEED" in name.upper():
-                if not assigned_values or any(
+                if any(
                     re.fullmatch(r"-?\d+", item) is None for item in assigned_values
                 ):
                     return True
@@ -516,6 +519,7 @@ def s5_record_signature(text: str) -> str:
 
 
 def _parse_stage_evidence_lines(
+    heading: str,
     lines: list[str],
 ) -> list[tuple[dict[str, StageEvidence], set[str]]]:
     """Parse every machine-readable Stage Evidence table in a section."""
@@ -525,7 +529,7 @@ def _parse_stage_evidence_lines(
     index = 0
     while index < len(lines):
         line = lines[index]
-        if not line.lstrip().startswith("|"):
+        if not is_stage_evidence_table(heading, lines, index):
             index += 1
             continue
         headers = [normalize_header(cell) for cell in split_markdown_row(line)]
@@ -624,7 +628,7 @@ def parse_stage_evidence_sections(
     for heading, lines in iter_heading_sections(text):
         if not heading.lower().endswith("stage evidence"):
             continue
-        for evidence, duplicates in _parse_stage_evidence_lines(lines):
+        for evidence, duplicates in _parse_stage_evidence_lines(heading, lines):
             sections.append((heading, evidence, duplicates))
 
     return sections
@@ -662,21 +666,29 @@ def prose_claim_violation(clauses: tuple[str, ...], requirement: str) -> str:
     return f"{claim_kind} requires {requirement}: " + " | ".join(clauses) + ". " + hint
 
 
+def is_stage_evidence_table(heading: str, lines: list[str], index: int) -> bool:
+    """Return whether a delimited table with a Stage column is in a Stage Evidence section."""
+    if not heading.lower().endswith("stage evidence"):
+        return False
+
+    if index + 1 >= len(lines) or not is_table_delimiter(lines[index + 1]):
+        return False
+
+    headers = {normalize_header(cell) for cell in split_markdown_row(lines[index])}
+    return "stage" in headers
+
+
 def has_stage_evidence_status_column(text: str) -> bool:
     """Return whether every Stage Evidence table declares a Status column."""
     saw_table = False
     for heading, lines in iter_heading_sections(text):
-        if not heading.lower().endswith("stage evidence"):
-            continue
-
-        for line in lines:
-            if not line.lstrip().startswith("|"):
+        for index, line in enumerate(lines):
+            if not is_stage_evidence_table(heading, lines, index):
                 continue
             headers = {normalize_header(cell) for cell in split_markdown_row(line)}
-            if {"stage", "command", "artifact", "result"}.issubset(headers):
-                saw_table = True
-                if "status" not in headers:
-                    return False
+            saw_table = True
+            if "status" not in headers:
+                return False
 
     return saw_table
 

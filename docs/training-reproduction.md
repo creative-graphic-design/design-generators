@@ -179,7 +179,7 @@ When auditing a pickle or Torch artifact on CPU, set `CUDA_VISIBLE_DEVICES=""` a
 
 Use [docs/templates/TRAINING.template.md](templates/TRAINING.template.md) as the canonical `TRAINING.md` structure. Complete its required sections, result tables, evidence fields, and Comparison Scope for every claimed dataset.
 
-Each Stage Evidence table has a `Status` column with `pending`, `in-progress`, or `complete`. This explicit status gates S5, and `complete` requires evidence for all six stages. An unfinished S5 row cannot contain a concrete artifact or a completed result. The checker also scans prose outside the table and rejects S5 completion claims when the S5 status is unfinished. It does not interpret negation.
+The checker treats a Markdown table with a `Stage` column under a heading ending in `Stage Evidence` as a Stage Evidence table. Each such table has a `Status` column with `pending`, `in-progress`, or `complete`. This explicit status gates S5, and `complete` requires evidence for all six stages. An unfinished S5 row cannot contain a concrete artifact or a completed result. The checker also scans prose outside the table and rejects S5 completion claims when the S5 status is unfinished. It does not interpret negation.
 
 In a complete S5 `Command`, only `<gpu-index>`, `<gpu-id>`, `<your cache root>`, and `<your audit venv>` may stay blank. A choice list uses `<a|b>` with literal alternatives that contain no spaces or nested placeholders. Every training seed is written as a real value, including each seed in a multi-seed command. This lets readers rerun the same runs while leaving only machine-specific values blank.
 

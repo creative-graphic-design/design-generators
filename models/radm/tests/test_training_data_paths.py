@@ -1202,7 +1202,14 @@ def test_s5_training_doc_separates_recorded_command_from_launch_template() -> No
         for line in training_doc.splitlines()
         if line.startswith("| S5") and "--arm" in line
     )
-    s5_command_cell = s5_row.split("|", maxsplit=3)[2].strip()
+    s5_header = next(
+        line
+        for line in training_doc.splitlines()
+        if line.startswith("| Stage") and "Command" in line
+    )
+    header_cells = [cell.strip() for cell in s5_header.split("|")[1:-1]]
+    row_cells = [cell.strip() for cell in s5_row.split("|")[1:-1]]
+    s5_command_cell = row_cells[header_cells.index("Command")]
     launch_template = training_doc.split("## Training commands", maxsplit=1)[1]
 
     assert "--evaluation-path-parity-artifact" not in s5_command_cell

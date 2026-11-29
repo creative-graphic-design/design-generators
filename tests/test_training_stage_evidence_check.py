@@ -470,6 +470,7 @@ def test_complete_s5_rejects_disallowed_command_placeholders(
             "bash -c 'SEED=3; uv run train full --seed=\"$SEED\"'",
             False,
         ),
+        ('bash -c \'ARM=""; uv run train full --seed=3 --arm="$ARM"\'', True),
         (
             "bash -c 'uv run train full --seed=\"$SEED\"; SEED=3; :'",
             True,
@@ -1013,11 +1014,23 @@ def test_artifact_path_allows_project_github_urls() -> None:
         "../outside/trace.json",
         "models/layout-dm/TRAINING.md",
         ".cache/pkg/../trace.json",
-        "https://github.com/creative-graphic-design/design-generators/blob/main/models/pkg/%2e%2e/other/manifest.json",
-        "https://github.com/creative-graphic-design/design-generators/blob/main/models/pkg/%252e%252e/other/manifest.json",
     ],
 )
 def test_artifact_path_rejects_traversal_and_self_reference(artifact: str) -> None:
+    assert not check_training_stage_evidence.is_artifact_path(artifact)
+
+
+@pytest.mark.parametrize("encoded_parent", ["%2e%2e", "%252e%252e"])
+def test_artifact_path_rejects_encoded_github_traversal(encoded_parent: str) -> None:
+    artifact = (
+        "https"
+        + "://"
+        + "github.com"
+        + "/creative-graphic-design/design-generators/blob/main/models/pkg/"
+        + encoded_parent
+        + "/other/manifest.json"
+    )
+
     assert not check_training_stage_evidence.is_artifact_path(artifact)
 
 
@@ -1228,6 +1241,40 @@ def test_missing_stage_evidence_status_column_is_rejected(tmp_path: Path) -> Non
         "Stage Evidence table requires a Status column" in entry
         for entry in check_training_stage_evidence.current_entries(tmp_path)
     )
+
+
+def test_stage_evidence_table_detection_uses_section_and_stage_header() -> None:
+    missing_status = """\
+### CGL refinement-conditioned stage evidence
+
+| Stage | Artifact | Result |
+| ----- | -------- | ------ |
+| S1 | .cache/refinement/s1.json | PASS |
+
+### Supplemental results
+
+| Stage | Artifact | Result |
+| ----- | -------- | ------ |
+| S2 | .cache/other/s2.json | PASS |
+"""
+    with_status = (
+        missing_status.replace(
+            "| Stage | Artifact | Result |", "| Stage | Status | Artifact | Result |", 1
+        )
+        .replace(
+            "| ----- | -------- | ------ |", "| ----- | ------ | -------- | ------ |", 1
+        )
+        .replace(
+            "| S1 | .cache/refinement/s1.json | PASS |",
+            "| S1 | complete | .cache/refinement/s1.json | PASS |",
+            1,
+        )
+    )
+
+    assert not check_training_stage_evidence.has_stage_evidence_status_column(
+        missing_status
+    )
+    assert check_training_stage_evidence.has_stage_evidence_status_column(with_status)
 
 
 def test_complete_s3_accepts_a_checked_in_full_run_config(tmp_path: Path) -> None:
