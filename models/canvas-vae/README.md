@@ -19,10 +19,10 @@ model-index:
           type: "creative-graphic-design/Rico"
           name: "RICO"
           config: "ui-screenshots-and-hierarchies-with-semantic-annotations"
-          split: "RICO held-out parity confirmed; full-run comparison"
+          split: "RICO held-out parity; prior full-run metrics are not S5"
         metrics:
           - type: "training-parity"
-            value: "RICO held-out checks and full-run comparison pass; see Reproducibility"
+            value: "RICO held-out checks pass; prior full-run metrics are not S5"
             name: "Training agreement with the original implementation"
 ---
 
@@ -38,9 +38,9 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package ports [CanvasVAE][canvasvae-paper], a variational autoencoder for vector graphics, into [`🤗transformers`](https://huggingface.co/docs/transformers/index) for training and generation. The RICO and Crello three-seed comparisons pass their primary metrics. Both Crello systems used a cache from untrained original PixelVAE weights. This comparison does not evaluate PixelVAE training or the full pipeline. See [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/TRAINING.md) for all six runs and first-run instability evidence.
+This package ports [CanvasVAE][canvasvae-paper], a variational autoencoder for vector graphics, into [`🤗transformers`](https://huggingface.co/docs/transformers/index) for training and generation. The Crello three-seed comparison passes its primary metrics. RICO S5 is pending because records do not show training seeds 1 and 2 applied. Both Crello systems used a cache from untrained original PixelVAE weights. This does not evaluate PixelVAE training or the full pipeline. See [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/TRAINING.md) for the six Crello runs and first-run instability evidence.
 
-The original and package each completed three 500-epoch RICO runs and pass the predeclared comparison rule on 5,623 test layouts for the reconstruction score (Sreconst, mean BLEU-1 across fields and test layouts), layout mIoU (mean class intersection-over-union on rasterized component maps), and generated-layout score (Sgen, mean histogram intersection for generated-layout field and element-count distributions against RICO); each Sgen value averages three evaluation seeds. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/TRAINING.md) gives per-run results, the comparison rule, evaluation scope, calibration, and reproduction commands.
+The earlier original and package runs report three 500-epoch labels per system and metrics on 5,623 test layouts. Reconstruction (Sreconst) is mean BLEU-1 across fields and test layouts. Layout mIoU is mean class intersection-over-union on rasterized component maps. Sgen is mean histogram intersection for generated-layout field and element-count distributions against RICO. Each Sgen value averages three evaluation seeds. RICO S5 is pending because records do not show training seeds 1 and 2 applied; these values do not count as S5. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/TRAINING.md) gives per-run results, the comparison rule, evaluation scope, calibration, and reproduction commands.
 
 ## Model Details
 
@@ -192,7 +192,7 @@ RICO calibration maxima and independent held-out results are listed separately. 
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/REPRODUCING.md) for the preparation and evaluation commands. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/TRAINING.md) records the completed RICO and Crello comparisons.
+See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/REPRODUCING.md) for preparation and evaluation commands. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/TRAINING.md) records earlier RICO metrics and the completed Crello comparison.
 
 Crello S5 follows the [S5 protocol](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md) for full three-seed training and test evaluation. Both CanvasVAE systems used the same cache from untrained original PixelVAE weights. Each system has status `s5-practical-reproduction`, and all three primary metrics pass. The results use validation-best `best.ckpt` for each completed run.
 
