@@ -295,6 +295,27 @@ Package training reproduction is achieved with training-seed n=3.
     assert check_training_stage_evidence.current_entries(tmp_path) == set()
 
 
+def test_other_heading_does_not_define_a_stage_evidence_table(
+    tmp_path: Path,
+) -> None:
+    write_training_md(
+        tmp_path,
+        "layout-dm",
+        "## Reproduction Results\n\n"
+        "Package training reproduction is achieved with training-seed n=3.\n\n"
+        "## PKU relation records\n\n"
+        + complete_stage_evidence_table().replace("## Stage Evidence", ""),
+    )
+
+    expected = (
+        "models/layout-dm/TRAINING.md\t*\tS5 result claim requires a Stage Evidence table: "
+        "## Reproduction Results Package training reproduction is achieved with training-seed n=3 "
+        "| ## Reproduction Results Package training reproduction is achieved with training-seed n=3. "
+        'For unfinished work write "S5 is pending." or "S5 is not claimed.".'
+    )
+    assert check_training_stage_evidence.current_entries(tmp_path) == {expected}
+
+
 def test_stage_evidence_accepts_assignment_prefixed_commands() -> None:
     assert check_training_stage_evidence.is_rerunnable_command(
         'CUDA_VISIBLE_DEVICES="" PARITY_REQUIRE=1 uv run pytest models/pkg/tests'
@@ -1221,6 +1242,12 @@ def test_missing_stage_evidence_status_column_is_rejected(tmp_path: Path) -> Non
         if not line.lstrip().startswith("|"):
             continue
         cells = check_training_stage_evidence.split_markdown_row(line)
+        if headers and check_training_stage_evidence.is_table_delimiter(line):
+            assert status_index is not None
+            cells.pop(status_index)
+            lines[index] = "| " + " | ".join(cells) + " |"
+            continue
+
         if not headers and "Status" in cells:
             headers = cells
             status_index = cells.index("Status")
@@ -1275,6 +1302,43 @@ def test_stage_evidence_table_detection_uses_section_and_stage_header() -> None:
         missing_status
     )
     assert check_training_stage_evidence.has_stage_evidence_status_column(with_status)
+
+
+def test_supplemental_stage_table_requires_status_column(tmp_path: Path) -> None:
+    write_training_md(
+        tmp_path,
+        "layout-dm",
+        "### CGL refinement-conditioned stage evidence\n\n"
+        "| Stage | Artifact | Result |\n"
+        "| ----- | -------- | ------ |\n"
+        "| S1 | .cache/refinement/s1.json | PASS |\n",
+    )
+
+    assert check_training_stage_evidence.current_entries(tmp_path) == {
+        "models/layout-dm/TRAINING.md\t*\tStage Evidence table requires a Status column"
+    }
+
+
+def test_supplemental_stage_table_rejects_invalid_status_value(tmp_path: Path) -> None:
+    write_training_md(
+        tmp_path,
+        "layout-dm",
+        "### CGL refinement-conditioned stage evidence\n\n"
+        "| Stage | Status | Artifact | Result |\n"
+        "| ----- | ------ | -------- | ------ |\n"
+        "| S1 | finished | .cache/refinement/s1.json | PASS |\n",
+    )
+
+    assert check_training_stage_evidence.current_entries(tmp_path) == {
+        "models/layout-dm/TRAINING.md\tS1\tstage evidence status must be pending, in-progress, or complete"
+    }
+
+
+def test_pipe_prefixed_prose_claim_is_not_removed_as_a_table() -> None:
+    claim = "| S5 reproduction is complete."
+
+    assert check_training_stage_evidence.training_prose_without_tables(claim) == claim
+    assert check_training_stage_evidence.s5_claim_clauses(claim) == (claim,)
 
 
 def test_complete_s3_accepts_a_checked_in_full_run_config(tmp_path: Path) -> None:

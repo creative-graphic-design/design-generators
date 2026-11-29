@@ -650,9 +650,23 @@ def training_docs(root: Path) -> list[Path]:
 
 def training_prose_without_tables(text: str) -> str:
     """Remove tables and fenced code before scanning reader-facing prose."""
-    return "\n".join(
-        line for line in iter_unfenced_lines(text) if not line.lstrip().startswith("|")
-    )
+    lines = list(iter_unfenced_lines(text))
+    prose: list[str] = []
+    index = 0
+    while index < len(lines):
+        if not is_markdown_table_header(lines, index):
+            prose.append(lines[index])
+            index += 1
+            continue
+
+        index += 2
+        while index < len(lines) and lines[index].strip():
+            if "|" not in lines[index]:
+                break
+
+            index += 1
+
+    return "\n".join(prose)
 
 
 def prose_claim_violation(clauses: tuple[str, ...], requirement: str) -> str:
@@ -666,31 +680,64 @@ def prose_claim_violation(clauses: tuple[str, ...], requirement: str) -> str:
     return f"{claim_kind} requires {requirement}: " + " | ".join(clauses) + ". " + hint
 
 
+def is_markdown_table_header(lines: list[str], index: int) -> bool:
+    """Return whether a row and following delimiter define a Markdown table."""
+    if index + 1 >= len(lines) or not is_table_delimiter(lines[index + 1]):
+        return False
+
+    headers = split_markdown_row(lines[index])
+    return len(headers) > 1 and len(headers) == len(
+        split_markdown_row(lines[index + 1])
+    )
+
+
 def is_stage_evidence_table(heading: str, lines: list[str], index: int) -> bool:
-    """Return whether a delimited table with a Stage column is in a Stage Evidence section."""
+    """Return whether a Markdown table with a Stage column is in a Stage Evidence section."""
     if not heading.lower().endswith("stage evidence"):
         return False
 
-    if index + 1 >= len(lines) or not is_table_delimiter(lines[index + 1]):
+    if not is_markdown_table_header(lines, index):
         return False
 
     headers = {normalize_header(cell) for cell in split_markdown_row(lines[index])}
     return "stage" in headers
 
 
+def stage_evidence_tables(text: str) -> list[tuple[list[str], list[list[str]]]]:
+    """Return headers and rows for every table classified as Stage Evidence."""
+    tables = []
+    for heading, lines in iter_heading_sections(text):
+        index = 0
+        while index < len(lines):
+            if not is_stage_evidence_table(heading, lines, index):
+                index += 1
+                continue
+
+            headers = [
+                normalize_header(cell) for cell in split_markdown_row(lines[index])
+            ]
+            row_index = index + 2
+            rows = []
+            while row_index < len(lines) and lines[row_index].strip():
+                if "|" not in lines[row_index]:
+                    break
+
+                row = split_markdown_row(lines[row_index])
+                if not is_table_delimiter(lines[row_index]):
+                    rows.append(row)
+
+                row_index += 1
+
+            tables.append((headers, rows))
+            index = row_index
+
+    return tables
+
+
 def has_stage_evidence_status_column(text: str) -> bool:
     """Return whether every Stage Evidence table declares a Status column."""
-    saw_table = False
-    for heading, lines in iter_heading_sections(text):
-        for index, line in enumerate(lines):
-            if not is_stage_evidence_table(heading, lines, index):
-                continue
-            headers = {normalize_header(cell) for cell in split_markdown_row(line)}
-            saw_table = True
-            if "status" not in headers:
-                return False
-
-    return saw_table
+    tables = stage_evidence_tables(text)
+    return bool(tables) and all("status" in headers for headers, _rows in tables)
 
 
 def stage_evidence_row_is_complete(
@@ -837,8 +884,9 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
     text = path.read_text(encoding="utf-8")
     relative_path = path.relative_to(root).as_posix()
     evidence_sections = parse_stage_evidence_sections(text)
+    stage_tables = stage_evidence_tables(text)
     violations: list[StageEvidenceViolation] = []
-    if evidence_sections and not has_stage_evidence_status_column(text):
+    if stage_tables and not has_stage_evidence_status_column(text):
         violations.append(
             StageEvidenceViolation(
                 relative_path,
@@ -846,6 +894,30 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
                 "Stage Evidence table requires a Status column",
             )
         )
+
+    for headers, rows in stage_tables:
+        if "status" not in headers:
+            continue
+
+        stage_index = headers.index("stage")
+        status_index = headers.index("status")
+        for cells in rows:
+            if stage_index >= len(cells):
+                continue
+
+            stage = cells[stage_index].strip().upper()
+            if stage not in STAGES:
+                continue
+
+            status = cells[status_index] if status_index < len(cells) else ""
+            if normalize_value(status) not in STAGE_STATUSES:
+                violations.append(
+                    StageEvidenceViolation(
+                        relative_path,
+                        stage,
+                        "stage evidence status must be pending, in-progress, or complete",
+                    )
+                )
 
     prose = training_prose_without_tables(text)
     prose_has_s5_claim = has_s5_claim(prose)
@@ -872,16 +944,6 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
         return violations
 
     for _heading, evidence, duplicates in evidence_sections:
-        for stage, row in evidence.items():
-            if normalize_value(row.status) not in STAGE_STATUSES:
-                violations.append(
-                    StageEvidenceViolation(
-                        relative_path,
-                        stage,
-                        "stage evidence status must be pending, in-progress, or complete",
-                    )
-                )
-
         s5 = evidence.get("S5")
         s5_is_complete = s5 is not None and normalize_value(s5.status) == "complete"
         if s5_is_complete:
