@@ -60,6 +60,68 @@ def write_training_md(root: Path, package: str, text: str) -> Path:
     return path
 
 
+def complete_training_evidence_yaml(package: str = "pkg") -> str:
+    return f"""schema_version: 1
+package: {package}
+scopes:
+  - dataset: rico
+    training_seeds: [0, 1, 2]
+    full_run_config: models/{package}/configs/training/full.yaml
+    stages:
+      S0:
+        status: complete
+        command: uv run --package {package} --extra training traingen fit --config models/{package}/configs/training/full.yaml
+        result: Static configuration and initialization passed.
+        artifact_paths: [models/{package}/REPRODUCING.md]
+      S1:
+        status: complete
+        command: uv run --package {package} --extra training traingen fit --config models/{package}/configs/training/full.yaml
+        result: Fixed-batch outputs and losses passed.
+        artifact_paths: [models/{package}/REPRODUCING.md]
+      S2:
+        status: complete
+        command: uv run --package {package} --extra training traingen fit --config models/{package}/configs/training/full.yaml
+        result: Gradients and optimizer state passed.
+        artifact_paths: [models/{package}/REPRODUCING.md]
+      S3:
+        status: complete
+        command: uv run --package {package} --extra training traingen fit --config models/{package}/configs/training/full.yaml
+        result: Multi-batch deterministic checks passed.
+        artifact_paths: [models/{package}/REPRODUCING.md]
+        checkpoint_smoke:
+          environment:
+            CUDA_VISIBLE_DEVICES: ""
+          argv:
+            - uv
+            - run
+            - --package
+            - {package}
+            - --extra
+            - training
+            - traingen
+            - fit
+            - --config
+            - models/{package}/configs/training/full.yaml
+            - --trainer.max_epochs=1
+            - --trainer.limit_train_batches=2
+            - --trainer.limit_val_batches=2
+        checkpoint_path: .cache/{package}/s3/checkpoints/best.ckpt
+        checkpoint_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      S4:
+        status: complete
+        command: uv run --package {package} --extra training traingen fit --config models/{package}/configs/training/full.yaml
+        result: Production loader replay matched the train, validation, and test streams.
+        artifact_paths: [models/{package}/REPRODUCING.md]
+      S5:
+        status: complete
+        command: uv run --package {package} --extra training traingen fit --config models/{package}/configs/training/full.yaml
+        result: Three primary metrics passed.
+        artifact_paths: []
+        manifest: models/{package}/tests/metadata/full-run/manifest.json
+        evaluation_path_parity: .cache/{package}/full-run/evaluation-path-parity.json
+"""
+
+
 def complete_stage_evidence_table(checkpoint_fields: bool = True) -> str:
     checkpoint_headers = (
         " | Checkpoint Path | Checkpoint SHA-256 |" if checkpoint_fields else ""
