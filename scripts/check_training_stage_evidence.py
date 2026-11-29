@@ -250,6 +250,20 @@ def is_artifact_path(value: str) -> bool:
     )
 
 
+def has_concrete_artifact_path(value: str) -> bool:
+    """Return whether an artifact cell includes any concrete path component."""
+    for part in value.split(";"):
+        candidate = part.strip().strip("`").strip()
+        marker, separator, path = candidate.partition(":")
+        if marker.strip().lower() == EVALUATION_PATH_PARITY_MARKER and separator:
+            candidate = path.strip().strip("`").strip()
+
+        if is_artifact_path(candidate):
+            return True
+
+    return False
+
+
 def has_artifact_path_traversal(value: str) -> bool:
     """Return whether a repository or GitHub artifact path traverses upward."""
     path = urlsplit(value).path if value.startswith(GITHUB_ARTIFACT_PREFIX) else value
@@ -954,7 +968,8 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
                 complete_s5_evidence_violations(path, root, evidence, duplicates)
             )
         elif s5 is not None and (
-            (
+            has_concrete_artifact_path(s5.artifact)
+            or (
                 not is_pending_or_placeholder(s5.artifact)
                 and not has_unresolved_placeholder(s5.artifact)
             )

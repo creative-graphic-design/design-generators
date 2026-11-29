@@ -1128,6 +1128,10 @@ def test_incomplete_s5_allows_a_planned_command_and_checked_in_config(
             ".cache/pkg/full-run/manifest.json; evaluation-path-parity: .cache/pkg/full-run/evaluation-path-parity.json",
             "Pending: waiting for S4.",
         ),
+        (
+            ".cache/pkg/full-run/manifest.json; evaluation-path-parity: <receipt path>",
+            "Pending: waiting for S4.",
+        ),
     ],
 )
 def test_incomplete_s5_rejects_concrete_artifact_or_completed_result(
