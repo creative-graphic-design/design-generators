@@ -86,25 +86,19 @@ def compare_loss_envelope(
     package_updates: dict[int, list[float]],
     dataset: str,
 ) -> LossEnvelopeResult:
-    """Apply the full-count production loss-envelope rule to three or more runs."""
-    original_seeds = set(original_epoch_values)
-    package_seeds = set(package_updates)
-    if len(original_seeds) < 3 or len(package_seeds) < 3:
-        raise ValueError("original and package runs each require at least three seeds")
-    if not package_seeds.issubset(original_seeds):
-        raise ValueError("each package seed must have a matching original run")
+    """Apply the full-count, three-seed production loss-envelope rule."""
+    seeds = {0, 1, 2}
+    if set(original_epoch_values) != seeds or set(package_updates) != seeds:
+        raise ValueError("original and package runs must use matched seeds 0, 1, and 2")
 
     counts = required_counts(dataset)
-    for seed in original_seeds:
+    for seed in seeds:
         if any(not isfinite(value) for value in original_epoch_values[seed]):
             raise ValueError("original epoch losses must be finite")
         if len(original_epoch_values[seed]) != counts["epochs"]:
             raise ValueError(
                 f"{dataset} original seed {seed} must have {counts['epochs']} epoch losses"
             )
-    for seed in package_seeds:
-        if any(not isfinite(value) for value in package_updates[seed]):
-            raise ValueError("package update losses must be finite")
         if len(package_updates[seed]) != counts["updates"]:
             raise ValueError(
                 f"{dataset} package seed {seed} must have {counts['updates']} updates"
@@ -131,8 +125,8 @@ def compare_loss_envelope(
         "updates_per_epoch": counts["updates_per_epoch"],
         "aligned_points_per_run": epoch_count,
         "aligned_point_counts": {
-            "original": {seed: epoch_count for seed in sorted(original_seeds)},
-            "package": {seed: epoch_count for seed in sorted(package_seeds)},
+            system: {seed: epoch_count for seed in sorted(seeds)}
+            for system in ("original", "package")
         },
         "aligned_optimizer_updates": [
             counts["updates_per_epoch"] * epoch for epoch in range(1, epoch_count + 1)

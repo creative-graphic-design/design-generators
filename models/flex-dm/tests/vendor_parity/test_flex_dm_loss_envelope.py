@@ -14,6 +14,11 @@ def _helpers():
     return run_path(str(Path(__file__).with_name("loss_envelope.py")))
 
 
+def _analysis_helpers(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parent))
+    return run_path(str(Path(__file__).with_name("loss_envelope_analysis.py")))
+
+
 def _runner(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).parent))
     namespace = run_path(str(Path(__file__).with_name("run_flex_dm_loss_stream.py")))
@@ -40,8 +45,8 @@ def test_batch_id_check_fails_closed_on_reordering() -> None:
         assert_batch_ids([4, 5, 6], [4, 6, 5], 2)
 
 
-def test_short_envelope_input_is_rejected() -> None:
-    compare = _helpers()["compare_loss_envelope"]
+def test_short_envelope_input_is_rejected(monkeypatch) -> None:
+    compare = _analysis_helpers(monkeypatch)["compare_loss_envelope"]
     original = {seed: [float(seed), float(seed + 1)] for seed in range(3)}
     package = {seed: [float(seed)] * 146 for seed in range(3)}
 
@@ -49,8 +54,8 @@ def test_short_envelope_input_is_rejected() -> None:
         compare(original, package, "crello")
 
 
-def test_full_crello_counts_produce_passing_envelope() -> None:
-    compare = _helpers()["compare_loss_envelope"]
+def test_full_crello_counts_produce_passing_envelope(monkeypatch) -> None:
+    compare = _analysis_helpers(monkeypatch)["compare_loss_envelope"]
     original = {seed: [float(seed)] * 21 for seed in range(3)}
     package = {seed: [float(seed)] * 1533 for seed in range(3)}
 
@@ -67,8 +72,10 @@ def test_full_crello_counts_produce_passing_envelope() -> None:
     assert result["passed"] is True
 
 
-def test_envelope_accepts_six_original_seeds_and_three_package_seeds() -> None:
-    compare = _helpers()["compare_loss_envelope"]
+def test_envelope_accepts_six_original_seeds_and_three_package_seeds(
+    monkeypatch,
+) -> None:
+    compare = _analysis_helpers(monkeypatch)["compare_loss_envelope"]
     original = {seed: [float(seed)] * 21 for seed in range(6)}
     package = {seed: [float(seed)] * 1533 for seed in range(3)}
 
@@ -83,9 +90,9 @@ def test_envelope_accepts_six_original_seeds_and_three_package_seeds() -> None:
 
 @pytest.mark.parametrize("original_count,package_count", [(2, 3), (3, 2)])
 def test_envelope_rejects_fewer_than_three_seeds(
-    original_count: int, package_count: int
+    monkeypatch, original_count: int, package_count: int
 ) -> None:
-    compare = _helpers()["compare_loss_envelope"]
+    compare = _analysis_helpers(monkeypatch)["compare_loss_envelope"]
     original = {seed: [0.0] * 21 for seed in range(original_count)}
     package = {seed: [0.0] * 1533 for seed in range(package_count)}
 
@@ -355,39 +362,47 @@ def _git_output(repo_root: Path, *arguments: str) -> str:
 def _synthetic_source_repo(tmp_path: Path) -> tuple[Path, str, str]:
     repo_root = tmp_path / "source"
     repo_root.mkdir()
+    analyzer = run_path(
+        str(Path(__file__).with_name("analyze_flex_dm_loss_envelope.py"))
+    )
+    fixed_surfaces = analyzer["_FIXED_EXECUTION_SURFACES"]
+    fixed_paths = set().union(*fixed_surfaces.values())
     source_files = {
-        repo_root / "vendor" / "flex-dm" / "reference.py": "ORIGINAL = 1\n",
-        repo_root
-        / "models"
-        / "flex-dm"
-        / "tests"
-        / "vendor_parity"
-        / "run_flex_dm_loss_stream.py": "RUNNER = 1\n",
-        repo_root
-        / "models"
-        / "flex-dm"
-        / "tests"
-        / "vendor_parity"
-        / "training_reference.py": "REFERENCE = 1\n",
-        repo_root
-        / "models"
-        / "flex-dm"
-        / "tests"
-        / "vendor_parity"
-        / "capture_flex_dm_training_s4.py": "CAPTURE = 1\n",
-        repo_root
-        / "models"
-        / "flex-dm"
-        / "src"
-        / "flex_dm"
-        / "model.py": "MODEL = 1\n",
-        repo_root
-        / "models"
-        / "flex-dm"
-        / "configs"
-        / "training"
-        / "flex_dm_crello.yaml": "CONFIG = 1\n",
+        repo_root.joinpath("vendor", "flex-dm", "reference.py"): "ORIGINAL = 1\n",
+        repo_root.joinpath(
+            "models", "flex-dm", "src", "flex_dm", "__init__.py"
+        ): "PACKAGE = 1\n",
+        repo_root.joinpath(
+            "models", "flex-dm", "src", "flex_dm", "model.py"
+        ): "MODEL = 1\n",
+        repo_root.joinpath(
+            "models", "flex-dm", "src", "flex_dm", "training", "__init__.py"
+        ): "TRAINING = 1\n",
+        repo_root.joinpath(
+            "models", "flex-dm", "src", "flex_dm", "training", "lightning_module.py"
+        ): "LIGHTNING = 1\n",
+        repo_root.joinpath(
+            "lib", "traingen", "src", "traingen", "__init__.py"
+        ): "TRAINGEN = 1\n",
+        repo_root.joinpath(
+            "lib", "traingen", "src", "traingen", "lightning.py"
+        ): "TRAINGEN_LIGHTNING = 1\n",
+        repo_root.joinpath(
+            "lib", "traingen-parity", "src", "traingen_parity", "__init__.py"
+        ): "PARITY = 1\n",
+        repo_root.joinpath(
+            "lib",
+            "traingen-parity",
+            "src",
+            "traingen_parity",
+            "tensorflow_compat.py",
+        ): "TF_COMPAT = 1\n",
     }
+    for fixed_path in fixed_paths - {"vendor/flex-dm"}:
+        source_files.setdefault(
+            repo_root.joinpath(*fixed_path.split("/")), "FIXED_SURFACE = 1\n"
+        )
+
     for path, content in source_files.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
@@ -399,7 +414,7 @@ def _synthetic_source_repo(tmp_path: Path) -> tuple[Path, str, str]:
         cwd=repo_root,
         check=True,
     )
-    subprocess.run(["git", "add", "--all"], cwd=repo_root, check=True)
+    subprocess.run(["git", "add", "--all", "-f"], cwd=repo_root, check=True)
     subprocess.run(
         ["git", "commit", "-m", "Create protected execution surfaces"],
         cwd=repo_root,
@@ -410,7 +425,12 @@ def _synthetic_source_repo(tmp_path: Path) -> tuple[Path, str, str]:
     original_head = _git_output(repo_root, "rev-parse", "HEAD")
 
     (repo_root / "notes.txt").write_text("unprotected change\n", encoding="utf-8")
+    lightning_module = repo_root.joinpath(
+        "models", "flex-dm", "src", "flex_dm", "training", "lightning_module.py"
+    )
+    lightning_module.write_text("LIGHTNING = 2\n", encoding="utf-8")
     subprocess.run(["git", "add", "notes.txt"], cwd=repo_root, check=True)
+    subprocess.run(["git", "add", str(lightning_module)], cwd=repo_root, check=True)
     subprocess.run(
         ["git", "commit", "-m", "Change an unprotected file"],
         cwd=repo_root,
@@ -473,13 +493,15 @@ def _write_synthetic_analysis_runs(
                 "git_head_sha": head,
                 "package_module_paths": {
                     "flex_dm": str(
-                        repo_root
-                        / "models"
-                        / "flex-dm"
-                        / "src"
-                        / "flex_dm"
-                        / "model.py"
-                    )
+                        repo_root.joinpath(
+                            "models", "flex-dm", "src", "flex_dm", "__init__.py"
+                        )
+                    ),
+                    "flex_dm.model": str(
+                        repo_root.joinpath(
+                            "models", "flex-dm", "src", "flex_dm", "model.py"
+                        )
+                    ),
                 },
                 "update_sample_ids_sha256": ids_digest,
                 "s4_stream_sha256": f"{seed:064x}",
@@ -493,6 +515,64 @@ def _write_synthetic_analysis_runs(
                     "conversion_report_strict": True,
                 },
             }
+            if system == "original":
+                manifest["package_module_paths"].update(
+                    {
+                        "traingen_parity": str(
+                            repo_root.joinpath(
+                                "lib",
+                                "traingen-parity",
+                                "src",
+                                "traingen_parity",
+                                "__init__.py",
+                            )
+                        ),
+                        "traingen_parity.tensorflow_compat": str(
+                            repo_root.joinpath(
+                                "lib",
+                                "traingen-parity",
+                                "src",
+                                "traingen_parity",
+                                "tensorflow_compat.py",
+                            )
+                        ),
+                    }
+                )
+            else:
+                manifest["package_module_paths"].update(
+                    {
+                        "flex_dm.training": str(
+                            repo_root.joinpath(
+                                "models",
+                                "flex-dm",
+                                "src",
+                                "flex_dm",
+                                "training",
+                                "__init__.py",
+                            )
+                        ),
+                        "flex_dm.training.lightning_module": str(
+                            repo_root.joinpath(
+                                "models",
+                                "flex-dm",
+                                "src",
+                                "flex_dm",
+                                "training",
+                                "lightning_module.py",
+                            )
+                        ),
+                        "traingen": str(
+                            repo_root.joinpath(
+                                "lib", "traingen", "src", "traingen", "__init__.py"
+                            )
+                        ),
+                        "traingen.lightning": str(
+                            repo_root.joinpath(
+                                "lib", "traingen", "src", "traingen", "lightning.py"
+                            )
+                        ),
+                    }
+                )
             if system == "package":
                 manifest["recorded_objective_count"] = counts["updates"]
                 objective_payload = "".join(
@@ -548,6 +628,15 @@ def test_analysis_accepts_six_original_runs_and_three_package_runs(
     assert result["envelope"]["b"] == 5.0
     assert result["run_provenance"]["original"][5]["s4_stream_sha256"] == (f"{5:064x}")
     assert set(result["run_provenance"]["package"]) == {0, 1, 2}
+    original_surface = result["run_provenance"]["original"][0][
+        "execution_surface_paths"
+    ]
+    package_surface = result["run_provenance"]["package"][0]["execution_surface_paths"]
+    assert (
+        "models/flex-dm/src/flex_dm/training/lightning_module.py"
+        not in original_surface
+    )
+    assert "models/flex-dm/src/flex_dm/training/lightning_module.py" in package_surface
 
 
 def test_analysis_rejects_missing_original_seed(monkeypatch, tmp_path) -> None:
@@ -575,7 +664,7 @@ def test_analysis_rejects_missing_original_seed(monkeypatch, tmp_path) -> None:
         analyzer_globals["_analyze_dataset"](runs_root, "crello")
 
 
-def test_analysis_rejects_module_path_outside_execution_surface(
+def test_analysis_rejects_module_path_outside_declared_root(
     monkeypatch, tmp_path
 ) -> None:
     test_dir = Path(__file__).parent
@@ -591,7 +680,7 @@ def test_analysis_rejects_module_path_outside_execution_surface(
     }
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
-    with pytest.raises(ValueError, match="outside the package execution surface"):
+    with pytest.raises(ValueError, match="outside its declared repository root"):
         analyzer["_load_run"](runs_root, "crello", "package", 0)
 
 
@@ -707,6 +796,38 @@ def test_analysis_rejects_mixed_heads_with_changed_execution_surface(
         analyzer_globals["_analyze_dataset"](runs_root, "crello")
 
 
+def test_analysis_rejects_changed_imported_module_file(monkeypatch, tmp_path) -> None:
+    test_dir = Path(__file__).parent
+    monkeypatch.syspath_prepend(str(test_dir))
+    analyzer = run_path(str(test_dir / "analyze_flex_dm_loss_envelope.py"))
+    repo_root, original_head, package_head = _synthetic_source_repo(tmp_path)
+    runs_root = tmp_path / "runs"
+    _write_synthetic_analysis_runs(repo_root, runs_root, original_head, package_head)
+    analyzer_globals = analyzer["_analyze_dataset"].__globals__
+    monkeypatch.setitem(analyzer_globals, "_REPO_ROOT", repo_root)
+    monkeypatch.setitem(
+        analyzer_globals,
+        "_read_original_epoch_losses",
+        lambda log_dir, expected: ([0.0] * expected, list(range(expected))),
+    )
+
+    imported_source = repo_root.joinpath(
+        "models", "flex-dm", "src", "flex_dm", "training", "lightning_module.py"
+    )
+    imported_source.write_text("LIGHTNING = 3\n", encoding="utf-8")
+    subprocess.run(["git", "add", str(imported_source)], cwd=repo_root, check=True)
+    subprocess.run(
+        ["git", "commit", "-m", "Change imported package module"],
+        cwd=repo_root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    with pytest.raises(ValueError, match="package execution surface changed"):
+        analyzer_globals["_analyze_dataset"](runs_root, "crello")
+
+
 def test_analysis_rejects_run_head_that_is_not_an_ancestor(
     monkeypatch, tmp_path
 ) -> None:
@@ -789,7 +910,7 @@ def test_analysis_rejects_tampered_package_objectives(monkeypatch, tmp_path) -> 
         "git_top_level": str(tmp_path),
         "package_module_paths": {
             "flex_dm": str(
-                tmp_path / "models" / "flex-dm" / "src" / "flex_dm" / "flex_dm.py"
+                tmp_path / "models" / "flex-dm" / "src" / "flex_dm" / "__init__.py"
             )
         },
         "s4_stream_sha256": "0" * 64,
