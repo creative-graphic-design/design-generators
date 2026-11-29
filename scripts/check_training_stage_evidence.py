@@ -295,6 +295,9 @@ def has_invalid_s5_command_shell_variable(value: str) -> bool:
         assignment_value = next(
             (group for group in match.groups()[1:] if group is not None), ""
         )
+        if "$(" in assignment_value or "`" in assignment_value:
+            return True
+
         assignments.setdefault(match.group(1), []).append(
             (match.end(), [assignment_value])
         )

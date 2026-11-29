@@ -493,6 +493,11 @@ def test_complete_s5_rejects_disallowed_command_placeholders(
         ),
         ('bash -c \'ARM=""; uv run train full --seed=3 --arm="$ARM"\'', True),
         (
+            'bash -c \'ARM="$(true)"; uv run train full --seed=3 --arm="$ARM"\'',
+            True,
+        ),
+        ("bash -c 'ARM=`true`; uv run train full --seed=3 --arm=\"$ARM\"'", True),
+        (
             "bash -c 'uv run train full --seed=\"$SEED\"; SEED=3; :'",
             True,
         ),
