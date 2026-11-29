@@ -50,6 +50,9 @@ S5_COMMAND_LOOP_RE = re.compile(
 S5_COMMAND_ASSIGNMENT_RE = re.compile(
     r"""(?:^|[;\s'\"])(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(?:'([^']*)'|"([^"]*)"|([^\s;&'\"]+))"""
 )
+S5_COMMAND_EMPTY_ASSIGNMENT_RE = re.compile(
+    r"""(?:^|[;\s'\"])(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*=(?=$|[\s;])"""
+)
 S5_COMMAND_LOCAL_PATH_SUFFIXES = ("_DIR", "_ROOT", "_VENV", "_TREE")
 MISSING_SECTION_STAGE = "*"
 PENDING_VALUES = {
@@ -304,6 +307,9 @@ def has_invalid_s5_command_placeholder(value: str) -> bool:
 def has_invalid_s5_command_shell_variable(value: str) -> bool:
     """Return whether a shell variable is neither assigned nor machine-specific."""
     command = unquote_cell(value).replace(r"\|", "|")
+    if S5_COMMAND_EMPTY_ASSIGNMENT_RE.search(command):
+        return True
+
     assignments: dict[str, list[tuple[int, list[str]]]] = {}
     for match in S5_COMMAND_ASSIGNMENT_RE.finditer(command):
         assignment_value = next(

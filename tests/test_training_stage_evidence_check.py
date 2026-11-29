@@ -493,6 +493,10 @@ def test_complete_s5_rejects_disallowed_command_placeholders(
         ),
         ('bash -c \'ARM=""; uv run train full --seed=3 --arm="$ARM"\'', True),
         (
+            "bash -c 'OUTPUT_DIR=; uv run train full --seed=3 --output=\"$OUTPUT_DIR\"'",
+            True,
+        ),
+        (
             'bash -c \'ARM="$(true)"; uv run train full --seed=3 --arm="$ARM"\'',
             True,
         ),
