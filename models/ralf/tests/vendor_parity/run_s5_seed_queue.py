@@ -46,7 +46,7 @@ def _run_queue(
     output_base = output_root if output_root.is_absolute() else root / output_root
     output_base = output_base.resolve()
     config = manifest.get("config")
-    prepared: list[tuple[Path, list[str], str, int]] = []
+    prepared: list[tuple[Path, Path, list[str], str, int]] = []
     destinations: set[Path] = set()
     for run in runs:
         output = run.get("output_dir")
@@ -79,15 +79,16 @@ def _run_queue(
                 f"output_dir escapes output root, repeats, or already exists: {output}"
             )
         destinations.add(destination)
-        prepared.append((destination, cast(list[str], command), system, seed))
+        output_relative = destination.relative_to(output_base)
+        prepared.append(
+            (destination, output_relative, cast(list[str], command), system, seed)
+        )
     if not prepared:
         raise ValueError("the run queue is empty")
-    for destination, command, system, seed in prepared:
+    for destination, output_relative, command, system, seed in prepared:
         destination.mkdir(parents=True)
         launch(command, cwd=root, check=True)
-        print(
-            f"completed {system} seed {seed}: {destination.relative_to(root.resolve()).as_posix()}"
-        )
+        print(f"completed {system} seed {seed}: {output_relative.as_posix()}")
 
 
 def _cpu_smoke() -> None:

@@ -192,6 +192,42 @@ def test_seed_queue_cpu_smoke_refuses_stale_source_without_effects() -> None:
     assert "matched queue completes" in completed.stdout
 
 
+def test_seed_queue_reports_output_under_external_output_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runner = _load("ralf_seed_queue_external_output", RUNNERS / "run_s5_seed_queue.py")
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    output_root = tmp_path / "external-outputs"
+    marker = output_root / "package" / "seed-1" / "done"
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
+    command = [
+        sys.executable,
+        "-c",
+        "from pathlib import Path; import sys; Path(sys.argv[1]).write_text('ok')",
+        str(marker),
+    ]
+
+    runner._run_queue(
+        {"source_commit": "live", "config": "config.yaml"},
+        [
+            {
+                "system": "package",
+                "seed": 1,
+                "config": "config.yaml",
+                "output_dir": "package/seed-1",
+                "command": command,
+            }
+        ],
+        output_root,
+        checkout,
+        head=lambda _: "live",
+    )
+
+    assert marker.read_text(encoding="utf-8") == "ok"
+    assert "completed package seed 1: package/seed-1" in capsys.readouterr().out
+
+
 def test_loss_envelope_cpu_smoke_runs_tiny_matched_commands() -> None:
     environment = {**os.environ, "CUDA_VISIBLE_DEVICES": ""}
     completed = subprocess.run(
