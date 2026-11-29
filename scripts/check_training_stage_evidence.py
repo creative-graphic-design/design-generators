@@ -919,17 +919,21 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
         )
 
     for headers, rows in stage_tables:
-        if "status" not in headers:
-            continue
-
         stage_index = headers.index("stage")
-        status_index = headers.index("status")
+        status_index = headers.index("status") if "status" in headers else None
         for cells in rows:
             stage = (
                 cells[stage_index].strip().upper() if stage_index < len(cells) else ""
             )
-            status = cells[status_index] if status_index < len(cells) else ""
-            if normalize_value(status) not in STAGE_STATUSES:
+            status = (
+                cells[status_index]
+                if status_index is not None and status_index < len(cells)
+                else ""
+            )
+            status_is_valid = (
+                status_index is not None and normalize_value(status) in STAGE_STATUSES
+            )
+            if status_index is not None and not status_is_valid:
                 violations.append(
                     StageEvidenceViolation(
                         relative_path,
@@ -937,12 +941,11 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
                         "stage evidence status must be pending, in-progress, or complete",
                     )
                 )
+
+            if stage != "S5":
                 continue
 
-            if not stage:
-                continue
-
-            if stage == "S5" and normalize_value(status) == "complete":
+            if status_is_valid and normalize_value(status) == "complete":
                 required_s5_headers = {"command", "artifact", "result"}
                 if not required_s5_headers.issubset(headers):
                     violations.append(
@@ -952,6 +955,41 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
                             "complete S5 row requires Command, Artifact, and Result columns",
                         )
                     )
+
+                continue
+
+            artifact_index = (
+                headers.index("artifact") if "artifact" in headers else None
+            )
+            result_index = headers.index("result") if "result" in headers else None
+            artifact = (
+                cells[artifact_index]
+                if artifact_index is not None and artifact_index < len(cells)
+                else ""
+            )
+            result = (
+                cells[result_index]
+                if result_index is not None and result_index < len(cells)
+                else ""
+            )
+            if (
+                has_concrete_artifact_path(artifact)
+                or (
+                    not is_pending_or_placeholder(artifact)
+                    and not has_unresolved_placeholder(artifact)
+                )
+                or (
+                    not is_pending_or_placeholder(result)
+                    and not is_not_yet_marker(result)
+                )
+            ):
+                violations.append(
+                    StageEvidenceViolation(
+                        relative_path,
+                        "S5",
+                        "incomplete S5 Status conflicts with a concrete Artifact or completed Result",
+                    )
+                )
 
     prose = training_prose_without_tables(text)
     prose_has_s5_claim = has_s5_claim(prose)
@@ -983,24 +1021,6 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
         if s5_is_complete:
             violations.extend(
                 complete_s5_evidence_violations(path, root, evidence, duplicates)
-            )
-        elif s5 is not None and (
-            has_concrete_artifact_path(s5.artifact)
-            or (
-                not is_pending_or_placeholder(s5.artifact)
-                and not has_unresolved_placeholder(s5.artifact)
-            )
-            or (
-                not is_pending_or_placeholder(s5.result)
-                and not is_not_yet_marker(s5.result)
-            )
-        ):
-            violations.append(
-                StageEvidenceViolation(
-                    relative_path,
-                    "S5",
-                    "incomplete S5 Status conflicts with a concrete Artifact or completed Result",
-                )
             )
 
         if prose_claim_clauses and not s5_is_complete and s5 is None:

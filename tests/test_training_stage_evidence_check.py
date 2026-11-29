@@ -1151,6 +1151,25 @@ def test_incomplete_s5_rejects_concrete_artifact_or_completed_result(
     }.issubset(check_training_stage_evidence.current_entries(tmp_path))
 
 
+def test_incomplete_s5_table_without_command_rejects_concrete_artifact(
+    tmp_path: Path,
+) -> None:
+    write_training_md(
+        tmp_path,
+        "layout-dm",
+        "### Dataset Stage Evidence\n\n"
+        "| Stage | Status | Artifact | Result |\n"
+        "| ----- | ------ | -------- | ------ |\n"
+        "| S5 | pending | .cache/pkg/full-run/manifest.json; "
+        "evaluation-path-parity: .cache/pkg/full-run/evaluation-path-parity.json | "
+        "Pending: waiting for S4. |\n",
+    )
+
+    assert check_training_stage_evidence.current_entries(tmp_path) == {
+        "models/layout-dm/TRAINING.md\tS5\tincomplete S5 Status conflicts with a concrete Artifact or completed Result"
+    }
+
+
 @pytest.mark.parametrize(
     ("original", "replacement", "stage"),
     [
