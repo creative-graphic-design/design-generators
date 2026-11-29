@@ -37,6 +37,8 @@ def _run_queue(
 ) -> None:
     expected = manifest.get("source_commit")
     actual = head(root)
+    # Reject the pinned-source mismatch before creating output or launching work.
+    # See the manifest requirement in docs/training-reproduction.md:34.
     if not isinstance(expected, str) or actual != expected:
         raise RuntimeError(
             f"source commit mismatch: manifest={expected!r} checkout={actual}"

@@ -20,6 +20,7 @@ from ralf.training.datamodule import RalfTrainingDataset
 from training_reference import VendorTrainingModel, reseed, vendor_preprocess
 
 ROOT = Path(__file__).resolve().parents[4]
+# Protocol dimensions and attribution threshold: docs/training-reproduction.md:85-87.
 MINIMUM_STEPS, SMOKE_STEPS, BATCH_SIZE = 300, 2, 32
 LOSS_EXCEEDANCE = 1e-3
 System: TypeAlias = torch.nn.Module | stages.RalfTrainingModule
@@ -266,6 +267,7 @@ def _probe(output: Path, seed: int, smoke: bool) -> dict[str, object]:
     if smoke:
         if os.environ.get("CUDA_VISIBLE_DEVICES") != "":
             raise RuntimeError("--cpu-smoke requires CUDA_VISIBLE_DEVICES to be empty")
+        os.environ["NVIDIA_TF32_OVERRIDE"] = "0"
         reseed(seed)
         package: System = torch.nn.Linear(3, 1)
         reference: System = copy.deepcopy(package)
@@ -286,10 +288,10 @@ def _probe(output: Path, seed: int, smoke: bool) -> dict[str, object]:
         cache_value = os.environ.get("RALF_CACHE_DIR")
         if not cache_value:
             raise RuntimeError("RALF_CACHE_DIR is required")
-        cache = Path(cache_value).resolve()
-        data_root = Path(
-            os.environ.get("RALF_DATA_ROOT", str(cache / "dataset"))
-        ).resolve()
+        cache = Path(cache_value)
+        if not cache.is_absolute():
+            raise RuntimeError("RALF_CACHE_DIR must be absolute")
+        data_root = stages._data_root(cache)
         os.environ["RALF_CACHE_DIR"], os.environ["RALF_DATA_ROOT"] = (
             str(cache),
             str(data_root),
