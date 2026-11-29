@@ -15,8 +15,18 @@ import subprocess
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 import yaml
+from yaml.nodes import MappingNode, Node, SequenceNode
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    StrictStr,
+    model_validator,
+)
 from devharness.baselines import (
     diff_entry_baseline,
     print_entries,
@@ -110,10 +120,200 @@ CHECKPOINT_SMOKE_START = datetime.fromisoformat("2026-10-26T14:08:00+09:00")
 FULL_RUN_STEP_RE = re.compile(r"\bsaved training step=(\d+)\b")
 MANIFEST_LAUNCHED_AT_RE = re.compile(r"\bmanifest launched_at=([^;\s|]+)")
 SOURCE_COMMIT_RE = re.compile(r"\bsource_commit=([0-9a-fA-F]{40}|[0-9a-fA-F]{64})\b")
+StageName = Literal["S0", "S1", "S2", "S3", "S4", "S5"]
+StageStatus = Literal["pending", "in-progress", "complete"]
+
+
+class CheckpointSmoke(BaseModel):
+    """Structured arguments for a bounded production checkpoint run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    environment: dict[StrictStr, StrictStr]
+    argv: list[StrictStr]
+
+    @model_validator(mode="after")
+    def validate_argv(self) -> "CheckpointSmoke":
+        if not checkpoint_smoke_argv_is_valid(self.argv):
+            raise ValueError(
+                "checkpoint smoke argv is outside the production allowlist"
+            )
+
+        return self
+
+
+class StageEvidence(BaseModel):
+    """Typed evidence for one training stage."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: StageStatus
+    command: StrictStr
+    result: StrictStr
+    artifact_paths: list[StrictStr] = Field(default_factory=list)
+    checkpoint_smoke: CheckpointSmoke | None = None
+    checkpoint_path: StrictStr | None = None
+    checkpoint_sha256: StrictStr | None = None
+    manifest: StrictStr | None = None
+    evaluation_path_parity: StrictStr | None = None
+
+    @model_validator(mode="after")
+    def validate_paths(self) -> "StageEvidence":
+        paths = [*self.artifact_paths]
+        paths.extend(
+            path
+            for path in (
+                self.checkpoint_path,
+                self.manifest,
+                self.evaluation_path_parity,
+            )
+            if path is not None
+        )
+        if any(not is_typed_artifact_path(path) for path in paths):
+            raise ValueError("stage evidence contains an invalid artifact path")
+
+        if self.status == "complete":
+            if is_pending_or_placeholder(self.command) or is_pending_or_placeholder(
+                self.result
+            ):
+                raise ValueError(
+                    "complete stage evidence must include command and result"
+                )
+
+            if not self.artifact_paths and not (
+                self.manifest is not None and self.evaluation_path_parity is not None
+            ):
+                raise ValueError("complete stage evidence must include artifact paths")
+
+        if (self.checkpoint_path is None) != (self.checkpoint_sha256 is None):
+            raise ValueError("checkpoint path and SHA-256 must be provided together")
+
+        if self.checkpoint_path is not None and not self.checkpoint_path.endswith(
+            ".ckpt"
+        ):
+            raise ValueError("checkpoint path must name a .ckpt file")
+
+        if (
+            self.checkpoint_sha256 is not None
+            and re.fullmatch(r"[0-9a-fA-F]{64}", self.checkpoint_sha256) is None
+        ):
+            raise ValueError("checkpoint SHA-256 must contain 64 hexadecimal digits")
+
+        if self.manifest is not None and (
+            not self.manifest.startswith(ARTIFACT_PREFIXES)
+            or Path(self.manifest).name != "manifest.json"
+        ):
+            raise ValueError("S5 manifest must be a repository-relative manifest.json")
+
+        if self.evaluation_path_parity == self.manifest and self.manifest is not None:
+            raise ValueError("manifest and evaluation-path parity paths must differ")
+
+        return self
+
+
+class EvidenceScope(BaseModel):
+    """Evidence for one dataset and optional condition."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    dataset: StrictStr = Field(min_length=1)
+    condition: StrictStr | None = Field(default=None, min_length=1)
+    training_seeds: list[StrictInt] = Field(default_factory=list)
+    full_run_config: StrictStr | None = None
+    source_commit: StrictStr | None = None
+    stages: dict[StageName, StageEvidence]
+
+    @model_validator(mode="after")
+    def validate_scope(self) -> "EvidenceScope":
+        if len(set(self.training_seeds)) != len(self.training_seeds):
+            raise ValueError("training seeds must be unique within a scope")
+
+        if not self.training_seeds and any(
+            evidence.status != "pending" for evidence in self.stages.values()
+        ):
+            raise ValueError("empty training seeds are valid only for pending work")
+
+        if (
+            self.source_commit is not None
+            and re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", self.source_commit)
+            is None
+        ):
+            raise ValueError("source commit must be a 40- or 64-digit hexadecimal hash")
+
+        for stage, evidence in self.stages.items():
+            if stage != "S3" and any(
+                value is not None
+                for value in (
+                    evidence.checkpoint_smoke,
+                    evidence.checkpoint_path,
+                    evidence.checkpoint_sha256,
+                )
+            ):
+                raise ValueError("checkpoint-smoke fields are valid only for S3")
+
+            if stage != "S5" and any(
+                value is not None
+                for value in (evidence.manifest, evidence.evaluation_path_parity)
+            ):
+                raise ValueError("manifest fields are valid only for S5")
+
+        s3 = self.stages.get("S3")
+        if (
+            s3 is not None
+            and s3.checkpoint_smoke is not None
+            and self.full_run_config is not None
+            and not checkpoint_smoke_argv_is_valid(
+                s3.checkpoint_smoke.argv, self.full_run_config
+            )
+        ):
+            raise ValueError("checkpoint smoke config must match full_run_config")
+
+        s5 = self.stages.get("S5")
+        if s5 is not None and s5.status == "complete":
+            if any(
+                self.stages.get(stage) is None
+                or self.stages[stage].status != "complete"
+                for stage in ("S0", "S1", "S2", "S3", "S4")
+            ):
+                raise ValueError("complete S5 evidence requires complete S0-S4 stages")
+
+            if not self.training_seeds:
+                raise ValueError(
+                    "complete S5 evidence requires recorded training seeds"
+                )
+
+            if (
+                self.full_run_config is None
+                or s5.manifest is None
+                or s5.evaluation_path_parity is None
+            ):
+                raise ValueError(
+                    "complete S5 evidence requires config and parity artifacts"
+                )
+
+        return self
+
+
+class TrainingEvidence(BaseModel):
+    """Typed YAML evidence for one model package."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal[1]
+    package: StrictStr = Field(min_length=1)
+    scopes: list[EvidenceScope] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_scopes(self) -> "TrainingEvidence":
+        scope_ids = [(scope.dataset, scope.condition) for scope in self.scopes]
+        if len(set(scope_ids)) != len(scope_ids):
+            raise ValueError("training evidence scopes must be unique")
+
+        return self
 
 
 @dataclass(frozen=True)
-class StageEvidence:
+class MarkdownStageEvidence:
     """One machine-readable training stage evidence row."""
 
     stage: str
@@ -226,6 +426,16 @@ def is_artifact_path(value: str) -> bool:
     )
 
 
+def is_typed_artifact_path(value: str) -> bool:
+    """Return whether one YAML artifact is a portable path or project URL."""
+    return (
+        ";" not in value
+        and "`" not in value
+        and "\\" not in value
+        and is_artifact_path(value)
+    )
+
+
 def parse_s5_artifact_paths(value: str) -> tuple[str | None, str | None]:
     """Return the manifest path and evaluation-path parity path from an S5 cell."""
     manifest: str | None = None
@@ -265,6 +475,65 @@ def s5_artifact_paths_are_valid(manifest: str | None, parity_path: str | None) -
         and is_artifact_path(parity_path)
         and parity_path != manifest
     )
+
+
+def load_training_evidence(path: Path, root: Path = ROOT) -> TrainingEvidence:
+    """Load and validate one package's safe YAML evidence record."""
+    source_text = path.read_text(encoding="utf-8")
+    document = yaml.compose(source_text, Loader=yaml.SafeLoader)
+    validate_unique_yaml_keys(document)
+    evidence = TrainingEvidence.model_validate(yaml.safe_load(source_text))
+
+    for scope in evidence.scopes:
+        if scope.full_run_config is None:
+            continue
+
+        config_path = Path(scope.full_run_config)
+        if (
+            config_path.is_absolute()
+            or ".." in config_path.parts
+            or "\\" in scope.full_run_config
+            or config_path.parts[:2] != ("models", evidence.package)
+            or config_path.suffix not in {".yaml", ".yml"}
+            or "training" not in config_path.parts
+            or not (root / config_path).is_file()
+            or not is_tracked_file(root, config_path)
+        ):
+            raise ValueError(
+                f"{path}: full_run_config must be a tracked package training config"
+            )
+
+    return evidence
+
+
+def validate_unique_yaml_keys(document: Node | None) -> None:
+    """Reject duplicate YAML mapping keys before safe loading overwrites them."""
+    visited: set[int] = set()
+
+    def visit(node: Node) -> None:
+        if id(node) in visited:
+            return
+
+        visited.add(id(node))
+        if isinstance(node, MappingNode):
+            seen: set[tuple[str, str]] = set()
+            for key_node, value_node in node.value:
+                key = (key_node.tag, getattr(key_node, "value", ""))
+                if key in seen:
+                    raise ValueError(f"duplicate YAML mapping key: {key[1]}")
+
+                seen.add(key)
+                visit(key_node)
+                visit(value_node)
+
+            return
+
+        if isinstance(node, SequenceNode):
+            for item in node.value:
+                visit(item)
+
+    if document is not None:
+        visit(document)
 
 
 def section_named(text: str, heading_name: str) -> str:
@@ -337,7 +606,7 @@ def s5_record_signature(text: str) -> str:
 
 def _parse_stage_evidence_lines(
     lines: list[str],
-) -> list[tuple[dict[str, StageEvidence], set[str]]]:
+) -> list[tuple[dict[str, MarkdownStageEvidence], set[str]]]:
     """Parse every machine-readable Stage Evidence table in a section."""
     required_headers = {"stage", "command", "artifact", "result"}
     tables = []
@@ -368,7 +637,7 @@ def _parse_stage_evidence_lines(
                 "checkpointsha256",
             )
         }
-        evidence: dict[str, StageEvidence] = {}
+        evidence: dict[str, MarkdownStageEvidence] = {}
         duplicates: set[str] = set()
 
         row_index = row_start
@@ -397,7 +666,7 @@ def _parse_stage_evidence_lines(
             if stage in evidence:
                 duplicates.add(stage)
 
-            evidence[stage] = StageEvidence(
+            evidence[stage] = MarkdownStageEvidence(
                 stage=stage,
                 command=cells[positions["command"]],
                 artifact=cells[positions["artifact"]],
@@ -432,7 +701,7 @@ def _parse_stage_evidence_lines(
 
 def parse_stage_evidence_sections(
     text: str,
-) -> list[tuple[str, dict[str, StageEvidence], set[str]]]:
+) -> list[tuple[str, dict[str, MarkdownStageEvidence], set[str]]]:
     """Parse every exact Stage Evidence section in a training document."""
     sections = []
     for heading, lines in iter_heading_sections(text):
@@ -446,7 +715,7 @@ def parse_stage_evidence_sections(
 
 def parse_stage_evidence(
     text: str,
-) -> tuple[dict[str, StageEvidence], set[str]]:
+) -> tuple[dict[str, MarkdownStageEvidence], set[str]]:
     """Parse the first machine-readable Stage Evidence table."""
     for _heading, evidence, duplicates in parse_stage_evidence_sections(text):
         return evidence, duplicates
@@ -554,8 +823,8 @@ def current_entries(root: Path) -> set[str]:
 
 
 def is_bounded_production_checkpoint_smoke(
-    evidence: StageEvidence | None,
-    full_run_evidence: StageEvidence | None,
+    evidence: MarkdownStageEvidence | None,
+    full_run_evidence: MarkdownStageEvidence | None,
     package: str,
     root: Path,
 ) -> bool:
@@ -574,6 +843,15 @@ def is_bounded_production_checkpoint_smoke(
     except ValueError:
         return False
 
+    return checkpoint_smoke_argv_is_valid(
+        tokens, unquote_cell(full_run_evidence.full_run_config)
+    )
+
+
+def checkpoint_smoke_argv_is_valid(
+    tokens: list[str], expected_config: str | None = None
+) -> bool:
+    """Validate structured checkpoint-smoke argv against the production allowlist."""
     argument_start = production_fit_arguments_start(tokens)
     if argument_start is None:
         return False
@@ -621,16 +899,15 @@ def is_bounded_production_checkpoint_smoke(
     ):
         return False
 
-    full_run_config = unquote_cell(full_run_evidence.full_run_config)
-    if config_values[0] != full_run_config:
+    if expected_config is not None and config_values[0] != expected_config:
         return False
 
     return True
 
 
 def checkpoint_record_matches_full_run_config(
-    evidence: StageEvidence | None,
-    full_run_evidence: StageEvidence | None,
+    evidence: MarkdownStageEvidence | None,
+    full_run_evidence: MarkdownStageEvidence | None,
     package: str,
     root: Path,
     source_commit: str | None = None,
@@ -674,8 +951,8 @@ def checkpoint_record_matches_full_run_config(
 
 
 def is_pre_rule_full_run_checkpoint(
-    evidence: StageEvidence | None,
-    full_run_evidence: StageEvidence | None,
+    evidence: MarkdownStageEvidence | None,
+    full_run_evidence: MarkdownStageEvidence | None,
     package: str,
     root: Path,
 ) -> bool:
@@ -792,7 +1069,7 @@ def is_tracked_file(root: Path, path: Path) -> bool:
 
 
 def manifest_matches(
-    evidence: StageEvidence,
+    evidence: MarkdownStageEvidence,
     full_run_config: str,
     root: Path,
     source_commit: str | None = None,
