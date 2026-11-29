@@ -925,21 +925,24 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
         stage_index = headers.index("stage")
         status_index = headers.index("status")
         for cells in rows:
-            if stage_index >= len(cells) or not cells[stage_index].strip():
-                continue
-
-            stage = cells[stage_index].strip().upper()
-
+            stage = (
+                cells[stage_index].strip().upper() if stage_index < len(cells) else ""
+            )
             status = cells[status_index] if status_index < len(cells) else ""
             if normalize_value(status) not in STAGE_STATUSES:
                 violations.append(
                     StageEvidenceViolation(
                         relative_path,
-                        stage,
+                        stage or "*",
                         "stage evidence status must be pending, in-progress, or complete",
                     )
                 )
-            elif stage == "S5" and normalize_value(status) == "complete":
+                continue
+
+            if not stage:
+                continue
+
+            if stage == "S5" and normalize_value(status) == "complete":
                 required_s5_headers = {"command", "artifact", "result"}
                 if not required_s5_headers.issubset(headers):
                     violations.append(

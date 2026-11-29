@@ -1372,6 +1372,21 @@ def test_supplemental_stage_table_rejects_invalid_status_value(tmp_path: Path) -
     }
 
 
+def test_stage_status_is_validated_when_stage_cell_is_blank(tmp_path: Path) -> None:
+    write_training_md(
+        tmp_path,
+        "layout-dm",
+        "### Supplemental Stage Evidence\n\n"
+        "| Stage | Status | Artifact | Result |\n"
+        "| ----- | ------ | -------- | ------ |\n"
+        "|  | done | .cache/supplemental.json | PASS |\n",
+    )
+
+    assert check_training_stage_evidence.current_entries(tmp_path) == {
+        "models/layout-dm/TRAINING.md\t*\tstage evidence status must be pending, in-progress, or complete"
+    }
+
+
 def test_stage_status_is_validated_for_diagnostic_stage_labels(
     tmp_path: Path,
 ) -> None:
