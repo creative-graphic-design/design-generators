@@ -309,6 +309,112 @@ def write_full_run_checkpoint_evidence(
     return path
 
 
+def complete_training_evidence_without_checkpoint_smoke(
+    package: str,
+) -> check_training_stage_evidence.TrainingEvidence:
+    evidence = complete_training_evidence(package)
+    scope = evidence.scopes[0]
+    stages = dict(scope.stages)
+    stages["S3"] = stages["S3"].model_copy(update={"checkpoint_smoke": None})
+    return evidence.model_copy(
+        update={"scopes": [scope.model_copy(update={"stages": stages})]}
+    )
+
+
+def write_typed_pre_rule_full_run_checkpoint_evidence(
+    root: Path,
+    package: str,
+    launched_at: str,
+    checkpoint_path: str = ".cache/pkg/full-run/checkpoints/best.ckpt",
+) -> Path:
+    evidence = complete_training_evidence_without_checkpoint_smoke(package)
+    scope = evidence.scopes[0]
+    stages = dict(scope.stages)
+    stages["S3"] = stages["S3"].model_copy(
+        update={
+            "result": f"Full-run top-k checkpoint saved training step=12; manifest launched_at={launched_at}",
+            "checkpoint_path": checkpoint_path,
+            "checkpoint_sha256": "a" * 64,
+        }
+    )
+    stages["S5"] = stages["S5"].model_copy(
+        update={
+            "result": f"manifest launched_at={launched_at}; source_commit=0000000000000000000000000000000000000000; Three primary metrics passed.",
+            "manifest": ".cache/pkg/full-run/manifest.json",
+        }
+    )
+    evidence = evidence.model_copy(
+        update={"scopes": [scope.model_copy(update={"stages": stages})]}
+    )
+    path = write_typed_training_md(root, package, evidence)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(root),
+            "-c",
+            "user.name=Training evidence test",
+            "-c",
+            "user.email=training-evidence@example.com",
+            "commit",
+            "--quiet",
+            "-m",
+            "full-run config",
+        ],
+        check=True,
+    )
+    source_commit = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    stages["S5"] = stages["S5"].model_copy(
+        update={
+            "result": f"manifest launched_at={launched_at}; source_commit={source_commit}; Three primary metrics passed."
+        }
+    )
+    evidence = evidence.model_copy(
+        update={"scopes": [scope.model_copy(update={"stages": stages})]}
+    )
+    write_typed_training_md(root, package, evidence)
+    manifest = root / ".cache" / "pkg" / "full-run" / "manifest.json"
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(
+        json.dumps(
+            {
+                "config": f"models/{package}/configs/training/full.yaml",
+                "source_commit": source_commit,
+                "launched_at": launched_at,
+                "artifacts": {checkpoint_path: "a" * 64},
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def replace_generated_stage_cell(
+    training_md: Path,
+    stage: str,
+    column: int,
+    value: str,
+) -> None:
+    lines = training_md.read_text(encoding="utf-8").splitlines()
+    start = lines.index(check_training_stage_evidence.GENERATED_START)
+    end = lines.index(check_training_stage_evidence.GENERATED_END, start + 1)
+    row_index = next(
+        index
+        for index in range(start + 1, end)
+        if lines[index].split("|")[1].strip() == stage
+    )
+    cells = lines[row_index].split("|")
+    cells[column] = f" {value} "
+    lines[row_index] = "|".join(cells)
+    training_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def test_s5_claim_checks_multiple_exact_stage_evidence_sections(tmp_path: Path) -> None:
     evidence = complete_training_evidence("layout-dm")
     first_scope, second_scope = (
@@ -656,81 +762,57 @@ S5 verdict is accepted.
 
 
 def test_s5_claim_with_complete_stage_evidence_passes(tmp_path: Path) -> None:
-    write_training_md(
+    write_typed_training_md(
         tmp_path,
         "layout-dm",
-        f"""
-# Training
-
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-{complete_stage_evidence_table()}
-""",
+        complete_training_evidence("layout-dm"),
     )
 
     assert check_training_stage_evidence.current_entries(tmp_path) == set()
 
 
 def test_s5_claim_missing_prior_stage_rows_fails(tmp_path: Path) -> None:
-    write_training_md(
+    write_typed_training_md(
         tmp_path,
         "layout-dm",
-        """
-# Training
-
-## Reproduction Results
-
-S5 verdict: full-run statistical comparison is accepted at training-seed n=3.
-
-## Stage Evidence
-
-| Stage | Command | Artifact | Result |
-| --- | --- | --- | --- |
-| S5 | `uv run train full` | `.cache/pkg/full-run/manifest.json; evaluation-path-parity: .cache/pkg/full-run/evaluation-path-parity.json` | PASS |
-""",
+        complete_training_evidence("layout-dm"),
+    )
+    evidence_path = tmp_path / "models" / "layout-dm" / "training-evidence.yaml"
+    document = yaml.safe_load(evidence_path.read_text(encoding="utf-8"))
+    for stage in ("S0", "S1", "S2", "S3", "S4"):
+        del document["scopes"][0]["stages"][stage]
+    evidence_path.write_text(
+        yaml.safe_dump(document, sort_keys=False), encoding="utf-8"
     )
 
     entries = check_training_stage_evidence.current_entries(tmp_path)
-    reason = "S5 result claim requires a complete evidence row for this stage"
 
-    assert entries == {
-        f"models/layout-dm/TRAINING.md\tS0\t{reason}",
-        f"models/layout-dm/TRAINING.md\tS1\t{reason}",
-        f"models/layout-dm/TRAINING.md\tS2\t{reason}",
-        f"models/layout-dm/TRAINING.md\tS3\t{reason}",
-        f"models/layout-dm/TRAINING.md\tS4\t{reason}",
-    }
+    assert len(entries) == 1
+    assert any(
+        "complete S5 evidence requires complete S0-S4 stages" in entry
+        for entry in entries
+    )
 
 
 def test_s5_claim_with_prose_only_evidence_cells_fails(tmp_path: Path) -> None:
-    write_training_md(
+    write_typed_training_md(
         tmp_path,
         "layout-dm",
-        """
-# Training
-
-## Reproduction Results
-
-training-seed n=3 is accepted.
-
-## Stage Evidence
-
-| Stage | Command | Artifact | Result |
-| --- | --- | --- | --- |
-| S0 | passed manually | passed manually | PASS |
-| S1 | `uv run pytest s1` | `.cache/pkg/s1.json` | PASS |
-| S2 | `uv run pytest s2` | `.cache/pkg/s2.json` | PASS |
-| S3 | `uv run pytest s3` | `.cache/pkg/s3.json` | PASS |
-| S4 | `uv run pytest s4` | `.cache/pkg/s4.json` | PASS |
-| S5 | `uv run train full` | `.cache/pkg/full-run/manifest.json; evaluation-path-parity: .cache/pkg/full-run/evaluation-path-parity.json` | PASS |
-""",
+        complete_training_evidence("layout-dm"),
+    )
+    evidence_path = tmp_path / "models" / "layout-dm" / "training-evidence.yaml"
+    document = yaml.safe_load(evidence_path.read_text(encoding="utf-8"))
+    document["scopes"][0]["stages"]["S0"]["artifact_paths"] = ["passed manually"]
+    evidence_path.write_text(
+        yaml.safe_dump(document, sort_keys=False), encoding="utf-8"
     )
 
-    assert check_training_stage_evidence.current_entries(tmp_path) == {
-        "models/layout-dm/TRAINING.md\tS0\tstage evidence row has a placeholder command, artifact, or result"
-    }
+    entries = check_training_stage_evidence.current_entries(tmp_path)
+
+    assert len(entries) == 1
+    assert any(
+        "stage evidence contains an invalid artifact path" in entry for entry in entries
+    )
 
 
 @pytest.mark.parametrize(
@@ -829,33 +911,25 @@ def test_artifact_path_rejects_traversal_and_self_reference(artifact: str) -> No
 
 
 def test_duplicate_stage_rows_are_violations(tmp_path: Path) -> None:
-    write_training_md(
+    write_typed_training_md(
         tmp_path,
         "layout-dm",
-        """
-# Training
-
-## Reproduction Results
-
-training-seed n=3 is accepted.
-
-## Stage Evidence
-
-| Stage | Command | Artifact | Result |
-| --- | --- | --- | --- |
-| S0 | `uv run pytest s0` | `.cache/pkg/s0-a.json` | PASS |
-| S0 | `uv run pytest s0` | `.cache/pkg/s0-b.json` | PASS |
-| S1 | `uv run pytest s1` | `.cache/pkg/s1.json` | PASS |
-| S2 | `uv run pytest s2` | `.cache/pkg/s2.json` | PASS |
-| S3 | `uv run pytest s3` | `.cache/pkg/s3.json` | PASS |
-| S4 | `uv run pytest s4` | `.cache/pkg/s4.json` | PASS |
-| S5 | `uv run train full` | `.cache/pkg/full-run/manifest.json; evaluation-path-parity: .cache/pkg/full-run/evaluation-path-parity.json` | PASS |
-""",
+        complete_training_evidence("layout-dm"),
+    )
+    evidence_path = tmp_path / "models" / "layout-dm" / "training-evidence.yaml"
+    evidence_text = evidence_path.read_text(encoding="utf-8")
+    first_stage = evidence_text.split("    S0:\n", maxsplit=1)[1].split(
+        "    S1:\n", maxsplit=1
+    )[0]
+    evidence_path.write_text(
+        evidence_text.replace("    S1:\n", f"    S0:\n{first_stage}    S1:\n", 1),
+        encoding="utf-8",
     )
 
-    assert check_training_stage_evidence.current_entries(tmp_path) == {
-        "models/layout-dm/TRAINING.md\tS0\tstage evidence table contains duplicate rows for this stage"
-    }
+    entries = check_training_stage_evidence.current_entries(tmp_path)
+
+    assert len(entries) == 1
+    assert any("duplicate YAML mapping key: S0" in entry for entry in entries)
 
 
 def test_pending_s5_text_without_result_claim_does_not_require_evidence(
@@ -880,16 +954,16 @@ def test_check_fails_on_unexpected_and_stale_baseline_entries(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    write_training_md(
+    write_typed_training_md(
         tmp_path,
         "layout-dm",
-        """
-# Training
-
-## Reproduction Results
-
-training-seed n=3 is accepted.
-""",
+        complete_training_evidence("layout-dm"),
+    )
+    evidence_path = tmp_path / "models" / "layout-dm" / "training-evidence.yaml"
+    document = yaml.safe_load(evidence_path.read_text(encoding="utf-8"))
+    document["scopes"][0]["stages"]["S0"]["artifact_paths"] = ["passed manually"]
+    evidence_path.write_text(
+        yaml.safe_dump(document, sort_keys=False), encoding="utf-8"
     )
     baseline = tmp_path / "baseline.txt"
     baseline.write_text("models/old/TRAINING.md\tS0\told\n", encoding="utf-8")
@@ -905,18 +979,10 @@ training-seed n=3 is accepted.
 
 
 def test_check_passes_when_baseline_matches(tmp_path: Path) -> None:
-    write_training_md(
+    write_typed_training_md(
         tmp_path,
         "layout-flow",
-        f"""
-# Training
-
-## Reproduction Results
-
-training-seed n=3 is accepted.
-
-{complete_stage_evidence_table()}
-""",
+        complete_training_evidence("layout-flow"),
     )
     baseline = tmp_path / "baseline.txt"
     baselines.write_entry_baseline(
@@ -930,23 +996,30 @@ training-seed n=3 is accepted.
 
 
 def test_pre_rule_s5_artifact_gap_can_be_baselined(tmp_path: Path) -> None:
-    write_training_md(
+    write_typed_training_md(
         tmp_path,
         "layout-flow",
-        f"""
-# Training
-
-## Reproduction Results
-
-training-seed n=3 is accepted.
-
-{complete_stage_evidence_table().replace("; evaluation-path-parity: .cache/pkg/full-run/evaluation-path-parity.json", "")}
-""",
+        complete_training_evidence("layout-flow"),
     )
+    evidence_path = tmp_path / "models" / "layout-flow" / "training-evidence.yaml"
+    document = yaml.safe_load(evidence_path.read_text(encoding="utf-8"))
+    s5 = document["scopes"][0]["stages"]["S5"]
+    s5["status"] = "in-progress"
+    s5["artifact_paths"] = ["models/layout-flow/REPRODUCING.md"]
+    del s5["evaluation_path_parity"]
+    del s5["manifest"]
+    evidence_path.write_text(
+        yaml.safe_dump(document, sort_keys=False), encoding="utf-8"
+    )
+    evidence = check_training_stage_evidence.TrainingEvidence.model_validate(document)
+    write_typed_training_md(tmp_path, "layout-flow", evidence)
     baseline = tmp_path / "baseline.txt"
-    baselines.write_entry_baseline(
-        baseline, check_training_stage_evidence.current_entries(tmp_path)
-    )
+    entries = check_training_stage_evidence.current_entries(tmp_path)
+    assert entries == {
+        "models/layout-flow/TRAINING.md\tS5\t"
+        "S5 artifact must include an evaluation-path parity artifact reference"
+    }
+    baselines.write_entry_baseline(baseline, entries)
 
     assert (
         check_training_stage_evidence.check_training_stage_evidence(tmp_path, baseline)
@@ -969,16 +1042,11 @@ def write_checkpoint_grandfather_baseline(root: Path, path: Path, text: str) -> 
 def test_grandfathered_s5_record_keeps_its_existing_missing_checkpoint_evidence(
     tmp_path: Path,
 ) -> None:
-    text = f"""
-# Training
-
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-{complete_stage_evidence_table(checkpoint_fields=False)}
-"""
-    path = write_training_md(tmp_path, "layout-dm", text)
+    path = write_typed_training_md(
+        tmp_path,
+        "layout-dm",
+        complete_training_evidence_without_checkpoint_smoke("layout-dm"),
+    )
     write_checkpoint_grandfather_baseline(
         tmp_path, path, path.read_text(encoding="utf-8")
     )
@@ -990,23 +1058,20 @@ Package training reproduction is achieved with training-seed n=3.
 
 
 def test_new_s5_record_without_checkpoint_smoke_fails(tmp_path: Path) -> None:
-    old_text = f"""
-# Training
-
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-{complete_stage_evidence_table(checkpoint_fields=False)}
-"""
-    path = write_training_md(tmp_path, "layout-dm", old_text)
+    path = write_typed_training_md(
+        tmp_path,
+        "layout-dm",
+        complete_training_evidence_without_checkpoint_smoke("layout-dm"),
+    )
     write_checkpoint_grandfather_baseline(
         tmp_path, path, path.read_text(encoding="utf-8")
     )
-    new_text = old_text.replace(
-        "training-seed n=3 accepted.", "training-seed n=4 accepted."
+    path.write_text(
+        path.read_text(encoding="utf-8").replace(
+            "training-seed n=3", "training-seed n=4"
+        ),
+        encoding="utf-8",
     )
-    path.write_text(new_text, encoding="utf-8")
 
     checkpoint_gap = {
         "models/layout-dm/TRAINING.md\tS3\t"
@@ -1027,18 +1092,10 @@ Package training reproduction is achieved with training-seed n=3.
 
 
 def test_first_s5_claim_without_checkpoint_smoke_fails(tmp_path: Path) -> None:
-    write_training_md(
+    write_typed_training_md(
         tmp_path,
         "layout-dm",
-        f"""
-# Training
-
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-{complete_stage_evidence_table(checkpoint_fields=False)}
-""",
+        complete_training_evidence_without_checkpoint_smoke("layout-dm"),
     )
 
     assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == {
@@ -1050,23 +1107,25 @@ Package training reproduction is achieved with training-seed n=3.
 def test_pre_rule_full_run_checkpoint_passes_with_unreachable_source_commit(
     tmp_path: Path,
 ) -> None:
-    write_full_run_checkpoint_evidence(
+    write_typed_pre_rule_full_run_checkpoint_evidence(
         tmp_path, "layout-dm", "2026-10-26T14:07:59+09:00"
     )
     manifest = tmp_path / ".cache" / "pkg" / "full-run" / "manifest.json"
     source_commit = json.loads(manifest.read_text(encoding="utf-8"))["source_commit"]
     manifest.unlink()
-    training_md = tmp_path / "models" / "layout-dm" / "TRAINING.md"
-    original = training_md.read_text(encoding="utf-8")
     unreachable_commit = "f" * 40
-    updated = original.replace(
-        f"source_commit={source_commit}", f"source_commit={unreachable_commit}"
+    evidence_path = tmp_path / "models" / "layout-dm" / "training-evidence.yaml"
+    document = yaml.safe_load(evidence_path.read_text(encoding="utf-8"))
+    document["scopes"][0]["stages"]["S5"]["result"] = document["scopes"][0]["stages"][
+        "S5"
+    ]["result"].replace(source_commit, unreachable_commit)
+    evidence_path.write_text(
+        yaml.safe_dump(document, sort_keys=False), encoding="utf-8"
     )
-    assert updated != original
-    training_md.write_text(
-        updated,
-        encoding="utf-8",
-    )
+    evidence = check_training_stage_evidence.TrainingEvidence.model_validate(document)
+    write_typed_training_md(tmp_path, "layout-dm", evidence)
+
+    assert source_commit != unreachable_commit
 
     assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == set()
 
@@ -1074,19 +1133,15 @@ def test_pre_rule_full_run_checkpoint_passes_with_unreachable_source_commit(
 def test_pre_rule_full_run_checkpoint_requires_smoke_command_to_be_not_required(
     tmp_path: Path,
 ) -> None:
-    write_full_run_checkpoint_evidence(
+    write_typed_pre_rule_full_run_checkpoint_evidence(
         tmp_path, "layout-dm", "2026-10-26T14:07:59+09:00"
     )
     training_md = tmp_path / "models" / "layout-dm" / "TRAINING.md"
-    original = training_md.read_text(encoding="utf-8")
-    updated = original.replace(
-        "| S3 | `uv run pytest s3-trajectory` | `not required` |",
-        "| S3 | `uv run pytest s3-trajectory` | `not recorded` |",
-    )
-    assert updated != original
-    training_md.write_text(
-        updated,
-        encoding="utf-8",
+    replace_generated_stage_cell(
+        training_md,
+        "S3",
+        4,
+        "`not recorded`",
     )
 
     assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == {
