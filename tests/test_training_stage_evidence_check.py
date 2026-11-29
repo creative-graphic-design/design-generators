@@ -9,6 +9,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+import yaml
 
 from devharness import baselines
 
@@ -120,6 +121,74 @@ scopes:
         manifest: models/{package}/tests/metadata/full-run/manifest.json
         evaluation_path_parity: .cache/{package}/full-run/evaluation-path-parity.json
 """
+
+
+def complete_training_evidence(
+    package: str,
+) -> check_training_stage_evidence.TrainingEvidence:
+    return check_training_stage_evidence.TrainingEvidence.model_validate(
+        yaml.safe_load(complete_training_evidence_yaml(package))
+    )
+
+
+def write_typed_training_md(
+    root: Path,
+    package: str,
+    evidence: check_training_stage_evidence.TrainingEvidence,
+) -> Path:
+    evidence_path = root / "models" / package / "training-evidence.yaml"
+    evidence_path.parent.mkdir(parents=True, exist_ok=True)
+    generated_regions = "\n\n".join(
+        f"{check_training_stage_evidence.GENERATED_START}\n{table}\n"
+        f"{check_training_stage_evidence.GENERATED_END}"
+        for table in check_training_stage_evidence.evidence_tables(evidence)
+    )
+    training_md = write_training_md(
+        root,
+        package,
+        "# Training\n\n"
+        "## Reproduction Results\n\n"
+        "Package training reproduction is achieved with training-seed n=3.\n\n"
+        "## Stage Evidence\n\n"
+        f"{generated_regions}\n",
+    )
+    evidence_path.write_text(
+        yaml.safe_dump(evidence.model_dump(mode="json"), sort_keys=False),
+        encoding="utf-8",
+    )
+    return training_md
+
+
+def replace_generated_stage_artifact(
+    training_md: Path,
+    stage: str,
+    artifact: str,
+) -> None:
+    lines = training_md.read_text(encoding="utf-8").splitlines()
+    start = lines.index(check_training_stage_evidence.GENERATED_START)
+    end = lines.index(check_training_stage_evidence.GENERATED_END, start + 1)
+    row_index = next(
+        index
+        for index in range(start + 1, end)
+        if lines[index].split("|")[1].strip() == stage
+    )
+    cells = lines[row_index].split("|")
+    cells[6] = f" {artifact} "
+    lines[row_index] = "|".join(cells)
+    training_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def remove_generated_stage_row(training_md: Path, stage: str) -> None:
+    lines = training_md.read_text(encoding="utf-8").splitlines()
+    start = lines.index(check_training_stage_evidence.GENERATED_START)
+    end = lines.index(check_training_stage_evidence.GENERATED_END, start + 1)
+    row_index = next(
+        index
+        for index in range(start + 1, end)
+        if lines[index].split("|")[1].strip() == stage
+    )
+    del lines[row_index]
+    training_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def complete_stage_evidence_table(checkpoint_fields: bool = True) -> str:
@@ -240,35 +309,27 @@ def write_full_run_checkpoint_evidence(
     return path
 
 
-def test_parse_stage_evidence_accepts_complete_rows() -> None:
-    evidence = check_training_stage_evidence.parse_stage_evidence(
-        complete_stage_evidence_table()
-    )
-
-    rows, duplicates = evidence
-    assert sorted(rows) == ["S0", "S1", "S2", "S3", "S4", "S5"]
-    assert rows["S0"].is_complete
-    assert duplicates == set()
-
-
 def test_s5_claim_checks_multiple_exact_stage_evidence_sections(tmp_path: Path) -> None:
-    second_table = complete_stage_evidence_table().replace(
-        "Loader stream parity passed.", "TODO"
+    evidence = complete_training_evidence("layout-dm")
+    first_scope, second_scope = (
+        evidence.scopes[0],
+        evidence.scopes[0].model_copy(deep=True),
     )
-    write_training_md(
-        tmp_path,
-        "layout-dm",
-        f"""
-# Training
+    second_scope = second_scope.model_copy(update={"dataset": "publaynet"})
+    evidence = evidence.model_copy(update={"scopes": [first_scope, second_scope]})
+    write_typed_training_md(tmp_path, "layout-dm", evidence)
+    assert check_training_stage_evidence.current_entries(tmp_path) == set()
 
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-{complete_stage_evidence_table()}
-{second_table}
-""",
+    second_stages = dict(second_scope.stages)
+    second_stages["S4"] = second_stages["S4"].model_copy(
+        update={"status": "in-progress", "result": "TODO"}
     )
+    second_stages["S5"] = second_stages["S5"].model_copy(
+        update={"status": "in-progress"}
+    )
+    second_scope = second_scope.model_copy(update={"stages": second_stages})
+    evidence = evidence.model_copy(update={"scopes": [first_scope, second_scope]})
+    write_typed_training_md(tmp_path, "layout-dm", evidence)
 
     assert check_training_stage_evidence.current_entries(tmp_path) == {
         "models/layout-dm/TRAINING.md\tS4\tstage evidence row has a placeholder command, artifact, or result"
@@ -278,126 +339,93 @@ Package training reproduction is achieved with training-seed n=3.
 def test_s5_claim_checks_multiple_tables_under_one_stage_evidence_heading(
     tmp_path: Path,
 ) -> None:
-    second_table = (
-        complete_stage_evidence_table()
-        .replace("## Stage Evidence\n\n", "")
-        .replace("Multi-batch deterministic run passed.", "TODO")
+    evidence = complete_training_evidence("layout-dm")
+    first_scope, second_scope = (
+        evidence.scopes[0],
+        evidence.scopes[0].model_copy(deep=True),
     )
-    write_training_md(
-        tmp_path,
-        "layout-dm",
-        f"""
-# Training
-
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-## Stage Evidence
-
-{complete_stage_evidence_table()}
-
-Additional condition evidence follows.
-
-{second_table}
-""",
+    second_stages = dict(second_scope.stages)
+    second_stages["S3"] = second_stages["S3"].model_copy(
+        update={"status": "in-progress", "result": "TODO"}
     )
+    second_stages["S5"] = second_stages["S5"].model_copy(
+        update={"status": "in-progress"}
+    )
+    second_scope = second_scope.model_copy(
+        update={"condition": "second", "stages": second_stages}
+    )
+    evidence = evidence.model_copy(update={"scopes": [first_scope, second_scope]})
+    write_typed_training_md(tmp_path, "layout-dm", evidence)
 
     assert check_training_stage_evidence.current_entries(tmp_path) == {
         "models/layout-dm/TRAINING.md\tS3\tstage evidence row has a placeholder command, artifact, or result"
     }
 
 
-def test_stage_evidence_heading_suffix_is_not_a_stage_table(tmp_path: Path) -> None:
-    write_training_md(
-        tmp_path,
-        "layout-dm",
-        f"""
-# Training
-
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-## PKU relation Stage Evidence
-
-{complete_stage_evidence_table().replace("## Stage Evidence", "")}
-""",
-    )
-
-    assert check_training_stage_evidence.current_entries(tmp_path) == {
-        "models/layout-dm/TRAINING.md\t*\tS5 result claim requires a Stage Evidence table"
-    }
-
-
-def test_stage_evidence_accepts_assignment_prefixed_commands() -> None:
-    assert check_training_stage_evidence.is_rerunnable_command(
-        'CUDA_VISIBLE_DEVICES="" PARITY_REQUIRE=1 uv run pytest models/pkg/tests'
-    )
-    assert check_training_stage_evidence.is_rerunnable_command(
-        "CACHE_DIR= python models/pkg/scripts/check.py"
-    )
-    assert check_training_stage_evidence.is_rerunnable_command(
-        'CUDA_VISIBLE_DEVICES=<gpu-index> "$PACKAGE_VENV/bin/python" check.py'
-    )
-    assert not check_training_stage_evidence.is_rerunnable_command(
-        '"/opt/conda/bin/python" check.py'
-    )
-    assert not check_training_stage_evidence.is_rerunnable_command(
-        '"./.venv/bin/python" check.py'
-    )
-    assert not check_training_stage_evidence.is_rerunnable_command(
-        '"$PACKAGE_VENV/bin/bash" check.py'
-    )
-    assert not check_training_stage_evidence.is_rerunnable_command(
-        '"$PACKAGE_VENV/custom" check.py'
-    )
-
-
 def test_stage_evidence_accepts_quoted_compound_artifact_cells() -> None:
-    assert check_training_stage_evidence.is_artifact_path(
-        "`.cache/pkg/s0.json`; `models/pkg/tests/test_parity.py`"
+    evidence = complete_training_evidence("pkg")
+    scope = evidence.scopes[0]
+    stages = dict(scope.stages)
+    stages["S0"] = stages["S0"].model_copy(
+        update={
+            "artifact_paths": [
+                ".cache/pkg/s0.json",
+                "models/pkg/tests/test_parity.py",
+            ]
+        }
+    )
+    evidence = evidence.model_copy(
+        update={"scopes": [scope.model_copy(update={"stages": stages})]}
+    )
+    s5 = evidence.scopes[0].stages["S5"]
+    rendered = check_training_stage_evidence.render_stage_evidence_table(
+        evidence.scopes[0]
     )
 
-    artifact = (
-        "`.cache/pkg/full-run/manifest.json`; "
-        "`evaluation-path-parity: .cache/pkg/full-run/evaluation-path-parity.json`"
+    assert evidence.scopes[0].stages["S0"].artifact_paths == [
+        ".cache/pkg/s0.json",
+        "models/pkg/tests/test_parity.py",
+    ]
+    assert all(
+        check_training_stage_evidence.is_typed_artifact_path(path)
+        for path in evidence.scopes[0].stages["S0"].artifact_paths
     )
-    assert check_training_stage_evidence.s5_artifact_paths_are_valid(
-        *check_training_stage_evidence.parse_s5_artifact_paths(artifact)
+    assert s5.manifest == "models/pkg/tests/metadata/full-run/manifest.json"
+    assert (
+        s5.evaluation_path_parity == ".cache/pkg/full-run/evaluation-path-parity.json"
     )
-    assert not check_training_stage_evidence.is_artifact_path(
+    assert not check_training_stage_evidence.is_typed_artifact_path(
         "`.cache/pkg/s0.json` trailing"
+    )
+    assert "`.cache/pkg/s0.json`; `models/pkg/tests/test_parity.py`" in rendered
+    assert "`models/pkg/tests/metadata/full-run/manifest.json`" in rendered
+    assert (
+        "evaluation-path-parity: `.cache/pkg/full-run/evaluation-path-parity.json`"
+        in rendered
     )
 
 
 @pytest.mark.parametrize(
-    "artifact",
+    ("manifest", "evaluation_path_parity"),
     [
-        "placeholder; .cache/pkg/full-run/manifest.json; evaluation-path-parity: .cache/pkg/full-run/evaluation-path-parity.json",
-        ".cache/pkg/full-run/manifest.json; placeholder; evaluation-path-parity: .cache/pkg/full-run/evaluation-path-parity.json",
-        ".cache/pkg/full-run/manifest.json; evaluation-path-parity:; evaluation-path-parity: .cache/pkg/full-run/evaluation-path-parity.json",
+        ("placeholder", ".cache/pkg/full-run/evaluation-path-parity.json"),
+        (".cache/pkg/full-run/manifest.json", "placeholder"),
+        (".cache/pkg/full-run/manifest.json", ""),
     ],
 )
-def test_s5_artifact_rejects_invalid_compound_components(artifact: str) -> None:
+def test_s5_artifact_rejects_invalid_compound_components(
+    manifest: str,
+    evaluation_path_parity: str,
+) -> None:
     assert not check_training_stage_evidence.s5_artifact_paths_are_valid(
-        *check_training_stage_evidence.parse_s5_artifact_paths(artifact)
+        manifest,
+        evaluation_path_parity,
     )
 
 
 def test_s5_manifest_artifact_passes(tmp_path: Path) -> None:
-    write_training_md(
-        tmp_path,
-        "layout-dm",
-        f"""
-# Training
-
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-{complete_stage_evidence_table()}
-""",
+    write_typed_training_md(
+        tmp_path, "layout-dm", complete_training_evidence("layout-dm")
     )
 
     assert check_training_stage_evidence.current_entries(tmp_path) == set()
@@ -406,22 +434,16 @@ Package training reproduction is achieved with training-seed n=3.
 def test_s5_valid_command_and_artifact_reject_placeholder_result(
     tmp_path: Path,
 ) -> None:
-    table = complete_stage_evidence_table().replace(
-        "training-seed n=3 accepted.", "<result>"
+    evidence = complete_training_evidence("layout-dm")
+    scope = evidence.scopes[0]
+    stages = dict(scope.stages)
+    stages["S5"] = stages["S5"].model_copy(
+        update={"status": "in-progress", "result": "<result>"}
     )
-    write_training_md(
-        tmp_path,
-        "layout-dm",
-        f"""
-# Training
-
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-{table}
-""",
+    evidence = evidence.model_copy(
+        update={"scopes": [scope.model_copy(update={"stages": stages})]}
     )
+    write_typed_training_md(tmp_path, "layout-dm", evidence)
 
     assert check_training_stage_evidence.current_entries(tmp_path) == {
         "models/layout-dm/TRAINING.md\tS5\tstage evidence row has a placeholder command, artifact, or result"
@@ -429,23 +451,20 @@ Package training reproduction is achieved with training-seed n=3.
 
 
 def test_s5_valid_artifact_still_checks_placeholder_cells(tmp_path: Path) -> None:
-    table = complete_stage_evidence_table().replace(
-        "`uv run train full`", "`<command>`"
+    evidence = complete_training_evidence("layout-dm")
+    scope = evidence.scopes[0]
+    stages = dict(scope.stages)
+    stages["S5"] = stages["S5"].model_copy(
+        update={
+            "status": "in-progress",
+            "command": "<command>",
+            "result": "<result>",
+        }
     )
-    table = table.replace("training-seed n=3 accepted.", "<result>")
-    write_training_md(
-        tmp_path,
-        "layout-dm",
-        f"""
-# Training
-
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-{table}
-""",
+    evidence = evidence.model_copy(
+        update={"scopes": [scope.model_copy(update={"stages": stages})]}
     )
+    write_typed_training_md(tmp_path, "layout-dm", evidence)
 
     assert check_training_stage_evidence.current_entries(tmp_path) == {
         "models/layout-dm/TRAINING.md\tS5\tstage evidence row has a placeholder command, artifact, or result"
@@ -455,19 +474,16 @@ Package training reproduction is achieved with training-seed n=3.
 def test_s5_claim_without_evaluation_path_parity_artifact_fails(
     tmp_path: Path,
 ) -> None:
-    write_training_md(
-        tmp_path,
-        "layout-dm",
-        f"""
-# Training
-
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-{complete_stage_evidence_table().replace("; evaluation-path-parity: .cache/pkg/full-run/evaluation-path-parity.json", "")}
-""",
+    evidence = complete_training_evidence("layout-dm")
+    scope = evidence.scopes[0]
+    stages = dict(scope.stages)
+    stages["S5"] = stages["S5"].model_copy(
+        update={"status": "in-progress", "evaluation_path_parity": None}
     )
+    evidence = evidence.model_copy(
+        update={"scopes": [scope.model_copy(update={"stages": stages})]}
+    )
+    write_typed_training_md(tmp_path, "layout-dm", evidence)
 
     assert check_training_stage_evidence.current_entries(tmp_path) == {
         "models/layout-dm/TRAINING.md\tS5\tS5 artifact must include an evaluation-path parity artifact reference"
@@ -475,23 +491,16 @@ Package training reproduction is achieved with training-seed n=3.
 
 
 def test_s5_marker_without_path_fails_as_missing_reference(tmp_path: Path) -> None:
-    table = complete_stage_evidence_table().replace(
-        "evaluation-path-parity: .cache/pkg/full-run/evaluation-path-parity.json",
-        "evaluation-path-parity:",
+    evidence = complete_training_evidence("layout-dm")
+    scope = evidence.scopes[0]
+    stages = dict(scope.stages)
+    stages["S5"] = stages["S5"].model_copy(
+        update={"status": "in-progress", "evaluation_path_parity": None}
     )
-    write_training_md(
-        tmp_path,
-        "layout-dm",
-        f"""
-# Training
-
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-{table}
-""",
+    evidence = evidence.model_copy(
+        update={"scopes": [scope.model_copy(update={"stages": stages})]}
     )
+    write_typed_training_md(tmp_path, "layout-dm", evidence)
 
     assert check_training_stage_evidence.current_entries(tmp_path) == {
         "models/layout-dm/TRAINING.md\tS5\tS5 artifact must include an evaluation-path parity artifact reference"
@@ -499,34 +508,31 @@ Package training reproduction is achieved with training-seed n=3.
 
 
 def test_s5_reversed_artifact_order_and_part_quotes_pass() -> None:
-    assert check_training_stage_evidence.parse_s5_artifact_paths(
-        "`evaluation-path-parity: x.json`; `manifest.json`"
-    ) == ("manifest.json", "x.json")
+    assert check_training_stage_evidence.s5_artifact_paths_are_valid(
+        ".cache/pkg/full-run/manifest.json",
+        ".cache/pkg/full-run/evaluation-path-parity.json",
+    )
 
 
 def test_s5_parity_reference_in_s4_does_not_satisfy_s5(tmp_path: Path) -> None:
-    table = complete_stage_evidence_table()
-    table = table.replace(
-        "Loader stream parity passed.",
-        "Loader stream parity passed; evaluation-path-parity: .cache/pkg/s4/parity.json",
+    evidence = complete_training_evidence("layout-dm")
+    scope = evidence.scopes[0]
+    stages = dict(scope.stages)
+    stages["S4"] = stages["S4"].model_copy(
+        update={
+            "artifact_paths": [
+                *stages["S4"].artifact_paths,
+                ".cache/pkg/s4/parity.json",
+            ]
+        }
     )
-    table = table.replace(
-        "; evaluation-path-parity: .cache/pkg/full-run/evaluation-path-parity.json",
-        "",
+    stages["S5"] = stages["S5"].model_copy(
+        update={"status": "in-progress", "evaluation_path_parity": None}
     )
-    write_training_md(
-        tmp_path,
-        "layout-dm",
-        f"""
-# Training
-
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-{table}
-""",
+    evidence = evidence.model_copy(
+        update={"scopes": [scope.model_copy(update={"stages": stages})]}
     )
+    write_typed_training_md(tmp_path, "layout-dm", evidence)
 
     assert check_training_stage_evidence.current_entries(tmp_path) == {
         "models/layout-dm/TRAINING.md\tS5\tS5 artifact must include an evaluation-path parity artifact reference"
@@ -534,7 +540,7 @@ Package training reproduction is achieved with training-seed n=3.
 
 
 @pytest.mark.parametrize(
-    "artifact",
+    "manifest",
     [
         ".cache/pkg/full-run/summary.csv",
         ".cache/pkg/full-run/notmanifest.json",
@@ -545,36 +551,18 @@ Package training reproduction is achieved with training-seed n=3.
     ],
 )
 def test_s5_artifact_requires_relative_manifest_path(
-    tmp_path: Path,
-    artifact: str,
+    manifest: str,
 ) -> None:
-    write_training_md(
-        tmp_path,
-        "layout-dm",
-        f"""
-# Training
-
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-{complete_stage_evidence_table().replace(".cache/pkg/full-run/manifest.json; evaluation-path-parity: .cache/pkg/full-run/evaluation-path-parity.json", f"{artifact}; evaluation-path-parity: .cache/pkg/full-run/evaluation-path-parity.json")}
-""",
+    assert not check_training_stage_evidence.s5_artifact_paths_are_valid(
+        manifest,
+        ".cache/pkg/full-run/evaluation-path-parity.json",
     )
-
-    assert check_training_stage_evidence.current_entries(tmp_path) == {
-        "models/layout-dm/TRAINING.md\tS5\tS5 artifact must cite a repository- or cache-relative manifest.json and evaluation-path parity artifact"
-    }
 
 
 def test_s5_artifact_rejects_same_manifest_and_parity_path() -> None:
-    artifact = (
-        ".cache/pkg/full-run/manifest.json; "
-        "evaluation-path-parity: .cache/pkg/full-run/manifest.json"
-    )
-
     assert not check_training_stage_evidence.s5_artifact_paths_are_valid(
-        *check_training_stage_evidence.parse_s5_artifact_paths(artifact)
+        ".cache/pkg/full-run/manifest.json",
+        ".cache/pkg/full-run/manifest.json",
     )
 
 
@@ -586,86 +574,61 @@ def test_s5_placeholder_artifact_uses_placeholder_violation(
     tmp_path: Path,
     artifact: str,
 ) -> None:
-    write_training_md(
-        tmp_path,
-        "layout-dm",
-        f"""
-# Training
-
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-{complete_stage_evidence_table().replace(".cache/pkg/full-run/manifest.json; evaluation-path-parity: .cache/pkg/full-run/evaluation-path-parity.json", artifact)}
-""",
+    evidence = complete_training_evidence("layout-dm")
+    scope = evidence.scopes[0]
+    stages = dict(scope.stages)
+    stages["S5"] = stages["S5"].model_copy(
+        update={
+            "status": "in-progress",
+            "manifest": None,
+            "evaluation_path_parity": None,
+        }
     )
+    evidence = evidence.model_copy(
+        update={"scopes": [scope.model_copy(update={"stages": stages})]}
+    )
+    training_md = write_typed_training_md(tmp_path, "layout-dm", evidence)
+    if artifact != "pending":
+        replace_generated_stage_artifact(training_md, "S5", artifact)
 
-    assert check_training_stage_evidence.current_entries(tmp_path) == {
+    expected = {
         "models/layout-dm/TRAINING.md\tS5\tstage evidence row has a placeholder command, artifact, or result"
     }
+    if artifact != "pending":
+        expected.add(
+            "models/layout-dm/TRAINING.md\t*\tgenerated Stage Evidence table is out of sync with YAML"
+        )
+    assert check_training_stage_evidence.current_entries(tmp_path) == expected
 
 
 def test_s5_row_missing_uses_complete_row_violation(tmp_path: Path) -> None:
-    table = "\n".join(
-        line
-        for line in complete_stage_evidence_table().splitlines()
-        if not line.startswith("| S5 |")
-    )
-    write_training_md(
-        tmp_path,
-        "layout-dm",
-        f"""
-# Training
-
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-{table}
-""",
-    )
+    evidence = complete_training_evidence("layout-dm")
+    training_md = write_typed_training_md(tmp_path, "layout-dm", evidence)
+    remove_generated_stage_row(training_md, "S5")
 
     assert check_training_stage_evidence.current_entries(tmp_path) == {
-        "models/layout-dm/TRAINING.md\tS5\tS5 result claim requires a complete evidence row for this stage"
+        "models/layout-dm/TRAINING.md\t*\tgenerated Stage Evidence table is out of sync with YAML",
+        "models/layout-dm/TRAINING.md\tS5\tS5 result claim requires a complete evidence row for this stage",
     }
 
 
 def test_non_s5_artifact_rules_are_unchanged(tmp_path: Path) -> None:
-    write_training_md(
-        tmp_path,
-        "layout-dm",
-        f"""
-# Training
-
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-{complete_stage_evidence_table().replace(".cache/pkg/s4/stream.jsonl", "https://github.com/creative-graphic-design/design-generators/issues/149#issuecomment-1")}
-""",
+    evidence = complete_training_evidence("layout-dm")
+    scope = evidence.scopes[0]
+    stages = dict(scope.stages)
+    stages["S4"] = stages["S4"].model_copy(
+        update={
+            "artifact_paths": [
+                "https://github.com/creative-graphic-design/design-generators/issues/149#issuecomment-1"
+            ]
+        }
     )
+    evidence = evidence.model_copy(
+        update={"scopes": [scope.model_copy(update={"stages": stages})]}
+    )
+    write_typed_training_md(tmp_path, "layout-dm", evidence)
 
     assert check_training_stage_evidence.current_entries(tmp_path) == set()
-
-
-def test_parse_stage_evidence_ignores_fenced_heading_and_table() -> None:
-    evidence, duplicates = check_training_stage_evidence.parse_stage_evidence(
-        f"""
-```markdown
-## Stage Evidence
-
-| Stage | Command | Artifact | Result |
-| --- | --- | --- | --- |
-| S0 | placeholder | placeholder | placeholder |
-```
-
-{complete_stage_evidence_table()}
-"""
-    )
-
-    assert sorted(evidence) == ["S0", "S1", "S2", "S3", "S4", "S5"]
-    assert evidence["S0"].command == "`uv run pytest s0`"
-    assert duplicates == set()
 
 
 def test_fenced_reproduction_results_heading_does_not_satisfy_gate(
