@@ -131,6 +131,51 @@ def complete_training_evidence(
     )
 
 
+def test_pending_s5_allows_empty_seeds_after_completed_prior_stages() -> None:
+    evidence_data = yaml.safe_load(complete_training_evidence_yaml())
+    scope = evidence_data["scopes"][0]
+    scope["training_seeds"] = []
+    stage_s5 = scope["stages"]["S5"]
+    stage_s5.update(
+        status="pending",
+        command="pending",
+        result="Training seeds are not recorded.",
+        artifact_paths=[],
+    )
+    stage_s5.pop("manifest")
+    stage_s5.pop("evaluation_path_parity")
+
+    evidence = check_training_stage_evidence.TrainingEvidence.model_validate(
+        evidence_data
+    )
+
+    assert evidence.scopes[0].training_seeds == []
+    assert evidence.scopes[0].stages["S0"].status == "complete"
+    assert evidence.scopes[0].stages["S4"].status == "complete"
+    assert evidence.scopes[0].stages["S5"].status == "pending"
+
+
+def test_in_progress_s5_requires_recorded_training_seeds() -> None:
+    evidence_data = yaml.safe_load(complete_training_evidence_yaml())
+    evidence_data["scopes"][0]["training_seeds"] = []
+    evidence_data["scopes"][0]["stages"]["S5"]["status"] = "in-progress"
+
+    with pytest.raises(
+        ValueError, match="empty training seeds are valid only for pending work"
+    ):
+        check_training_stage_evidence.TrainingEvidence.model_validate(evidence_data)
+
+
+def test_complete_s5_requires_recorded_training_seeds() -> None:
+    evidence_data = yaml.safe_load(complete_training_evidence_yaml())
+    evidence_data["scopes"][0]["training_seeds"] = []
+
+    with pytest.raises(
+        ValueError, match="complete S5 evidence requires recorded training seeds"
+    ):
+        check_training_stage_evidence.TrainingEvidence.model_validate(evidence_data)
+
+
 def write_typed_training_md(
     root: Path,
     package: str,

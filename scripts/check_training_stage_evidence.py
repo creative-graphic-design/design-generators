@@ -231,9 +231,8 @@ class EvidenceScope(BaseModel):
         if len(set(self.training_seeds)) != len(self.training_seeds):
             raise ValueError("training seeds must be unique within a scope")
 
-        if not self.training_seeds and any(
-            evidence.status != "pending" for evidence in self.stages.values()
-        ):
+        s5 = self.stages.get("S5")
+        if not self.training_seeds and (s5 is None or s5.status == "in-progress"):
             raise ValueError("empty training seeds are valid only for pending work")
 
         if (
@@ -271,7 +270,6 @@ class EvidenceScope(BaseModel):
         ):
             raise ValueError("checkpoint smoke config must match full_run_config")
 
-        s5 = self.stages.get("S5")
         if s5 is not None and s5.status == "complete":
             if any(
                 self.stages.get(stage) is None
