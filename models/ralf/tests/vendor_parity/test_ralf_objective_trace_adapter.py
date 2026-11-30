@@ -85,7 +85,7 @@ def run_spec_template() -> list[dict[str, object]]:
 
 # fmt: off
 def _parse(
-    updates: Path, events: Path, system: str, seed: int
+    updates: Path, events: Path, system: str = "original", seed: int = 1
 ) -> list[Mapping[str, object]]:
     metadata, rows = collector._updates(collector._json_rows(updates), system=system, seed=seed, minimum_updates=1)
     return collector._events(collector._json_rows(events)[1:], metadata=metadata, update_count=len(rows), system=system, seed=seed)
@@ -168,4 +168,4 @@ def test_trace_is_observational_and_collector_compatible(
     finally:
         restore()
         trace.close()
-    assert len(_parse(updates, events, "original", 1)) == 1
+    assert len(_parse(updates, events)) == writer.add_scalar.call_count == 1

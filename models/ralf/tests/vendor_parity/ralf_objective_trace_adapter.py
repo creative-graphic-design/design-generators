@@ -127,6 +127,7 @@ def _observe_writer(writer: _Hooks, trace: TraceFiles) -> None:
         return result
 
     writer.add_scalar = observe
+    setattr(trace, "close", lambda close=trace.close: (setattr(writer, "add_scalar", add_scalar), close()))
 
 
 def _observe_training(models: Mapping[str, object], optimizers: Mapping[str, object],
