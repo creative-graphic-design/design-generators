@@ -16,6 +16,9 @@ from torch import Tensor
 ROOT = Path(__file__).resolve().parents[4]
 
 
+_TraceComplete: type[Exception] = type("_TraceComplete", (Exception,), {})
+
+
 class _Hooks(Protocol):
     preprocess: Callable[..., object]
     step: Callable[..., object]
@@ -41,12 +44,11 @@ def _number(value: object) -> float:
 
 class TraceFiles:
     def __init__(self, system: str, seed: int, config: bytes) -> None:
-        metadata = {"system": system, "seed": seed, "optimizer": "generator",
-                    "config_sha256": hashlib.sha256(config).hexdigest(),
-                    "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-                    "smoothing_rule": "arithmetic_mean_since_previous_log"}
-        self.updates, self.events = (Path(os.environ[key]).open("w", encoding="utf-8", buffering=1)
-            for key in ("RALF_OBJECTIVE_UPDATES_PATH", "RALF_OBJECTIVE_LOGGER_EVENTS_PATH"))
+        metadata = dict(system=system, seed=seed, optimizer="generator",
+                        config_sha256=hashlib.sha256(config).hexdigest(),
+                        source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+                        smoothing_rule="arithmetic_mean_since_previous_log")
+        self.updates, self.events = (Path(os.environ[key]).open("w", encoding="utf-8", buffering=1) for key in ("RALF_OBJECTIVE_UPDATES_PATH", "RALF_OBJECTIVE_LOGGER_EVENTS_PATH"))
         for stream in (self.updates, self.events):
             self.row(stream, "metadata", **metadata)
         self.count = self.event_end = self.event_count = 0
@@ -57,18 +59,16 @@ class TraceFiles:
 
     def update(self, objective: object, batch_sha256: str) -> None:
         self.count += 1
-        self.row(self.updates, "update", optimizer="generator", update=self.count,
-                 batch_sha256=batch_sha256, objective=_number(objective))
+        self.row(self.updates, "update", optimizer="generator", update=self.count, batch_sha256=batch_sha256, objective=_number(objective))
 
-    def event(self, objective: object, native_index: object) -> None:
+    def event(self, objective: object, native_index: object) -> bool:
         end = self.count
         if self.count <= self.event_end:
             raise RuntimeError("logger event did not follow an optimizer update")
         self.event_count += 1
-        self.row(self.events, "logger_event", optimizer="generator", logger_index=self.event_count,
-                 native_logger_index=native_index, start_update=self.event_end + 1,
-                 end_update=end, objective=_number(objective))
+        self.row(self.events, "logger_event", optimizer="generator", logger_index=self.event_count, native_logger_index=native_index, start_update=self.event_end + 1, end_update=end, objective=_number(objective))
         self.event_end = self.count
+        return end >= int(os.environ["RALF_OBJECTIVE_MINIMUM_UPDATES"])
 
     def close(self) -> None:
         self.updates.close()
@@ -92,14 +92,14 @@ class RalfObjectiveTraceCallback(Callback):
         def observe(metrics: Mapping[str, object], step: int | None = None) -> object:
             result = original(metrics, step)
             if (loss := metrics.get("train_loss_epoch")) is not None:
-                trace.event(loss, step)
+                if trace.event(loss, step):
+                    trainer.should_stop = True
             return result
 
         self.trace, self.logger = trace, (logger, original)
         logger.log_metrics = observe
 
-    def on_train_batch_end(self, trainer: Trainer, pl_module: LightningModule, outputs: object,
-                           batch: object, batch_idx: int) -> None:
+    def on_train_batch_end(self, trainer: Trainer, pl_module: LightningModule, outputs: object, batch: object, batch_idx: int) -> None:
         del pl_module, batch_idx
         trace = self.trace
         if trace is None or trainer.global_step != trace.count + 1 or not isinstance(batch, Mapping):
@@ -122,16 +122,15 @@ def _observe_writer(writer: _Hooks, trace: TraceFiles) -> None:
 
     def observe(tag: str, value: object, step: int | None = None, *args: object, **kwargs: object) -> object:
         result = add_scalar(tag, value, step, *args, **kwargs)
-        if tag == "train_on_epoch/G/total":
-            trace.event(value, step)
+        if tag == "train_on_epoch/G/total" and trace.event(value, step):
+            raise _TraceComplete
         return result
 
     writer.add_scalar = observe
     setattr(trace, "close", lambda close=trace.close: (setattr(writer, "add_scalar", add_scalar), close()))
 
 
-def _observe_training(models: Mapping[str, object], optimizers: Mapping[str, object],
-                      trace: TraceFiles) -> Callable[[], None]:
+def _observe_training(models: Mapping[str, object], optimizers: Mapping[str, object], trace: TraceFiles) -> Callable[[], None]:
     if set(optimizers) != {"gen"}:
         raise RuntimeError("trace expects only the generator optimizer")
     model, optimizer = cast(_Hooks, models["gen"]), cast(_Hooks, optimizers["gen"])
@@ -176,9 +175,8 @@ def run_package(arguments: list[str]) -> None:
 def run_original(arguments: list[str]) -> None:
     sys.path.insert(0, str(ROOT / "vendor" / "ralf"))
     module = importlib.import_module("image2layout.train.train")
-    old_worker = cast(Callable[..., object], module.main_worker)
-    old_train = cast(Callable[..., object], module.train)
-    old_writer = cast(Callable[..., object], module.SummaryWriter)
+    old_worker, old_train, old_writer = cast(Callable[..., object], module.main_worker), cast(Callable[..., object], module.train), cast(Callable[..., object], module.SummaryWriter)
+
     def worker(rank: int, world_size: int, config: object) -> object:
         from omegaconf import OmegaConf
         trace = TraceFiles("original", int(os.environ["RALF_OBJECTIVE_SEED"]), OmegaConf.to_yaml(config, resolve=True).encode())
@@ -201,7 +199,10 @@ def run_original(arguments: list[str]) -> None:
         setattr(module, "train", train)
         setattr(module, "SummaryWriter", writer)
         try:
-            return old_worker(rank, world_size, config)
+            try:
+                old_worker(rank, world_size, config)
+            except _TraceComplete:
+                pass
         finally:
             setattr(module, "train", old_train)
             setattr(module, "SummaryWriter", old_writer)

@@ -21,6 +21,7 @@ import run_cgl_label_loss_envelope as collector
 from ralf_objective_trace_adapter import (
     RalfObjectiveTraceCallback,
     TraceFiles,
+    _TraceComplete,
     _observe_training,
     _observe_writer,
 )
@@ -62,25 +63,24 @@ def _data() -> DataLoader[dict[str, object]]:
     return DataLoader(cast(Dataset[dict[str, object]], rows), batch_size=2)
 
 
-def _fit(module: Tiny, path: Path, callback: Callback | None) -> None:
+def _fit(m: Tiny, p: Path, cb: Callback | None, epochs: int = 2) -> Trainer:
     trainer = Trainer(
         accelerator="cpu",
         devices=1,
-        max_epochs=2,
-        logger=CSVLogger(str(path), name="logs"),
-        callbacks=[] if callback is None else [callback],
+        max_epochs=epochs,
+        logger=CSVLogger(str(p), name="logs"),
+        callbacks=[] if cb is None else [cb],
         enable_checkpointing=False,
     )
-    trainer.fit(module, train_dataloaders=_data())
+    trainer.fit(m, train_dataloaders=_data())
+    return trainer
 
 
 @pytest.fixture
 def run_spec_template() -> list[dict[str, object]]:
     path = Path(__file__).with_name("ralf_objective_trace_run_spec.json")
     runs = json.loads(path.read_text(encoding="utf-8"))
-    for run in runs:
-        run["cwd"] = str(ROOT)
-    return runs
+    return [{**run, "cwd": str(ROOT)} for run in runs]
 
 
 # fmt: off
@@ -89,18 +89,16 @@ def _parse(
 ) -> list[Mapping[str, object]]:
     metadata, rows = collector._updates(collector._json_rows(updates), system=system, seed=seed, minimum_updates=1)
     return collector._events(collector._json_rows(events)[1:], metadata=metadata, update_count=len(rows), system=system, seed=seed)
-# fmt: on
 
 
-def _step(
-    model: OriginalTiny, optimizer: torch.optim.Optimizer, batch: Mapping[str, object]
-) -> float:
+def _step(model: OriginalTiny, optimizer: torch.optim.Optimizer, batch: Mapping[str, object]) -> float:
     prepared = model.preprocess(batch)
     loss = (model(prepared["x"]) - prepared["y"]).square().mean()
     loss.backward()
     optimizer.step()
     optimizer.zero_grad()
     return float(loss.detach())
+# fmt: on
 
 
 def test_trace_is_observational_and_collector_compatible(
@@ -117,12 +115,14 @@ def test_trace_is_observational_and_collector_compatible(
     monkeypatch.setenv("RALF_OBJECTIVE_UPDATES_PATH", str(updates))
     monkeypatch.setenv("RALF_OBJECTIVE_LOGGER_EVENTS_PATH", str(events))
     monkeypatch.setenv("RALF_OBJECTIVE_SEED", "7")
+    monkeypatch.setenv("RALF_OBJECTIVE_MINIMUM_UPDATES", "3")
     monkeypatch.setattr(sys, "argv", ["traingen", "fit", "--config", str(config)])
     torch.manual_seed(22)
     baseline, traced = Tiny(), Tiny()
     traced.load_state_dict(copy.deepcopy(baseline.state_dict()))
     _fit(baseline, tmp_path / "base", None)
-    _fit(traced, tmp_path / "trace", RalfObjectiveTraceCallback())
+    trainer = _fit(traced, tmp_path / "trace", RalfObjectiveTraceCallback(), 5)
+    assert trainer.current_epoch == 2 and trainer.global_step == 4
     assert traced.losses == baseline.losses
     for name, value in traced.state_dict().items():
         torch.testing.assert_close(value, baseline.state_dict()[name], rtol=0, atol=0)
@@ -133,12 +133,6 @@ def test_trace_is_observational_and_collector_compatible(
     ]
 
     monkeypatch.setenv("RALF_OBJECTIVE_SEED", "1")
-    updates, events = (
-        tmp_path / "original-updates.jsonl",
-        tmp_path / "original-events.jsonl",
-    )
-    monkeypatch.setenv("RALF_OBJECTIVE_UPDATES_PATH", str(updates))
-    monkeypatch.setenv("RALF_OBJECTIVE_LOGGER_EVENTS_PATH", str(events))
     torch.manual_seed(8)
     baseline, traced = OriginalTiny(2, 1), OriginalTiny(2, 1)
     traced.load_state_dict(copy.deepcopy(baseline.state_dict()))
@@ -154,13 +148,15 @@ def test_trace_is_observational_and_collector_compatible(
             "x": torch.tensor([[0.2, 0.3]]),
             "y": torch.tensor([[0.1]]),
         }
-        losses = []
-        for model, optimizer in ((baseline, baseline_opt), (traced, traced_opt)):
-            losses.append(_step(model, optimizer, batch))
-            if model is traced:
-                _observe_writer(writer, trace)
-                writer.add_scalar("train_on_epoch/G/total", losses[-1], 1)
-        assert losses[0] == losses[1]
+        _observe_writer(writer, trace)
+        baseline_losses = [_step(baseline, baseline_opt, batch) for _ in range(3)]
+        traced_losses = []
+        with pytest.raises(_TraceComplete):
+            for step in range(4):
+                loss = _step(traced, traced_opt, batch)
+                traced_losses.append(loss)
+                writer.add_scalar("train_on_epoch/G/total", loss, step + 1)
+        assert traced_losses == baseline_losses
         assert all(
             torch.equal(value, traced.state_dict()[name])
             for name, value in baseline.state_dict().items()
@@ -168,4 +164,6 @@ def test_trace_is_observational_and_collector_compatible(
     finally:
         restore()
         trace.close()
-    assert len(_parse(updates, events)) == writer.add_scalar.call_count == 1
+    parsed_events = _parse(updates, events)
+    assert len(parsed_events) == writer.add_scalar.call_count == 3
+    assert cast(int, parsed_events[-1]["end_update"]) >= 3
