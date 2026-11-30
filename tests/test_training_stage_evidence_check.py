@@ -1151,30 +1151,37 @@ def test_pre_rule_full_run_checkpoint_requires_smoke_command_to_be_not_required(
 
 
 def test_pre_rule_s5_claim_accepts_the_default_model_checkpoint(tmp_path: Path) -> None:
-    write_full_run_checkpoint_evidence(
+    write_typed_pre_rule_full_run_checkpoint_evidence(
         tmp_path,
         "layout-dm",
         "2026-10-26T14:07:59+09:00",
         ".cache/pkg/full-run/checkpoints/epoch=0-step=12.ckpt",
-        "trainer:\n  max_epochs: 10\n",
     )
+    config_path = (
+        tmp_path / "models" / "layout-dm" / "configs" / "training" / "full.yaml"
+    )
+    config_path.write_text("trainer:\n  max_epochs: 10\n", encoding="utf-8")
 
     assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == set()
 
 
 def test_pre_rule_s5_claim_accepts_save_all_top_k(tmp_path: Path) -> None:
-    write_full_run_checkpoint_evidence(
+    write_typed_pre_rule_full_run_checkpoint_evidence(
         tmp_path,
         "layout-dm",
         "2026-10-26T14:07:59+09:00",
-        config_text=(
-            "trainer:\n"
-            "  callbacks:\n"
-            "    - class_path: lightning.pytorch.callbacks.ModelCheckpoint\n"
-            "      init_args:\n"
-            "        save_top_k: -1\n"
-            "        filename: best\n"
-        ),
+    )
+    config_path = (
+        tmp_path / "models" / "layout-dm" / "configs" / "training" / "full.yaml"
+    )
+    config_path.write_text(
+        "trainer:\n"
+        "  callbacks:\n"
+        "    - class_path: lightning.pytorch.callbacks.ModelCheckpoint\n"
+        "      init_args:\n"
+        "        save_top_k: -1\n"
+        "        filename: best\n",
+        encoding="utf-8",
     )
 
     assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == set()
@@ -1183,26 +1190,10 @@ def test_pre_rule_s5_claim_accepts_save_all_top_k(tmp_path: Path) -> None:
 def test_pre_rule_s5_claim_without_smoke_or_full_run_checkpoint_fails(
     tmp_path: Path,
 ) -> None:
-    table = complete_stage_evidence_table(checkpoint_fields=False).replace(
-        "uv run --package pkg --extra training traingen fit --config "
-        "models/pkg/configs/training/full.yaml --trainer.max_epochs=1 "
-        "--trainer.limit_train_batches=2 --trainer.limit_val_batches=2",
-        "not required",
-    )
-    write_training_md(
+    write_typed_training_md(
         tmp_path,
         "layout-dm",
-        f"# Training\n\n## Reproduction Results\n\n"
-        f"Package training reproduction is achieved with training-seed n=3.\n"
-        f"{table}",
-    )
-    manifest = tmp_path / ".cache" / "pkg" / "full-run" / "manifest.json"
-    manifest.parent.mkdir(parents=True, exist_ok=True)
-    manifest.write_text(
-        '{"config":"models/layout-dm/configs/training/full.yaml",'
-        '"source_commit":"0000000000000000000000000000000000000000",'
-        '"launched_at":"2026-10-26T14:07:59+09:00","artifacts":{}}\n',
-        encoding="utf-8",
+        complete_training_evidence_without_checkpoint_smoke("layout-dm"),
     )
 
     assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == {
@@ -1214,7 +1205,7 @@ def test_pre_rule_s5_claim_without_smoke_or_full_run_checkpoint_fails(
 def test_post_rule_s5_claim_rejects_full_run_checkpoint_without_smoke(
     tmp_path: Path,
 ) -> None:
-    write_full_run_checkpoint_evidence(
+    write_typed_pre_rule_full_run_checkpoint_evidence(
         tmp_path, "layout-dm", "2026-10-26T14:08:00+09:00"
     )
 
@@ -1227,7 +1218,9 @@ def test_post_rule_s5_claim_rejects_full_run_checkpoint_without_smoke(
 def test_post_rule_s5_claim_rejects_cutoff_in_utc_without_smoke(
     tmp_path: Path,
 ) -> None:
-    write_full_run_checkpoint_evidence(tmp_path, "layout-dm", "2026-10-26T05:08:00Z")
+    write_typed_pre_rule_full_run_checkpoint_evidence(
+        tmp_path, "layout-dm", "2026-10-26T05:08:00Z"
+    )
 
     assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == {
         "models/layout-dm/TRAINING.md\tS3\t"
@@ -1236,7 +1229,7 @@ def test_post_rule_s5_claim_rejects_cutoff_in_utc_without_smoke(
 
 
 def test_pre_rule_full_run_checkpoint_rejects_last_checkpoint(tmp_path: Path) -> None:
-    write_full_run_checkpoint_evidence(
+    write_typed_pre_rule_full_run_checkpoint_evidence(
         tmp_path,
         "layout-dm",
         "2026-10-26T14:07:59+09:00",
@@ -1252,14 +1245,14 @@ def test_pre_rule_full_run_checkpoint_rejects_last_checkpoint(tmp_path: Path) ->
 def test_pre_rule_full_run_checkpoint_rejects_mismatched_launch_timestamp(
     tmp_path: Path,
 ) -> None:
-    path = write_full_run_checkpoint_evidence(
+    write_typed_pre_rule_full_run_checkpoint_evidence(
         tmp_path, "layout-dm", "2026-10-26T14:07:59+09:00"
     )
-    path.write_text(
-        path.read_text(encoding="utf-8").replace(
-            "manifest launched_at=2026-10-26T14:07:59+09:00; source_commit=",
-            "manifest launched_at=2026-10-26T14:07:58+09:00; source_commit=",
-        ),
+    manifest = tmp_path / ".cache" / "pkg" / "full-run" / "manifest.json"
+    manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
+    manifest_data["launched_at"] = "2026-10-26T14:07:58+09:00"
+    manifest.write_text(
+        json.dumps(manifest_data),
         encoding="utf-8",
     )
 
@@ -1270,12 +1263,12 @@ def test_pre_rule_full_run_checkpoint_rejects_mismatched_launch_timestamp(
 
 
 def test_pre_rule_full_run_checkpoint_rejects_manifest_mismatch(tmp_path: Path) -> None:
-    write_full_run_checkpoint_evidence(
+    write_typed_pre_rule_full_run_checkpoint_evidence(
         tmp_path, "layout-dm", "2026-10-26T14:07:59+09:00"
     )
     manifest = tmp_path / ".cache" / "pkg" / "full-run" / "manifest.json"
     manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
-    manifest_data["source_commit"] = "0" + manifest_data["source_commit"]
+    manifest_data["source_commit"] = "f" * 40
     manifest.write_text(
         json.dumps(manifest_data),
         encoding="utf-8",
@@ -1288,88 +1281,73 @@ def test_pre_rule_full_run_checkpoint_rejects_manifest_mismatch(tmp_path: Path) 
 
 
 @pytest.mark.parametrize(
-    "extra_argument",
+    "extra_arguments",
     [
-        "-c models/layout-dm/configs/training/smoke.yaml",
-        "--trainer '{\"enable_checkpointing\": false}'",
-        '--trainer={"callbacks":[]}',
-        "--ckpt_path .cache/pkg/resume.ckpt",
-        "--model.batch_size=1",
-        "--data.batch_size=1",
-        "--print_config",
-        "--trainer.max_epochs 1",
+        ["-c", "models/layout-dm/configs/training/smoke.yaml"],
+        ["--trainer", '{"enable_checkpointing": false}'],
+        ['--trainer={"callbacks":[]}'],
+        ["--ckpt_path", ".cache/pkg/resume.ckpt"],
+        ["--model.batch_size=1"],
+        ["--data.batch_size=1"],
+        ["--print_config"],
+        ["--trainer.max_epochs", "1"],
     ],
 )
 def test_checkpoint_smoke_rejects_arguments_outside_the_allowlist(
-    tmp_path: Path, extra_argument: str
+    extra_arguments: list[str],
 ) -> None:
-    table = complete_stage_evidence_table().replace(
-        "--trainer.limit_val_batches=2` |",
-        f"--trainer.limit_val_batches=2 {extra_argument}` |",
-    )
-    path = write_training_md(tmp_path, "layout-dm", table)
-    evidence, _duplicates = check_training_stage_evidence.parse_stage_evidence(
-        path.read_text(encoding="utf-8")
-    )
+    s3 = complete_training_evidence("layout-dm").scopes[0].stages["S3"]
+    assert s3.checkpoint_smoke is not None
 
-    assert not check_training_stage_evidence.is_bounded_production_checkpoint_smoke(
-        evidence["S3"], evidence["S5"], "layout-dm", tmp_path
+    assert not check_training_stage_evidence.checkpoint_smoke_argv_is_valid(
+        [*s3.checkpoint_smoke.argv, *extra_arguments]
     )
 
 
-def test_checkpoint_smoke_allows_validation_every_epoch_override(
-    tmp_path: Path,
-) -> None:
-    table = complete_stage_evidence_table().replace(
-        "--trainer.limit_val_batches=2` |",
-        "--trainer.limit_val_batches=2 --trainer.check_val_every_n_epoch=1` |",
-    )
-    path = write_training_md(tmp_path, "layout-dm", table)
-    evidence, _duplicates = check_training_stage_evidence.parse_stage_evidence(
-        path.read_text(encoding="utf-8")
-    )
+def test_checkpoint_smoke_allows_validation_every_epoch_override() -> None:
+    scope = complete_training_evidence("layout-dm").scopes[0]
+    smoke = scope.stages["S3"].checkpoint_smoke
+    assert smoke is not None
 
-    assert check_training_stage_evidence.is_bounded_production_checkpoint_smoke(
-        evidence["S3"], evidence["S5"], "layout-dm", tmp_path
+    assert check_training_stage_evidence.checkpoint_smoke_argv_is_valid(
+        [*smoke.argv, "--trainer.check_val_every_n_epoch=1"],
+        scope.full_run_config,
     )
 
 
 @pytest.mark.parametrize(
     "prefix",
     [
-        "echo ",
-        "uv run --package pkg --extra training echo ",
+        ["echo"],
+        ["uv", "run", "--package", "layout-dm", "--extra", "training", "echo"],
     ],
 )
 def test_checkpoint_smoke_requires_a_production_entry_point(
-    tmp_path: Path, prefix: str
+    prefix: list[str],
 ) -> None:
-    table = complete_stage_evidence_table().replace(
-        "uv run --package pkg --extra training traingen fit",
-        f"{prefix}traingen fit",
+    smoke = (
+        complete_training_evidence("layout-dm").scopes[0].stages["S3"].checkpoint_smoke
     )
-    path = write_training_md(tmp_path, "layout-dm", table)
-    evidence, _duplicates = check_training_stage_evidence.parse_stage_evidence(
-        path.read_text(encoding="utf-8")
-    )
+    assert smoke is not None
+    arguments = smoke.argv[smoke.argv.index("--config") :]
 
-    assert not check_training_stage_evidence.is_bounded_production_checkpoint_smoke(
-        evidence["S3"], evidence["S5"], "layout-dm", tmp_path
+    assert not check_training_stage_evidence.checkpoint_smoke_argv_is_valid(
+        [*prefix, "traingen", "fit", *arguments]
     )
 
 
-def test_checkpoint_smoke_rejects_multiple_config_arguments(tmp_path: Path) -> None:
-    table = complete_stage_evidence_table().replace(
-        "--trainer.limit_val_batches=2` |",
-        "--trainer.limit_val_batches=2 --config models/layout-dm/configs/training/other.yaml` |",
+def test_checkpoint_smoke_rejects_multiple_config_arguments() -> None:
+    smoke = (
+        complete_training_evidence("layout-dm").scopes[0].stages["S3"].checkpoint_smoke
     )
-    path = write_training_md(tmp_path, "layout-dm", table)
-    evidence, _duplicates = check_training_stage_evidence.parse_stage_evidence(
-        path.read_text(encoding="utf-8")
-    )
+    assert smoke is not None
 
-    assert not check_training_stage_evidence.is_bounded_production_checkpoint_smoke(
-        evidence["S3"], evidence["S5"], "layout-dm", tmp_path
+    assert not check_training_stage_evidence.checkpoint_smoke_argv_is_valid(
+        [
+            *smoke.argv,
+            "--config",
+            "models/layout-dm/configs/training/other.yaml",
+        ]
     )
 
 
@@ -1384,41 +1362,57 @@ def test_checkpoint_smoke_rejects_multiple_config_arguments(tmp_path: Path) -> N
 def test_checkpoint_smoke_rejects_last_checkpoint(
     tmp_path: Path, checkpoint_path: str
 ) -> None:
-    table = complete_stage_evidence_table().replace(
-        ".cache/pkg/s3/checkpoints/best.ckpt", checkpoint_path
+    evidence = complete_training_evidence("layout-dm")
+    scope = evidence.scopes[0]
+    stages = dict(scope.stages)
+    stages["S3"] = stages["S3"].model_copy(update={"checkpoint_path": checkpoint_path})
+    evidence = evidence.model_copy(
+        update={"scopes": [scope.model_copy(update={"stages": stages})]}
     )
-    path = write_training_md(tmp_path, "layout-dm", table)
-    evidence, _duplicates = check_training_stage_evidence.parse_stage_evidence(
-        path.read_text(encoding="utf-8")
+    training_md = write_typed_training_md(tmp_path, "layout-dm", evidence)
+    sections = check_training_stage_evidence.parse_stage_evidence_sections(
+        training_md.read_text(encoding="utf-8")
     )
 
     assert not check_training_stage_evidence.is_bounded_production_checkpoint_smoke(
-        evidence["S3"], evidence["S5"], "layout-dm", tmp_path
+        sections[0][1]["S3"], sections[0][1]["S5"], "layout-dm", tmp_path
     )
 
 
 def test_checkpoint_smoke_rejects_path_outside_callback_filename_pattern(
     tmp_path: Path,
 ) -> None:
-    table = complete_stage_evidence_table().replace(
-        ".cache/pkg/s3/checkpoints/best.ckpt",
-        ".cache/pkg/s3/checkpoints/other.ckpt",
+    evidence = complete_training_evidence("layout-dm")
+    scope = evidence.scopes[0]
+    stages = dict(scope.stages)
+    s3 = stages["S3"]
+    assert s3.checkpoint_path is not None
+    stages["S3"] = s3.model_copy(
+        update={
+            "checkpoint_path": Path(s3.checkpoint_path)
+            .with_name("other.ckpt")
+            .as_posix()
+        }
     )
-    path = write_training_md(tmp_path, "layout-dm", table)
-    evidence, _duplicates = check_training_stage_evidence.parse_stage_evidence(
-        path.read_text(encoding="utf-8")
+    evidence = evidence.model_copy(
+        update={"scopes": [scope.model_copy(update={"stages": stages})]}
+    )
+    training_md = write_typed_training_md(tmp_path, "layout-dm", evidence)
+    sections = check_training_stage_evidence.parse_stage_evidence_sections(
+        training_md.read_text(encoding="utf-8")
     )
 
     assert not check_training_stage_evidence.is_bounded_production_checkpoint_smoke(
-        evidence["S3"], evidence["S5"], "layout-dm", tmp_path
+        sections[0][1]["S3"], sections[0][1]["S5"], "layout-dm", tmp_path
     )
 
 
 def test_checkpoint_smoke_accepts_an_unmonitored_top_k_callback(
     tmp_path: Path,
 ) -> None:
-    table = complete_stage_evidence_table()
-    path = write_training_md(tmp_path, "layout-dm", table)
+    training_md = write_typed_training_md(
+        tmp_path, "layout-dm", complete_training_evidence("layout-dm")
+    )
     config_path = (
         tmp_path / "models" / "layout-dm" / "configs" / "training" / "full.yaml"
     )
@@ -1428,39 +1422,47 @@ def test_checkpoint_smoke_accepts_an_unmonitored_top_k_callback(
         ),
         encoding="utf-8",
     )
-    evidence, _duplicates = check_training_stage_evidence.parse_stage_evidence(
-        path.read_text(encoding="utf-8")
+    evidence = check_training_stage_evidence.parse_stage_evidence_sections(
+        training_md.read_text(encoding="utf-8")
     )
 
     assert check_training_stage_evidence.is_bounded_production_checkpoint_smoke(
-        evidence["S3"], evidence["S5"], "layout-dm", tmp_path
+        evidence[0][1]["S3"], evidence[0][1]["S5"], "layout-dm", tmp_path
     )
 
 
 def test_checkpoint_smoke_accepts_the_implicit_default_top_k_callback(
     tmp_path: Path,
 ) -> None:
-    table = complete_stage_evidence_table().replace(
-        ".cache/pkg/s3/checkpoints/best.ckpt",
-        ".cache/pkg/s3/checkpoints/epoch=0-step=2.ckpt",
+    evidence = complete_training_evidence("layout-dm")
+    scope = evidence.scopes[0]
+    stages = dict(scope.stages)
+    stages["S3"] = stages["S3"].model_copy(
+        update={
+            "checkpoint_path": ".cache/layout-dm/s3/checkpoints/epoch=0-step=2.ckpt"
+        }
     )
-    path = write_training_md(tmp_path, "layout-dm", table)
+    evidence = evidence.model_copy(
+        update={"scopes": [scope.model_copy(update={"stages": stages})]}
+    )
+    training_md = write_typed_training_md(tmp_path, "layout-dm", evidence)
     config_path = (
         tmp_path / "models" / "layout-dm" / "configs" / "training" / "full.yaml"
     )
     config_path.write_text("trainer:\n  enable_checkpointing: true\n", encoding="utf-8")
-    evidence, _duplicates = check_training_stage_evidence.parse_stage_evidence(
-        path.read_text(encoding="utf-8")
+    evidence_rows = check_training_stage_evidence.parse_stage_evidence_sections(
+        training_md.read_text(encoding="utf-8")
     )
 
     assert check_training_stage_evidence.is_bounded_production_checkpoint_smoke(
-        evidence["S3"], evidence["S5"], "layout-dm", tmp_path
+        evidence_rows[0][1]["S3"], evidence_rows[0][1]["S5"], "layout-dm", tmp_path
     )
 
 
 def test_checkpoint_smoke_rejects_disabled_checkpointing(tmp_path: Path) -> None:
-    table = complete_stage_evidence_table()
-    path = write_training_md(tmp_path, "layout-dm", table)
+    training_md = write_typed_training_md(
+        tmp_path, "layout-dm", complete_training_evidence("layout-dm")
+    )
     config_path = (
         tmp_path / "models" / "layout-dm" / "configs" / "training" / "full.yaml"
     )
@@ -1470,23 +1472,20 @@ def test_checkpoint_smoke_rejects_disabled_checkpointing(tmp_path: Path) -> None
         ),
         encoding="utf-8",
     )
-    evidence, _duplicates = check_training_stage_evidence.parse_stage_evidence(
-        path.read_text(encoding="utf-8")
+    evidence = check_training_stage_evidence.parse_stage_evidence_sections(
+        training_md.read_text(encoding="utf-8")
     )
 
     assert not check_training_stage_evidence.is_bounded_production_checkpoint_smoke(
-        evidence["S3"], evidence["S5"], "layout-dm", tmp_path
+        evidence[0][1]["S3"], evidence[0][1]["S5"], "layout-dm", tmp_path
     )
 
 
 def test_checkpoint_smoke_config_must_match_launch_manifest(tmp_path: Path) -> None:
-    table = complete_stage_evidence_table()
-    write_training_md(
-        tmp_path,
-        "layout-dm",
-        f"# Training\n\n## Reproduction Results\n\nS5 is reproduced.\n{table}",
-    )
-    manifest = tmp_path / ".cache" / "pkg" / "full-run" / "manifest.json"
+    evidence = complete_training_evidence("layout-dm")
+    write_typed_training_md(tmp_path, "layout-dm", evidence)
+    manifest = tmp_path / evidence.scopes[0].stages["S5"].manifest
+    assert manifest is not None
     manifest.parent.mkdir(parents=True, exist_ok=True)
     manifest.write_text(
         '{"config":"models/layout-dm/configs/training/other.yaml"}\n',
@@ -1500,20 +1499,10 @@ def test_checkpoint_smoke_config_must_match_launch_manifest(tmp_path: Path) -> N
 
 
 def test_new_s5_record_passes_with_production_checkpoint_smoke(tmp_path: Path) -> None:
-    write_training_md(
-        tmp_path,
-        "layout-dm",
-        f"""
-# Training
-
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-{complete_stage_evidence_table()}
-""",
-    )
-    manifest = tmp_path / ".cache" / "pkg" / "full-run" / "manifest.json"
+    evidence = complete_training_evidence("layout-dm")
+    write_typed_training_md(tmp_path, "layout-dm", evidence)
+    manifest = tmp_path / evidence.scopes[0].stages["S5"].manifest
+    assert manifest is not None
     manifest.parent.mkdir(parents=True, exist_ok=True)
     manifest.write_text(
         '{"config":"models/layout-dm/configs/training/full.yaml"}\n',
@@ -1526,20 +1515,10 @@ Package training reproduction is achieved with training-seed n=3.
 def test_new_s5_record_accepts_shipped_source_in_manifest_config(
     tmp_path: Path,
 ) -> None:
-    write_training_md(
-        tmp_path,
-        "layout-dm",
-        f"""
-# Training
-
-## Reproduction Results
-
-Package training reproduction is achieved with training-seed n=3.
-
-{complete_stage_evidence_table()}
-""",
-    )
-    manifest = tmp_path / ".cache" / "pkg" / "full-run" / "manifest.json"
+    evidence = complete_training_evidence("layout-dm")
+    write_typed_training_md(tmp_path, "layout-dm", evidence)
+    manifest = tmp_path / evidence.scopes[0].stages["S5"].manifest
+    assert manifest is not None
     manifest.parent.mkdir(parents=True, exist_ok=True)
     manifest.write_text(
         '{"config":{"shipped_source":"models/layout-dm/configs/training/full.yaml"}}\n',
@@ -1557,8 +1536,17 @@ def test_repository_training_evidence_includes_layoutganpp_s5_smokes() -> None:
         )
         == 0
     )
-    layoutganpp_training = (root / "models" / "layoutganpp" / "TRAINING.md").read_text(
+    evidence_path = root / "models" / "layoutganpp" / "training-evidence.yaml"
+    evidence = check_training_stage_evidence.load_training_evidence(evidence_path, root)
+    layoutganpp_training = (evidence_path.parent / "TRAINING.md").read_text(
         encoding="utf-8"
     )
     assert check_training_stage_evidence.has_s5_claim(layoutganpp_training)
+    complete_scopes = [
+        scope for scope in evidence.scopes if scope.stages["S5"].status == "complete"
+    ]
+    assert complete_scopes
+    assert all(
+        scope.stages["S3"].checkpoint_smoke is not None for scope in complete_scopes
+    )
     assert check_training_stage_evidence.checkpoint_gate_entries(root) == set()
