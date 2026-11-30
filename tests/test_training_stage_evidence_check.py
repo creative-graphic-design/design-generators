@@ -1079,8 +1079,220 @@ def write_checkpoint_grandfather_baseline(root: Path, path: Path, text: str) -> 
     baseline.parent.mkdir(parents=True, exist_ok=True)
     relative_path = path.relative_to(root).as_posix()
     baseline.write_text(
-        f"{relative_path}\t{check_training_stage_evidence.s5_record_signature(text)}\n",
+        f"{relative_path}\t{check_training_stage_evidence.s5_yaml_record_signature(path, text, root)}\n",
         encoding="utf-8",
+    )
+
+
+def test_s5_signature_ignores_generated_table_changes(tmp_path: Path) -> None:
+    path = write_typed_training_md(
+        tmp_path, "layout-dm", complete_training_evidence("layout-dm")
+    )
+    text = path.read_text(encoding="utf-8")
+    signature = check_training_stage_evidence.s5_yaml_record_signature(
+        path, text, tmp_path
+    )
+
+    replace_generated_stage_artifact(path, "S5", ".cache/layout-dm/changed.json")
+
+    assert (
+        check_training_stage_evidence.s5_yaml_record_signature(
+            path, path.read_text(encoding="utf-8"), tmp_path
+        )
+        == signature
+    )
+
+
+def test_s5_signature_changes_when_yaml_record_changes(tmp_path: Path) -> None:
+    path = write_typed_training_md(
+        tmp_path, "layout-dm", complete_training_evidence("layout-dm")
+    )
+    text = path.read_text(encoding="utf-8")
+    signature = check_training_stage_evidence.s5_yaml_record_signature(
+        path, text, tmp_path
+    )
+    evidence_path = path.parent / "training-evidence.yaml"
+    evidence_data = yaml.safe_load(evidence_path.read_text(encoding="utf-8"))
+    evidence_data["scopes"][0]["stages"]["S5"]["result"] = (
+        "Updated primary metrics pass."
+    )
+    evidence_path.write_text(
+        yaml.safe_dump(evidence_data, sort_keys=False), encoding="utf-8"
+    )
+
+    assert (
+        check_training_stage_evidence.s5_yaml_record_signature(
+            path, path.read_text(encoding="utf-8"), tmp_path
+        )
+        != signature
+    )
+
+
+def test_s5_signature_changes_when_external_claim_prose_changes(tmp_path: Path) -> None:
+    path = write_typed_training_md(
+        tmp_path, "layout-dm", complete_training_evidence("layout-dm")
+    )
+    text = path.read_text(encoding="utf-8")
+    signature = check_training_stage_evidence.s5_yaml_record_signature(
+        path, text, tmp_path
+    )
+    path.write_text(
+        text.replace(
+            "achieved with training-seed n=3",
+            "achieved with matched training-seed n=3",
+        ),
+        encoding="utf-8",
+    )
+
+    assert (
+        check_training_stage_evidence.s5_yaml_record_signature(
+            path, path.read_text(encoding="utf-8"), tmp_path
+        )
+        != signature
+    )
+
+
+def test_checkpoint_gate_uses_legacy_signature_only_until_entry_refresh(
+    tmp_path: Path,
+) -> None:
+    path = write_typed_training_md(
+        tmp_path,
+        "layout-dm",
+        complete_training_evidence_without_checkpoint_smoke("layout-dm"),
+    )
+    text = path.read_text(encoding="utf-8")
+    legacy_signature = check_training_stage_evidence.s5_legacy_record_signature(text)
+    baseline = (
+        tmp_path / check_training_stage_evidence.CHECKPOINT_GATE_BASELINE_RELATIVE_PATH
+    )
+    baseline.parent.mkdir(parents=True, exist_ok=True)
+    baseline.write_text(
+        f"models/layout-dm/TRAINING.md\t{legacy_signature}\n", encoding="utf-8"
+    )
+
+    assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == set()
+
+    check_training_stage_evidence.refresh_checkpoint_baseline_entry(
+        tmp_path, "models/layout-dm/TRAINING.md"
+    )
+
+    yaml_signature = check_training_stage_evidence.s5_yaml_record_signature(
+        path, text, tmp_path
+    )
+    assert yaml_signature != legacy_signature
+    assert baseline.read_text(encoding="utf-8").splitlines() == [
+        f"models/layout-dm/TRAINING.md\t{yaml_signature}"
+    ]
+    assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == set()
+
+    evidence_path = path.parent / "training-evidence.yaml"
+    evidence_data = yaml.safe_load(evidence_path.read_text(encoding="utf-8"))
+    evidence_data["scopes"][0]["stages"]["S5"]["result"] = (
+        "Changed S5 record invalidates the refreshed entry."
+    )
+    evidence_path.write_text(
+        yaml.safe_dump(evidence_data, sort_keys=False), encoding="utf-8"
+    )
+
+    assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == {
+        "models/layout-dm/TRAINING.md\tS3\t"
+        + check_training_stage_evidence.CHECKPOINT_SMOKE_VIOLATION
+    }
+
+    evidence_data["scopes"][0]["stages"]["S5"]["result"] = (
+        "Three primary metrics passed."
+    )
+    evidence_path.write_text(
+        yaml.safe_dump(evidence_data, sort_keys=False), encoding="utf-8"
+    )
+    path.write_text(
+        text.replace(
+            "achieved with training-seed n=3",
+            "achieved with matched training-seed n=3",
+        ),
+        encoding="utf-8",
+    )
+
+    assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == {
+        "models/layout-dm/TRAINING.md\tS3\t"
+        + check_training_stage_evidence.CHECKPOINT_SMOKE_VIOLATION
+    }
+
+
+def test_refresh_checkpoint_baseline_changes_exactly_one_existing_entry(
+    tmp_path: Path,
+) -> None:
+    first = write_typed_training_md(
+        tmp_path, "layout-dm", complete_training_evidence("layout-dm")
+    )
+    second = write_typed_training_md(
+        tmp_path, "layout-flow", complete_training_evidence("layout-flow")
+    )
+    baseline = (
+        tmp_path / check_training_stage_evidence.CHECKPOINT_GATE_BASELINE_RELATIVE_PATH
+    )
+    baseline.parent.mkdir(parents=True, exist_ok=True)
+    unchanged_entry = "models/layout-flow/TRAINING.md\tlegacy-flow-hash"
+    baseline.write_text(
+        "# Preserve this header.\n"
+        "models/layout-dm/TRAINING.md\tlegacy-dm-hash\n"
+        f"{unchanged_entry}\n",
+        encoding="utf-8",
+    )
+
+    check_training_stage_evidence.refresh_checkpoint_baseline_entry(
+        tmp_path, "models/layout-dm/TRAINING.md"
+    )
+
+    entries = baseline.read_text(encoding="utf-8").splitlines()
+    assert entries[0] == "# Preserve this header."
+    assert entries[2] == unchanged_entry
+    assert entries[1] == (
+        "models/layout-dm/TRAINING.md\t"
+        + check_training_stage_evidence.s5_yaml_record_signature(
+            first, first.read_text(encoding="utf-8"), tmp_path
+        )
+    )
+    assert second.is_file()
+
+
+def test_refresh_checkpoint_baseline_rejects_unknown_entry(tmp_path: Path) -> None:
+    baseline = (
+        tmp_path / check_training_stage_evidence.CHECKPOINT_GATE_BASELINE_RELATIVE_PATH
+    )
+    baseline.parent.mkdir(parents=True, exist_ok=True)
+    baseline.write_text("models/layout-dm/TRAINING.md\tlegacy-hash\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="path must name an existing"):
+        check_training_stage_evidence.refresh_checkpoint_baseline_entry(
+            tmp_path, "models/not-known/TRAINING.md"
+        )
+
+
+def test_checkpoint_gate_grandfathering_keeps_the_same_eight_documents() -> None:
+    baseline_path = (
+        check_training_stage_evidence.ROOT
+        / check_training_stage_evidence.CHECKPOINT_GATE_BASELINE_RELATIVE_PATH
+    )
+    entries = baselines.read_entry_baseline(baseline_path)
+    paths = {entry.split("\t", maxsplit=1)[0] for entry in entries}
+
+    assert paths == {
+        "models/canvas-vae/TRAINING.md",
+        "models/cgb-dm/TRAINING.md",
+        "models/dlt/TRAINING.md",
+        "models/layout-corrector/TRAINING.md",
+        "models/layout-diffusion/TRAINING.md",
+        "models/layout-dm/TRAINING.md",
+        "models/layout-flow/TRAINING.md",
+        "models/radm/TRAINING.md",
+    }
+    assert len(entries) == 8
+    assert (
+        check_training_stage_evidence.checkpoint_gate_entries(
+            check_training_stage_evidence.ROOT
+        )
+        == set()
     )
 
 

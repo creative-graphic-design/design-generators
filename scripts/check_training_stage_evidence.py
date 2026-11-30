@@ -794,8 +794,37 @@ def s5_claim_clauses(text: str) -> tuple[str, ...]:
     return tuple(sorted(clauses))
 
 
-def s5_record_signature(text: str) -> str:
-    """Return a stable fingerprint for a document's recorded full-run claim."""
+def s5_yaml_record_signature(path: Path, text: str, root: Path = ROOT) -> str:
+    """Fingerprint normalized YAML S5 records and claims outside generated tables."""
+    evidence_path = path.parent / "training-evidence.yaml"
+    evidence = load_training_evidence(evidence_path, root)
+    s5_records = [
+        {
+            "dataset": scope.dataset,
+            "condition": scope.condition,
+            "training_seeds": scope.training_seeds,
+            "full_run_config": scope.full_run_config,
+            "source_commit": scope.source_commit,
+            "stage": scope.stages["S5"].model_dump(mode="json"),
+        }
+        for scope in sorted(
+            evidence.scopes,
+            key=lambda item: (item.dataset, item.condition or ""),
+        )
+    ]
+
+    _regions, prose, _marker_errors = generated_regions(text)
+    payload = json.dumps(
+        {"claim_clauses": s5_claim_clauses(prose), "s5_records": s5_records},
+        ensure_ascii=False,
+        separators=(",", ":"),
+        sort_keys=True,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def s5_legacy_record_signature(text: str) -> str:
+    """Return the pre-YAML fingerprint used by entries not yet migrated."""
     stage_rows = []
     sections = parse_stage_evidence_sections(text)
     if not sections:
@@ -813,6 +842,46 @@ def s5_record_signature(text: str) -> str:
         sort_keys=True,
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def refresh_checkpoint_baseline_entry(root: Path, relative_path: str) -> None:
+    """Replace the YAML fingerprint for exactly one existing baseline entry."""
+    baseline_path = root / CHECKPOINT_GATE_BASELINE_RELATIVE_PATH
+    training_path = root / relative_path
+    if (
+        Path(relative_path).is_absolute()
+        or ".." in Path(relative_path).parts
+        or "\\" in relative_path
+        or training_path.relative_to(root).as_posix() != relative_path
+        or not training_path.is_file()
+        or training_path.name != "TRAINING.md"
+        or training_path.parent.parent != root / "models"
+    ):
+        raise ValueError("path must name an existing models/<package>/TRAINING.md")
+
+    evidence_path = training_path.parent / "training-evidence.yaml"
+    if not evidence_path.is_file():
+        raise ValueError("YAML training evidence is required to refresh an entry")
+
+    if not baseline_path.is_file():
+        raise ValueError("checkpoint-gate baseline does not exist")
+
+    lines = baseline_path.read_text(encoding="utf-8").splitlines(keepends=True)
+    matching_indexes = [
+        index
+        for index, line in enumerate(lines)
+        if line.split("\t", maxsplit=1)[0] == relative_path and not line.startswith("#")
+    ]
+    if len(matching_indexes) != 1:
+        raise ValueError("path must match exactly one existing baseline entry")
+
+    text = training_path.read_text(encoding="utf-8")
+    signature = s5_yaml_record_signature(training_path, text, root)
+    index = matching_indexes[0]
+    line = lines[index]
+    newline = "\r\n" if line.endswith("\r\n") else "\n" if line.endswith("\n") else ""
+    lines[index] = f"{relative_path}\t{signature}{newline}"
+    baseline_path.write_text("".join(lines), encoding="utf-8")
 
 
 def _parse_stage_evidence_lines(
@@ -1493,8 +1562,27 @@ def checkpoint_gate_entries(root: Path) -> set[str]:
         text = path.read_text(encoding="utf-8")
         relative_path = path.relative_to(root).as_posix()
         claimed = has_s5_claim(text)
-        signature_entry = f"{relative_path}\t{s5_record_signature(text)}"
-        grandfathered_claim = claimed and signature_entry in grandfathered
+        baseline_signatures = {
+            signature
+            for entry in grandfathered
+            if entry.startswith(f"{relative_path}\t")
+            and (signature := entry.partition("\t")[2])
+        }
+        legacy_signature = s5_legacy_record_signature(text)
+        migrated_signature = None
+        if (
+            legacy_signature not in baseline_signatures
+            and (path.parent / "training-evidence.yaml").is_file()
+        ):
+            try:
+                migrated_signature = s5_yaml_record_signature(path, text, root)
+            except (OSError, ValueError, yaml.YAMLError):
+                pass
+
+        grandfathered_claim = claimed and (
+            legacy_signature in baseline_signatures
+            or migrated_signature in baseline_signatures
+        )
         new_claim = claimed and not grandfathered_claim
         sections = (
             parse_stage_evidence_sections(text)
@@ -1550,7 +1638,23 @@ def main(argv: list[str] | None = None) -> int:
         description="Validate machine-readable S0-S5 training evidence rows."
     )
     parser.add_argument("--write-baseline", action="store_true")
+    parser.add_argument("--refresh-checkpoint-baseline", metavar="TRAINING_MD")
     namespace = parser.parse_args(argv)
+    if namespace.refresh_checkpoint_baseline is not None:
+        if namespace.write_baseline:
+            parser.error(
+                "--refresh-checkpoint-baseline cannot be combined with --write-baseline"
+            )
+
+        try:
+            refresh_checkpoint_baseline_entry(
+                ROOT, namespace.refresh_checkpoint_baseline
+            )
+        except (OSError, ValueError, yaml.YAMLError) as error:
+            parser.error(str(error))
+
+        return 0
+
     should_update_baseline = bool(namespace.write_baseline)
     if should_update_baseline:
         write_entry_baseline(BASELINE_PATH, current_entries(ROOT))
