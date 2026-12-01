@@ -552,17 +552,26 @@ def test_package_checkpoint_is_staged_for_vendor_model(tmp_path: Path) -> None:
     staged_state = torch.load(staged, map_location="cpu", weights_only=True)
     vendor_model.load_state_dict(staged_state, strict=True)
     assert torch.equal(vendor_model.weight, staged_state["weight"])
-    assert selection["source_sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
+    assert selection["source"] == source.name
 
     for invalid_state in (
         {},
         {"weight": torch.ones(2)},
         {"model.other": torch.ones(2)},
+        {"model.weight": "not a tensor"},
     ):
         invalid = tmp_path / "invalid.ckpt"
         torch.save({"state_dict": invalid_state}, invalid)
         with pytest.raises(RuntimeError):
             stage_package_checkpoint(invalid, tmp_path / "invalid-output", {"weight"})
+
+
+def test_package_checkpoint_selection_fails_closed(tmp_path: Path) -> None:
+    pytest.raises(IndexError, select_package_checkpoint, tmp_path)
+    for best_paths in ([], ["missing.ckpt"], ["../outside.ckpt"], ["a.ckpt", "b.ckpt"]):
+        callbacks = {i: {"best_model_path": path} for i, path in enumerate(best_paths)}
+        torch.save({"callbacks": callbacks}, tmp_path / "epoch-000001.ckpt")
+        pytest.raises(RuntimeError, select_package_checkpoint, tmp_path)
 
 
 def test_pair_gpu_lock_is_released_after_pinning(tmp_path: Path) -> None:

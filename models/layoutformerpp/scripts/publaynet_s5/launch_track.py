@@ -638,13 +638,8 @@ def select_package_checkpoint(checkpoint_directory: Path) -> Path:
     import torch
 
     snapshots = sorted(checkpoint_directory.glob("epoch-*.ckpt"))
-    if not snapshots:
-        raise RuntimeError("package checkpoint selection metadata is unavailable")
-
     payload = torch.load(snapshots[-1], map_location="cpu", weights_only=False)
-    callbacks = payload.get("callbacks") if isinstance(payload, dict) else None
-    if not isinstance(callbacks, dict):
-        raise RuntimeError("package checkpoint selection metadata is invalid")
+    callbacks = (payload.get("callbacks") or {}) if isinstance(payload, dict) else {}
     best_paths = {
         state["best_model_path"]
         for state in callbacks.values()
@@ -664,30 +659,26 @@ def select_package_checkpoint(checkpoint_directory: Path) -> Path:
 def vendor_model_state_names(family: str) -> set[str]:
     import importlib.util
 
-    import yaml
+    from layoutformerpp.training import get_training_recipe
 
-    from layoutformerpp import LayoutFormerPPConfig
-
-    arguments = yaml.safe_load(config_path(family).read_text(encoding="utf-8"))
-    config = LayoutFormerPPConfig(**arguments["model"]["init_args"]["config"])
+    recipe = get_training_recipe(f"publaynet_{family}")
     path = VENDOR_SOURCE / "model" / "layout_transformer" / "model.py"
     spec = importlib.util.spec_from_file_location("layoutformerpp_vendor_model", path)
     if spec is None or spec.loader is None:
         raise RuntimeError("vendor model state names are unavailable")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    # Match the vendor constructor's argument order and recipe dimensions.
     model = module.LayoutTransformer(
-        vocab_size=1,
-        max_len=1,
-        bos_token_id=0,
-        pad_token_id=0,
-        eos_token_id=0,
-        d_model=1,
-        nhead=1,
-        dropout=0.1,
-        num_layers=config.encoder_layers,
-        add_task_embedding=config.add_task_embedding,
-        add_task_prompt_token=config.add_task_prompt_token_in_model,
+        recipe.vocab_size,
+        recipe.max_position_embeddings,
+        0,
+        2,
+        1,
+        recipe.d_model,
+        recipe.attention_heads,
+        recipe.num_layers,
+        recipe.dropout,
     )
     return set(model.state_dict())
 
