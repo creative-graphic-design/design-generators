@@ -655,25 +655,41 @@ def select_package_checkpoint(checkpoint_directory: Path) -> Path:
     if len(best_paths) != 1:
         raise RuntimeError("package best-val-loss checkpoint is unavailable")
 
-    source = Path(next(iter(best_paths)))
-    if not source.is_absolute():
-        source = checkpoint_directory / source
-    source = source.resolve()
+    source = (checkpoint_directory / next(iter(best_paths))).resolve()
     if source.parent != checkpoint_directory.resolve() or not source.is_file():
         raise RuntimeError("selected package checkpoint is unavailable")
     return source
 
 
-def package_model_state_names(family: str) -> set[str]:
+def vendor_model_state_names(family: str) -> set[str]:
+    import importlib.util
+
     import yaml
 
-    from layoutformerpp.training.lightning_module import LayoutFormerPPTrainingModule
+    from layoutformerpp import LayoutFormerPPConfig
 
-    arguments = yaml.safe_load(config_path(family).read_text(encoding="utf-8"))[
-        "model"
-    ]["init_args"]
-    module = LayoutFormerPPTrainingModule(**arguments)
-    return set(module.model.state_dict())
+    arguments = yaml.safe_load(config_path(family).read_text(encoding="utf-8"))
+    config = LayoutFormerPPConfig(**arguments["model"]["init_args"]["config"])
+    path = VENDOR_SOURCE / "model" / "layout_transformer" / "model.py"
+    spec = importlib.util.spec_from_file_location("layoutformerpp_vendor_model", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("vendor model state names are unavailable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    model = module.LayoutTransformer(
+        vocab_size=1,
+        max_len=1,
+        bos_token_id=0,
+        pad_token_id=0,
+        eos_token_id=0,
+        d_model=1,
+        nhead=1,
+        dropout=0.1,
+        num_layers=config.encoder_layers,
+        add_task_embedding=config.add_task_embedding,
+        add_task_prompt_token=config.add_task_prompt_token_in_model,
+    )
+    return set(model.state_dict())
 
 
 def stage_package_checkpoint(
@@ -1242,7 +1258,7 @@ def launch(
                 manifest["selected_checkpoint"] = stage_package_checkpoint(
                     select_package_checkpoint(checkpoint_path),
                     track_directory / "vendor-output",
-                    package_model_state_names(family),
+                    vendor_model_state_names(family),
                 )
                 write_manifest(manifest_path, manifest, secrets)
             manifest["status"] = "complete"

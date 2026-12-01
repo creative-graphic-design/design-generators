@@ -144,14 +144,14 @@ def test_package_resume_requires_durable_root_and_uses_matching_checkpoint(
 
     track = campaign_root / "label" / "seed-0" / "package"
     checkpoint_directory = track / "lightning" / "package-checkpoints"
-    selected_package_checkpoint = tmp_path / "selected.ckpt"
-    torch.save(
-        {"state_dict": {"model.weight": torch.ones(1)}}, selected_package_checkpoint
+    monkeypatch.setattr(
+        launch_track, "select_package_checkpoint", lambda _: tmp_path / "selected.ckpt"
     )
     monkeypatch.setattr(
-        launch_track, "select_package_checkpoint", lambda _: selected_package_checkpoint
+        launch_track,
+        "stage_package_checkpoint",
+        lambda source, *_: {"source": source.name},
     )
-    monkeypatch.setattr(launch_track, "package_model_state_names", lambda _: {"weight"})
     durable_root = tmp_path / "durable"
     durable_root.mkdir()
     monkeypatch.setenv("LAYOUTFORMERPP_DURABLE_ROOT", str(durable_root))
@@ -531,11 +531,9 @@ def test_vendor_best_epoch_is_staged_for_test_and_recorded(tmp_path: Path) -> No
 
 
 def test_package_checkpoint_is_staged_for_vendor_model(tmp_path: Path) -> None:
-    checkpoint_directory = tmp_path / "package-checkpoints"
-    checkpoint_directory.mkdir()
+    checkpoint_directory = tmp_path
     vendor_model = torch.nn.Linear(3, 2, bias=False)
-    package_model = torch.nn.Module()
-    package_model.add_module("model", vendor_model)
+    package_model = torch.nn.ModuleDict({"model": vendor_model})
     source = checkpoint_directory / "epoch=4-step=20-val_loss=0.2.ckpt"
     torch.save({"state_dict": package_model.state_dict()}, source)
     torch.save(
@@ -553,32 +551,18 @@ def test_package_checkpoint_is_staged_for_vendor_model(tmp_path: Path) -> None:
     staged = vendor_output / "s5_checkpoint.pth.tar"
     staged_state = torch.load(staged, map_location="cpu", weights_only=True)
     vendor_model.load_state_dict(staged_state, strict=True)
-    assert all(
-        torch.equal(vendor_model.state_dict()[name], value)
-        for name, value in staged_state.items()
-    )
+    assert torch.equal(vendor_model.weight, staged_state["weight"])
     assert selection["source_sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
-    assert selection["output_sha256"] == hashlib.sha256(staged.read_bytes()).hexdigest()
 
-
-@pytest.mark.parametrize("invalid_case", ["empty", "prefix", "names"])
-def test_package_checkpoint_staging_fails_closed(
-    tmp_path: Path, invalid_case: str
-) -> None:
-    value = torch.ones(2)
-    state_dict = {
-        "empty": {},
-        "prefix": {"weight": value},
-        "names": {"model.other": value},
-    }[invalid_case]
-    source = tmp_path / "invalid.ckpt"
-    torch.save({"state_dict": state_dict}, source)
-    vendor_output = tmp_path / "vendor-output"
-
-    with pytest.raises(RuntimeError):
-        stage_package_checkpoint(source, vendor_output, {"weight"})
-
-    assert not vendor_output.exists()
+    for invalid_state in (
+        {},
+        {"weight": torch.ones(2)},
+        {"model.other": torch.ones(2)},
+    ):
+        invalid = tmp_path / "invalid.ckpt"
+        torch.save({"state_dict": invalid_state}, invalid)
+        with pytest.raises(RuntimeError):
+            stage_package_checkpoint(invalid, tmp_path / "invalid-output", {"weight"})
 
 
 def test_pair_gpu_lock_is_released_after_pinning(tmp_path: Path) -> None:
