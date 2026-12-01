@@ -634,6 +634,86 @@ def stage_original_checkpoint(vendor_output: Path) -> dict[str, JSONValue]:
     }
 
 
+def select_package_checkpoint(checkpoint_directory: Path) -> Path:
+    import torch
+
+    snapshots = sorted(checkpoint_directory.glob("epoch-*.ckpt"))
+    if not snapshots:
+        raise RuntimeError("package checkpoint selection metadata is unavailable")
+
+    payload = torch.load(snapshots[-1], map_location="cpu", weights_only=False)
+    callbacks = payload.get("callbacks") if isinstance(payload, dict) else None
+    if not isinstance(callbacks, dict):
+        raise RuntimeError("package checkpoint selection metadata is invalid")
+    best_paths = {
+        state["best_model_path"]
+        for state in callbacks.values()
+        if isinstance(state, dict)
+        and isinstance(state.get("best_model_path"), str)
+        and state["best_model_path"]
+    }
+    if len(best_paths) != 1:
+        raise RuntimeError("package best-val-loss checkpoint is unavailable")
+
+    source = Path(next(iter(best_paths)))
+    if not source.is_absolute():
+        source = checkpoint_directory / source
+    source = source.resolve()
+    if source.parent != checkpoint_directory.resolve() or not source.is_file():
+        raise RuntimeError("selected package checkpoint is unavailable")
+    return source
+
+
+def package_model_state_names(family: str) -> set[str]:
+    import yaml
+
+    from layoutformerpp.training.lightning_module import LayoutFormerPPTrainingModule
+
+    arguments = yaml.safe_load(config_path(family).read_text(encoding="utf-8"))[
+        "model"
+    ]["init_args"]
+    module = LayoutFormerPPTrainingModule(**arguments)
+    return set(module.model.state_dict())
+
+
+def stage_package_checkpoint(
+    source: Path,
+    vendor_output: Path,
+    vendor_parameter_names: set[str],
+) -> dict[str, JSONValue]:
+    import torch
+
+    payload = torch.load(source, map_location="cpu", weights_only=False)
+    state_dict = payload.get("state_dict") if isinstance(payload, dict) else None
+    if not isinstance(state_dict, Mapping) or not state_dict:
+        raise RuntimeError("package Lightning state_dict is unavailable or empty")
+    if any(
+        not isinstance(name, str) or not name.startswith("model.")
+        for name in state_dict
+    ):
+        raise RuntimeError("package checkpoint has keys outside model.*")
+
+    vendor_state = {
+        name.removeprefix("model."): value for name, value in state_dict.items()
+    }
+    if set(vendor_state) != vendor_parameter_names:
+        raise RuntimeError(
+            "package checkpoint parameter names differ from vendor model"
+        )
+    if any(not isinstance(value, torch.Tensor) for value in vendor_state.values()):
+        raise RuntimeError("package checkpoint state_dict contains non-tensors")
+
+    vendor_output.mkdir(parents=True, exist_ok=True)
+    staged = vendor_output / "s5_checkpoint.pth.tar"
+    torch.save(vendor_state, staged)
+    return {
+        "source": source.name,
+        "staged_as": staged.name,
+        "source_sha256": sha256(source),
+        "output_sha256": sha256(staged),
+    }
+
+
 def vendor_training_schedule(family: str) -> tuple[int, int]:
     script = VENDOR_SOURCE / "scripts" / VENDOR_SCRIPTS[family]
     tokens = shlex.split(
@@ -1157,6 +1237,14 @@ def launch(
                     )
                     return exit_code
                 phase = "checkpoint_selection" if arm == "original" else "training"
+            if arm == "package":
+                phase = "checkpoint_selection"
+                manifest["selected_checkpoint"] = stage_package_checkpoint(
+                    select_package_checkpoint(checkpoint_path),
+                    track_directory / "vendor-output",
+                    package_model_state_names(family),
+                )
+                write_manifest(manifest_path, manifest, secrets)
             manifest["status"] = "complete"
             manifest["exit_code"] = 0
             write_manifest(manifest_path, manifest, secrets)
