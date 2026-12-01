@@ -698,6 +698,13 @@ constraints = [
     { name = "transformers", specifier = ">=5.0.0" },
 ]
 
+[[manifest.dependency-metadata]]
+name = "detectron2"
+version = "0.6"
+requires-dist = ["pillow>=7.1", "matplotlib", "pycocotools>=2.0.2", "termcolor>=1.1", "yacs>=0.1.8", "tabulate", "cloudpickle", "tqdm>4.29.0", "tensorboard", "fvcore>=0.1.5,<0.1.6", "iopath>=0.1.7,<0.1.10", "future", "pydot", "dataclasses ; python_full_version < '3.7'", "omegaconf>=2.1", "hydra-core>=1.1", "black==21.4b2", "shapely ; extra == 'all'", "pygments>=2.2 ; extra == 'all'", "psutil ; extra == 'all'", "panopticapi @ https://github.com/cocodataset/panopticapi/archive/master.zip ; extra == 'all'", "flake8==3.8.1 ; extra == 'dev'", "isort==4.3.21 ; extra == 'dev'", "flake8-bugbear ; extra == 'dev'", "flake8-comprehensions ; extra == 'dev'"]
+requires-python = ">=3.6"
+provides-extras = ["all", "dev"]
+
 [[package]]
 name = "absl-py"
 version = "2.5.0"
