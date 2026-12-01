@@ -638,6 +638,8 @@ def select_package_checkpoint(checkpoint_directory: Path) -> Path:
     import torch
 
     snapshots = sorted(checkpoint_directory.glob("epoch-*.ckpt"))
+    if not snapshots:
+        raise RuntimeError("package best-val-loss checkpoint is unavailable")
     payload = torch.load(snapshots[-1], map_location="cpu", weights_only=False)
     callbacks = (payload.get("callbacks") or {}) if isinstance(payload, dict) else {}
     best_paths = {
@@ -719,6 +721,22 @@ def stage_package_checkpoint(
         "source_sha256": sha256(source),
         "output_sha256": sha256(staged),
     }
+
+
+def stage_package_track(
+    track_directory: Path,
+    family: str,
+    manifest: dict[str, JSONValue],
+    secrets: tuple[str, ...] = (),
+) -> None:
+    manifest["selected_checkpoint"] = stage_package_checkpoint(
+        select_package_checkpoint(
+            track_directory / "lightning" / "package-checkpoints"
+        ),
+        track_directory / "vendor-output",
+        vendor_model_state_names(family),
+    )
+    write_manifest(track_directory / "launch_manifest.json", manifest, secrets)
 
 
 def vendor_training_schedule(family: str) -> tuple[int, int]:
@@ -1246,12 +1264,7 @@ def launch(
                 phase = "checkpoint_selection" if arm == "original" else "training"
             if arm == "package":
                 phase = "checkpoint_selection"
-                manifest["selected_checkpoint"] = stage_package_checkpoint(
-                    select_package_checkpoint(checkpoint_path),
-                    track_directory / "vendor-output",
-                    vendor_model_state_names(family),
-                )
-                write_manifest(manifest_path, manifest, secrets)
+                stage_package_track(track_directory, family, manifest, secrets)
             manifest["status"] = "complete"
             manifest["exit_code"] = 0
             write_manifest(manifest_path, manifest, secrets)
@@ -1280,6 +1293,13 @@ def launch(
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    values = argv if argv is not None else sys.argv[1:]
+    if values[:1] == ["stage-package"]:
+        parser = argparse.ArgumentParser()
+        parser.add_argument("command")
+        parser.add_argument("track_directory", type=Path)
+        return parser.parse_args(values)
+
     parser = argparse.ArgumentParser()
     parser.add_argument("campaign_rel")
     parser.add_argument("family", choices=tuple(FAMILIES))
@@ -1303,6 +1323,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     try:
+        if getattr(args, "command", None) == "stage-package":
+            manifest_path = args.track_directory / "launch_manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if (
+                not isinstance(manifest, dict)
+                or manifest.get("status") != "complete"
+                or manifest.get("arm") != "package"
+                or not isinstance(manifest.get("family"), str)
+                or manifest["family"] not in FAMILIES
+            ):
+                raise RuntimeError("completed package track manifest is unavailable")
+            stage_package_track(args.track_directory, manifest["family"], manifest)
+            return 0
+
         return launch(
             args.campaign_rel,
             args.family,

@@ -554,20 +554,51 @@ def test_package_checkpoint_is_staged_for_vendor_model(tmp_path: Path) -> None:
     assert torch.equal(vendor_model.weight, staged_state["weight"])
     assert selection["source"] == source.name
 
-    for invalid_state in (
+    for invalid_payload in (
         {},
-        {"weight": torch.ones(2)},
-        {"model.other": torch.ones(2)},
-        {"model.weight": "not a tensor"},
+        {"state_dict": {}},
+        {"state_dict": {"weight": torch.ones(2)}},
+        {"state_dict": {"model.other": torch.ones(2)}},
+        {"state_dict": {"model.weight": "not a tensor"}},
     ):
         invalid = tmp_path / "invalid.ckpt"
-        torch.save({"state_dict": invalid_state}, invalid)
+        output = tmp_path / "invalid-output"
+        torch.save(invalid_payload, invalid)
         with pytest.raises(RuntimeError):
-            stage_package_checkpoint(invalid, tmp_path / "invalid-output", {"weight"})
+            stage_package_checkpoint(invalid, output, {"weight"})
+        assert not (output / "s5_checkpoint.pth.tar").exists()
+
+
+def test_stage_package_command_exports_a_finished_track(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    track = tmp_path / "label" / "seed-0" / "package"
+    checkpoint_directory = track / "lightning" / "package-checkpoints"
+    checkpoint_directory.mkdir(parents=True)
+    source = checkpoint_directory / "epoch=4-step=20.ckpt"
+    torch.save({"state_dict": {"model.weight": torch.ones(2)}}, source)
+    torch.save(
+        {"callbacks": {"ModelCheckpoint": {"best_model_path": str(source)}}},
+        checkpoint_directory / "epoch-000005.ckpt",
+    )
+    manifest = {"status": "complete", "arm": "package", "family": "label"}
+    write_manifest(track / "launch_manifest.json", manifest, ())
+    monkeypatch.setattr(launch_track, "vendor_model_state_names", lambda _: {"weight"})
+    monkeypatch.setattr(sys, "argv", ["launch_track.py", "stage-package", str(track)])
+
+    assert launch_track.main() == 0
+
+    staged = track / "vendor-output" / "s5_checkpoint.pth.tar"
+    staged_state = torch.load(staged, map_location="cpu", weights_only=True)
+    assert torch.equal(staged_state["weight"], torch.ones(2))
+    result = json.loads((track / "launch_manifest.json").read_text(encoding="utf-8"))
+    selection = result["selected_checkpoint"]
+    assert selection["source_sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
+    assert selection["output_sha256"] == hashlib.sha256(staged.read_bytes()).hexdigest()
 
 
 def test_package_checkpoint_selection_fails_closed(tmp_path: Path) -> None:
-    pytest.raises(IndexError, select_package_checkpoint, tmp_path)
+    pytest.raises(RuntimeError, select_package_checkpoint, tmp_path)
     for best_paths in ([], ["missing.ckpt"], ["../outside.ckpt"], ["a.ckpt", "b.ckpt"]):
         callbacks = {i: {"best_model_path": path} for i, path in enumerate(best_paths)}
         torch.save({"callbacks": callbacks}, tmp_path / "epoch-000001.ckpt")
