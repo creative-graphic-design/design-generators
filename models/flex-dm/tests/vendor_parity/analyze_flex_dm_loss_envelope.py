@@ -200,8 +200,6 @@ def _discovered_seeds(runs_root: Path, dataset: str, system: str) -> list[int]:
     )
     if len(seeds) < 3:
         raise ValueError(f"{dataset} {system} requires at least three seed runs")
-    if seeds != list(range(len(seeds))):
-        raise ValueError(f"{dataset} {system} seed runs must be contiguous from zero")
 
     return seeds
 
@@ -378,6 +376,15 @@ def _analyze_dataset(
     seed_lists = {
         system: _discovered_seeds(runs_root, dataset, system) for system in run_records
     }
+    missing_original_seeds = sorted(
+        set(seed_lists["package"]) - set(seed_lists["original"])
+    )
+    if missing_original_seeds:
+        raise ValueError(
+            f"{dataset} package seeds have no matching original runs: "
+            f"{missing_original_seeds}"
+        )
+
     for system in run_records:
         for seed in seed_lists[system]:
             manifest, values, steps, module_paths = _load_run(

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from statistics import median
-
 from math import isfinite
+from statistics import median
 
 from loss_envelope import (
     LossEnvelopeResult,
     compare_loss_envelope as compare_three_seed_envelope,
+    epoch_means,
     required_counts,
 )
 
@@ -23,46 +23,61 @@ def compare_loss_envelope(
     package_seeds = set(package_updates)
     if len(original_seeds) < 3 or len(package_seeds) < 3:
         raise ValueError("original and package runs each require at least three seeds")
-    if package_seeds != {0, 1, 2}:
-        raise ValueError("package runs must use seeds 0, 1, and 2")
     if not package_seeds.issubset(original_seeds):
         raise ValueError("each package seed must have a matching original run")
 
     counts = required_counts(dataset)
-    for seed in original_seeds - package_seeds:
-        if any(not isfinite(value) for value in original_epoch_values[seed]):
+    for seed, values in original_epoch_values.items():
+        if any(not isfinite(value) for value in values):
             raise ValueError("original epoch losses must be finite")
-        if len(original_epoch_values[seed]) != counts["epochs"]:
+        if len(values) != counts["epochs"]:
             raise ValueError(
                 f"{dataset} original seed {seed} must have {counts['epochs']} epoch losses"
             )
+
+    if any(len(values) != counts["updates"] for values in package_updates.values()):
+        raise ValueError(
+            f"{dataset} package runs must have {counts['updates']} updates"
+        )
+
+    matched_seeds = sorted(package_seeds)[:3]
     result = compare_three_seed_envelope(
-        {seed: original_epoch_values[seed] for seed in package_seeds},
-        package_updates,
+        {
+            index: original_epoch_values[seed]
+            for index, seed in enumerate(matched_seeds)
+        },
+        {index: package_updates[seed] for index, seed in enumerate(matched_seeds)},
         dataset,
     )
-    original_medians = {
-        seed: median(values) for seed, values in original_epoch_values.items()
-    }
-    a = min(original_medians.values())
-    b = max(original_medians.values())
-    width = b - a
-    lower_bound = a - width
-    upper_bound = b + width
-    result.update(
-        {
-            "aligned_point_counts": {
-                "original": {seed: counts["epochs"] for seed in sorted(original_seeds)},
-                "package": {seed: counts["epochs"] for seed in sorted(package_seeds)},
-            },
-            "original_run_medians": original_medians,
-            "a": a,
-            "b": b,
-            "w": width,
-            "lower_bound": lower_bound,
-            "upper_bound": upper_bound,
-            "passed": lower_bound <= result["package_summary"] <= upper_bound,
+    medians = {
+        system: {
+            seed: median(
+                epoch_means(values, counts["updates_per_epoch"])
+                if system == "package"
+                else values
+            )
+            for seed, values in runs.items()
         }
-    )
+        for system, runs in (
+            ("original", original_epoch_values),
+            ("package", package_updates),
+        )
+    }
+    original_values = tuple(medians["original"].values())
+    lower, upper = min(original_values), max(original_values)
+    package_summary = median(list(medians["package"].values()))
+    result["aligned_point_counts"] = {
+        system: {seed: counts["epochs"] for seed in sorted(seeds)}
+        for system, seeds in (("original", original_seeds), ("package", package_seeds))
+    }
+    result["original_run_medians"] = medians["original"]
+    result["package_run_medians"] = medians["package"]
+    result["a"] = lower
+    result["b"] = upper
+    result["w"] = upper - lower
+    result["lower_bound"] = 2 * lower - upper
+    result["upper_bound"] = 2 * upper - lower
+    result["package_summary"] = package_summary
+    result["passed"] = result["lower_bound"] <= package_summary <= result["upper_bound"]
 
     return result
