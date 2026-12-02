@@ -64,6 +64,7 @@ nav:
           - traingen-parity: api/libraries/traingen-parity.md
       - Models:
           - basnet: api/models/basnet.md
+          - birefnet: api/models/birefnet.md
           - lama: api/models/lama.md
           - canvas-vae: api/models/canvas-vae.md
           - pixel-vae: api/models/pixel-vae.md

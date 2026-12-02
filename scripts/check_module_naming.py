@@ -109,6 +109,9 @@ PROMPT_AGENT_MODULES = {
 }
 
 PACKAGE_SPECIFIC_ALLOWED_MODULES = {
+    "birefnet": {
+        "birefnet_checkpoints.py",
+    },
     "canvas_vae": {
         "crello_schema.py",
         "run_metadata.py",

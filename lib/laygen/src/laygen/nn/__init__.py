@@ -7,20 +7,25 @@ from .activations import (
     normalize_activation,
 )
 from .attention import MultiHeadSelfAttention
-from .embeddings import (
-    ElementPositionalEmbedding,
-    SinusoidalPosEmb,
-    TimestepEmbeddingType,
-    normalize_timestep_embedding,
-)
-from .norms import AdaInsNorm, AdaLayerNorm
 from .blocks import (
     Block,
     TimestepTransformerEncoder,
     TimestepTransformerEncoderLayer,
     TransformerEncoder,
 )
+from .embeddings import (
+    ElementPositionalEmbedding,
+    SinusoidalPosEmb,
+    TimestepEmbeddingType,
+    normalize_timestep_embedding,
+)
 from .module_utils import clone_module_list
+from .norms import AdaInsNorm, AdaLayerNorm
+from .swin_transformer import (
+    SwinArchitecture,
+    TimmSwinBackbone,
+    convert_swin_state_dict,
+)
 
 __all__ = [
     "ActivationFn",
@@ -31,11 +36,14 @@ __all__ = [
     "ElementPositionalEmbedding",
     "MultiHeadSelfAttention",
     "SinusoidalPosEmb",
+    "SwinArchitecture",
     "TimestepEmbeddingType",
     "TimestepTransformerEncoder",
     "TimestepTransformerEncoderLayer",
+    "TimmSwinBackbone",
     "TransformerEncoder",
     "clone_module_list",
+    "convert_swin_state_dict",
     "get_activation",
     "normalize_activation",
     "normalize_timestep_embedding",

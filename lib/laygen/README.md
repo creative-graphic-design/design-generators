@@ -11,6 +11,8 @@
 
 Model-specific tokenizers and generation logic stay in each model package. Shared pipeline loading rules, output schemas, bbox helpers, schedulers, and model-card helpers live here.
 
+`laygen.nn.swin_transformer` provides timm Swin stage features and canonical checkpoint-key mapping for BiRefNet. The model package owns the timm dependency and selects its required features; the shared library does not add timm to its core requirements.
+
 API reference pages are generated on the documentation site: <https://creative-graphic-design.github.io/design-generators/>.
 
 ## Install
