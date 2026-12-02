@@ -1154,7 +1154,7 @@ wheels = [
 [[package]]
 name = "birefnet"
 version = "0.1.0"
-source = { virtual = "models/birefnet" }
+source = { editable = "models/birefnet" }
 dependencies = [
     { name = "huggingface-hub" },
     { name = "laygen" },
