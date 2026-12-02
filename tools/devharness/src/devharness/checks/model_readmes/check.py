@@ -66,8 +66,9 @@ def assert_model_readme_usage_baseline() -> None:
 
 def check() -> None:
     """Run every model README policy check in scan order."""
-    publisher_directories = {
-        publisher.directory.name for publisher in discover_publishers(REPO_ROOT)
+    publisher_modes = {
+        publisher.directory.name: publisher.publishes_weights
+        for publisher in discover_publishers(REPO_ROOT)
     }
     root_readme.assert_model_doc_sets()
 
@@ -101,7 +102,7 @@ def check() -> None:
         assert_hub_badge_matches_publisher(
             path.parent.name,
             card.badge_messages(text, "hub"),
-            publisher_directories,
+            publisher_modes,
         )
         card.assert_frontmatter(path, text)
         card.assert_expected_frontmatter(path, text)

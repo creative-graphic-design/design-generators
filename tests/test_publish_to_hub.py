@@ -1,3 +1,5 @@
+import hashlib
+from io import BytesIO
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -9,6 +11,11 @@ ROOT = Path(__file__).resolve().parents[1]
 publisher = SimpleNamespace(**run_path(str(ROOT / "scripts" / "publish_to_hub.py")))
 
 REVISION = "a" * 40
+
+
+class FakeResponse(BytesIO):
+    def geturl(self) -> str:
+        return "https://example.com/checkpoint.pt"
 
 
 @pytest.mark.parametrize(
@@ -86,3 +93,66 @@ def test_collage_preserves_source_asset_file_set(
             revision=REVISION,
             comparison_template=b"",
         )
+
+
+def test_weight_files_verify_source_run_package_gates_and_strip_hub_token(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    package_directory = tmp_path / "model"
+    scripts_directory = package_directory / "scripts"
+    scripts_directory.mkdir(parents=True)
+    (scripts_directory / "convert.py").write_text("# test converter\n")
+    (scripts_directory / "smoke.py").write_text("# test loader\n")
+    source = b"public-source-checkpoint"
+    output_name = "model.safetensors"
+    calls: list[list[str]] = []
+
+    def run(
+        command: list[str],
+        *,
+        env: dict[str, str],
+        **_: object,
+    ) -> None:
+        calls.append(command)
+        assert "HF_TOKEN" not in env
+        assert env["HF_HUB_OFFLINE"] == "1"
+        assert env["TRANSFORMERS_OFFLINE"] == "1"
+        if command[1].endswith("convert.py"):
+            output_directory = Path(command[command.index("--output-dir") + 1])
+            (output_directory / output_name).write_bytes(b"converted-weights")
+
+    monkeypatch.setenv("HF_TOKEN", "test-secret")
+    monkeypatch.setitem(
+        publisher.prepare_weight_files.__globals__,
+        "urlopen",
+        lambda *_args, **_kwargs: FakeResponse(source),
+    )
+    monkeypatch.setattr(publisher.subprocess, "run", run)
+    config = {
+        "weights": {
+            "source-url": "https://example.com/checkpoint.pt",
+            "source-sha256": hashlib.sha256(source).hexdigest(),
+            "converter": "scripts/convert.py",
+            "output-files": [output_name],
+            "smoke-test": "scripts/smoke.py",
+        }
+    }
+
+    files = publisher.prepare_weight_files(package_directory, config)
+
+    assert files == {output_name: b"converted-weights"}
+    assert calls[1][1].endswith("smoke.py")
+    config["weights"]["source-sha256"] = "0" * 64
+    with pytest.raises(RuntimeError, match="SHA-256"):
+        publisher.prepare_weight_files(package_directory, config)
+
+    assert len(calls) == 2
+
+
+def test_prepared_weight_files_round_trip(tmp_path: Path) -> None:
+    files = {"unet/model.safetensors": b"weights"}
+    directory = tmp_path / "prepared"
+
+    publisher.write_prepared_weight_files(directory, files)
+    assert publisher.load_prepared_weight_files(directory, list(files)) == files

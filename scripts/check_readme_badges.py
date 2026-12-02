@@ -634,8 +634,9 @@ def _assert_badge_links() -> None:
 
 
 def _assert_hub_badge_status() -> None:
-    publisher_directories = {
-        publisher.directory.name for publisher in discover_publishers(REPO_ROOT)
+    publisher_modes = {
+        publisher.directory.name: publisher.publishes_weights
+        for publisher in discover_publishers(REPO_ROOT)
     }
     for path in sorted((REPO_ROOT / "models").glob("*/README.md")):
         messages = [
@@ -646,7 +647,7 @@ def _assert_hub_badge_status() -> None:
         assert_hub_badge_matches_publisher(
             path.parent.name,
             messages,
-            publisher_directories,
+            publisher_modes,
         )
 
 
