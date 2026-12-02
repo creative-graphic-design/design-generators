@@ -1,0 +1,81 @@
+schema_version: 1
+package: cgb-dm
+scopes:
+  - dataset: pku-posterlayout
+    training_seeds: [42, 43, 44, 45, 46]
+    stages:
+      S0:
+        status: complete
+        command: >-
+          PARITY_REQUIRE=1 CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package cgb-dm
+          --extra vendor --with pytz pytest
+          models/cgb-dm/tests/vendor_parity/test_cgb_dm_training_parity.py
+          -m vendor_parity -k s0 -rs
+        result: PKU source-order manifest replay matches the original loader rows.
+        artifact_paths:
+          - .cache/cgb-dm/reference/pku_posterlayout_train_manifest.json
+      S1:
+        status: complete
+        command: >-
+          PARITY_REQUIRE=1 CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package cgb-dm
+          --extra vendor --with pytz pytest
+          models/cgb-dm/tests/vendor_parity/test_cgb_dm_training_parity.py
+          -m vendor_parity -k s1 -rs
+        result: Fixed-batch forward and training trace checks pass locally.
+        artifact_paths:
+          - .cache/cgb-dm/reference/metadata.json
+      S2:
+        status: complete
+        command: >-
+          PARITY_REQUIRE=1 CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package cgb-dm
+          --extra vendor --with pytz pytest
+          models/cgb-dm/tests/vendor_parity/test_cgb_dm_training_parity.py
+          -m vendor_parity -k s2 -rs
+        result: One optimizer step matches gradients, Adam state, and post-step parameters within documented tolerances.
+        artifact_paths:
+          - .cache/cgb-dm/reference/metadata.json
+      S3:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package cgb-dm --extra training
+          --with tensorboard --with jsonargparse[signatures]>=4.27.7
+          python -m traingen.lightning.cli fit --config
+          models/cgb-dm/configs/training/cgb_dm_pku_posterlayout.yaml
+          --seed_everything 1 --trainer.accelerator gpu --trainer.devices 1
+          --trainer.default_root_dir
+          .cache/cgb-dm/full-run/ours-pku/pku_full_ours_20260724_013039
+        result: >-
+          Full LightningCLI launch metadata records the package training command,
+          GPU, config, and startup verification; the recorded full run additionally
+          carried explicit --model.init_args.optimizer.* overrides for the Adam
+          settings summarized above.
+        artifact_paths:
+          - .cache/cgb-dm/full-run/ours-pku/pku_full_ours_20260724_013039/run_metadata.json
+      S4:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package cgb-dm
+          models/cgb-dm/scripts/generate_reference_outputs.py --dataset
+          pku_posterlayout --data-root .cache/cgb-dm/datasets/pku/split
+          --manifest-output
+          .cache/cgb-dm/reference/pku_posterlayout_train_manifest.json
+        result: Regenerated PKU source-order metadata is available for deterministic loader/order replay.
+        artifact_paths:
+          - .cache/cgb-dm/reference/pku_posterlayout_train_manifest.json
+      S5:
+        status: in-progress
+        command: >-
+          CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package cgb-dm --extra vendor
+          --with pytz models/cgb-dm/scripts/evaluate_full_run.py --backend ours
+          --repo-root "$PWD" --data-root .cache/cgb-dm/datasets/pku/split
+          --checkpoint
+          .cache/cgb-dm/full-run/ours-pku-fixed/pku_full_ours_archfixed_20260724_122952/lightning_logs/version_0/checkpoints/epoch=499-step=121000.ckpt
+          --output-dir
+          .cache/cgb-dm/full-run/s5-eval-ours-pku-val-archfixed --gpu 0
+          --seeds 1 2 3
+        result: >-
+          PKU S5 verdict is no-underlay collapse that is not package-exclusive;
+          CGL S5 practical parity is recorded separately in
+          .cache/cgb-dm/full-run/s5-eval-cgl-comparison.json.
+        artifact_paths:
+          - .cache/cgb-dm/full-run/s5-eval-ours-pku-val-archfixed/summary.json
