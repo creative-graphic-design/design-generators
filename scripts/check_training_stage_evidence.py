@@ -49,6 +49,22 @@ EVIDENCE_GLOB = "models/*/training-evidence.yaml"
 GENERATED_START = "<!-- training-stage-evidence:generated:start -->"
 GENERATED_END = "<!-- training-stage-evidence:generated:end -->"
 STAGES = ("S0", "S1", "S2", "S3", "S4", "S5")
+RALF_INDEX_SCOPE_IDS = frozenset(
+    {
+        ("cgl", "unconditional"),
+        ("cgl", "label"),
+        ("cgl", "label-size"),
+        ("cgl", "completion"),
+        ("cgl", "refinement"),
+        ("cgl", "relation"),
+        ("pku", "unconditional"),
+        ("pku", "label"),
+        ("pku", "label-size"),
+        ("pku", "completion"),
+        ("pku", "refinement"),
+        ("pku", "relation"),
+    }
+)
 MISSING_SECTION_STAGE = "*"
 PENDING_VALUES = {
     "",
@@ -533,7 +549,8 @@ def load_training_evidence(path: Path, root: Path = ROOT) -> TrainingEvidence:
 def evidence_tables(evidence: TrainingEvidence) -> list[str]:
     """Render the generated tables for one package evidence file."""
     tables = [render_stage_evidence_table(scope) for scope in evidence.scopes]
-    if evidence.package == "ralf":
+    scope_ids = {(scope.dataset, scope.condition) for scope in evidence.scopes}
+    if evidence.package == "ralf" and scope_ids == RALF_INDEX_SCOPE_IDS:
         tables.insert(0, render_evidence_index(evidence))
 
     return tables

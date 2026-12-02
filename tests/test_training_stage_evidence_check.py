@@ -536,6 +536,105 @@ def test_s5_claim_checks_multiple_tables_under_one_stage_evidence_heading(
     }
 
 
+def test_partial_ralf_scopes_render_and_check_without_index(tmp_path: Path) -> None:
+    evidence = complete_training_evidence("ralf")
+    scope_ids = (("cgl", "unconditional"), ("cgl", "label"))
+    scopes = [
+        evidence.scopes[0].model_copy(
+            update={"dataset": dataset, "condition": condition}
+        )
+        for dataset, condition in scope_ids
+    ]
+    evidence = evidence.model_copy(update={"scopes": scopes})
+    training_md = write_typed_training_md(tmp_path, "ralf", evidence)
+
+    regions, _prose, marker_errors = check_training_stage_evidence.generated_regions(
+        training_md.read_text(encoding="utf-8")
+    )
+    assert not marker_errors
+    assert len(regions) == len(scope_ids)
+    assert all("| Dataset | Condition |" not in region for region in regions)
+    assert check_training_stage_evidence.current_entries(tmp_path) == set()
+
+
+def test_complete_ralf_scopes_render_and_check_with_index(tmp_path: Path) -> None:
+    evidence = complete_training_evidence("ralf")
+    scope_ids = tuple(
+        (dataset, condition)
+        for dataset in ("cgl", "pku")
+        for condition in (
+            "unconditional",
+            "label",
+            "label-size",
+            "completion",
+            "refinement",
+            "relation",
+        )
+    )
+    scopes = [
+        evidence.scopes[0].model_copy(
+            update={"dataset": dataset, "condition": condition}
+        )
+        for dataset, condition in scope_ids
+    ]
+    evidence = evidence.model_copy(update={"scopes": scopes})
+    training_md = write_typed_training_md(tmp_path, "ralf", evidence)
+    regions, _prose, marker_errors = check_training_stage_evidence.generated_regions(
+        training_md.read_text(encoding="utf-8")
+    )
+
+    assert not marker_errors
+    assert len(regions) == 13
+    indexed_scope_ids = [
+        tuple(cell.strip() for cell in row.strip().strip("|").split("|")[:2])
+        for row in regions[0].splitlines()[2:]
+    ]
+    assert indexed_scope_ids == list(scope_ids)
+    assert check_training_stage_evidence.current_entries(tmp_path) == set()
+
+    text = training_md.read_text(encoding="utf-8")
+    start = text.index(check_training_stage_evidence.GENERATED_START)
+    end = text.index(check_training_stage_evidence.GENERATED_END, start) + len(
+        check_training_stage_evidence.GENERATED_END
+    )
+    training_md.write_text(text[:start] + text[end:], encoding="utf-8")
+    assert check_training_stage_evidence.current_entries(tmp_path) == {
+        "models/ralf/TRAINING.md\t*\tgenerated Stage Evidence regions do not match YAML records"
+    }
+
+
+def test_extra_ralf_scope_does_not_render_index(tmp_path: Path) -> None:
+    evidence = complete_training_evidence("ralf")
+    scope_ids = tuple(
+        (dataset, condition)
+        for dataset in ("cgl", "pku")
+        for condition in (
+            "unconditional",
+            "label",
+            "label-size",
+            "completion",
+            "refinement",
+            "relation",
+        )
+    ) + (("pku", "extra"),)
+    scopes = [
+        evidence.scopes[0].model_copy(
+            update={"dataset": dataset, "condition": condition}
+        )
+        for dataset, condition in scope_ids
+    ]
+    evidence = evidence.model_copy(update={"scopes": scopes})
+    training_md = write_typed_training_md(tmp_path, "ralf", evidence)
+
+    regions, _prose, marker_errors = check_training_stage_evidence.generated_regions(
+        training_md.read_text(encoding="utf-8")
+    )
+    assert not marker_errors
+    assert len(regions) == len(scope_ids)
+    assert all("| Dataset | Condition |" not in region for region in regions)
+    assert check_training_stage_evidence.current_entries(tmp_path) == set()
+
+
 def test_stage_evidence_accepts_quoted_compound_artifact_cells() -> None:
     evidence = complete_training_evidence("pkg")
     scope = evidence.scopes[0]
