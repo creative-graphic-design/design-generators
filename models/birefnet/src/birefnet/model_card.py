@@ -97,16 +97,22 @@ def build_birefnet_model_card(checkpoint_name: str) -> ModelCard:
         preprocessing="RGB input is resized and normalized with ImageNet statistics.",
         training_regime="This package converts released weights and does not retrain them.",
         speeds_sizes_times="Conversion size and timing vary by checkpoint and runtime.",
-        testing_data="Three fixed RGB images at 1024×1024 are planned for parity checks.",
+        testing_data="Three fixed RGB images at 1024×1024 were used for parity checks.",
         testing_factors="The 16 checkpoints are checked independently.",
         testing_metrics=(
             "The predeclared criterion is sigmoid-mask maximum absolute error "
             "≤1e-4 and thresholded pixel agreement ≥99.99%."
         ),
-        results="Parity has not yet been independently verified.",
-        results_summary="No final-mask measurements are available yet.",
+        results=(
+            "Per-checkpoint final-mask measurements passed on CPU in Google Colab. "
+            "The coordinator's independent rerun is still pending."
+        ),
+        results_summary=(
+            "All three fixed inputs met the declared final-mask error and thresholded "
+            "agreement criteria for this checkpoint."
+        ),
         model_examination="No separate interpretability study is included.",
-        hardware_type="Conversion and parity use a selected Colab GPU.",
+        hardware_type="Parity measurements used a CPU high-memory Google Colab runtime.",
         hours_used="Not reported.",
         cloud_provider="Google Colab for conversion and parity runs.",
         cloud_region="Not reported.",
