@@ -7,13 +7,10 @@ from typing import ClassVar
 
 import numpy as np
 import torch
-from jaxtyping import Float
+from jaxtyping import Float, Shaped
 from PIL import Image
 from transformers import BaseImageProcessor
 from transformers.image_processing_utils import BatchFeature
-
-ImageValue = Image.Image | np.ndarray
-ImageBatch = ImageValue | Sequence[ImageValue]
 
 
 class LamaImageProcessor(BaseImageProcessor):
@@ -31,8 +28,17 @@ class LamaImageProcessor(BaseImageProcessor):
 
     def preprocess(
         self,
-        images: ImageBatch,
-        masks: ImageBatch,
+        images: Image.Image
+        | Shaped[np.ndarray, "height width 3"]
+        | Sequence[Image.Image | Shaped[np.ndarray, "height width 3"]],
+        masks: Image.Image
+        | Shaped[np.ndarray, "height width"]
+        | Shaped[np.ndarray, "height width 1"]
+        | Sequence[
+            Image.Image
+            | Shaped[np.ndarray, "height width"]
+            | Shaped[np.ndarray, "height width 1"]
+        ],
         *,
         return_tensors: str = "pt",
     ) -> BatchFeature:
@@ -57,8 +63,8 @@ class LamaImageProcessor(BaseImageProcessor):
         if len(image_rows) != len(mask_rows):
             raise ValueError("image and mask batch sizes must match")
 
-        pixels: list[torch.Tensor] = []
-        binary_masks: list[torch.Tensor] = []
+        pixels: list[Float[torch.Tensor, "3 height width"]] = []
+        binary_masks: list[Float[torch.Tensor, "1 height width"]] = []
         sizes: list[tuple[int, int]] = []
         for image, mask in zip(image_rows, mask_rows, strict=True):
             image_array = _rgb_array(image)
@@ -88,14 +94,32 @@ class LamaImageProcessor(BaseImageProcessor):
         )
 
 
-def _as_batch(value: ImageBatch) -> list[ImageValue]:
+def _as_batch(
+    value: Image.Image
+    | Shaped[np.ndarray, "height width 3"]
+    | Shaped[np.ndarray, "height width"]
+    | Shaped[np.ndarray, "height width 1"]
+    | Sequence[
+        Image.Image
+        | Shaped[np.ndarray, "height width 3"]
+        | Shaped[np.ndarray, "height width"]
+        | Shaped[np.ndarray, "height width 1"]
+    ],
+) -> list[
+    Image.Image
+    | Shaped[np.ndarray, "height width 3"]
+    | Shaped[np.ndarray, "height width"]
+    | Shaped[np.ndarray, "height width 1"]
+]:
     if isinstance(value, (Image.Image, np.ndarray)):
         return [value]
 
     return list(value)
 
 
-def _rgb_array(image: ImageValue) -> Float[np.ndarray, "height width 3"]:
+def _rgb_array(
+    image: Image.Image | Shaped[np.ndarray, "height width 3"],
+) -> Float[np.ndarray, "height width 3"]:
     array = np.asarray(
         image.convert("RGB") if isinstance(image, Image.Image) else image
     )
@@ -112,7 +136,11 @@ def _rgb_array(image: ImageValue) -> Float[np.ndarray, "height width 3"]:
     return array
 
 
-def _mask_array(mask: ImageValue) -> Float[np.ndarray, "height width"]:
+def _mask_array(
+    mask: Image.Image
+    | Shaped[np.ndarray, "height width"]
+    | Shaped[np.ndarray, "height width 1"],
+) -> Float[np.ndarray, "height width"]:
     array = np.asarray(mask.convert("L") if isinstance(mask, Image.Image) else mask)
     if array.ndim == 3 and array.shape[-1] == 1:
         array = array[..., 0]

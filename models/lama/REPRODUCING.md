@@ -44,7 +44,7 @@ The checkpoint mirror is `smartywu/big-lama`, pinned for conversion metadata to 
 Generate references on the selected GPU. The script adds a deterministic odd-sized image and mask to the first two sorted upstream image/mask pairs:
 
 ```bash
-CUDA_VISIBLE_DEVICES=0 uv run --package lama python models/lama/scripts/generate_reference_outputs.py \
+CUDA_VISIBLE_DEVICES=0 uv run --package lama python -m runpy models/lama/scripts/generate_reference_outputs.py \
   --device cuda \
   --model-dir "$MODEL_DIR" \
   --input-dir .cache/lama/inputs/LaMa_test_images \
@@ -60,7 +60,7 @@ Set `MODEL_DIR` to the extracted directory containing `config.yaml` and `models/
 
 ```bash
 export MODEL_DIR="$PWD/.cache/lama/source/big-lama"
-uv run --package lama python models/lama/scripts/convert_checkpoint.py \
+uv run --package lama python -m runpy models/lama/scripts/convert_checkpoint.py \
   --checkpoint "$MODEL_DIR/models/best.ckpt" \
   --output-dir .cache/lama/converted/big-lama \
   --source-revision 05cb2be7f8dbe6ca7c6e78f4fc827a4b2baaa4a9

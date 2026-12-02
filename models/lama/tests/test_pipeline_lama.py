@@ -9,6 +9,7 @@ def test_pipeline_round_trip_and_preserves_unmasked_pixels(tmp_path):
     pipeline = LamaPipeline(model, LamaImageProcessor())
     pipeline.save_pretrained(tmp_path)
     loaded = LamaPipeline.from_pretrained(tmp_path, local_files_only=True)
+    assert loaded.to("cpu") is loaded
     image = Image.fromarray(np.full((9, 13, 3), 127, dtype=np.uint8))
     mask = Image.fromarray(np.zeros((9, 13), dtype=np.uint8))
 

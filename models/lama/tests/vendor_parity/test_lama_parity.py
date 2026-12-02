@@ -17,8 +17,8 @@ def _missing(message: str) -> None:
 
 
 def test_converted_lama_matches_original_tensors():
-    reference_path = Path(".cache/lama/references/reference.pt")
-    checkpoint_dir = Path(".cache/lama/converted/big-lama")
+    reference_path = Path(".cache") / "lama" / "references" / "reference.pt"
+    checkpoint_dir = Path(".cache") / "lama" / "converted" / "big-lama"
     if not reference_path.is_file():
         _missing(f"LaMa reference tensors missing: {reference_path}")
     if not checkpoint_dir.is_dir():

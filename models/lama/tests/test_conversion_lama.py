@@ -42,3 +42,17 @@ def test_conversion_rejects_unexpected_generator_keys(tmp_path):
             output_dir=tmp_path / "converted",
             config=LamaConfig(ngf=8, n_downsampling=1, n_blocks=0),
         )
+
+
+def test_small_model_runs_fourier_residual_blocks():
+    model = LamaModel(
+        LamaConfig(ngf=8, n_downsampling=1, n_blocks=1, global_ratio=0.75)
+    ).eval()
+    pixels = torch.rand(1, 4, 16, 16)
+
+    with torch.inference_mode():
+        prediction = model(pixels).predicted_image
+
+    assert prediction is not None
+    assert tuple(prediction.shape) == (1, 3, 16, 16)
+    assert bool(torch.all((prediction >= 0) & (prediction <= 1)))

@@ -44,3 +44,24 @@ def test_processor_rejects_unsupported_shapes_and_batch_sizes():
         processor.preprocess(np.zeros((8, 8), dtype=np.uint8), mask)
     with pytest.raises(ValueError, match="return_tensors"):
         processor.preprocess(image, mask, return_tensors="np")
+
+
+def test_processor_handles_float_ranges_and_single_channel_masks():
+    image = np.full((8, 8, 3), 127.5, dtype=np.float32)
+    mask = np.zeros((8, 8, 1), dtype=np.uint8)
+    mask[0, 0, 0] = 1
+
+    batch = LamaImageProcessor().preprocess(image, mask)
+
+    assert batch["pixel_values"][0, 0, 0, 0].item() == float(np.float32(0.5))
+    assert batch["mask"][0, 0, 0, 0].item() == 1
+
+
+def test_processor_rejects_invalid_modulo_and_mismatched_padded_shapes():
+    with pytest.raises(ValueError, match="modulo"):
+        LamaImageProcessor(modulo=0)
+
+    images = [np.zeros((8, 8, 3), dtype=np.uint8), np.zeros((9, 8, 3), dtype=np.uint8)]
+    masks = [np.zeros((8, 8), dtype=np.uint8), np.zeros((9, 8), dtype=np.uint8)]
+    with pytest.raises(ValueError, match="padded dimensions"):
+        LamaImageProcessor().preprocess(images, masks)

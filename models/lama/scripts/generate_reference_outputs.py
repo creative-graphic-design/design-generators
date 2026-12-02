@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import torch
 import yaml
+from jaxtyping import Shaped
 from omegaconf import OmegaConf
 from PIL import Image
 
@@ -22,7 +23,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--vendor-dir",
         type=Path,
-        default=Path("vendor/lama"),
+        default=Path("vendor") / "lama",
         help="Pinned LaMa source checkout.",
     )
     parser.add_argument(
@@ -45,7 +46,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path(".cache/lama/references/reference.pt"),
+        default=Path(".cache") / "lama" / "references" / "reference.pt",
         help="Output tensor fixture outside git.",
     )
     parser.add_argument(
@@ -79,7 +80,13 @@ def sha256(path: Path) -> str:
 
 def image_pairs(
     input_dir: Path, suffix: str, limit: int
-) -> list[tuple[str, np.ndarray, np.ndarray]]:
+) -> list[
+    tuple[
+        str,
+        Shaped[np.ndarray, "height width 3"],
+        Shaped[np.ndarray, "height width"],
+    ]
+]:
     """Read deterministically sorted RGB image and grayscale mask pairs."""
     pairs = []
     for mask_path in sorted(input_dir.rglob("*mask*.png"))[:limit]:

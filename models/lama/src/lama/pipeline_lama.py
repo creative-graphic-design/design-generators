@@ -5,11 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 import torch
-from jaxtyping import Float
+from jaxtyping import Float, Shaped
+from PIL import Image
 from transformers.utils import ModelOutput
 
-from .image_processing_lama import ImageValue, LamaImageProcessor
+from .image_processing_lama import LamaImageProcessor
 from .modeling_lama import LamaModel
 
 
@@ -59,7 +61,13 @@ class LamaPipeline:
         self.model.to(device)
         return self
 
-    def __call__(self, image: ImageValue, mask: ImageValue) -> LamaPipelineOutput:
+    def __call__(
+        self,
+        image: Image.Image | Shaped[np.ndarray, "height width 3"],
+        mask: Image.Image
+        | Shaped[np.ndarray, "height width"]
+        | Shaped[np.ndarray, "height width 1"],
+    ) -> LamaPipelineOutput:
         """Complete masked pixels while preserving unmasked RGB pixels.
 
         Args:

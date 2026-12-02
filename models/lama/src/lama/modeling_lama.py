@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import ClassVar
 
 import torch
-from jaxtyping import Float
+from jaxtyping import Float, Shaped
 from torch import nn
 from transformers import PreTrainedModel
 from transformers.utils import ModelOutput
@@ -28,7 +28,9 @@ class _FourierUnit(nn.Module):
         self.bn = nn.BatchNorm2d(channels * 2)
         self.relu = nn.ReLU(inplace=True)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self, x: Float[torch.Tensor, "batch channels height width"]
+    ) -> Float[torch.Tensor, "batch channels height width"]:
         batch = x.shape[0]
         ffted = torch.fft.rfftn(x, dim=(-2, -1), norm="ortho")
         ffted = torch.stack((ffted.real, ffted.imag), dim=-1)
@@ -60,7 +62,9 @@ class _SpectralTransform(nn.Module):
         self.fu = _FourierUnit(out_channels // 2)
         self.conv2 = nn.Conv2d(out_channels // 2, out_channels, 1, bias=False)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self, x: Float[torch.Tensor, "batch channels height width"]
+    ) -> Float[torch.Tensor, "batch channels height width"]:
         if isinstance(self.downsample, nn.Identity):
             x = self.conv1(x)
         else:
@@ -73,7 +77,9 @@ _Branch = nn.Conv2d | _SpectralTransform | nn.Identity
 _Activation = nn.BatchNorm2d | nn.ReLU | nn.Identity
 
 
-def _apply_branch(module: _Branch, value: torch.Tensor | int) -> torch.Tensor | int:
+def _apply_branch(
+    module: _Branch, value: Shaped[torch.Tensor, "batch channels height width"] | int
+) -> Shaped[torch.Tensor, "batch output_channels output_height output_width"] | int:
     if isinstance(module, nn.Identity):
         return value
 
@@ -84,8 +90,9 @@ def _apply_branch(module: _Branch, value: torch.Tensor | int) -> torch.Tensor | 
 
 
 def _sum_branches(
-    left: torch.Tensor | int, right: torch.Tensor | int
-) -> torch.Tensor | int:
+    left: Shaped[torch.Tensor, "batch channels height width"] | int,
+    right: Shaped[torch.Tensor, "batch channels height width"] | int,
+) -> Shaped[torch.Tensor, "batch channels height width"] | int:
     if isinstance(left, torch.Tensor):
         return left + right
 
@@ -93,8 +100,9 @@ def _sum_branches(
 
 
 def _apply_activation(
-    module: _Activation, value: torch.Tensor | int
-) -> torch.Tensor | int:
+    module: _Activation,
+    value: Shaped[torch.Tensor, "batch channels height width"] | int,
+) -> Shaped[torch.Tensor, "batch channels height width"] | int:
     if isinstance(module, nn.Identity):
         return value
 
@@ -150,11 +158,20 @@ class _FourierConvolution(nn.Module):
         )
 
     def forward(
-        self, x: tuple[torch.Tensor, torch.Tensor | int]
-    ) -> tuple[torch.Tensor | int, torch.Tensor | int]:
+        self,
+        x: tuple[
+            Shaped[torch.Tensor, "batch local_channels height width"],
+            Shaped[torch.Tensor, "batch global_channels height width"] | int,
+        ],
+    ) -> tuple[
+        Shaped[torch.Tensor, "batch local_out_channels output_height output_width"]
+        | int,
+        Shaped[torch.Tensor, "batch global_out_channels output_height output_width"]
+        | int,
+    ]:
         x_l, x_g = x
-        out_l: torch.Tensor | int = 0
-        out_g: torch.Tensor | int = 0
+        out_l: Shaped[torch.Tensor, "batch local_out_channels height width"] | int = 0
+        out_g: Shaped[torch.Tensor, "batch global_out_channels height width"] | int = 0
         if self.ratio_gout != 1:
             out_l = _sum_branches(
                 _apply_branch(self.convl2l, x_l), _apply_branch(self.convg2l, x_g)
@@ -203,8 +220,17 @@ class _FourierBlock(nn.Module):
         self.act_g = nn.ReLU(inplace=True) if ratio_gout != 0 else nn.Identity()
 
     def forward(
-        self, x: tuple[torch.Tensor, torch.Tensor | int]
-    ) -> tuple[torch.Tensor | int, torch.Tensor | int]:
+        self,
+        x: tuple[
+            Shaped[torch.Tensor, "batch local_channels height width"],
+            Shaped[torch.Tensor, "batch global_channels height width"] | int,
+        ],
+    ) -> tuple[
+        Shaped[torch.Tensor, "batch local_out_channels output_height output_width"]
+        | int,
+        Shaped[torch.Tensor, "batch global_out_channels output_height output_width"]
+        | int,
+    ]:
         x_l, x_g = self.ffc(x)
         return (
             _apply_activation(self.act_l, _apply_activation(self.bn_l, x_l)),
@@ -223,8 +249,15 @@ class _ResidualBlock(nn.Module):
         )
 
     def forward(
-        self, x: tuple[torch.Tensor, torch.Tensor | int]
-    ) -> tuple[torch.Tensor, torch.Tensor]:
+        self,
+        x: tuple[
+            Shaped[torch.Tensor, "batch local_channels height width"],
+            Shaped[torch.Tensor, "batch global_channels height width"] | int,
+        ],
+    ) -> tuple[
+        Shaped[torch.Tensor, "batch local_channels height width"],
+        Shaped[torch.Tensor, "batch global_channels height width"],
+    ]:
         x_l, x_g = x
         if not isinstance(x_l, torch.Tensor) or not isinstance(x_g, torch.Tensor):
             raise TypeError("LaMa residual blocks require two tensor inputs")
@@ -237,7 +270,13 @@ class _ResidualBlock(nn.Module):
 
 
 class _ConcatTuple(nn.Module):
-    def forward(self, x: tuple[torch.Tensor, torch.Tensor]) -> torch.Tensor:
+    def forward(
+        self,
+        x: tuple[
+            Float[torch.Tensor, "batch local_channels height width"],
+            Float[torch.Tensor, "batch global_channels height width"],
+        ],
+    ) -> Float[torch.Tensor, "batch channels height width"]:
         return torch.cat(x, dim=1)
 
 
@@ -279,8 +318,16 @@ class _FFCResNetGenerator(nn.Module):
         layers.extend((nn.ReflectionPad2d(3), nn.Conv2d(ngf, 3, 7), nn.Sigmoid()))
         self.model = nn.Sequential(*layers)
 
-    def forward(self, pixel_values: torch.Tensor) -> torch.Tensor:
-        x: torch.Tensor | tuple[torch.Tensor | int, torch.Tensor | int] = pixel_values
+    def forward(
+        self, pixel_values: Float[torch.Tensor, "batch channels height width"]
+    ) -> Float[torch.Tensor, "batch channels height width"]:
+        x: (
+            Shaped[torch.Tensor, "batch channels height width"]
+            | tuple[
+                Shaped[torch.Tensor, "batch local_channels height width"] | int,
+                Shaped[torch.Tensor, "batch global_channels height width"] | int,
+            ]
+        ) = pixel_values
         for layer in self.model:
             if isinstance(layer, (_FourierBlock, _ResidualBlock)):
                 if isinstance(x, torch.Tensor):
