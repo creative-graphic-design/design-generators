@@ -70,24 +70,21 @@ def test_source_revision_rejects_a_stale_checkout(
 
 
 def test_staging_writes_exactly_the_allowlisted_files(tmp_path: Path) -> None:
+    files = {**FILES, "unet/model.safetensors": b"weights"}
+    patterns = (*ALLOW_PATTERNS, "unet/model.safetensors")
     hub_publishing.write_upload_staging(
         tmp_path,
-        FILES,
-        allow_patterns=ALLOW_PATTERNS,
+        files,
+        allow_patterns=patterns,
     )
 
-    assert {path.name for path in tmp_path.iterdir()} == set(ALLOW_PATTERNS)
+    assert {
+        path.relative_to(tmp_path).as_posix()
+        for path in tmp_path.rglob("*")
+        if path.is_file()
+    } == set(patterns)
     assert (tmp_path / "README.md").read_bytes() == b"card"
     assert (tmp_path / "pipeline.py").read_bytes() == b"pipeline"
-
-
-def test_staging_preserves_nested_weight_paths(tmp_path: Path) -> None:
-    hub_publishing.write_upload_staging(
-        tmp_path,
-        {"unet/model.safetensors": b"weights"},
-        allow_patterns=("unet/model.safetensors",),
-    )
-
     assert (tmp_path / "unet" / "model.safetensors").read_bytes() == b"weights"
 
 

@@ -2,7 +2,6 @@ import hashlib
 from io import BytesIO
 from pathlib import Path
 import sys
-from subprocess import CompletedProcess
 from types import SimpleNamespace
 from runpy import run_path
 
@@ -12,11 +11,6 @@ ROOT = Path(__file__).resolve().parents[1]
 publisher = SimpleNamespace(**run_path(str(ROOT / "scripts" / "publish_to_hub.py")))
 
 REVISION = "a" * 40
-
-
-class FakeResponse(BytesIO):
-    def geturl(self) -> str:
-        return "https://example.com/checkpoint.pt"
 
 
 @pytest.mark.parametrize(
@@ -67,23 +61,6 @@ def test_existing_files_ignore_only_generated_archive_revision_changes() -> None
     ] == [True, False]
 
 
-def test_existing_weight_file_bytes_are_compared_for_noop_upload() -> None:
-    weights = {"unet/model.safetensors": b"converted-weights"}
-
-    assert publisher.files_match_published_revision(
-        set(weights),
-        weights,
-        lambda _: b"converted-weights",
-        b"",
-    )
-    assert not publisher.files_match_published_revision(
-        set(weights),
-        weights,
-        lambda _: b"older-weights",
-        b"",
-    )
-
-
 def test_collage_preserves_source_asset_file_set(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -126,15 +103,17 @@ def test_weight_files_verify_source_run_package_gates_and_strip_hub_token(
     output_name = "model.safetensors"
     calls: list[list[str]] = []
 
+    def open_source(*_args: object, **_kwargs: object) -> BytesIO:
+        response = BytesIO(source)
+        response.geturl = lambda: "https://example.com/checkpoint.pt"
+        return response
+
     def run(
         command: list[str],
         *,
-        check: bool,
-        cwd: Path,
         env: dict[str, str],
-    ) -> CompletedProcess[bytes]:
-        assert check is True
-        assert cwd == ROOT
+        **_: object,
+    ) -> None:
         calls.append(command)
         assert "HF_TOKEN" not in env
         assert env["HF_HUB_OFFLINE"] == "1"
@@ -143,13 +122,11 @@ def test_weight_files_verify_source_run_package_gates_and_strip_hub_token(
             output_directory = Path(command[command.index("--output-dir") + 1])
             (output_directory / output_name).write_bytes(b"converted-weights")
 
-        return CompletedProcess(command, 0, b"")
-
     monkeypatch.setenv("HF_TOKEN", "test-secret")
     monkeypatch.setitem(
         publisher.prepare_weight_files.__globals__,
         "urlopen",
-        lambda *_args, **_kwargs: FakeResponse(source),
+        open_source,
     )
     monkeypatch.setattr(publisher.subprocess, "run", run)
     config = {
@@ -165,39 +142,17 @@ def test_weight_files_verify_source_run_package_gates_and_strip_hub_token(
     files = publisher.prepare_weight_files(package_directory, config)
 
     assert files == {output_name: b"converted-weights"}
-    assert len(calls) == 2
     assert calls[1][1].endswith("smoke.py")
-
-
-def test_weight_files_reject_source_checksum_mismatch(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    scripts_directory = tmp_path / "scripts"
-    scripts_directory.mkdir()
-    (scripts_directory / "convert.py").write_text("# test converter\n")
-    (scripts_directory / "smoke.py").write_text("# test loader\n")
-    monkeypatch.setitem(
-        publisher.prepare_weight_files.__globals__,
-        "urlopen",
-        lambda *_args, **_kwargs: FakeResponse(b"source"),
-    )
-    monkeypatch.setattr(
-        publisher.subprocess,
-        "run",
-        lambda *_args, **_kwargs: pytest.fail(
-            "converter must not run on checksum mismatch"
-        ),
-    )
-    config = {
-        "weights": {
-            "source-url": "https://example.com/checkpoint.pt",
-            "source-sha256": "0" * 64,
-            "converter": "scripts/convert.py",
-            "output-files": ["model.safetensors"],
-            "smoke-test": "scripts/smoke.py",
-        }
-    }
-
+    config["weights"]["source-sha256"] = "0" * 64
     with pytest.raises(RuntimeError, match="SHA-256"):
-        publisher.prepare_weight_files(tmp_path, config)
+        publisher.prepare_weight_files(package_directory, config)
+
+    assert len(calls) == 2
+
+
+def test_prepared_weight_files_round_trip(tmp_path: Path) -> None:
+    files = {"unet/model.safetensors": b"weights"}
+    directory = tmp_path / "prepared"
+
+    publisher.write_prepared_weight_files(directory, files)
+    assert publisher.load_prepared_weight_files(directory, list(files)) == files

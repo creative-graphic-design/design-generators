@@ -223,6 +223,39 @@ def prepare_weight_files(
         }
 
 
+def write_prepared_weight_files(directory: Path, files: dict[str, bytes]) -> None:
+    """Persist verified artifacts for the later, secret-bearing upload step."""
+    if not files:
+        return
+
+    directory.mkdir(parents=True, exist_ok=False)
+    hub_publishing.write_upload_staging(
+        directory,
+        files,
+        allow_patterns=tuple(files),
+    )
+
+
+def load_prepared_weight_files(
+    directory: Path,
+    expected_files: list[str],
+) -> dict[str, bytes]:
+    """Read only the exact artifacts produced by the separate preparation step."""
+    paths = list(directory.rglob("*"))
+    if any(path.is_symlink() for path in paths):
+        raise RuntimeError("prepared weight directory must not contain symlinks")
+
+    actual_files = {
+        path.relative_to(directory).as_posix() for path in paths if path.is_file()
+    }
+    if actual_files != set(expected_files):
+        raise RuntimeError("prepared weight files differ from output-files")
+
+    return {
+        filename: (directory / filename).read_bytes() for filename in expected_files
+    }
+
+
 def prepare_readme(readme_text: str, config: PublisherConfig, revision: str) -> bytes:
     if config.get("remove-readme-license", False):
         if not readme_text.startswith("---\n") or "\n---\n" not in readme_text[4:]:
@@ -363,6 +396,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--package-directory", type=Path, required=True)
     parser.add_argument("--revision", default=os.environ.get("GITHUB_SHA"))
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--prepare-weights", action="store_true")
+    parser.add_argument("--prepared-weight-directory", type=Path)
     args = parser.parse_args(argv)
     if not args.revision or not ARCHIVE_REVISION_PATTERN.fullmatch(args.revision):
         parser.error(
@@ -387,6 +422,20 @@ def main(argv: list[str] | None = None) -> int:
         print("Hub write: skipped (--dry-run)")
         return 0
 
+    if args.prepare_weights:
+        if args.prepared_weight_directory is None:
+            parser.error("--prepare-weights requires --prepared-weight-directory")
+
+        weight_files = prepare_weight_files(package_directory, config)
+        collisions = set(files) & set(weight_files)
+        if collisions:
+            parser.error(
+                f"weight outputs duplicate configured Hub files: {sorted(collisions)}"
+            )
+
+        write_prepared_weight_files(args.prepared_weight_directory, weight_files)
+        return 0
+
     token = os.environ.get("HF_TOKEN", "")
     if not token:
         parser.error("HF_TOKEN is required for Hub publication")
@@ -401,7 +450,18 @@ def main(argv: list[str] | None = None) -> int:
             f"weight outputs duplicate configured Hub files: {sorted(collisions)}"
         )
 
-    weight_files = prepare_weight_files(package_directory, config)
+    weight_config = config.get("weights")
+    weight_files = (
+        load_prepared_weight_files(
+            args.prepared_weight_directory,
+            weight_config["output-files"],
+        )
+        if weight_config is not None and args.prepared_weight_directory is not None
+        else {}
+    )
+    if weight_config is not None and args.prepared_weight_directory is None:
+        parser.error("weight publication requires --prepared-weight-directory")
+
     files.update(weight_files)
     publish(
         config=config,

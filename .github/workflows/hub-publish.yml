@@ -103,15 +103,24 @@ jobs:
           PACKAGE_NAME: ${{ matrix.package }}
         run: uv sync --package "$PACKAGE_NAME" --frozen
 
+      - name: Prepare converted model weights
+        if: steps.freshness.outputs.publish == 'true'
+        env:
+          PACKAGE_DIRECTORY: ${{ matrix.directory }}
+          PACKAGE_NAME: ${{ matrix.package }}
+          WEIGHT_DIRECTORY: ${{ runner.temp }}/hub-publish-${{ matrix.package }}
+        run: uv run --package "$PACKAGE_NAME" scripts/publish_to_hub.py --package-directory "$PACKAGE_DIRECTORY" --revision "$GITHUB_SHA" --prepare-weights --prepared-weight-directory "$WEIGHT_DIRECTORY"
+
       - name: Publish package to Hugging Face
         if: steps.freshness.outputs.publish == 'true'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           PACKAGE_DIRECTORY: ${{ matrix.directory }}
           PACKAGE_NAME: ${{ matrix.package }}
+          WEIGHT_DIRECTORY: ${{ runner.temp }}/hub-publish-${{ matrix.package }}
         run: |
           if [ -z "${HF_TOKEN:-}" ]; then
             echo "::error::Repository secret HF_TOKEN is required to publish changed model packages."
             exit 1
           fi
-          uv run --package "$PACKAGE_NAME" --with "huggingface-hub>=1.5.0,<2" scripts/publish_to_hub.py --package-directory "$PACKAGE_DIRECTORY" --revision "$GITHUB_SHA"
+          uv run --package "$PACKAGE_NAME" --with "huggingface-hub>=1.5.0,<2" scripts/publish_to_hub.py --package-directory "$PACKAGE_DIRECTORY" --revision "$GITHUB_SHA" --prepared-weight-directory "$WEIGHT_DIRECTORY"
