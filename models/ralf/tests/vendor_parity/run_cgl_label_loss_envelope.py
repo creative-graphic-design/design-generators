@@ -115,6 +115,25 @@ def _validate_specs(specs: object) -> list[dict[str, object]]:
     return runs
 
 
+def _load_run_specs(path: Path) -> list[dict[str, object]]:
+    """Load run specs and resolve the portable repository-root cwd placeholder."""
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, Mapping):
+        raise ValueError("run specification must be an object")
+    specs = payload.get("runs")
+    if not isinstance(specs, list):
+        raise ValueError("run specification must contain a runs array")
+
+    resolved: list[object] = []
+    for run in specs:
+        if isinstance(run, dict) and run.get("cwd") == "<repository-root>":
+            resolved.append({**run, "cwd": str(ROOT)})
+        else:
+            resolved.append(run)
+
+    return _validate_specs(resolved)
+
+
 def _run_commands(
     runs: Sequence[Mapping[str, object]], output: Path, minimum_updates: int
 ) -> list[dict[str, object]]:
@@ -499,10 +518,7 @@ def main() -> int:
         result = _cpu_smoke()
         print(json.dumps(result, sort_keys=True))
         return 0
-    spec_payload = json.loads(args.run_spec.read_text(encoding="utf-8"))
-    if not isinstance(spec_payload, Mapping):
-        raise ValueError("run specification must be an object")
-    runs = _validate_specs(spec_payload.get("runs"))
+    runs = _load_run_specs(args.run_spec)
     output = args.output_dir.resolve()
     if output.exists():
         raise ValueError(f"output directory already exists: {output}")
