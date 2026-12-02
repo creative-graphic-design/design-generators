@@ -9,6 +9,10 @@ from huggingface_hub import ModelCard, ModelCardData
 from birefnet.birefnet_checkpoints import CHECKPOINTS
 
 HUB_REPOSITORY = "creative-graphic-design/birefnet-dis"
+PARITY_PROTOCOL = (
+    "https://github.com/creative-graphic-design/design-generators/issues/592"
+    "#issuecomment-7332682205"
+)
 
 
 def build_birefnet_model_card(checkpoint_name: str) -> ModelCard:
@@ -110,13 +114,16 @@ def build_birefnet_model_card(checkpoint_name: str) -> ModelCard:
         preprocessing="RGB input is resized and normalized with ImageNet statistics.",
         training_regime="This package converts released weights and does not retrain them.",
         speeds_sizes_times="Conversion size and timing vary by checkpoint and runtime.",
-        testing_data="Three fixed RGB images at 1024×1024 were used for parity checks.",
+        testing_data=(
+            "Three fixed RGB images at 1024×1024 were used for parity checks. "
+            f"The input dimensions follow the [BiRefNet parity protocol]({PARITY_PROTOCOL})."
+        ),
         testing_factors="The 16 checkpoints are checked independently.",
         testing_metrics=(
             "For model-only and end-to-end masks, the predeclared criterion is "
             "maximum absolute error ≤1e-4 and thresholded pixel agreement ≥99.99% "
             "at 0.5. Preprocessing is compared by exact normalized input-tensor "
-            "equality."
+            f"equality. The criteria follow the [BiRefNet parity protocol]({PARITY_PROTOCOL})."
         ),
         results=(
             "A CPU High-RAM Google Colab rerun passed all 48 model-only comparisons "
