@@ -246,10 +246,10 @@ class BiRefNetDecoder(nn.Module):
             image.reshape(
                 batch, channels, grid_h, height // grid_h, grid_w, width // grid_w
             )
-            .permute(0, 2, 4, 1, 3, 5)
+            .permute(0, 1, 2, 4, 3, 5)
             .reshape(
-                batch * grid_h * grid_w,
-                channels * (height // grid_h) * (width // grid_w),
+                batch,
+                channels * grid_h * grid_w,
                 height // grid_h,
                 width // grid_w,
             )
