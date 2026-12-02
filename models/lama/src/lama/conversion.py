@@ -6,7 +6,7 @@ import hashlib
 import json
 import shutil
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Final
 from zipfile import ZipFile
 
@@ -75,24 +75,39 @@ def convert_original_checkpoint(
 
 
 def convert_original_checkpoint_archive(
-    *, source_archive: Path, output_dir: Path, config: LamaConfig
+    *,
+    source_archive: Path,
+    output_dir: Path,
+    config: LamaConfig,
+    expected_checkpoint_sha256: str,
+    expected_config_sha256: str,
 ) -> dict[str, str | int | list[str]]:
-    """Convert the checkpoint stored in the pinned ``big-lama.zip`` archive."""
-    checkpoint_member = "big-lama/models/best.ckpt"
-    with tempfile.TemporaryDirectory(prefix="lama-checkpoint-") as directory:
-        checkpoint_path = Path(directory) / "best.ckpt"
-        with ZipFile(source_archive) as archive:
-            if checkpoint_member not in archive.namelist():
-                raise ValueError(f"checkpoint archive is missing {checkpoint_member}")
+    """Convert verified checkpoint files from the pinned archive."""
+    expected_hashes = {
+        "big-lama/config.yaml": expected_config_sha256,
+        "big-lama/models/best.ckpt": expected_checkpoint_sha256,
+    }
 
-            with (
-                archive.open(checkpoint_member) as source,
-                checkpoint_path.open("wb") as checkpoint,
-            ):
-                shutil.copyfileobj(source, checkpoint)
+    with tempfile.TemporaryDirectory(prefix="lama-checkpoint-") as directory:
+        extracted: dict[str, Path] = {}
+        with ZipFile(source_archive) as archive:
+            members = archive.namelist()
+            for member, expected_hash in expected_hashes.items():
+                member_path = PurePosixPath(member)
+                if ".." in member_path.parts or members.count(member) != 1:
+                    raise ValueError(f"checkpoint archive has an invalid {member}")
+
+                path = Path(directory) / member_path.name
+                with archive.open(member) as source, path.open("wb") as output:
+                    shutil.copyfileobj(source, output)
+
+                if file_sha256(path) != expected_hash:
+                    raise RuntimeError(f"invalid archive digest for {member}")
+
+                extracted[member] = path
 
         return convert_original_checkpoint(
-            checkpoint=checkpoint_path,
+            checkpoint=extracted["big-lama/models/best.ckpt"],
             output_dir=output_dir,
             config=config,
         )

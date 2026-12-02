@@ -3156,6 +3156,11 @@ docs = [
     { name = "mkdocstrings", extra = ["python"] },
     { name = "zensical" },
 ]
+lama-publisher = [
+    { name = "omegaconf" },
+    { name = "pytorch-lightning" },
+    { name = "pyyaml" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -3188,6 +3193,11 @@ dev = [
 docs = [
     { name = "mkdocstrings", extras = ["python"], specifier = ">=0.31.0" },
     { name = "zensical", specifier = ">=0.0.50,<0.1" },
+]
+lama-publisher = [
+    { name = "omegaconf", specifier = ">=2.3" },
+    { name = "pytorch-lightning", specifier = ">=1.2.9" },
+    { name = "pyyaml", specifier = ">=6" },
 ]
 
 [[package]]

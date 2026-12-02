@@ -1,10 +1,11 @@
+import hashlib
 import json
 import zipfile
 
 import pytest
 import torch
 from lama import LamaConfig, LamaImageProcessor, LamaModel, convert_original_checkpoint
-from lama.conversion import convert_original_checkpoint_archive
+from lama.conversion import convert_original_checkpoint_archive, file_sha256
 
 
 def test_conversion_saves_standard_weights_and_processor(tmp_path):
@@ -50,14 +51,18 @@ def test_conversion_reads_checkpoint_from_source_archive(tmp_path):
     source_checkpoint = tmp_path / "best.ckpt"
     model = LamaModel(LamaConfig(ngf=8, n_downsampling=1, n_blocks=0))
     torch.save({"state_dict": model.state_dict()}, source_checkpoint)
+    config = b"model: small\n"
     source_archive = tmp_path / "big-lama.zip"
     with zipfile.ZipFile(source_archive, "w") as archive:
         archive.write(source_checkpoint, "big-lama/models/best.ckpt")
+        archive.writestr("big-lama/config.yaml", config)
 
     report = convert_original_checkpoint_archive(
         source_archive=source_archive,
         output_dir=tmp_path / "converted",
         config=LamaConfig(ngf=8, n_downsampling=1, n_blocks=0),
+        expected_checkpoint_sha256=file_sha256(source_checkpoint),
+        expected_config_sha256=hashlib.sha256(config).hexdigest(),
     )
 
     assert report["missing_keys"] == []

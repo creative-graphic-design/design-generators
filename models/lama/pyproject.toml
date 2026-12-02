@@ -31,6 +31,7 @@ datasets = []
 [tool.design-generators.hub-publisher]
 repo-id = "creative-graphic-design/lama"
 archive-url-count = 0
+prepare-group = "lama-publisher"
 
 [tool.design-generators.hub-publisher.files]
 "README.md" = "README.md"

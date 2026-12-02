@@ -20,23 +20,47 @@ sys.modules[LOADER.name] = SELECTOR
 LOADER.exec_module(SELECTOR)
 
 
-def make_model_package(root: Path, name: str, *, publishes: bool) -> None:
+def make_model_package(
+    root: Path,
+    name: str,
+    *,
+    publishes: bool,
+    prepare_group: str | None = None,
+) -> None:
     package_directory = root / "models" / name
     package_directory.mkdir(parents=True)
     pyproject = f"[project]\nname = '{name}'\n"
+    if prepare_group is not None:
+        (root / "pyproject.toml").write_text(
+            "[dependency-groups]\nlama-publisher = []\n", encoding="utf-8"
+        )
     if publishes:
-        pyproject += f"""
+        pyproject += (
+            f"""
 [tool.design-generators.hub-publisher]
 repo-id = "creative-graphic-design/{name}"
 archive-url-count = 1
+"""
+            + (
+                f'prepare-group = "{prepare_group}"\n'
+                if prepare_group is not None
+                else ""
+            )
+            + """
 [tool.design-generators.hub-publisher.files]
 "README.md" = "README.md"
 """
+        )
     (package_directory / "pyproject.toml").write_text(pyproject)
 
 
 def test_selects_only_changed_packages_with_a_publisher(tmp_path: Path) -> None:
-    make_model_package(tmp_path, "collage-diffusion", publishes=True)
+    make_model_package(
+        tmp_path,
+        "collage-diffusion",
+        publishes=True,
+        prepare_group="lama-publisher",
+    )
     make_model_package(tmp_path, "other-model", publishes=True)
     make_model_package(tmp_path, "no-publisher", publishes=False)
 
@@ -54,6 +78,7 @@ def test_selects_only_changed_packages_with_a_publisher(tmp_path: Path) -> None:
             package="collage-diffusion",
             directory=Path("models") / "collage-diffusion",
             publishes_weights=False,
+            prepare_group="lama-publisher",
         )
     ]
 
@@ -61,7 +86,12 @@ def test_selects_only_changed_packages_with_a_publisher(tmp_path: Path) -> None:
 def test_returns_no_publishers_for_changes_outside_model_packages(
     tmp_path: Path,
 ) -> None:
-    make_model_package(tmp_path, "collage-diffusion", publishes=True)
+    make_model_package(
+        tmp_path,
+        "collage-diffusion",
+        publishes=True,
+        prepare_group="lama-publisher",
+    )
 
     assert SELECTOR.select_publishers(tmp_path, ["docs/architecture.md"]) == []
 
@@ -203,7 +233,12 @@ def test_main_serializes_selected_packages(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    make_model_package(tmp_path, "collage-diffusion", publishes=True)
+    make_model_package(
+        tmp_path,
+        "collage-diffusion",
+        publishes=True,
+        prepare_group="lama-publisher",
+    )
     monkeypatch.setattr(SELECTOR, "REPOSITORY_ROOT", tmp_path)
     monkeypatch.setattr(
         SELECTOR,
@@ -215,7 +250,11 @@ def test_main_serializes_selected_packages(
 
     assert json.loads(capsys.readouterr().out) == {
         "include": [
-            {"package": "collage-diffusion", "directory": "models/collage-diffusion"}
+            {
+                "package": "collage-diffusion",
+                "directory": "models/collage-diffusion",
+                "prepare_group": "lama-publisher",
+            }
         ]
     }
 
@@ -235,3 +274,5 @@ def test_workflow_serializes_publication_and_gates_stale_jobs() -> None:
     assert "--check-freshness" in workflow
     assert workflow.count("if: steps.freshness.outputs.publish == 'true'") == 4
     assert workflow.count("PYTHONPATH: tools/devharness/src") == 2
+    assert "PUBLISHER_GROUP: ${{ matrix.prepare_group }}" in workflow
+    assert 'uv_args+=(--group "$PUBLISHER_GROUP")' in workflow

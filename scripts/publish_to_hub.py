@@ -17,7 +17,7 @@ from urllib.request import urlopen
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT))
 
-from scripts import hub_publishing  # noqa: E402
+from scripts import hub_publishing
 
 ARCHIVE_URL_MARKER = "/archive/main.zip"
 ARCHIVE_REVISION_PATTERN = re.compile(r"^[0-9a-f]{40}$")
@@ -164,7 +164,6 @@ def prepare_weight_files(
                 or not final_url.netloc
                 or final_url.username
                 or final_url.password
-                or final_url.query
                 or final_url.fragment
             ):
                 raise RuntimeError(

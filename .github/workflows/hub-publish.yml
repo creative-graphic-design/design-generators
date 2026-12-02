@@ -108,8 +108,14 @@ jobs:
         env:
           PACKAGE_DIRECTORY: ${{ matrix.directory }}
           PACKAGE_NAME: ${{ matrix.package }}
+          PUBLISHER_GROUP: ${{ matrix.prepare_group }}
           WEIGHT_DIRECTORY: ${{ runner.temp }}/hub-publish-${{ matrix.package }}
-        run: uv run --package "$PACKAGE_NAME" scripts/publish_to_hub.py --package-directory "$PACKAGE_DIRECTORY" --revision "$GITHUB_SHA" --prepare-weights --prepared-weight-directory "$WEIGHT_DIRECTORY"
+        run: |
+          uv_args=(run --package "$PACKAGE_NAME")
+          if [ -n "$PUBLISHER_GROUP" ]; then
+            uv_args+=(--group "$PUBLISHER_GROUP")
+          fi
+          uv "${uv_args[@]}" scripts/publish_to_hub.py --package-directory "$PACKAGE_DIRECTORY" --revision "$GITHUB_SHA" --prepare-weights --prepared-weight-directory "$WEIGHT_DIRECTORY"
 
       - name: Publish package to Hugging Face
         if: steps.freshness.outputs.publish == 'true'
