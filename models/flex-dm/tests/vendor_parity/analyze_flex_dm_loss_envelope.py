@@ -196,7 +196,7 @@ def _discovered_seeds(runs_root: Path, dataset: str, system: str) -> list[int]:
     seeds: list[int] = []
     for path in system_dir.glob("seed-*"):
         match = re.fullmatch(r"seed-(0|[1-9][0-9]*)", path.name)
-        if match is None or path.is_symlink() or not path.is_dir():
+        if match is None or not path.is_dir():
             raise ValueError(
                 f"{dataset} {system} has an invalid seed entry: {path.name}"
             )

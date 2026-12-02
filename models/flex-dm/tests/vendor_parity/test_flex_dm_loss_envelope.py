@@ -657,6 +657,41 @@ def test_seed_discovery_accepts_six_seed_directories(monkeypatch, tmp_path) -> N
     assert discover_seeds(tmp_path, "crello", "original") == [0, 1, 2, 3, 4, 5]
 
 
+def test_seed_discovery_accepts_symlinked_seed_directory(monkeypatch, tmp_path) -> None:
+    discover_seeds = _seed_discovery(monkeypatch)
+    system_dir = tmp_path / "crello" / "original"
+    target = tmp_path / "run-output"
+    target.mkdir()
+    system_dir.mkdir(parents=True)
+    (system_dir / "seed-0").symlink_to(target, target_is_directory=True)
+    (system_dir / "seed-1").mkdir()
+    (system_dir / "seed-2").mkdir()
+
+    assert discover_seeds(tmp_path, "crello", "original") == [0, 1, 2]
+
+
+def test_seed_discovery_rejects_dangling_seed_symlink(monkeypatch, tmp_path) -> None:
+    discover_seeds = _seed_discovery(monkeypatch)
+    system_dir = tmp_path / "crello" / "original"
+    system_dir.mkdir(parents=True)
+    (system_dir / "seed-0").symlink_to(tmp_path / "missing", target_is_directory=True)
+
+    with pytest.raises(ValueError, match="invalid seed entry"):
+        discover_seeds(tmp_path, "crello", "original")
+
+
+def test_seed_discovery_rejects_seed_symlink_to_file(monkeypatch, tmp_path) -> None:
+    discover_seeds = _seed_discovery(monkeypatch)
+    system_dir = tmp_path / "crello" / "original"
+    system_dir.mkdir(parents=True)
+    target = tmp_path / "run-output.txt"
+    target.write_text("not a directory", encoding="utf-8")
+    (system_dir / "seed-0").symlink_to(target)
+
+    with pytest.raises(ValueError, match="invalid seed entry"):
+        discover_seeds(tmp_path, "crello", "original")
+
+
 def test_seed_discovery_rejects_duplicate_numeric_seed_names(
     monkeypatch, tmp_path
 ) -> None:
