@@ -1,0 +1,103 @@
+schema_version: 1
+package: layoutformerpp
+scopes:
+  - dataset: rico25
+    condition: six-families
+    training_seeds: [0, 1, 2]
+    full_run_config: "models/layoutformerpp/configs/training/rico25_label.yaml"
+    stages:
+      S0:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES=<device> PARITY_REQUIRE=1
+          "$LAYOUTFORMERPP_AUDIT_VENV/bin/python" -m pytest -p
+          training_parity_record_plugin
+          models/layoutformerpp/tests/vendor_parity/test_layoutformerpp_training_parity.py
+          -m "vendor_parity and training" -k s0 -rs -q
+        result: >-
+          passed: 50 tests; record SHA-256
+          5EF17AEB6D59C5FD49712FD7DABC1541223E53D5E345E5D417F530BE48A52DF1
+        artifact_paths:
+          - ".cache/layoutformerpp/post-merge/attempt-4/s0/record.json"
+      S1:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES=<device> PARITY_REQUIRE=1
+          LAYOUTFORMERPP_PARITY_DATA_ROOT=<your data root>
+          "$LAYOUTFORMERPP_AUDIT_VENV/bin/python" -m pytest -p
+          training_parity_record_plugin
+          models/layoutformerpp/tests/vendor_parity/test_layoutformerpp_training_parity.py
+          -m "vendor_parity and training" -k s1 -rs -q
+        result: >-
+          passed: 12 tests; record SHA-256
+          7D1E34E502470E1BB392F46A9DBE6C55C05751531D75B639E1161C57718F09C2
+        artifact_paths:
+          - ".cache/layoutformerpp/post-merge/attempt-4/s1/record.json"
+      S2:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES=<device> PARITY_REQUIRE=1
+          LAYOUTFORMERPP_PARITY_DATA_ROOT=<your data root>
+          "$LAYOUTFORMERPP_AUDIT_VENV/bin/python" -m pytest -p
+          training_parity_record_plugin
+          models/layoutformerpp/tests/vendor_parity/test_layoutformerpp_training_parity.py
+          -m "vendor_parity and training" -k s2 -rs -q
+        result: >-
+          passed: 12 tests; record SHA-256
+          E6C4ECE7BF530E3FEFCA90D9674A26F5C8005BA4EAB572D890E954B78A8F3D2F
+        artifact_paths:
+          - ".cache/layoutformerpp/post-merge/attempt-4/s2/record.json"
+      S3:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES=<device> PARITY_REQUIRE=1
+          LAYOUTFORMERPP_PARITY_DATA_ROOT=<your data root>
+          "$LAYOUTFORMERPP_AUDIT_VENV/bin/python" -m pytest -p
+          training_parity_record_plugin
+          models/layoutformerpp/tests/vendor_parity/test_layoutformerpp_training_parity.py
+          -m "vendor_parity and training" -k s3 -rs -q
+        result: >-
+          passed: 22 tests; fixed rtol=1e-4, atol=1e-5; record SHA-256
+          8CB72F9040DF5C2A5988880B466CDA16EE440D5F6286941C77E96DC535219728; all six
+          checked-in family configs passed the checkpoint smoke
+        artifact_paths:
+          - ".cache/layoutformerpp/post-merge/attempt-4/s3/record.json"
+        checkpoint_smoke:
+          environment: {}
+          argv:
+            - traingen
+            - fit
+            - --config
+            - models/layoutformerpp/configs/training/rico25_label.yaml
+            - --trainer.max_epochs=1
+            - --trainer.limit_train_batches=2
+            - --trainer.limit_val_batches=2
+            - --trainer.check_val_every_n_epoch=1
+        checkpoint_path: ".cache/layoutformerpp/s5/checkpoint-smoke-20261105T022447Z/label/lightning_logs/version_0/checkpoints/epoch=0-step=2.ckpt"
+        checkpoint_sha256: "17232dd4bebf8ac688577fe3fed851f76a10fcf1c1e2976b158d633b8009c636"
+      S4:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES=<device> PARITY_REQUIRE=1
+          LAYOUTFORMERPP_PARITY_DATA_ROOT=<your data root>
+          "$LAYOUTFORMERPP_AUDIT_VENV/bin/python" -m pytest -p
+          training_parity_record_plugin
+          models/layoutformerpp/tests/vendor_parity/test_layoutformerpp_training_parity.py
+          -m "vendor_parity and training" -k s4 -rs -q
+        result: >-
+          passed: 13 tests; record SHA-256
+          9E4CCBC6C1C73E5E0006746D8168BEAC5FA97F17E2F23A3862347CEF969CDE5F
+        artifact_paths:
+          - ".cache/layoutformerpp/post-merge/attempt-4/s4/record.json"
+      S5:
+        status: in-progress
+        command: >-
+          python main.py --dataset rico --tasks <family evaluator task> --test
+          --eval_seed 500 --eval_ckpt_tag s5
+        result: >-
+          Retained RICO25 S5: training seeds 0–2; ranges intersect for all eight metrics in all six
+          families. Evaluation-path predictions match bitwise for all six; metrics match bitwise for
+          four, and two meet the 2-ULP rule.
+        artifact_paths: []
+        manifest: .cache/layoutformerpp/s5/posthoc-parity/reconstructed-stage-evidence-20261105/manifest.json
+        evaluation_path_parity: .cache/layoutformerpp/s5/posthoc-parity/recheck-2ulp-20261105T071700Z/manifest.json

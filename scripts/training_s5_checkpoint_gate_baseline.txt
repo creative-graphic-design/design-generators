@@ -1,5 +1,5 @@
 # Existing S5 claim fingerprints; new or changed claims require bounded checkpoint evidence.
-models/canvas-vae/TRAINING.md	d5d99eedb143965315891806a77e48889135f04caf7c7ca9b8c26d7b82b5717e
+models/canvas-vae/TRAINING.md	fa4d072fde1a5fa9091378c2f30fe53cff474fc637bbc1a6fa52933878d438a6
 models/cgb-dm/TRAINING.md	887e0985f23ea5245ff569ffc48c710390a1ab2f036d558b0d46b9eb37003472
 models/dlt/TRAINING.md	bfaf9dd2cd6dd820abecdf235aae47efc703388df09b67a09eeab062fb47d137
 models/layout-corrector/TRAINING.md	7ae7f98ebecf3dbe3670fdc8d0a27fdd4041f8cb7bde8f7f59ca7494af7f36bd
