@@ -64,6 +64,6 @@ The earlier stage error measurements—Swin-L maximum absolute / relative errors
 
 ## Final-output parity
 
-Use three fixed RGB images at 1024×1024 that cover a typical foreground, fine boundaries, and a cluttered background. Preserve image hashes and keep the image files outside git. Run the source and converted model on identical normalized tensors with the same device, dtype, and dependency versions. Record each image's sigmoid-mask maximum absolute difference and thresholded pixel agreement. Keep all source revisions, environment details, input hashes, and commands with the generated results. A failed threshold must be investigated; the threshold must not be relaxed.
+Use three fixed RGB images at 1024×1024 that cover a typical foreground, fine boundaries, and a cluttered background, as specified in the [parity amendment](https://github.com/creative-graphic-design/design-generators/issues/592#issuecomment-7332682205). Preserve image hashes and keep the image files outside git. Run the source and converted model on identical normalized tensors with the same device, dtype, and dependency versions. Record each image's sigmoid-mask maximum absolute difference and thresholded pixel agreement. Keep all source revisions, environment details, input hashes, and commands with the generated results. A failed threshold must be investigated; the threshold must not be relaxed.
 
 An independent rerun of all 16 checkpoints determines whether parity is verified. Until that rerun passes, the README parity badge remains `not-verified`.

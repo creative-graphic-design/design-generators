@@ -85,7 +85,7 @@ print(mask.shape)
 ```
 
 ```text
-(1024, 1024)
+(1, 1024, 1024)
 ```
 
 ### Downstream Use
