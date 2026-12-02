@@ -881,3 +881,239 @@ scopes:
       artifact_paths: []
       manifest: .cache/ralf/training-reproduction/pku/label/s5/package-seed-1/checkpoint-evidence/manifest.json
       evaluation_path_parity: .cache/ralf/training-reproduction/evaluation-path-parity-026/pku/label/evaluation-path-parity.json
+
+- dataset: pku
+  condition: label-size
+  training_seeds:
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  full_run_config: models/ralf/configs/training/pku.yaml
+  source_commit: 8f870a3fd9ed8211e1adbf0d1042c2e23a97cd63
+  stages:
+    S0:
+      status: complete
+      command: RALF_CACHE_DIR=<your cache root> RALF_AUDIT_VENV=<your audit venv> CUDA_VISIBLE_DEVICES="${RALF_GPU:?set
+        RALF_GPU}" PARITY_REQUIRE=1 TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 VIRTUAL_ENV="$RALF_AUDIT_VENV"
+        PYTHONPATH="$PWD/models/ralf/src:$PWD/models/ralf/tests/vendor_parity:$PWD" UV_FROZEN=1
+        uv run --active --no-sync --package ralf --extra training --extra vendor python -c
+        'import runpy; runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py",
+        run_name="__main__")' -- --stage S0 --dataset pku --condition label_size --cache-dir
+        "$RALF_CACHE_DIR" --output .cache/ralf/training-reproduction/pku/label-size/s0/pku-001/s0.json
+        --seed 1
+      result: '`PASS`; SHA-256 `73e22c660efed8df04fdbb404ff34a57bba941bbb028d60742b6408248fe76ed`;
+        44,385,922 parameters, 664 state-dict keys, scheduler milestone 35, vocabulary size
+        518, vendor initial-state SHA-256 `0a7a241aebb47e56f32ce9da81d4862f7fa3b1ccea219da5cd0367996623ec66`,
+        package initial-state SHA-256 `9fb6d62daa0f6e9a3c819e7f7bd579aa0ca8433c2fb58d43ef1c43cfb0f78fb8`.
+        Population: one package/vendor static configuration and topology record; Gate: asserted
+        S0 result under the cited command and artifact.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/pku/label-size/s0/pku-001/s0.json
+    S1:
+      status: complete
+      command: RALF_CACHE_DIR=<your cache root> RALF_AUDIT_VENV=<your audit venv> CUDA_VISIBLE_DEVICES="${RALF_GPU:?set
+        RALF_GPU}" PARITY_REQUIRE=1 TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 VIRTUAL_ENV="$RALF_AUDIT_VENV"
+        PYTHONPATH="$PWD/models/ralf/src:$PWD/models/ralf/tests/vendor_parity:$PWD" UV_FROZEN=1
+        uv run --active --no-sync --package ralf --extra training --extra vendor python -c
+        'import runpy; runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py",
+        run_name="__main__")' -- --stage S1 --dataset pku --condition label_size --cache-dir
+        "$RALF_CACHE_DIR" --output .cache/ralf/training-reproduction/pku/label-size/s1/pku-001/s1.json
+        --steps 1 --batch-size 32 --seed 1
+      result: '`PASS`; artifact SHA-256 `c0d854f86d1189b61f0157d66cab27ec87c706398cb77c7479a007b5ab1b1f5a`;
+        loss-vector SHA-256 `fcb113004aad7f913ef99aa37e95e7e28a923893aab49b664fd18d0af0015462`;
+        exact logits, prepared ids/labels, scalar loss `6.280425548553467`, and 747-token
+        loss vector. Population: one fixed batch per system, covering the tensors and keys
+        named in the result; Gate: asserted S1 result under the cited comparison.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/pku/label-size/s1/pku-001/s1.json
+      - .cache/ralf/training-reproduction/pku/label-size/s1/pku-001/s1.loss-vectors.json
+    S2:
+      status: complete
+      command: RALF_CACHE_DIR=<your cache root> RALF_AUDIT_VENV=<your audit venv> CUDA_VISIBLE_DEVICES="${RALF_GPU:?set
+        RALF_GPU}" PARITY_REQUIRE=1 TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 VIRTUAL_ENV="$RALF_AUDIT_VENV"
+        PYTHONPATH="$PWD/models/ralf/src:$PWD/models/ralf/tests/vendor_parity:$PWD" UV_FROZEN=1
+        uv run --active --no-sync --package ralf --extra training --extra vendor python -c
+        'import runpy; runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py",
+        run_name="__main__")' -- --stage S2 --dataset pku --condition label_size --cache-dir
+        "$RALF_CACHE_DIR" --output .cache/ralf/training-reproduction/pku/label-size/s2/pku-001/s2.json
+        --steps 1 --batch-size 32 --seed 1
+      result: '`PASS`; SHA-256 `cffaca93ef69a6f60de056042a5ea2ac7a8d345dfba844b9b81628c4df05d53c`;
+        post-step parameter maximum difference `2.384185791015625e-07`, optimizer-state maximum
+        difference `7.275957614183426e-11`, and 2,658 independent optimizer entries. Population:
+        one optimizer step per system, covering gradients, parameters, optimizer state, and
+        scheduler values named in the result; Gate: asserted S2 result under the cited comparison.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/pku/label-size/s2/pku-001/s2.json
+    S3:
+      status: complete
+      command: RALF_CACHE_DIR=<your cache root> RALF_AUDIT_VENV=<your audit venv> CUDA_VISIBLE_DEVICES="${RALF_GPU:?set
+        RALF_GPU}" PARITY_REQUIRE=1 TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 VIRTUAL_ENV="$RALF_AUDIT_VENV"
+        PYTHONPATH="$PWD/models/ralf/src:$PWD/models/ralf/tests/vendor_parity:$PWD" UV_FROZEN=1
+        uv run --active --no-sync --package ralf --extra training --extra vendor python -c
+        'import runpy; runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py",
+        run_name="__main__")' -- --stage S3 --dataset pku --condition label_size --cache-dir
+        "$RALF_CACHE_DIR" --output .cache/ralf/training-reproduction/pku/label-size/s3/pku-001/s3.json
+        --batch-size 32 --seed 1
+      result: 'Full-run top-k checkpoint saved training step=12100; manifest launched_at=2026-09-30T15:32:57Z;
+        `bounded-pass`; SHA-256 `b8faffdff4e399bbe2467fc5e4772b8f8ef295278aa6bd1f55b5708fb9fb8cbd`;
+        natural `LEFT_CONTRACT`, synchronized `PASS`, 150 synchronized optimizer steps over
+        50 epochs. Population: the natural and synchronized multi-batch trajectories named
+        in the result; Gate: asserted synchronized S3 result; the natural trajectory is report-only
+        where the result says bounded-pass or LEFT_CONTRACT.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/pku/label-size/s3/pku-001/s3.json
+      checkpoint_path: .cache/ralf/training-reproduction/pku/label-size/s5/package-seed-1/lightning_logs/version_0/checkpoints/epoch=49-step=12100.ckpt
+      checkpoint_sha256: bab9825163e98ec485dfd59a0871e01a3c50564b045ff4fdc631fb8ccdcc8cc6
+    S4:
+      status: complete
+      command: RALF_CACHE_DIR=<your cache root> RALF_AUDIT_VENV=<your audit venv> CUDA_VISIBLE_DEVICES="${RALF_GPU:?set
+        RALF_GPU}" PARITY_REQUIRE=1 TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 VIRTUAL_ENV="$RALF_AUDIT_VENV"
+        PYTHONPATH="$PWD/models/ralf/src:$PWD/models/ralf/tests/vendor_parity:$PWD" UV_FROZEN=1
+        uv run --active --no-sync --package ralf --extra training --extra vendor python -c
+        'import runpy; runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py",
+        run_name="__main__")' -- --stage S4 --dataset pku --condition label_size --cache-dir
+        "$RALF_CACHE_DIR" --output .cache/ralf/training-reproduction/pku/label-size/s4/pku-001/s4.json
+        --steps 16 --batch-size 32 --seed 1
+      result: '`PASS`; SHA-256 `1fbb0e375539ade0eec09aef0f1f04847cbfba8eedb81ce1cecf7d0b2a54442a`;
+        32 batches / 1,024 samples, matching train/validation memberships, zero overlap, and
+        equal package/vendor canonical stream SHA-256 `f7c9bff273fa1d0fa697671ccce073f674c1cb8ac72daa26d79e803e48fb3e7d`.
+        Population: the loader batches and sample IDs named in the result; Gate: asserted
+        S4 result under the cited stream comparison.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/pku/label-size/s4/pku-001/s4.json
+    S5:
+      status: complete
+      command: RALF_CACHE_DIR=<your cache root> UV_FROZEN=1 uv run --package ralf python -c
+        'import runpy; runpy.run_path(".cache/ralf/training-reproduction/pku/label-size/s5/analyze_pku_label.py",
+        run_name="__main__")' --
+      result: 'manifest launched_at=2026-09-30T15:32:57Z; source_commit=8f870a3fd9ed8211e1adbf0d1042c2e23a97cd63;
+        Evaluation-path parity artifact SHA-256 `3bd7337232514ae381bc09f3fd092310317235aadade37154dd02ebb4b8c31e7`;
+        bitwise_equal with cuDNN disabled; `s5-practical-reproduction`; comparison JSON SHA-256
+        not retained; recorded in [PR 270](https://github.com/creative-graphic-design/design-generators/pull/270);
+        analysis script SHA-256 `7245bc80e7356a716e9be487e0778ac86384e43042ba7085d98347720697f862`.
+        Reconstructed after the runs from the condition records; this is not a pre-launch
+        manifest. Population: PKU label-size-conditioned package/vendor training seeds and
+        1,000 TEST layouts per evaluation seed; Gate: asserted s5-practical-reproduction result
+        under the cited manifest and condition artifact.'
+      artifact_paths: []
+      manifest: .cache/ralf/training-reproduction/pku/label-size/s5/package-seed-1/checkpoint-evidence/manifest.json
+      evaluation_path_parity: .cache/ralf/training-reproduction/evaluation-path-parity-026/pku/label-size/evaluation-path-parity.json
+- dataset: pku
+  condition: completion
+  training_seeds:
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  full_run_config: models/ralf/configs/training/pku.yaml
+  source_commit: adc5d8efe8bb47880adf7d823f35ea93786e061c
+  stages:
+    S0:
+      status: complete
+      command: RALF_CACHE_DIR=<your cache root> RALF_AUDIT_VENV=<your audit venv> PYTHONPATH=$PWD/models/ralf/src:$PWD/models/ralf/tests/vendor_parity:$PWD
+        TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 UV_FROZEN=1 CUDA_VISIBLE_DEVICES="${RALF_GPU:?set
+        RALF_GPU}" PARITY_REQUIRE=1 VIRTUAL_ENV="$RALF_AUDIT_VENV" uv run --active --no-sync
+        --package ralf --extra training --extra vendor python -c 'import runpy; runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py",
+        run_name="__main__")' -- --stage S0 --dataset pku --condition completion --cache-dir
+        "$RALF_CACHE_DIR" --output .cache/ralf/training-reproduction/pku/completion/s0/pku-001/s0.json
+        --seed 1
+      result: '`PASS`; 44,385,922 parameters, 664 state-dict keys, vocabulary 518, scheduler
+        milestone 35; vendor initial-state SHA-256 `0a7a241aebb47e56f32ce9da81d4862f7fa3b1ccea219da5cd0367996623ec66`,
+        package initial-state SHA-256 `9fb6d62daa0f6e9a3c819e7f7bd579aa0ca8433c2fb58d43ef1c43cfb0f78fb8`;
+        copied states compared equal; artifact SHA-256 `f441dfa8e92fac75a5343c24f605a0587c9a37079e8c92acc0247d23839cc65b`.
+        Population: one package/vendor static configuration and topology record; Gate: asserted
+        S0 result under the cited command and artifact.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/pku/completion/s0/pku-001/s0.json
+    S1:
+      status: complete
+      command: RALF_CACHE_DIR=<your cache root> RALF_AUDIT_VENV=<your audit venv> PYTHONPATH=$PWD/models/ralf/src:$PWD/models/ralf/tests/vendor_parity:$PWD
+        TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 UV_FROZEN=1 CUDA_VISIBLE_DEVICES="${RALF_GPU:?set
+        RALF_GPU}" PARITY_REQUIRE=1 VIRTUAL_ENV="$RALF_AUDIT_VENV" uv run --active --no-sync
+        --package ralf --extra training --extra vendor python -c 'import runpy; runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py",
+        run_name="__main__")' -- --stage S1 --dataset pku --condition completion --cache-dir
+        "$RALF_CACHE_DIR" --output .cache/ralf/training-reproduction/pku/completion/s1/pku-001/s1.json
+        --steps 1 --batch-size 32 --seed 1
+      result: '`PASS`; prepared inputs and logits match, per-token loss-vector maximum difference
+        0.0, scalar loss difference 9.54e-7; artifact SHA-256 `4b9d3930a0fcdd05683a85469f5e566e2d9cd96d9c2d2282dc20695346b9635a`;
+        loss-vector SHA-256 `4b48e17acf6f6bbe1e19efb0a8d1c6d5157f044a48e8c5280ffe8b041e7e3ce2`.
+        Population: one fixed batch per system, covering the tensors and keys named in the
+        result; Gate: asserted S1 result under the cited comparison.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/pku/completion/s1/pku-001/s1.json
+      - .cache/ralf/training-reproduction/pku/completion/s1/pku-001/s1.loss-vectors.json
+    S2:
+      status: complete
+      command: RALF_CACHE_DIR=<your cache root> RALF_AUDIT_VENV=<your audit venv> PYTHONPATH=$PWD/models/ralf/src:$PWD/models/ralf/tests/vendor_parity:$PWD
+        TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 UV_FROZEN=1 CUDA_VISIBLE_DEVICES="${RALF_GPU:?set
+        RALF_GPU}" PARITY_REQUIRE=1 VIRTUAL_ENV="$RALF_AUDIT_VENV" uv run --active --no-sync
+        --package ralf --extra training --extra vendor python -c 'import runpy; runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py",
+        run_name="__main__")' -- --stage S2 --dataset pku --condition completion --cache-dir
+        "$RALF_CACHE_DIR" --output .cache/ralf/training-reproduction/pku/completion/s2/pku-001/s2.json
+        --steps 1 --batch-size 32 --seed 1
+      result: '`PASS`; raw/clipped gradient maximum differences 2.17e-8/7.71e-10, post-step
+        parameter difference 2.38e-7, optimizer-state difference 7.73e-11, and 2,658 independent
+        optimizer entries; artifact SHA-256 `3d6f5f272555a26f38c7ad663e88207acda71307d1b79afef711d8206ca347c8`.
+        Population: one optimizer step per system, covering gradients, parameters, optimizer
+        state, and scheduler values named in the result; Gate: asserted S2 result under the
+        cited comparison.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/pku/completion/s2/pku-001/s2.json
+    S3:
+      status: complete
+      command: RALF_CACHE_DIR=<your cache root> RALF_AUDIT_VENV=<your audit venv> PYTHONPATH=$PWD/models/ralf/src:$PWD/models/ralf/tests/vendor_parity:$PWD
+        TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 UV_FROZEN=1 CUDA_VISIBLE_DEVICES="${RALF_GPU:?set
+        RALF_GPU}" PARITY_REQUIRE=1 VIRTUAL_ENV="$RALF_AUDIT_VENV" PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+        uv run --active --no-sync --package ralf --extra training --extra vendor python -c
+        'import runpy; runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py",
+        run_name="__main__")' -- --stage S3 --dataset pku --condition completion --cache-dir
+        "$RALF_CACHE_DIR" --output .cache/ralf/training-reproduction/pku/completion/s3/pku-003/s3.json
+        --batch-size 32 --seed 1
+      result: 'Full-run top-k checkpoint saved training step=12100; manifest launched_at=2026-09-30T16:31:56Z;
+        `bounded-pass`; natural `LEFT_CONTRACT` ([definition](#s3-evidence-and-provenance))
+        at global step 2 (`S3.epoch[0].batch[1]`): run 1 first diverged at `raw_gradients.encoder.extractor.body.bn1.weight`
+        and run 2 at `raw_gradients.encoder.extractor.body.conv1.weight`; synchronized layer
+        passed 150 optimizer steps; artifact SHA-256 `6409c8747509d82565b17954c32ea6176a33212323f1fccefc491bc35410cd6a`.
+        Population: the natural and synchronized multi-batch trajectories named in the result;
+        Gate: asserted synchronized S3 result; the natural trajectory is report-only where
+        the result says bounded-pass or LEFT_CONTRACT.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/pku/completion/s3/pku-003/s3.json
+      checkpoint_path: .cache/ralf/training-reproduction/pku/completion/s5/package-seed-1/lightning_logs/version_0/checkpoints/epoch=49-step=12100.ckpt
+      checkpoint_sha256: 1c132fe4847163aff5e5dd777e62afc8045d2e102f3e354372dadf0841780cd7
+    S4:
+      status: complete
+      command: RALF_CACHE_DIR=<your cache root> RALF_AUDIT_VENV=<your audit venv> PYTHONPATH=$PWD/models/ralf/src:$PWD/models/ralf/tests/vendor_parity:$PWD
+        TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 UV_FROZEN=1 CUDA_VISIBLE_DEVICES="${RALF_GPU:?set
+        RALF_GPU}" PARITY_REQUIRE=1 VIRTUAL_ENV="$RALF_AUDIT_VENV" uv run --active --no-sync
+        --package ralf --extra training --extra vendor python -c 'import runpy; runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py",
+        run_name="__main__")' -- --stage S4 --dataset pku --condition completion --cache-dir
+        "$RALF_CACHE_DIR" --output .cache/ralf/training-reproduction/pku/completion/s4/pku-002/s4.json
+        --steps 16 --batch-size 32 --seed 1
+      result: '`PASS`; 32 batches/1,024 samples, matching package/vendor canonical stream
+        SHA-256 `f7c9bff273fa1d0fa697671ccce073f674c1cb8ac72daa26d79e803e48fb3e7d`, first
+        divergence null; artifact SHA-256 `2e2951fe87879805c31597aa719f825af032c1ced6774fcddf89c27d6d55cbc9`.
+        Population: the loader batches and sample IDs named in the result; Gate: asserted
+        S4 result under the cited stream comparison.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/pku/completion/s4/pku-002/s4.json
+    S5:
+      status: complete
+      command: RALF_CACHE_DIR=<your cache root> RALF_AUDIT_VENV=<your audit venv> S5_GPUS="${RALF_GPU:?set
+        RALF_GPU}" UV_FROZEN=1 bash .cache/ralf/training-reproduction/pku/completion/s5/supervise_s5_queue.v3.sh
+      result: 'manifest launched_at=2026-09-30T16:31:56Z; source_commit=adc5d8efe8bb47880adf7d823f35ea93786e061c;
+        Evaluation-path parity artifact SHA-256 `cada2a7d337c1b9052d069023b4c830b267a7756c8758663a73c3cbab93ec030`;
+        bitwise_equal with cuDNN disabled; `s5-practical-reproduction`; five package and five
+        vendor training seeds evaluated; comparison JSON SHA-256 not retained; recorded in
+        [PR 270](https://github.com/creative-graphic-design/design-generators/pull/270); analysis
+        script recorded in [PR 270](https://github.com/creative-graphic-design/design-generators/pull/270);
+        file not retained. Reconstructed after the runs from the condition records; this is
+        not a pre-launch manifest. Population: PKU completion-conditioned package/vendor training
+        seeds and 1,000 TEST layouts per evaluation seed; Gate: asserted s5-practical-reproduction
+        result under the cited manifest and condition artifact.'
+      artifact_paths: []
+      manifest: .cache/ralf/training-reproduction/pku/completion/s5/package-seed-1/checkpoint-evidence/manifest.json
+      evaluation_path_parity: .cache/ralf/training-reproduction/evaluation-path-parity-026/pku/completion/evaluation-path-parity.json
