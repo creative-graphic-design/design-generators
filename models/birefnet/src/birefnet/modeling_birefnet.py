@@ -202,13 +202,13 @@ class BiRefNetDecoder(nn.Module):
             channels[0] + patch_channels[0], decoder_out[0]
         )
         self.decoder_block3 = BasicDecoderBlock(
-            channels[1] + decoder_out[0] + patch_channels[0], decoder_out[1]
+            channels[1] + patch_channels[0], decoder_out[1]
         )
         self.decoder_block2 = BasicDecoderBlock(
-            channels[2] + decoder_out[1] + patch_channels[1], decoder_out[2]
+            channels[2] + patch_channels[1], decoder_out[2]
         )
         self.decoder_block1 = BasicDecoderBlock(
-            channels[3] + decoder_out[2] + patch_channels[2], decoder_out[3]
+            channels[3] + patch_channels[2], decoder_out[3]
         )
         self.lateral_block4 = BasicLateralBlock(channels[1], decoder_out[0])
         self.lateral_block3 = BasicLateralBlock(channels[2], decoder_out[1])
