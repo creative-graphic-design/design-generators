@@ -13,6 +13,11 @@ publisher = SimpleNamespace(**run_path(str(ROOT / "scripts" / "publish_to_hub.py
 REVISION = "a" * 40
 
 
+class FakeResponse(BytesIO):
+    def geturl(self) -> str:
+        return "https://example.com/checkpoint.pt"
+
+
 @pytest.mark.parametrize(
     ("package", "filenames", "archive_count"),
     [
@@ -103,11 +108,6 @@ def test_weight_files_verify_source_run_package_gates_and_strip_hub_token(
     output_name = "model.safetensors"
     calls: list[list[str]] = []
 
-    def open_source(*_args: object, **_kwargs: object) -> BytesIO:
-        response = BytesIO(source)
-        response.geturl = lambda: "https://example.com/checkpoint.pt"
-        return response
-
     def run(
         command: list[str],
         *,
@@ -126,7 +126,7 @@ def test_weight_files_verify_source_run_package_gates_and_strip_hub_token(
     monkeypatch.setitem(
         publisher.prepare_weight_files.__globals__,
         "urlopen",
-        open_source,
+        lambda *_args, **_kwargs: FakeResponse(source),
     )
     monkeypatch.setattr(publisher.subprocess, "run", run)
     config = {
