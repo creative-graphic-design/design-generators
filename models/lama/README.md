@@ -149,11 +149,11 @@ The criterion is bitwise equality for preprocessed tensors and completed images 
 
 ### Parity Results
 
-| Check                       |              Cases | Criterion        | Result                                           |
-| --------------------------- | -----------------: | ---------------- | ------------------------------------------------ |
-| Preprocessing and inference | 3 reference inputs | bitwise equality | worker CPU run passed; independent rerun pending |
+| Check                       |              Cases | Criterion        | Result                                     |
+| --------------------------- | -----------------: | ---------------- | ------------------------------------------ |
+| Preprocessing and inference | 3 reference inputs | bitwise equality | CPU run matched; independent rerun pending |
 
-The worker CPU run matched preprocessing tensors and completed images bit for bit for two upstream image/mask pairs and one deterministic odd-sized input. The vendor parity is not verified until an independent rerun confirms the result, so the badge remains not verified.
+A CPU run matched preprocessing tensors and completed images bit for bit for two upstream image/mask pairs and one deterministic odd-sized input. The vendor parity is not verified until an independent rerun confirms the result, so the badge remains not verified.
 
 ## Reproducibility
 
