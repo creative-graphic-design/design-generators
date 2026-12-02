@@ -412,3 +412,201 @@ scopes:
         seed; Gate: asserted s5-practical-reproduction result under the cited manifest and condition artifact.'
       manifest: .cache/ralf/training-reproduction/cgl/completion/s5/package-seed-1/checkpoint-evidence/manifest.json
       evaluation_path_parity: .cache/ralf/training-reproduction/evaluation-path-parity-024/cgl/completion/evaluation-path-parity.json
+- dataset: cgl
+  condition: refinement
+  training_seeds:
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  full_run_config: models/ralf/configs/training/cgl.yaml
+  source_commit: 7eda783b337a2e691fa26e67ac817fee16a7e153
+  stages:
+    S0:
+      status: complete
+      command: CUDA_VISIBLE_DEVICES="${RALF_GPU:?set RALF_GPU}" PARITY_REQUIRE=1 TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
+        VIRTUAL_ENV="$RALF_AUDIT_VENV" PYTHONPATH="$PWD/models/ralf/src:$PWD" uv run --active --no-sync
+        --package ralf --extra training --extra vendor python -c 'import runpy; runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py",
+        run_name="__main__")' -- --stage S0 --dataset cgl --condition refinement --cache-dir "$RALF_CACHE_DIR"
+        --output .cache/ralf/training-reproduction/cgl/refinement/s0/final-002/s0.json --seed 1
+      result: '`PASS`; SHA-256 `5258d90fd47a812baf70c3f494444e6088fe16c0ee26c315325efba8f94ef9`; source
+        commit `e89cb9d` on this branch, 44,386,946 parameters, 664 state-dict keys, scheduler milestone
+        24. Population: one package/vendor static configuration and topology record; Gate: asserted S0
+        result under the cited command and artifact.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/cgl/refinement/s0/final-002/s0.json
+    S1:
+      status: complete
+      command: CUDA_VISIBLE_DEVICES="${RALF_GPU:?set RALF_GPU}" PARITY_REQUIRE=1 TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
+        VIRTUAL_ENV="$RALF_AUDIT_VENV" PYTHONPATH="$PWD/models/ralf/src:$PWD" uv run --active --no-sync
+        --package ralf --extra training --extra vendor python -c 'import runpy; runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py",
+        run_name="__main__")' -- --stage S1 --dataset cgl --condition refinement --cache-dir "$RALF_CACHE_DIR"
+        --output .cache/ralf/training-reproduction/cgl/refinement/s1/final-002/s1.json --steps 1 --batch-size
+        32 --seed 1
+      result: '`PASS`; SHA-256 `6576b3269f1d0b992db916a5739d383e9bcb54edaa9467f8da3ccad4e2358f29`; real-batch
+        condition sequence/mask and prepared ids, labels, and logits match, with per-token loss difference
+        `0.0`. Population: one fixed batch per system, covering the tensors and keys named in the result;
+        Gate: asserted S1 result under the cited comparison.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/cgl/refinement/s1/final-002/s1.json
+    S2:
+      status: complete
+      command: CUDA_VISIBLE_DEVICES="${RALF_GPU:?set RALF_GPU}" PARITY_REQUIRE=1 TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
+        VIRTUAL_ENV="$RALF_AUDIT_VENV" PYTHONPATH="$PWD/models/ralf/src:$PWD" uv run --active --no-sync
+        --package ralf --extra training --extra vendor python -c 'import runpy; runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py",
+        run_name="__main__")' -- --stage S2 --dataset cgl --condition refinement --cache-dir "$RALF_CACHE_DIR"
+        --output .cache/ralf/training-reproduction/cgl/refinement/s2/final-002/s2.json --steps 1 --batch-size
+        32 --seed 1
+      result: '`PASS`; SHA-256 `0b632a62f222866fe0ea9040fa73ba42767e4d9c3c1f270d891a940bd230e6e2`; gradient
+        maximum difference `1.210719347000122e-8`, post-step parameter maximum difference `2.514570951461792e-7`,
+        optimizer-state maximum difference `5.093170329928398e-11`, and 2,658 independent optimizer entries
+        checked. Population: one optimizer step per system, covering gradients, parameters, optimizer
+        state, and scheduler values named in the result; Gate: asserted S2 result under the cited comparison.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/cgl/refinement/s2/final-002/s2.json
+    S3:
+      status: complete
+      command: CUDA_VISIBLE_DEVICES="${RALF_GPU:?set RALF_GPU}" PARITY_REQUIRE=1 TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
+        PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True VIRTUAL_ENV="$RALF_AUDIT_VENV" PYTHONPATH="$PWD/models/ralf/src:$PWD"
+        uv run --active --no-sync --package ralf --extra training --extra vendor python -c 'import runpy;
+        runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py", run_name="__main__")'
+        -- --stage S3 --dataset cgl --condition refinement --cache-dir "$RALF_CACHE_DIR" --output .cache/ralf/training-reproduction/cgl/refinement/s3/final-002/s3.json
+        --batch-size 32 --seed 1
+      result: 'Full-run top-k checkpoint saved training step=53095; manifest launched_at=2026-09-20T13:58:28Z;
+        `bounded-pass`; SHA-256 `f889718c6cbe2be21b8caa0fb895ef21bf733cdc565a56753eaf523ea66a990c`; status
+        `{"natural":"LEFT_CONTRACT","synchronized":"PASS","verdict":"bounded-pass"}`, 105 synchronized
+        optimizer steps, validation every epoch. Population: the natural and synchronized multi-batch
+        trajectories named in the result; Gate: asserted synchronized S3 result; the natural trajectory
+        is report-only where the result says bounded-pass or LEFT_CONTRACT.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/cgl/refinement/s3/final-002/s3.json
+      checkpoint_path: .cache/ralf/training-reproduction/cgl/refinement/s5/package-seed-1/lightning_logs/version_0/checkpoints/epoch=34-step=53095.ckpt
+      checkpoint_sha256: d59d00f4dda35dbebd34e677b7dc9eba1b19ea4a7b5413d767358252d9087b8e
+    S4:
+      status: complete
+      command: CUDA_VISIBLE_DEVICES="${RALF_GPU:?set RALF_GPU}" PARITY_REQUIRE=1 TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
+        PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True VIRTUAL_ENV="$RALF_AUDIT_VENV" PYTHONPATH="$PWD/models/ralf/src:$PWD"
+        uv run --active --no-sync --package ralf --extra training --extra vendor python -c 'import runpy;
+        runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py", run_name="__main__")'
+        -- --stage S4 --dataset cgl --condition refinement --cache-dir "$RALF_CACHE_DIR" --output .cache/ralf/training-reproduction/cgl/refinement/s4/final-002/s4.json
+        --steps 16 --batch-size 32 --seed 1
+      result: '`PASS`; SHA-256 `ecaa3c64f98ef3678cf9e233caee49b7dbc2fad93ceb3349a8de1b5eb5e9ccdb`; package/vendor
+        canonical stream SHA-256 both `62535fddb2df18d17937047b4c036522961435a9c55e5b47789896dfaf27020f`,
+        equal memberships, and zero train/validation overlap. Population: the loader batches and sample
+        IDs named in the result; Gate: asserted S4 result under the cited stream comparison.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/cgl/refinement/s4/final-002/s4.json
+    S5:
+      status: complete
+      command: uv run --no-sync python -c 'import runpy; runpy.run_path(".cache/ralf/training-reproduction/cgl/refinement/s5/analyze_refinement.py",
+        run_name="__main__")'
+      result: 'manifest launched_at=2026-09-20T13:58:28Z; source_commit=7eda783b337a2e691fa26e67ac817fee16a7e153;
+        Evaluation-path parity artifact SHA-256 `48c10b9abe2e2ca2c85243944efa77bb27f4ee877ef11b81b0bc6263e5075df4`;
+        bitwise_equal with cuDNN disabled; `s5-practical-reproduction`; retrospective manifest and condition-specific
+        parity evidence recorded after the runs under the issue 308 amendment. Population: CGL refinement-conditioned
+        package/vendor training seeds and 6,002 TEST layouts per evaluation seed; Gate: asserted s5-practical-reproduction
+        result under the cited manifest and condition artifact.'
+      artifact_paths: []
+      manifest: .cache/ralf/training-reproduction/cgl/refinement/s5/package-seed-1/checkpoint-evidence/manifest.json
+      evaluation_path_parity: .cache/ralf/training-reproduction/evaluation-path-parity-008/cgl/refinement/evaluation-path-parity.json
+- dataset: cgl
+  condition: relation
+  training_seeds:
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  full_run_config: models/ralf/configs/training/cgl.yaml
+  source_commit: 71c3242d1471a1bedcb802272113250980eb995b
+  stages:
+    S0:
+      status: complete
+      command: CUDA_VISIBLE_DEVICES="${RALF_GPU:?set RALF_GPU}" PARITY_REQUIRE=1 TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
+        VIRTUAL_ENV="$RALF_AUDIT_VENV" PYTHONPATH="$PWD/models/ralf/src:$PWD" uv run --active --no-sync
+        --package ralf --extra training --extra vendor python -c 'import runpy; runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py",
+        run_name="__main__")' -- --stage S0 --dataset cgl --condition relation --cache-dir "$RALF_CACHE_DIR"
+        --output .cache/ralf/training-reproduction/cgl/relation/s0/initial-002/s0.json --seed 1
+      result: '`PASS`; SHA-256 `d7a2643e9ffa05506ccf62fadeae28583c3819a1f6bf2ef26f6df501869bcc47`; 44,386,946
+        parameters, 664 state keys, 50 epochs, milestone 35. Population: one package/vendor static configuration
+        and topology record; Gate: asserted S0 result under the cited command and artifact.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/cgl/relation/s0/initial-002/s0.json
+    S1:
+      status: complete
+      command: CUDA_VISIBLE_DEVICES="${RALF_GPU:?set RALF_GPU}" PARITY_REQUIRE=1 TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
+        PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True VIRTUAL_ENV="$RALF_AUDIT_VENV" PYTHONPATH="$PWD/models/ralf/src:$PWD/models/ralf/tests/vendor_parity:$PWD/vendor/ralf:$PWD"
+        uv run --active --no-sync --package ralf --extra training --extra vendor python -c 'import runpy;
+        runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py", run_name="__main__")'
+        -- --stage S1 --dataset cgl --condition relation --cache-dir "$RALF_CACHE_DIR" --output .cache/ralf/training-reproduction/cgl/relation/s1/loader-fix-001/s1.json
+        --steps 1 --batch-size 32 --seed 1
+      result: '`PASS`; SHA-256 `0fc3cc52a9b30351b4fa2a758fbfd7688156d1cdf9935954d7b632a1e85242cb`; post-fix
+        real-table load without vendor import, relation sequence and pad mask exact, 812 non-ignored per-token
+        losses exact (vector max difference `0.0`; aggregate scalar loss difference `4.77e-7`). Population:
+        one fixed batch per system, covering the tensors and keys named in the result; Gate: asserted
+        S1 result under the cited comparison.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/cgl/relation/s1/loader-fix-001/s1.json
+    S2:
+      status: complete
+      command: CUDA_VISIBLE_DEVICES="${RALF_GPU:?set RALF_GPU}" PARITY_REQUIRE=1 TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
+        VIRTUAL_ENV="$RALF_AUDIT_VENV" PYTHONPATH="$PWD/models/ralf/src:$PWD" uv run --active --no-sync
+        --package ralf --extra training --extra vendor python -c 'import runpy; runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py",
+        run_name="__main__")' -- --stage S2 --dataset cgl --condition relation --cache-dir "$RALF_CACHE_DIR"
+        --output .cache/ralf/training-reproduction/cgl/relation/s2/evidence-001/s2.json --steps 1 --batch-size
+        32 --seed 1
+      result: '`PASS`; SHA-256 `a61c4b4097c43b8b90bb6405485e23d6126447b29d67043cf9829a1f39c78ae3`; raw
+        gradients `1.77e-8`, clipped gradients `7.13e-10`, parameters `2.38e-7`, optimizer state `7.09e-11`.
+        Population: one optimizer step per system, covering gradients, parameters, optimizer state, and
+        scheduler values named in the result; Gate: asserted S2 result under the cited comparison.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/cgl/relation/s2/evidence-001/s2.json
+    S3:
+      status: complete
+      command: CUDA_VISIBLE_DEVICES="${RALF_GPU:?set RALF_GPU}" PARITY_REQUIRE=1 TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
+        PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True VIRTUAL_ENV="$RALF_AUDIT_VENV" PYTHONPATH="$PWD/models/ralf/src:$PWD"
+        uv run --active --no-sync --package ralf --extra training --extra vendor python -c 'import runpy;
+        runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py", run_name="__main__")'
+        -- --stage S3 --dataset cgl --condition relation --cache-dir "$RALF_CACHE_DIR" --output .cache/ralf/training-reproduction/cgl/relation/s3/relation-s3-001/s3.json
+        --batch-size 32 --seed 1
+      result: 'Full-run top-k checkpoint saved training step=75850; manifest launched_at=2026-09-25T12:04:08Z;
+        `PASS` at the bounded layered contract; SHA-256 `4a61931990d000b9cc8eec5704f65e2abb6668f4fb020ff65d479b3f493afe36`;
+        status `{"natural":"LEFT_CONTRACT","synchronized":"PASS","verdict":"bounded-pass"}`. Natural x2
+        and synchronized x1 used 50 epochs, 150 optimizer steps, 150 train microbatches, 50 validation
+        epochs, and 3 train/2 validation batches per epoch. Population: the natural and synchronized multi-batch
+        trajectories named in the result; Gate: asserted synchronized S3 result; the natural trajectory
+        is report-only where the result says bounded-pass or LEFT_CONTRACT.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/cgl/relation/s3/relation-s3-001/s3.json
+      checkpoint_path: .cache/ralf/training-reproduction/cgl/relation/s5/package-seed-1/lightning_logs/version_0/checkpoints/epoch=49-step=75850.ckpt
+      checkpoint_sha256: 8b265cc52a3106a0f72aff747b8a4f027d9ea9ac14604f806517a62cb205a496
+    S4:
+      status: complete
+      command: CUDA_VISIBLE_DEVICES="${RALF_GPU:?set RALF_GPU}" PARITY_REQUIRE=1 TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
+        PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True VIRTUAL_ENV="$RALF_AUDIT_VENV" PYTHONPATH="$PWD/models/ralf/src:$PWD"
+        uv run --active --no-sync --package ralf --extra training --extra vendor python -c 'import runpy;
+        runpy.run_path("models/ralf/tests/vendor_parity/run_training_stages.py", run_name="__main__")'
+        -- --stage S4 --dataset cgl --condition relation --cache-dir "$RALF_CACHE_DIR" --output .cache/ralf/training-reproduction/cgl/relation/s4/relation-s4-001/s4.json
+        --steps 16 --batch-size 32 --seed 1
+      result: '`PASS`; SHA-256 `5c792a98573f9dcaee17657ec013ad7c69fd7f44a5a04f32c5c867003a729ca0`; 32
+        batches and 1,024 samples (16 train and 16 validation), first divergence `null`, package/vendor
+        canonical stream SHA-256 `62535fddb2df18d17937047b4c036522961435a9c55e5b47789896dfaf27020f`, train
+        membership 48,544 and validation membership 6,002 equal, zero overlap, package loader SHA-256
+        `3def8ec72766df0f2612a5bf1ea65d255f9084e39edbfec264f7f29fec1be2e2`, vendor loader SHA-256 `186c8fb55cac077f6dfd996a17448c646ee4500d94fe89db31c0c08a3243b198`.
+        Population: the loader batches and sample IDs named in the result; Gate: asserted S4 result under
+        the cited stream comparison.'
+      artifact_paths:
+      - .cache/ralf/training-reproduction/cgl/relation/s4/relation-s4-001/s4.json
+    S5:
+      status: complete
+      command: RALF_CACHE_DIR=<your cache root> RALF_AUDIT_VENV=<your audit venv>
+        RALF_AUDIT_PYTHON="$RALF_AUDIT_VENV/bin/python" RALF_VENDOR_WORKDIR=.cache/ralf/training-reproduction/cgl/relation/s5/workdir
+        S5_GPUS=<gpu ids> S5_TRAINING_CAP=4 S5_EVALUATION_CAP=2 bash
+        .cache/ralf/training-reproduction/cgl/relation/s5/supervise_s5_queue.v3.sh
+      result: manifest launched_at=2026-09-25T12:04:08Z; source_commit=71c3242d1471a1bedcb802272113250980eb995b;
+        `s5-practical-reproduction` for the training comparison; the active relation parity lanes use
+        the seeded vendor process and are reported in the active records table.
+      artifact_paths: []
+      manifest: .cache/ralf/training-reproduction/cgl/relation/s5/package-seed-1/checkpoint-evidence/manifest.json
+      evaluation_path_parity: .cache/ralf/training-reproduction/evaluation-path-parity-035/cgl/relation/seed-0/evaluation-path-parity.json
