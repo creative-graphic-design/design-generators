@@ -20,7 +20,9 @@ sys.modules[LOADER.name] = SELECTOR
 LOADER.exec_module(SELECTOR)
 
 
-def make_model_package(root: Path, name: str, *, publishes: bool) -> None:
+def make_model_package(
+    root: Path, name: str, *, publishes: bool, publishes_weights: bool = False
+) -> None:
     package_directory = root / "models" / name
     package_directory.mkdir(parents=True)
     pyproject = f"[project]\nname = '{name}'\n"
@@ -31,6 +33,15 @@ repo-id = "creative-graphic-design/{name}"
 archive-url-count = 1
 [tool.design-generators.hub-publisher.files]
 "README.md" = "README.md"
+"""
+        if publishes_weights:
+            pyproject += """
+[tool.design-generators.hub-publisher.weights]
+source-url = "https://example.com/checkpoint.pt"
+source-sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+converter = "scripts/convert.py"
+output-files = ["config.json", "model.safetensors"]
+smoke-test = "scripts/smoke_test.py"
 """
     (package_directory / "pyproject.toml").write_text(pyproject)
 
@@ -53,6 +64,7 @@ def test_selects_only_changed_packages_with_a_publisher(tmp_path: Path) -> None:
         SELECTOR.HubPublisher(
             package="collage-diffusion",
             directory=Path("models") / "collage-diffusion",
+            publishes_weights=False,
         )
     ]
 
@@ -73,6 +85,12 @@ def test_no_diff_selects_all_configured_publishers(tmp_path: Path) -> None:
         SELECTOR.HubPublisher(package="a-model", directory=Path("models") / "a-model"),
         SELECTOR.HubPublisher(package="z-model", directory=Path("models") / "z-model"),
     ]
+
+
+def test_discovery_marks_weight_backed_publishers(tmp_path: Path) -> None:
+    make_model_package(tmp_path, "weight-model", publishes=True, publishes_weights=True)
+
+    assert SELECTOR.discover_publishers(tmp_path)[0].publishes_weights is True
 
 
 def test_discover_skips_non_packages(tmp_path: Path) -> None:

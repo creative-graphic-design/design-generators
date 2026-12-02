@@ -11,10 +11,15 @@ from devharness.hub_publishers import (
 
 
 def test_hub_badge_status_pairs_are_explicit() -> None:
-    assert HUB_BADGE_STATUS_PAIRS == (("planned-code-only", "published-code-only"),)
+    assert HUB_BADGE_STATUS_PAIRS == (
+        ("planned-code-only", "published-code-only"),
+        ("planned-weights", "published-weights"),
+    )
     assert HUB_BADGE_COLORS == {
         "planned-code-only": "orange",
         "published-code-only": "brightgreen",
+        "planned-weights": "orange",
+        "published-weights": "brightgreen",
     }
 
 
@@ -28,7 +33,15 @@ def test_hub_badge_status_pairs_are_explicit() -> None:
 def test_hub_badge_status_matches_publisher_presence(
     package: str, message: str, publishers: set[str]
 ) -> None:
-    assert_hub_badge_matches_publisher(package, [message], publishers)
+    assert_hub_badge_matches_publisher(
+        package, [message], {publisher: False for publisher in publishers}
+    )
+
+
+def test_weight_publishers_use_weight_badge_status() -> None:
+    assert_hub_badge_matches_publisher(
+        "weight-model", ["published-weights"], {"weight-model": True}
+    )
 
 
 @pytest.mark.parametrize(
@@ -38,7 +51,7 @@ def test_hub_badge_status_matches_publisher_presence(
             "collage-diffusion",
             "planned-code-only",
             {"collage-diffusion"},
-            "must use a published Hub badge",
+            "must be 'published-code-only'",
         ),
         (
             "another-model",
@@ -55,4 +68,6 @@ def test_hub_badge_status_rejects_publisher_mismatches(
     diagnostic: str,
 ) -> None:
     with pytest.raises(AssertionError, match=diagnostic):
-        assert_hub_badge_matches_publisher(package, [message], publishers)
+        assert_hub_badge_matches_publisher(
+            package, [message], {publisher: False for publisher in publishers}
+        )

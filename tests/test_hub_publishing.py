@@ -81,6 +81,16 @@ def test_staging_writes_exactly_the_allowlisted_files(tmp_path: Path) -> None:
     assert (tmp_path / "pipeline.py").read_bytes() == b"pipeline"
 
 
+def test_staging_preserves_nested_weight_paths(tmp_path: Path) -> None:
+    hub_publishing.write_upload_staging(
+        tmp_path,
+        {"unet/model.safetensors": b"weights"},
+        allow_patterns=("unet/model.safetensors",),
+    )
+
+    assert (tmp_path / "unet" / "model.safetensors").read_bytes() == b"weights"
+
+
 def test_staging_rejects_files_outside_the_allowlist(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="only the declared Hub files"):
         hub_publishing.write_upload_staging(

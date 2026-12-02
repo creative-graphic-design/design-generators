@@ -106,9 +106,15 @@ def write_upload_staging(
         raise ValueError("Hub staging directory must be empty")
 
     for filename, contents in files.items():
-        (staging_directory / filename).write_bytes(contents)
+        path = staging_directory / filename
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(contents)
 
-    staged_files = {path.name for path in staging_directory.iterdir()}
+    staged_files = {
+        path.relative_to(staging_directory).as_posix()
+        for path in staging_directory.rglob("*")
+        if path.is_file()
+    }
     if staged_files != allowed_files:
         raise RuntimeError(f"unexpected files in Hub staging directory: {staged_files}")
 

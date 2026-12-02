@@ -1,13 +1,18 @@
 """Publish one model package using its declarative Hub configuration."""
 
 import argparse
+import hashlib
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
 from typing import NotRequired, TypedDict
+from urllib.parse import urlparse
+from urllib.request import urlopen
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT))
@@ -31,6 +36,19 @@ PublisherConfig = TypedDict(
         "files": dict[str, str | FileContent],
         "remove-readme-license": NotRequired[bool],
         "preserve-existing-path-prefixes": NotRequired[list[str]],
+        "weights": NotRequired["WeightPublisherConfig"],
+    },
+)
+
+
+WeightPublisherConfig = TypedDict(
+    "WeightPublisherConfig",
+    {
+        "source-url": str,
+        "source-sha256": str,
+        "converter": str,
+        "output-files": list[str],
+        "smoke-test": str,
     },
 )
 
@@ -58,6 +76,151 @@ def prepare_upload_files(
             files[destination] = spec["content"].encode("utf-8")
 
     return files
+
+
+def _package_script(package_directory: Path, relative_path: str) -> Path:
+    path = Path(relative_path)
+    if path.is_absolute() or ".." in path.parts or path.suffix != ".py":
+        raise ValueError(
+            f"package entry point must be a relative Python file: {relative_path}"
+        )
+
+    script = package_directory / path
+    if not script.is_file():
+        raise FileNotFoundError(
+            f"configured package entry point does not exist: {script}"
+        )
+
+    if not script.resolve().is_relative_to(package_directory.resolve()):
+        raise ValueError("configured package entry point must stay inside its package")
+
+    return script
+
+
+def _run_package_script(
+    script: Path,
+    arguments: list[str],
+    environment: dict[str, str],
+) -> None:
+    subprocess.run(
+        [sys.executable, str(script), *arguments],
+        check=True,
+        cwd=REPOSITORY_ROOT,
+        env=environment,
+    )
+
+
+def prepare_weight_files(
+    package_directory: Path,
+    config: PublisherConfig,
+) -> dict[str, bytes]:
+    """Download, verify, convert, and locally load declared weight artifacts."""
+    weight_config = config.get("weights")
+    if weight_config is None:
+        return {}
+
+    source_url = weight_config["source-url"]
+    parsed_url = urlparse(source_url)
+    if (
+        parsed_url.scheme != "https"
+        or not parsed_url.netloc
+        or parsed_url.username
+        or parsed_url.password
+        or parsed_url.query
+        or parsed_url.fragment
+    ):
+        raise ValueError("weight source-url must be a credential-free HTTPS URL")
+
+    expected_sha256 = weight_config["source-sha256"]
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_sha256):
+        raise ValueError("weight source-sha256 must be a lowercase SHA-256 digest")
+
+    output_files = weight_config["output-files"]
+    if not output_files or len(output_files) != len(set(output_files)):
+        raise ValueError("weight output-files must be a non-empty unique list")
+
+    for filename in output_files:
+        path = Path(filename)
+        if path.is_absolute() or ".." in path.parts or filename in {"", "."}:
+            raise ValueError(f"weight output path must be relative: {filename}")
+
+    converter = _package_script(package_directory, weight_config["converter"])
+    smoke_test = _package_script(package_directory, weight_config["smoke-test"])
+
+    with tempfile.TemporaryDirectory(prefix="hub-weight-publish-") as directory:
+        work_directory = Path(directory)
+        source_name = Path(parsed_url.path).name
+        checkpoint_path = work_directory / (
+            source_name if source_name not in {"", ".", ".."} else "source-checkpoint"
+        )
+        digest = hashlib.sha256()
+        with (
+            urlopen(source_url, timeout=60) as response,
+            checkpoint_path.open("wb") as checkpoint,
+        ):
+            final_url = urlparse(response.geturl())
+            if (
+                final_url.scheme != "https"
+                or not final_url.netloc
+                or final_url.username
+                or final_url.password
+                or final_url.query
+                or final_url.fragment
+            ):
+                raise RuntimeError(
+                    "weight source redirected outside credential-free HTTPS"
+                )
+
+            while chunk := response.read(1024 * 1024):
+                digest.update(chunk)
+                checkpoint.write(chunk)
+
+        if digest.hexdigest() != expected_sha256:
+            raise RuntimeError(
+                "downloaded weight source SHA-256 does not match configuration"
+            )
+
+        output_directory = work_directory / "output"
+        output_directory.mkdir()
+        child_environment = os.environ.copy()
+        child_environment.pop("HF_TOKEN", None)
+        child_environment["HF_HUB_OFFLINE"] = "1"
+        child_environment["TRANSFORMERS_OFFLINE"] = "1"
+        _run_package_script(
+            converter,
+            [
+                "--source-checkpoint",
+                str(checkpoint_path),
+                "--output-dir",
+                str(output_directory),
+            ],
+            child_environment,
+        )
+
+        output_paths = list(output_directory.rglob("*"))
+        if any(path.is_symlink() for path in output_paths):
+            raise RuntimeError("converted weight output must not contain symlinks")
+
+        actual_paths = {
+            path.relative_to(output_directory).as_posix()
+            for path in output_paths
+            if path.is_file()
+        }
+        if actual_paths != set(output_files):
+            raise RuntimeError(
+                f"converted weight files differ from output-files: {sorted(actual_paths)}"
+            )
+
+        _run_package_script(
+            smoke_test,
+            ["--model-path", str(output_directory)],
+            child_environment,
+        )
+
+        return {
+            filename: (output_directory / filename).read_bytes()
+            for filename in output_files
+        }
 
 
 def prepare_readme(readme_text: str, config: PublisherConfig, revision: str) -> bytes:
@@ -216,6 +379,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{filename}: {len(contents)} bytes")
 
         print(f"Hub target: {config['repo-id']}")
+        if "weights" in config:
+            print(f"Weight source SHA-256: {config['weights']['source-sha256']}")
+            print(f"Weight files: {', '.join(config['weights']['output-files'])}")
+            print("Weight conversion: skipped (--dry-run)")
+
         print("Hub write: skipped (--dry-run)")
         return 0
 
@@ -226,6 +394,15 @@ def main(argv: list[str] | None = None) -> int:
     comparison_template = prepare_upload_files(package_directory, config, "!" * 40)[
         "README.md"
     ]
+    declared_weight_files = set(config.get("weights", {}).get("output-files", []))
+    collisions = set(files) & declared_weight_files
+    if collisions:
+        parser.error(
+            f"weight outputs duplicate configured Hub files: {sorted(collisions)}"
+        )
+
+    weight_files = prepare_weight_files(package_directory, config)
+    files.update(weight_files)
     publish(
         config=config,
         files=files,

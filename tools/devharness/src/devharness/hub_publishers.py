@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import tomllib
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 PUBLISHER_CONFIG = "[tool.design-generators.hub-publisher]"
-HUB_BADGE_STATUS_PAIRS = (("planned-code-only", "published-code-only"),)
+HUB_BADGE_STATUS_PAIRS = (
+    ("planned-code-only", "published-code-only"),
+    ("planned-weights", "published-weights"),
+)
 HUB_BADGE_COLORS = {
     "planned-code-only": "orange",
     "published-code-only": "brightgreen",
+    "planned-weights": "orange",
+    "published-weights": "brightgreen",
 }
 
 
@@ -21,6 +26,7 @@ class HubPublisher:
 
     package: str
     directory: Path
+    publishes_weights: bool = False
 
 
 def discover_publishers(repository_root: Path) -> list[HubPublisher]:
@@ -47,6 +53,10 @@ def discover_publishers(repository_root: Path) -> list[HubPublisher]:
         ):
             continue
 
+        publisher_config = design_generators["hub-publisher"]
+        if not isinstance(publisher_config, dict):
+            raise TypeError(f"{pyproject_path} hub-publisher must be a table")
+
         package_name = pyproject.get("project", {}).get("name")
         if not isinstance(package_name, str):
             raise TypeError(f"{pyproject_path} must define project.name")
@@ -55,6 +65,7 @@ def discover_publishers(repository_root: Path) -> list[HubPublisher]:
             HubPublisher(
                 package=package_name,
                 directory=Path("models") / package_directory.name,
+                publishes_weights="weights" in publisher_config,
             )
         )
 
@@ -64,7 +75,7 @@ def discover_publishers(repository_root: Path) -> list[HubPublisher]:
 def assert_hub_badge_matches_publisher(
     package_name: str,
     messages: Sequence[str],
-    publisher_directories: set[str],
+    publisher_modes: Mapping[str, bool],
 ) -> None:
     """Require the README Hub badge status to agree with publisher availability."""
     if len(messages) != 1:
@@ -73,12 +84,18 @@ def assert_hub_badge_matches_publisher(
         )
 
     message = messages[0]
-    published_messages = {published for _, published in HUB_BADGE_STATUS_PAIRS}
-    if package_name in publisher_directories:
-        if message not in published_messages:
-            expected_messages = ", ".join(sorted(published_messages))
+    expected_pair = next(
+        (
+            pair
+            for pair in HUB_BADGE_STATUS_PAIRS
+            if (pair[0].endswith("weights") is publisher_modes.get(package_name))
+        ),
+        None,
+    )
+    if expected_pair is not None:
+        if message != expected_pair[1]:
             raise AssertionError(
-                f"models/{package_name}/README.md: hub badge {message!r} must use a published Hub badge for its publisher metadata; expected one of {expected_messages}"
+                f"models/{package_name}/README.md: hub badge {message!r} must be {expected_pair[1]!r} for its publisher metadata"
             )
 
         return
