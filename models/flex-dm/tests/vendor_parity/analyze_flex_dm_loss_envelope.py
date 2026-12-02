@@ -193,15 +193,23 @@ def _read_package_updates(path: Path, expected: int) -> list[float]:
 
 def _discovered_seeds(runs_root: Path, dataset: str, system: str) -> list[int]:
     system_dir = runs_root / dataset / system
-    seeds = sorted(
-        int(match.group(1))
-        for path in system_dir.glob("seed-*")
-        if (match := re.fullmatch(r"seed-(\d+)", path.name)) and path.is_dir()
-    )
+    seeds: list[int] = []
+    for path in system_dir.glob("seed-*"):
+        match = re.fullmatch(r"seed-(0|[1-9][0-9]*)", path.name)
+        if match is None or path.is_symlink() or not path.is_dir():
+            raise ValueError(
+                f"{dataset} {system} has an invalid seed entry: {path.name}"
+            )
+
+        seed = int(match.group(1))
+        if seed in seeds:
+            raise ValueError(f"{dataset} {system} has duplicate seed value: {seed}")
+        seeds.append(seed)
+
     if len(seeds) < 3:
         raise ValueError(f"{dataset} {system} requires at least three seed runs")
 
-    return seeds
+    return sorted(seeds)
 
 
 def _validate_module_paths(

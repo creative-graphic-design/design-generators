@@ -19,6 +19,14 @@ def _analysis_helpers(monkeypatch):
     return run_path(str(Path(__file__).with_name("loss_envelope_analysis.py")))
 
 
+def _seed_discovery(monkeypatch):
+    test_dir = Path(__file__).parent
+    monkeypatch.syspath_prepend(str(test_dir))
+    return run_path(str(test_dir / "analyze_flex_dm_loss_envelope.py"))[
+        "_discovered_seeds"
+    ]
+
+
 def _runner(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).parent))
     namespace = run_path(str(Path(__file__).with_name("run_flex_dm_loss_stream.py")))
@@ -638,6 +646,46 @@ def test_analysis_accepts_six_matched_original_and_package_runs(
         not in original_surface
     )
     assert "models/flex-dm/src/flex_dm/training/lightning_module.py" in package_surface
+
+
+def test_seed_discovery_accepts_six_seed_directories(monkeypatch, tmp_path) -> None:
+    discover_seeds = _seed_discovery(monkeypatch)
+    system_dir = tmp_path / "crello" / "original"
+    for seed in range(6):
+        (system_dir / f"seed-{seed}").mkdir(parents=True)
+
+    assert discover_seeds(tmp_path, "crello", "original") == [0, 1, 2, 3, 4, 5]
+
+
+def test_seed_discovery_rejects_duplicate_numeric_seed_names(
+    monkeypatch, tmp_path
+) -> None:
+    discover_seeds = _seed_discovery(monkeypatch)
+    system_dir = tmp_path / "crello" / "original"
+    (system_dir / "seed-3").mkdir(parents=True)
+    (system_dir / "seed-03").mkdir()
+
+    with pytest.raises(ValueError, match="invalid seed entry"):
+        discover_seeds(tmp_path, "crello", "original")
+
+
+def test_seed_discovery_rejects_malformed_seed_name(monkeypatch, tmp_path) -> None:
+    discover_seeds = _seed_discovery(monkeypatch)
+    system_dir = tmp_path / "crello" / "original"
+    (system_dir / "seed-extra").mkdir(parents=True)
+
+    with pytest.raises(ValueError, match="invalid seed entry"):
+        discover_seeds(tmp_path, "crello", "original")
+
+
+def test_seed_discovery_rejects_seed_file(monkeypatch, tmp_path) -> None:
+    discover_seeds = _seed_discovery(monkeypatch)
+    system_dir = tmp_path / "crello" / "original"
+    system_dir.mkdir(parents=True)
+    (system_dir / "seed-4").write_text("not a directory", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="invalid seed entry"):
+        discover_seeds(tmp_path, "crello", "original")
 
 
 def test_analysis_rejects_missing_original_seed(monkeypatch, tmp_path) -> None:
