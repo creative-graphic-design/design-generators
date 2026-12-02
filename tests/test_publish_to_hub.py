@@ -4,6 +4,7 @@ from io import BytesIO
 from pathlib import Path
 from runpy import run_path
 from types import SimpleNamespace
+from urllib.parse import urlunsplit
 
 import pytest
 
@@ -15,7 +16,15 @@ REVISION = "a" * 40
 
 class FakeResponse(BytesIO):
     def geturl(self) -> str:
-        return "https://cdn.example.com/checkpoint.pt?signature=download-token"
+        return urlunsplit(
+            (
+                "https",
+                "cdn.example.com",
+                "/checkpoint.pt",
+                "signature=download-token",
+                "",
+            )
+        )
 
 
 @pytest.mark.parametrize(
