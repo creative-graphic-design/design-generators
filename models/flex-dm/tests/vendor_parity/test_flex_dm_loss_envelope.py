@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from math import isfinite
 from pathlib import Path
 from runpy import run_path
 import subprocess
@@ -94,6 +95,48 @@ def test_envelope_accepts_six_originals_and_any_matched_package_subset(
     assert (result["a"], result["b"], result["w"]) == (0.0, 5.0, 5.0)
     assert result["package_summary"] == 4.0
     assert result["passed"] is True
+
+
+def test_envelope_uses_written_bound_arithmetic_exactly(monkeypatch) -> None:
+    compare = _analysis_helpers(monkeypatch)["compare_loss_envelope"]
+    original = {0: [0.2] * 21, 1: [1.3] * 21, 2: [0.6] * 21}
+    package = {seed: [0.5] * 1533 for seed in range(3)}
+
+    result = compare(original, package, "crello")
+
+    assert result["lower_bound"] == result["a"] - result["w"]
+    assert result["upper_bound"] == result["b"] + result["w"]
+
+
+def test_envelope_rejects_nonfinite_large_value_bounds_or_returns_finite_bounds(
+    monkeypatch,
+) -> None:
+    compare = _analysis_helpers(monkeypatch)["compare_loss_envelope"]
+    a = 9.2e307
+    b = 9.3e307
+    original = {0: [a] * 21, 1: [b] * 21, 2: [a] * 21}
+    package = {seed: [1.0e306] * 1533 for seed in range(3)}
+
+    try:
+        result = compare(original, package, "crello")
+    except ValueError:
+        return
+
+    assert isfinite(result["w"])
+    assert isfinite(result["lower_bound"])
+    assert isfinite(result["upper_bound"])
+    assert result["lower_bound"] == result["a"] - result["w"]
+    assert result["upper_bound"] == result["b"] + result["w"]
+    assert result["passed"] is False
+
+
+def test_envelope_rejects_infinite_package_epoch_mean(monkeypatch) -> None:
+    compare = _analysis_helpers(monkeypatch)["compare_loss_envelope"]
+    original = {seed: [0.0] * 21 for seed in range(3)}
+    package = {seed: [1.0e308] * 1533 for seed in range(3)}
+
+    with pytest.raises(ValueError, match="package epoch means must be finite"):
+        compare(original, package, "crello")
 
 
 @pytest.mark.parametrize("original_count,package_count", [(2, 3), (3, 2)])
