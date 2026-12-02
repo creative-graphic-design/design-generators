@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, Literal
 
 from laygen.nn.swin_transformer import SwinArchitecture
 
@@ -16,6 +16,7 @@ class Checkpoint:
     revision: str
     backbone: SwinArchitecture
     image_size: tuple[int, int] = (1024, 1024)
+    license: Literal["mit", "other"] = "mit"
 
 
 CHECKPOINTS: Final[dict[str, Checkpoint]] = {
@@ -96,6 +97,7 @@ CHECKPOINTS: Final[dict[str, Checkpoint]] = {
         "ZhengPeng7/BiRefNet-DIS5K-TR_TEs",
         "487f440314ea7ab8ea7d184861953a4010b55587",
         "swin_large_patch4_window12_384",
+        license="other",
     ),
     "BiRefNet_512x512": Checkpoint(
         "ZhengPeng7/BiRefNet_512x512",

@@ -7,6 +7,7 @@ dependencies = [
     "laygen",
     "huggingface-hub>=0.24",
     "numpy>=1.24",
+    "opencv-python-headless>=4.10",
     "pillow>=10",
     "safetensors>=0.4",
     "timm>=1.0.27",
@@ -19,7 +20,6 @@ dependencies = [
 vendor = [
     "einops>=0.8",
     "kornia>=0.7",
-    "opencv-python-headless>=4.10",
 ]
 
 [tool.uv.sources]
@@ -156,5 +156,5 @@ output-files = ["README.md", "config.json", "model.safetensors", "preprocessor_c
 
 [tool.pytest.ini_options]
 markers = [
-    "vendor_parity: requires BiRefNet reference code, checkpoint weights, and GPU assets",
+    "vendor_parity: requires pinned BiRefNet reference code, checkpoint weights, and a CPU high-RAM Colab runtime",
 ]

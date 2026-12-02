@@ -15,11 +15,13 @@ from pathlib import Path
 from typing import Final, TypeAlias, cast
 
 import torch
+import torch.nn.functional as F
 from birefnet import CHECKPOINTS, BiRefNetImageProcessor, BiRefNetModel
 from huggingface_hub import hf_hub_download
 from jaxtyping import Float
 from PIL import Image
 from safetensors.torch import load_file
+from torchvision import transforms
 
 MAX_MASK_ERROR: Final[float] = 1e-4
 MIN_BINARY_AGREEMENT: Final[float] = 0.9999
@@ -152,16 +154,43 @@ def compare_checkpoint(
     reference = reference_class(bb_pretrained=False).eval().to(device)
     reference.load_state_dict(load_file(source_path, device="cpu"), strict=True)
     processor = BiRefNetImageProcessor(size=checkpoint.image_size)
-    reference_masks: list[Float[torch.Tensor, "batch 1 height width"]] = []
+    source_masks: list[Float[torch.Tensor, "batch 1 height width"]] = []
+    shared_input_masks: list[Float[torch.Tensor, "batch 1 height width"]] = []
+    reference_transform = transforms.Compose(
+        [
+            transforms.ToTensor(),
+            transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
+        ]
+    )
 
-    # Keep one model resident at a time in CPU-only validation.
+    def original_pixels(
+        image_path: Path,
+    ) -> Float[torch.Tensor, "batch 3 height width"]:
+        """Apply the pinned source's OpenCV resize and torchvision normalization."""
+        from utils import path_to_image
+
+        image = path_to_image(
+            str(image_path), size=(checkpoint.image_size[1], checkpoint.image_size[0])
+        )
+        return reference_transform(image).unsqueeze(0)
+
+    package_inputs = [
+        processor(images=Image.open(path).convert("RGB"), return_tensors="pt")[
+            "pixel_values"
+        ]
+        for path in images
+    ]
+    source_inputs = [original_pixels(path) for path in images]
+
+    # Capture source outputs for the source preprocessing and shared package tensor.
     with torch.inference_mode():
-        for image_path in images:
-            image = Image.open(image_path).convert("RGB")
-            pixel_values = processor(images=image, return_tensors="pt")[
-                "pixel_values"
-            ].to(device)
-            reference_masks.append(reference(pixel_values)[-1].sigmoid().cpu())
+        for source_input, package_input in zip(
+            source_inputs, package_inputs, strict=True
+        ):
+            source_masks.append(reference(source_input.to(device))[-1].sigmoid().cpu())
+            shared_input_masks.append(
+                reference(package_input.to(device))[-1].sigmoid().cpu()
+            )
 
     del reference
     gc.collect()
@@ -171,31 +200,68 @@ def compare_checkpoint(
         .eval()
         .to(device)
     )
-    comparisons: list[dict[str, JSONValue]] = []
+    model_comparisons: list[dict[str, JSONValue]] = []
+    preprocessing_comparisons: list[dict[str, JSONValue]] = []
+    end_to_end_comparisons: list[dict[str, JSONValue]] = []
 
     with torch.inference_mode():
-        for image_path, reference_mask in zip(images, reference_masks, strict=True):
-            image = Image.open(image_path).convert("RGB")
-            pixel_values = processor(images=image, return_tensors="pt")[
-                "pixel_values"
-            ].to(device)
-            package_logits = package(pixel_values=pixel_values).logits
-            metrics = compare(reference_mask, package_logits.sigmoid().cpu())
-            comparisons.append(
-                {
-                    "image": image_path.name,
-                    "image_sha256": sha256_file(image_path),
-                    **metrics,
-                }
+        for index, image_path in enumerate(images):
+            package_input = package_inputs[index]
+            source_input = source_inputs[index]
+            package_logits = package(pixel_values=package_input.to(device)).logits
+            package_mask = package_logits.sigmoid().cpu()
+            model_metrics = compare(shared_input_masks[index], package_mask)
+            source_size = Image.open(image_path).size[::-1]
+            source_restored = F.interpolate(
+                source_masks[index],
+                size=source_size,
+                mode="bilinear",
+                align_corners=True,
             )
+            package_restored = processor.post_process_masks(
+                package_logits.cpu(), [source_size]
+            )[0].unsqueeze(0)
+            end_to_end_metrics = compare(source_restored, package_restored)
+            preprocessing_difference = (source_input - package_input).abs()
+            preprocessing_metrics: dict[str, float | bool] = {
+                "max_absolute_error": float(preprocessing_difference.max()),
+                "exact_pixel_agreement": float(
+                    (source_input == package_input).float().mean()
+                ),
+                "passed": torch.equal(source_input, package_input),
+            }
+            common = {
+                "image": image_path.name,
+                "image_sha256": sha256_file(image_path),
+            }
+            model_comparisons.append({**common, **model_metrics})
+            preprocessing_comparisons.append({**common, **preprocessing_metrics})
+            end_to_end_comparisons.append({**common, **end_to_end_metrics})
 
     result: dict[str, JSONValue] = {
         "revision": checkpoint.revision,
         "source_sha256": sha256_file(source_path),
-        "comparisons": comparisons,
-        "passed": all(bool(item["passed"]) for item in comparisons),
+        "model_only": model_comparisons,
+        "preprocessing": preprocessing_comparisons,
+        "end_to_end": end_to_end_comparisons,
+        "passed": all(
+            bool(item["passed"])
+            for group in (
+                model_comparisons,
+                preprocessing_comparisons,
+                end_to_end_comparisons,
+            )
+            for item in group
+        ),
     }
-    del package, processor, reference_masks
+    del (
+        package,
+        processor,
+        source_masks,
+        shared_input_masks,
+        package_inputs,
+        source_inputs,
+    )
     gc.collect()
     torch.cuda.empty_cache()
     return result

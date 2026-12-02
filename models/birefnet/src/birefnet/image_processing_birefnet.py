@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import ClassVar
 
+import cv2
 import numpy as np
 import torch
 from jaxtyping import Float, Shaped
@@ -53,11 +54,13 @@ class BiRefNetImageProcessor(BaseImageProcessor):
                 if isinstance(image, Image.Image)
                 else Image.fromarray(image).convert("RGB")
             )
+            # The reference resizes decoded RGB pixels with OpenCV INTER_LINEAR.
             array = (
-                np.asarray(
-                    rgb.resize((self.size[1], self.size[0]), Image.Resampling.BILINEAR),
-                    dtype=np.float32,
-                )
+                cv2.resize(
+                    np.asarray(rgb),
+                    (self.size[1], self.size[0]),
+                    interpolation=cv2.INTER_LINEAR,
+                ).astype(np.float32)
                 / 255.0
             )
             tensor = torch.from_numpy(array).permute(2, 0, 1)

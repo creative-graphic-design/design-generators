@@ -6,14 +6,26 @@ from pathlib import Path
 
 from huggingface_hub import ModelCard, ModelCardData
 
+from birefnet.birefnet_checkpoints import CHECKPOINTS
+
 HUB_REPOSITORY = "creative-graphic-design/birefnet-dis"
 
 
 def build_birefnet_model_card(checkpoint_name: str) -> ModelCard:
     """Build a Hub card for one checkpoint using the official card template."""
+    checkpoint = CHECKPOINTS[checkpoint_name]
+    source_card = (
+        f"https://huggingface.co/{checkpoint.repository}/raw/"
+        f"{checkpoint.revision}/README.md"
+    )
+    source_license = (
+        "MIT"
+        if checkpoint.license == "mit"
+        else f"The pinned checkpoint card does not specify a license: {source_card}"
+    )
     card_data = ModelCardData(
         language=["en"],
-        license="mit",
+        license=checkpoint.license,
         library_name="transformers",
         pipeline_tag="other",
         tags=["birefnet", "image-segmentation", "background-removal"],
@@ -60,7 +72,7 @@ def build_birefnet_model_card(checkpoint_name: str) -> ModelCard:
         shared_by="creative-graphic-design",
         model_type="content-aware; task: saliency; conditioning: saliency.",
         language="The model does not process natural language inputs.",
-        license="MIT",
+        license=source_license,
         base_model="Converted from the official BiRefNet checkpoint listed above.",
         repo="https://github.com/ZhengPeng7/BiRefNet",
         paper="https://arxiv.org/abs/2401.03407",
@@ -77,7 +89,8 @@ def build_birefnet_model_card(checkpoint_name: str) -> ModelCard:
         bias_risks_limitations=(
             "Checkpoint training mixes differ and their datasets have separate "
             "terms. Dataset and commercial-use rights have not been independently "
-            "established. Source parity has not yet been independently verified."
+            "established. Source parity has not yet been independently verified. "
+            f"Checkpoint license: {source_license}."
         ),
         bias_recommendations=(
             "Review masks on the intended image domain, especially around thin "
@@ -100,16 +113,23 @@ def build_birefnet_model_card(checkpoint_name: str) -> ModelCard:
         testing_data="Three fixed RGB images at 1024×1024 were used for parity checks.",
         testing_factors="The 16 checkpoints are checked independently.",
         testing_metrics=(
-            "The predeclared criterion is sigmoid-mask maximum absolute error "
-            "≤1e-4 and thresholded pixel agreement ≥99.99%."
+            "For model-only and end-to-end masks, the predeclared criterion is "
+            "maximum absolute error ≤1e-4 and thresholded pixel agreement ≥99.99% "
+            "at 0.5. Preprocessing is compared by exact normalized input-tensor "
+            "equality."
         ),
         results=(
-            "Per-checkpoint final-mask measurements passed on CPU in Google Colab. "
-            "An independent rerun is still pending."
+            "A CPU High-RAM Google Colab rerun passed all 48 model-only comparisons "
+            "(maximum error 5.29289246e-05; minimum agreement 99.9999702%), all 48 "
+            "preprocessing comparisons (exact tensor agreement), and all 48 "
+            "end-to-end comparisons after restoring masks to the source image size "
+            "(maximum error 4.54485416e-05; minimum agreement 99.9999046%). "
+            "Independent verification of these comparisons is pending."
         ),
         results_summary=(
-            "All three fixed inputs met the declared final-mask error and thresholded "
-            "agreement criteria for this checkpoint."
+            "This checkpoint met the declared model-only, preprocessing, and "
+            "source-resolution end-to-end criteria on all three fixed inputs in the "
+            "CPU High-RAM run. Independent verification is pending."
         ),
         model_examination="No separate interpretability study is included.",
         hardware_type="Parity measurements used a CPU high-memory Google Colab runtime.",

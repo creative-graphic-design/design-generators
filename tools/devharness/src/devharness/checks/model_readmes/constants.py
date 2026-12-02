@@ -324,7 +324,7 @@ EXPECTED_FRONTMATTER = {
     "structure-diffusion": {"license": "apache-2.0", "datasets": []},
     "tkg-dm": {"license": "apache-2.0", "datasets": []},
     "sawna": {"license": "apache-2.0", "datasets": []},
-    "birefnet": {"license": "mit", "datasets": []},
+    "birefnet": {"license": "other", "datasets": []},
 }
 
 EXPECTED_PIPELINE_TAGS = {"pixel-vae": "image-feature-extraction"}

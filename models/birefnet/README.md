@@ -1,7 +1,7 @@
 ---
 language:
   - en
-license: "mit"
+license: "other"
 library_name: "transformers"
 pipeline_tag: "other"
 tags:
@@ -30,7 +30,7 @@ model-index:
 
 [![arXiv](https://img.shields.io/static/v1?label=arXiv&message=2401.03407&color=b31b1b&style=flat-square&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2401.03407)
 ![venue](https://img.shields.io/static/v1?label=venue&message=CAAI+AIR+2024&color=purple&style=flat-square)
-![license](https://img.shields.io/static/v1?label=license&message=MIT&color=green&style=flat-square&logo=opensourceinitiative&logoColor=white)
+![license](https://img.shields.io/static/v1?label=license&message=review-needed&color=yellow&style=flat-square)
 ![base](https://img.shields.io/static/v1?label=base&message=transformers&color=blue&style=flat-square&logo=huggingface&logoColor=white)
 ![task](https://img.shields.io/static/v1?label=task&message=saliency&color=purple&style=flat-square)
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=not-verified&color=lightgrey&style=flat-square)
@@ -48,7 +48,7 @@ BiRefNet uses bilateral reference information to localize foreground objects and
 - **Shared by:** creative-graphic-design.
 - **Model type:** content-aware; task: saliency; conditioning: saliency.
 - **Language(s) (NLP):** not applicable.
-- **License:** The source repository and checkpoint cards declare MIT. The training datasets have separate terms that may differ.
+- **License:** Checkpoint licenses follow each pinned source card. Fifteen cards declare MIT; the pinned `BiRefNet-DIS5K-TR_TEs` card does not specify a license. Training datasets have separate terms that may differ.
 
 ### Model Sources
 
@@ -98,7 +98,7 @@ Predictions are not ground-truth annotations, identity verification, medical seg
 
 ## Bias, Risks, and Limitations
 
-The source repository declares MIT and the checkpoint cards identify MIT. Training data mixtures vary by checkpoint and include datasets with their own terms. The upstream author recommends reviewing dataset terms, including the terms associated with PPM-100 used for BiRefNet-matting. Dataset or commercial-use rights have not been independently established here.
+Fifteen pinned checkpoint cards declare MIT. The pinned `BiRefNet-DIS5K-TR_TEs` card does not specify a license; see the checkpoint table in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md#checkpoints). Training data mixtures vary by checkpoint and include datasets with their own terms. The upstream author recommends reviewing dataset terms, including the terms associated with PPM-100 used for BiRefNet-matting. Dataset or commercial-use rights have not been independently established here.
 
 ### Recommendations
 
@@ -126,9 +126,13 @@ This package converts released weights and runs inference. Training is outside i
 
 ### Parity Results
 
-| Check                   |                             Cases | Criterion                                                                                     | Result                                                                                           |
-| ----------------------- | --------------------------------: | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| 16 official checkpoints | 3 fixed RGB inputs per checkpoint | Sigmoid-mask maximum absolute error ≤ `1e-4`; thresholded pixel agreement ≥ `99.99%` at `0.5` | vendor parity is not verified; Colab measurements passed and independent verification is pending |
+| Comparison                                            |                          Cases | Criterion                                                                                     | Result                                                                                            |
+| ----------------------------------------------------- | -----------------------------: | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Model only on identical normalized tensors            | 48 (3 images × 16 checkpoints) | Sigmoid-mask maximum absolute error ≤ `1e-4`; thresholded pixel agreement ≥ `99.99%` at `0.5` | CPU High-RAM Colab: 48/48 passed; maximum error `5.29289246e-05`; minimum agreement `99.9999702%` |
+| Reference and package preprocessing                   | 48 (3 images × 16 checkpoints) | Exact normalized input-tensor equality                                                        | CPU High-RAM Colab: 48/48 passed; maximum error `0`; exact agreement `100%`                       |
+| End-to-end through source-resolution mask restoration | 48 (3 images × 16 checkpoints) | Sigmoid-mask maximum absolute error ≤ `1e-4`; thresholded pixel agreement ≥ `99.99%` at `0.5` | CPU High-RAM Colab: 48/48 passed; maximum error `4.54485416e-05`; minimum agreement `99.9999046%` |
+
+vendor parity is not verified until these CPU results receive independent verification. The measurements do not cover the reference inference script's CUDA bf16 autocast path.
 
 The thresholds and fixed-input dimensions follow the [BiRefNet parity amendment](https://github.com/creative-graphic-design/design-generators/issues/592#issuecomment-7332682205).
 

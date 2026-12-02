@@ -114,7 +114,7 @@ class TimmSwinBackbone(nn.Module):
                 strict_img_size=False,
             ),
         )
-        # Source uses SDPA; timm defaults fused_attn=False on CPU, so force the same path.
+        # Reference uses SDPA; timm defaults fused_attn=False on CPU, so match its path. Fused kernels may round differently.
         for block in self.model.modules():
             if hasattr(block, "attn"):
                 vars(cast("SwinTransformerBlock", block).attn)["fused_attn"] = True

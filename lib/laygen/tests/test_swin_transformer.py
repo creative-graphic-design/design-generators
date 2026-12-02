@@ -6,6 +6,7 @@ from typing import cast
 
 import pytest
 import torch
+import torch.nn.functional as F
 from laygen.nn.swin_transformer import (
     TimmSwinBackbone,
     _reference_order_attention,
@@ -20,6 +21,7 @@ class FakeWindowAttention(nn.Module):
         self.fused_attn = False
         self.initialized = 0
         self.masks: list[torch.Tensor | None] = []
+        self.windows: list[torch.Tensor] = []
 
     def _init_buffers(self) -> None:
         self.initialized += 1
@@ -28,6 +30,7 @@ class FakeWindowAttention(nn.Module):
         self, windows: torch.Tensor, *, mask: torch.Tensor | None
     ) -> torch.Tensor:
         self.masks.append(mask)
+        self.windows.append(windows.clone())
         return windows
 
 
@@ -140,6 +143,27 @@ def test_reference_attention_pads_shifts_reverses_and_crops_with_source_mask(
     mask = block.attn.masks[0]
     assert mask is not None
     assert torch.equal(mask, torch.tensor([[[0.0, -torch.inf], [-torch.inf, 0.0]]]))
+
+
+def test_reference_attention_assigns_non_divisible_boundary_windows_after_padding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_fake_timm(monkeypatch, create_model=lambda *_args, **_kwargs: None)
+    block = FakeSwinBlock(shift_size=(1, 1), attention_mask=None)
+    value = torch.arange(12, dtype=torch.float32).view(1, 3, 4, 1)
+
+    _reference_order_attention(block, value, mask_value=-torch.inf)
+
+    padded = F.pad(value, (0, 0, 0, 0, 0, 1))
+    source_order = _window_partition(
+        torch.roll(padded, (-1, -1), (1, 2)), (2, 2)
+    ).reshape(-1, 4, 1)
+    timm_order = torch.roll(value, (-1, -1), (1, 2))
+    timm_order = F.pad(timm_order, (0, 0, 0, 0, 0, 1))
+    timm_order_windows = _window_partition(timm_order, (2, 2)).reshape(-1, 4, 1)
+
+    assert torch.equal(block.attn.windows[0], source_order)
+    assert not torch.equal(block.attn.windows[0], timm_order_windows)
 
 
 @pytest.mark.parametrize(
