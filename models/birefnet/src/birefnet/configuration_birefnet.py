@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import cast
+
 from laygen.nn.swin_transformer import SwinArchitecture
 from transformers import PretrainedConfig
 
@@ -19,7 +22,7 @@ class BiRefNetConfig(PretrainedConfig):
         **kwargs: str | float | bool | None,
     ) -> None:
         """Initialize the image segmentation configuration."""
-        super().__init__(**kwargs)
+        cast(Callable[..., None], super().__init__)(**kwargs)
         self.backbone = backbone
         self.image_size = image_size
         self.architecture_name = architecture_name

@@ -1,5 +1,3 @@
-"""Check the pinned BiRefNet checkpoint matrix."""
-
 from birefnet.birefnet_checkpoints import CHECKPOINTS
 
 

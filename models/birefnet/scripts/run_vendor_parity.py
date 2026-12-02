@@ -7,10 +7,12 @@ import gc
 import hashlib
 import importlib
 import json
+import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
-from typing import Final, TypeAlias
+from typing import Final, TypeAlias, cast
 
 import torch
 from birefnet import CHECKPOINTS, BiRefNetImageProcessor, BiRefNetModel
@@ -22,7 +24,9 @@ from safetensors.torch import load_file
 MAX_MASK_ERROR: Final[float] = 1e-4
 MIN_BINARY_AGREEMENT: Final[float] = 0.9999
 CONFIG_PATH: Final[Path] = Path(__file__).resolve().parents[1] / "pyproject.toml"
+PROC_ROOT: Final[Path] = Path(Path(__file__).resolve().anchor) / "proc"
 _REFERENCE_CONFIG: type | None = None
+MIN_AVAILABLE_MEMORY: Final[int] = 1536 * 1024**2
 JSONValue: TypeAlias = (
     str | int | float | bool | None | list["JSONValue"] | dict[str, "JSONValue"]
 )
@@ -32,14 +36,12 @@ def compare(
     reference: Float[torch.Tensor, ...],
     candidate: Float[torch.Tensor, ...],
 ) -> dict[str, float | bool]:
-    """Measure the fixed sigmoid-mask error and binary agreement criteria."""
     difference = (reference - candidate).abs()
     agreement = (reference >= 0.5) == (candidate >= 0.5)
     maximum_error = float(difference.max())
     binary_agreement = float(agreement.float().mean())
     return {
         "max_absolute_error": maximum_error,
-        "mean_absolute_error": float(difference.mean()),
         "binary_pixel_agreement": binary_agreement,
         "passed": maximum_error <= MAX_MASK_ERROR
         and binary_agreement >= MIN_BINARY_AGREEMENT,
@@ -53,7 +55,7 @@ def load_weight_sources() -> dict[str, dict[str, str]]:
     return {source["name"]: source for source in sources}
 
 
-def install_reference_config(vendor_repo: Path, backbone: str) -> type:
+def install_reference_config(vendor_repo: Path, backbone: str) -> type[torch.nn.Module]:
     """Select the upstream Swin size before constructing the reference model."""
     global _REFERENCE_CONFIG
 
@@ -90,11 +92,12 @@ def install_reference_config(vendor_repo: Path, backbone: str) -> type:
                 else []
             )
 
-    config_module.Config = VariantConfig
-    model_module.Config = VariantConfig
-    decoder_module.Config = VariantConfig
-    lateral_module.Config = VariantConfig
-    return model_module.BiRefNet
+    config_attribute = "Config"
+    for module in (config_module, model_module, decoder_module, lateral_module):
+        setattr(module, config_attribute, VariantConfig)
+
+    model_attribute = "BiRefNet"
+    return cast(type[torch.nn.Module], getattr(model_module, model_attribute))
 
 
 def sha256_file(path: Path) -> str:
@@ -105,6 +108,33 @@ def sha256_file(path: Path) -> str:
             digest.update(chunk)
 
     return digest.hexdigest()
+
+
+def _wait_for_checkpoint(name: str, command: list[str]) -> None:
+    process = subprocess.Popen(command)
+    peak_rss = 0
+    while process.poll() is None:
+        available = _memory_field(PROC_ROOT / "meminfo", "MemAvailable:")
+        try:
+            peak_rss = max(
+                peak_rss,
+                _memory_field(PROC_ROOT / str(process.pid) / "status", "VmRSS:"),
+            )
+        except FileNotFoundError:
+            break
+        if available < MIN_AVAILABLE_MEMORY:
+            process.terminate()
+            process.wait(timeout=30)
+            raise SystemExit(
+                f"Checkpoint {name} stopped at the 1.5 GiB RAM floor; "
+                f"MemAvailable={available} bytes, "
+                f"peak process RSS={peak_rss} bytes"
+            )
+
+        time.sleep(5)
+
+    if process.returncode:
+        raise SystemExit(f"Checkpoint {name} process exited {process.returncode}")
 
 
 def compare_checkpoint(
@@ -118,25 +148,39 @@ def compare_checkpoint(
     """Load one checkpoint pair and compare its three fixed input masks."""
     checkpoint = CHECKPOINTS[name]
     reference_class = install_reference_config(vendor_repo, checkpoint.backbone)
-    reference = reference_class(bb_pretrained=False).eval().to("cuda")
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    reference = reference_class(bb_pretrained=False).eval().to(device)
     reference.load_state_dict(load_file(source_path, device="cpu"), strict=True)
-    package = (
-        BiRefNetModel.from_pretrained(converted_root / name, local_files_only=True)
-        .eval()
-        .to("cuda")
-    )
-    processor = BiRefNetImageProcessor(size=(1024, 1024))
-    comparisons: list[dict[str, JSONValue]] = []
+    processor = BiRefNetImageProcessor(size=checkpoint.image_size)
+    reference_masks: list[Float[torch.Tensor, "batch 1 height width"]] = []
 
+    # Keep one model resident at a time in CPU-only validation.
     with torch.inference_mode():
         for image_path in images:
             image = Image.open(image_path).convert("RGB")
             pixel_values = processor(images=image, return_tensors="pt")[
                 "pixel_values"
-            ].to("cuda")
-            reference_logits = reference(pixel_values)[-1]
+            ].to(device)
+            reference_masks.append(reference(pixel_values)[-1].sigmoid().cpu())
+
+    del reference
+    gc.collect()
+    torch.cuda.empty_cache()
+    package = (
+        BiRefNetModel.from_pretrained(converted_root / name, local_files_only=True)
+        .eval()
+        .to(device)
+    )
+    comparisons: list[dict[str, JSONValue]] = []
+
+    with torch.inference_mode():
+        for image_path, reference_mask in zip(images, reference_masks, strict=True):
+            image = Image.open(image_path).convert("RGB")
+            pixel_values = processor(images=image, return_tensors="pt")[
+                "pixel_values"
+            ].to(device)
             package_logits = package(pixel_values=pixel_values).logits
-            metrics = compare(reference_logits.sigmoid(), package_logits.sigmoid())
+            metrics = compare(reference_mask, package_logits.sigmoid().cpu())
             comparisons.append(
                 {
                     "image": image_path.name,
@@ -146,15 +190,12 @@ def compare_checkpoint(
             )
 
     result: dict[str, JSONValue] = {
-        "repository": checkpoint.repository,
         "revision": checkpoint.revision,
-        "backbone": checkpoint.backbone,
-        "image_size": list(checkpoint.image_size),
         "source_sha256": sha256_file(source_path),
         "comparisons": comparisons,
         "passed": all(bool(item["passed"]) for item in comparisons),
     }
-    del reference, package, processor
+    del package, processor, reference_masks
     gc.collect()
     torch.cuda.empty_cache()
     return result
@@ -183,14 +224,21 @@ def main() -> None:
         help="Three fixed 1024×1024 RGB images",
     )
     parser.add_argument("--output", type=Path, required=True, help="JSON result path")
+    parser.add_argument("--checkpoint", choices=CHECKPOINTS, help=argparse.SUPPRESS)
     args = parser.parse_args()
 
-    device = torch.device("cuda")
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
     sources = load_weight_sources()
     results: dict[str, dict[str, JSONValue]] = {}
-    for name, checkpoint in CHECKPOINTS.items():
+
+    checkpoint_dir = args.output.with_suffix(".checkpoints")
+    if not args.checkpoint:
+        checkpoint_dir.mkdir(parents=True, exist_ok=True)
+
+    for name in (args.checkpoint,) if args.checkpoint else CHECKPOINTS:
+        checkpoint = CHECKPOINTS[name]
         source = sources[name]
         source_path = Path(
             hf_hub_download(
@@ -203,6 +251,21 @@ def main() -> None:
         if sha256_file(source_path) != source["source-sha256"]:
             raise RuntimeError(f"Pinned source SHA-256 differs for {name}")
 
+        if not args.checkpoint:
+            checkpoint_output = checkpoint_dir / f"{name}.json"
+            command = [
+                sys.executable,
+                *sys.argv,
+                "--checkpoint",
+                name,
+                "--output",
+                str(checkpoint_output),
+            ]
+            _wait_for_checkpoint(name, command)
+
+            results[name] = json.loads(checkpoint_output.read_text())["results"][name]
+            continue
+
         results[name] = compare_checkpoint(
             name=name,
             vendor_repo=args.vendor_repo,
@@ -212,7 +275,7 @@ def main() -> None:
         )
 
     payload = {
-        "device": torch.cuda.get_device_name(device),
+        "device": device.type.upper(),
         "torch": torch.__version__,
         "criteria": {
             "sigmoid_mask_max_absolute_error": MAX_MASK_ERROR,
@@ -222,13 +285,18 @@ def main() -> None:
         "results": results,
         "passed": all(bool(result["passed"]) for result in results.values()),
     }
-    args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(payload, indent=2))
     if not payload["passed"]:
         raise SystemExit(
             "BiRefNet output parity did not meet the predeclared criterion"
         )
+
+
+def _memory_field(path: Path, field: str) -> int:
+    lines = path.read_text().splitlines()
+    value = next(line.split()[1] for line in lines if line.startswith(field))
+    return int(value) * 1024
 
 
 if __name__ == "__main__":

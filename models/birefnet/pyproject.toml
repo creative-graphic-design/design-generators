@@ -19,6 +19,7 @@ dependencies = [
 vendor = [
     "einops>=0.8",
     "kornia>=0.7",
+    "opencv-python-headless>=4.10",
 ]
 
 [tool.uv.sources]
@@ -44,112 +45,112 @@ smoke-test = "scripts/smoke_test.py"
 [[tool.design-generators.hub-publisher.weights.sources]]
 name = "BiRefNet"
 source-url = "https://huggingface.co/ZhengPeng7/BiRefNet/resolve/e2bf8e4460fc8fa32bba5ea4d94b3233d367b0e4/model.safetensors"
-source-sha256 = "eec2162eccfaab076d4f2d732a4fadf5f0b7ed97d49ec16ecc2c2f442a5752a8"
+source-sha256 = "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154"
 output-directory = "checkpoints/BiRefNet"
 output-files = ["README.md", "config.json", "model.safetensors", "preprocessor_config.json"]
 
 [[tool.design-generators.hub-publisher.weights.sources]]
 name = "BiRefNet_HR"
 source-url = "https://huggingface.co/ZhengPeng7/BiRefNet_HR/resolve/a7a562f6fd16021180f2f4348f4de003a2d3d1e1/model.safetensors"
-source-sha256 = "9bcd3e6b46e79c19fb3345f3981a721a1034e5e530120787896ab62a452cc3ed"
+source-sha256 = "9d678bafec0b0019fbb073b7fd02f05ede25dc4b15254f23b2fb0be333200c0d"
 output-directory = "checkpoints/BiRefNet_HR"
 output-files = ["README.md", "config.json", "model.safetensors", "preprocessor_config.json"]
 
 [[tool.design-generators.hub-publisher.weights.sources]]
 name = "BiRefNet-portrait"
 source-url = "https://huggingface.co/ZhengPeng7/BiRefNet-portrait/resolve/b6561965a70070d9143fd9e558f6ca3c481510db/model.safetensors"
-source-sha256 = "ba2a378901db643df25f64aec01bc10c76eaa78970148c5e34b417e5a3e04780"
+source-sha256 = "4a4eb3a5469b75f0cccaec6772c22fc30e6c12ed429c2c0ba71b43e3d8d97182"
 output-directory = "checkpoints/BiRefNet-portrait"
 output-files = ["README.md", "config.json", "model.safetensors", "preprocessor_config.json"]
 
 [[tool.design-generators.hub-publisher.weights.sources]]
 name = "BiRefNet-matting"
 source-url = "https://huggingface.co/ZhengPeng7/BiRefNet-matting/resolve/eccde0a8cbdce7ac5fecfeb06340fe7b949e85d9/model.safetensors"
-source-sha256 = "5485a50767fefdf8a698975b051316d6f1589d94da0a82ce7433af615b507f33"
+source-sha256 = "a9875de5b1e6c8eb5fdaa8c727a82927ce442cdc87ba3abee6a77e6fa46c25bb"
 output-directory = "checkpoints/BiRefNet-matting"
 output-files = ["README.md", "config.json", "model.safetensors", "preprocessor_config.json"]
 
 [[tool.design-generators.hub-publisher.weights.sources]]
 name = "BiRefNet_HR-matting"
 source-url = "https://huggingface.co/ZhengPeng7/BiRefNet_HR-matting/resolve/5d6b6f8adcb5b417c871b1d84ceaae9871355b7f/model.safetensors"
-source-sha256 = "99cba4ff97616fa0e1e9b9480da68bd298ae62b4ebdc90ee3a829a939b2a7c72"
+source-sha256 = "a5a4de698739ea5e0e8bbab28e1b293dde95092b87a442d566cbc585c53cef55"
 output-directory = "checkpoints/BiRefNet_HR-matting"
 output-files = ["README.md", "config.json", "model.safetensors", "preprocessor_config.json"]
 
 [[tool.design-generators.hub-publisher.weights.sources]]
 name = "BiRefNet_dynamic"
 source-url = "https://huggingface.co/ZhengPeng7/BiRefNet_dynamic/resolve/280306042f57b7a33854319da62fd86aaa89ec4c/model.safetensors"
-source-sha256 = "00eb769e9db11854a1fdc96461ea99810850ba45d9c21d9c8b677b61c7f5f0ea"
+source-sha256 = "e3d2e4884e51ff30f0cd630edc6b1e41b06b7f23a0a2a5169f7b7cb33a711c2d"
 output-directory = "checkpoints/BiRefNet_dynamic"
 output-files = ["README.md", "config.json", "model.safetensors", "preprocessor_config.json"]
 
 [[tool.design-generators.hub-publisher.weights.sources]]
 name = "BiRefNet_dynamic-matting"
 source-url = "https://huggingface.co/ZhengPeng7/BiRefNet_dynamic-matting/resolve/074df545be87034e74a96bf71566ecbbc4c15f0a/model.safetensors"
-source-sha256 = "4cb04f2626d915bf93aac4deb29ad55ee178932a55b101ec400bd958609ad468"
+source-sha256 = "ae177d331c79dcb849ef5b8aea39cea6effd6ca0df36b5a41431658f990e9ee7"
 output-directory = "checkpoints/BiRefNet_dynamic-matting"
 output-files = ["README.md", "config.json", "model.safetensors", "preprocessor_config.json"]
 
 [[tool.design-generators.hub-publisher.weights.sources]]
 name = "BiRefNet_lite"
 source-url = "https://huggingface.co/ZhengPeng7/BiRefNet_lite/resolve/aa62cd87eafb9cc43056d08ef3615a14628b831d/model.safetensors"
-source-sha256 = "fe2e4c6fff0f0f20736290471c5ebf195812aa590a18d29d785a641add84cf90"
+source-sha256 = "4417d89795250e698c3cb0ae8df15743810065f646f48a694fdfa7ca052d0815"
 output-directory = "checkpoints/BiRefNet_lite"
 output-files = ["README.md", "config.json", "model.safetensors", "preprocessor_config.json"]
 
 [[tool.design-generators.hub-publisher.weights.sources]]
 name = "BiRefNet_lite-2K"
 source-url = "https://huggingface.co/ZhengPeng7/BiRefNet_lite-2K/resolve/3f789d2ba403e2ee59ce08ee9250d4c1c590b418/model.safetensors"
-source-sha256 = "a1b0ad7021577ef4831f0bffbc3f055caf84e7fe14e52264cb83e837ef0565b6"
+source-sha256 = "aa2e4a5af5eb3904694feb40f2b39ec5dd7cd9110906590cfeb982f09a46021d"
 output-directory = "checkpoints/BiRefNet_lite-2K"
 output-files = ["README.md", "config.json", "model.safetensors", "preprocessor_config.json"]
 
 [[tool.design-generators.hub-publisher.weights.sources]]
 name = "BiRefNet_lite-matting"
 source-url = "https://huggingface.co/ZhengPeng7/BiRefNet_lite-matting/resolve/99c33412e3f58e1f33187abdc8c435c645243690/model.safetensors"
-source-sha256 = "26272d6a577df520697b07371d7f7ad4e48557fa39b5245d5c048896764ccc99"
+source-sha256 = "ce8bcfc045e336322c0424a5863dcfb7e9ce8fed0a5fd4d1b2b20adf12d97243"
 output-directory = "checkpoints/BiRefNet_lite-matting"
 output-files = ["README.md", "config.json", "model.safetensors", "preprocessor_config.json"]
 
 [[tool.design-generators.hub-publisher.weights.sources]]
 name = "BiRefNet-HRSOD"
 source-url = "https://huggingface.co/ZhengPeng7/BiRefNet-HRSOD/resolve/8a0b1035861383b8a63a622a89a015419194e68d/model.safetensors"
-source-sha256 = "a69e642af4d0bce65e5faf824c956eb5bd9389c2f14288cf0e049b358dc785ab"
+source-sha256 = "dcc61b9f2074f5d4cb36c022c060543359047811cab426aa6dfa8a48f5034b8c"
 output-directory = "checkpoints/BiRefNet-HRSOD"
 output-files = ["README.md", "config.json", "model.safetensors", "preprocessor_config.json"]
 
 [[tool.design-generators.hub-publisher.weights.sources]]
 name = "BiRefNet-DIS5K"
 source-url = "https://huggingface.co/ZhengPeng7/BiRefNet-DIS5K/resolve/343602b3219a0e905a86c5012935d5a4a0882390/model.safetensors"
-source-sha256 = "b62238d0d0fb5b3e6d62d3d8f4b6a5de170164a150d13f99811daa9d747b77f4"
+source-sha256 = "6641691e0484f458e1f72ec15ecf2856c07de1bd9500a05895ba57f9b9da7bee"
 output-directory = "checkpoints/BiRefNet-DIS5K"
 output-files = ["README.md", "config.json", "model.safetensors", "preprocessor_config.json"]
 
 [[tool.design-generators.hub-publisher.weights.sources]]
 name = "BiRefNet-COD"
 source-url = "https://huggingface.co/ZhengPeng7/BiRefNet-COD/resolve/6aa747035f7b70caa1c66cd5c128d6e9c654ddd0/model.safetensors"
-source-sha256 = "e3fbf228361d981e8ecde55505426e45f0ce77ab69d3133d4afd1dac3d06457f"
+source-sha256 = "6c321deba6f15147f325566d0470e75e7258bf481f5e0b6c667659530d40019e"
 output-directory = "checkpoints/BiRefNet-COD"
 output-files = ["README.md", "config.json", "model.safetensors", "preprocessor_config.json"]
 
 [[tool.design-generators.hub-publisher.weights.sources]]
 name = "BiRefNet-legacy"
 source-url = "https://huggingface.co/ZhengPeng7/BiRefNet-legacy/resolve/39bdbfc112efe2b2da0da75522fb3d5c51993f3a/model.safetensors"
-source-sha256 = "65125c650f51f3e7a2339f2a6e77d4fcc649ebe8a222660651f9fe735cdc8547"
+source-sha256 = "40e4ef76d28bc11380c7833fb2a834c327a90fae698797fca3c2afbf9d9a42cc"
 output-directory = "checkpoints/BiRefNet-legacy"
 output-files = ["README.md", "config.json", "model.safetensors", "preprocessor_config.json"]
 
 [[tool.design-generators.hub-publisher.weights.sources]]
 name = "BiRefNet-DIS5K-TR_TEs"
 source-url = "https://huggingface.co/ZhengPeng7/BiRefNet-DIS5K-TR_TEs/resolve/487f440314ea7ab8ea7d184861953a4010b55587/model.safetensors"
-source-sha256 = "68c5df2b952eb3de82b548431ecd0bd580e757f7a87f198b503b45d9df68f006"
+source-sha256 = "27bdb96351f57acb5c49b737c2f5d33ed25505b3919d09c7203a712ced5ecfd9"
 output-directory = "checkpoints/BiRefNet-DIS5K-TR_TEs"
 output-files = ["README.md", "config.json", "model.safetensors", "preprocessor_config.json"]
 
 [[tool.design-generators.hub-publisher.weights.sources]]
 name = "BiRefNet_512x512"
 source-url = "https://huggingface.co/ZhengPeng7/BiRefNet_512x512/resolve/678c37f9158280a2b3000b566ecd12bfbfd1a09c/model.safetensors"
-source-sha256 = "4865fc6fb5281fa8a7a621b2da73d3a4095d7d8b637aa011e40a89f71607ea09"
+source-sha256 = "d94ae0eefb2d2020192001e984ecd6b367478118257a3132e6a484bbf18b0f41"
 output-directory = "checkpoints/BiRefNet_512x512"
 output-files = ["README.md", "config.json", "model.safetensors", "preprocessor_config.json"]
 

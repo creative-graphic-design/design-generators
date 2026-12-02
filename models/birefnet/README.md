@@ -90,11 +90,7 @@ print(mask.shape)
 
 ### Downstream Use
 
-The predicted mask can support image cutout and downstream design workflows after visual review.
-
-```text
-torch.Size([1, 1024, 1024])
-```
+Use the predicted mask for image cutout and downstream design workflows after visual review.
 
 ### Out-of-Scope Use
 

@@ -1175,6 +1175,8 @@ dependencies = [
 vendor = [
     { name = "einops" },
     { name = "kornia" },
+    { name = "opencv-python-headless", version = "4.11.0.86", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-10-canvas-vae-convert' or extra == 'extra-10-canvas-vae-vendor' or extra == 'extra-7-flex-dm-convert' or extra == 'extra-7-flex-dm-vendor-tf' or extra == 'extra-9-pixel-vae-vendor' or (extra == 'extra-6-basnet-vendor' and extra == 'extra-8-housegan-vendor') or (extra == 'extra-8-housegan-vendor' and extra == 'extra-9-smarttext-vendor')" },
+    { name = "opencv-python-headless", version = "5.0.0.93", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-6-laygen-agents' or extra == 'project-10-layout-gpt' or extra == 'project-14-layoutprompter' or extra == 'project-7-postero' or (extra == 'extra-10-canvas-vae-convert' and extra == 'extra-10-canvas-vae-vendor') or (extra == 'extra-10-canvas-vae-vendor' and extra == 'extra-8-housegan-vendor') or (extra == 'extra-10-canvas-vae-vendor' and extra == 'extra-9-pixel-vae-vendor') or (extra == 'extra-6-basnet-vendor' and extra == 'extra-8-housegan-vendor') or (extra == 'extra-7-flex-dm-vendor-tf' and extra == 'extra-8-housegan-vendor') or (extra == 'extra-7-flex-dm-vendor-tf' and extra == 'extra-9-pixel-vae-vendor') or (extra == 'extra-8-housegan-vendor' and extra == 'extra-9-smarttext-vendor') or (extra != 'extra-10-canvas-vae-convert' and extra != 'extra-10-canvas-vae-vendor' and extra != 'extra-7-flex-dm-convert' and extra != 'extra-7-flex-dm-vendor-tf' and extra != 'extra-9-pixel-vae-vendor')" },
 ]
 
 [package.metadata]
@@ -1184,6 +1186,7 @@ requires-dist = [
     { name = "kornia", marker = "extra == 'vendor'", specifier = ">=0.7" },
     { name = "laygen", editable = "lib/laygen" },
     { name = "numpy", specifier = ">=1.24" },
+    { name = "opencv-python-headless", marker = "extra == 'vendor'", specifier = ">=4.10" },
     { name = "pillow", specifier = ">=10" },
     { name = "safetensors", specifier = ">=0.4" },
     { name = "timm", specifier = ">=1.0.27" },

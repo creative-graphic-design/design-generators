@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import cast
 
 import torch
 import torch.nn.functional as F
@@ -29,7 +30,7 @@ class DeformableConv2d(nn.Module):
     def __init__(self, channels: int, output_channels: int, kernel_size: int) -> None:
         """Initialize offset, modulation, and learned convolution layers."""
         super().__init__()
-        padding = kernel_size // 2
+        padding = (kernel_size // 2, kernel_size // 2)
         self.offset_conv = nn.Conv2d(
             channels, 2 * kernel_size**2, kernel_size, padding=padding
         )
@@ -40,9 +41,9 @@ class DeformableConv2d(nn.Module):
             channels, output_channels, kernel_size, padding=padding, bias=False
         )
         nn.init.zeros_(self.offset_conv.weight)
-        nn.init.zeros_(self.offset_conv.bias)
+        nn.init.zeros_(cast(torch.Tensor, self.offset_conv.bias))
         nn.init.zeros_(self.modulator_conv.weight)
-        nn.init.zeros_(self.modulator_conv.bias)
+        nn.init.zeros_(cast(torch.Tensor, self.modulator_conv.bias))
 
     def forward(
         self, value: Float[torch.Tensor, "batch channels height width"]
@@ -54,7 +55,7 @@ class DeformableConv2d(nn.Module):
             value,
             offsets,
             self.regular_conv.weight,
-            padding=self.regular_conv.padding,
+            padding=cast(tuple[int, int], self.regular_conv.padding),
             mask=modulation,
         )
 
@@ -280,6 +281,14 @@ class BiRefNetDecoder(nn.Module):
                 dim=1,
             )
         )
+        # Gate each decoder feature as the reference does before the next merge.
+        p4 = (
+            p4
+            * cast(nn.Sequential, self.gdt_convs_attn_4)(
+                cast(nn.Sequential, self.gdt_convs_4)(p4)
+            ).sigmoid()
+        )
+
         p3_input = F.interpolate(
             p4, size=x3.shape[-2:], mode="bilinear", align_corners=True
         ) + self.lateral_block4(x3)
@@ -299,6 +308,13 @@ class BiRefNetDecoder(nn.Module):
                 dim=1,
             )
         )
+        p3 = (
+            p3
+            * cast(nn.Sequential, self.gdt_convs_attn_3)(
+                cast(nn.Sequential, self.gdt_convs_3)(p3)
+            ).sigmoid()
+        )
+
         p2_input = F.interpolate(
             p3, size=x2.shape[-2:], mode="bilinear", align_corners=True
         ) + self.lateral_block3(x2)
@@ -318,6 +334,13 @@ class BiRefNetDecoder(nn.Module):
                 dim=1,
             )
         )
+        p2 = (
+            p2
+            * cast(nn.Sequential, self.gdt_convs_attn_2)(
+                cast(nn.Sequential, self.gdt_convs_2)(p2)
+            ).sigmoid()
+        )
+
         p1_input = F.interpolate(
             p2, size=x1.shape[-2:], mode="bilinear", align_corners=True
         ) + self.lateral_block2(x1)

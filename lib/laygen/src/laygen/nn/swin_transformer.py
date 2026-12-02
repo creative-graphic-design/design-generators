@@ -5,12 +5,15 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from types import MethodType
-from typing import Literal
+from typing import TYPE_CHECKING, Literal, cast
 
 import torch
 import torch.nn.functional as F
 from jaxtyping import Float, Shaped
 from torch import nn
+
+if TYPE_CHECKING:
+    from timm.models.swin_transformer import SwinTransformer, SwinTransformerBlock
 
 SwinArchitecture = Literal[
     "swin_large_patch4_window12_384",
@@ -48,14 +51,10 @@ def _reference_order_attention(
     *,
     mask_value: float,
 ) -> Float[torch.Tensor, "batch height width channels"]:
-    # Timm shifts before padding and reverses that order after attention by cropping before
-    # undoing the shift; the reference pads first, then shifts, and undoes the shift before
-    # cropping. At 1024 input pixels, the 256/128/64/32 stage grids are not divisible by
-    # a 12-pixel window, so these orders assign different cells to boundary windows and
-    # cause large feature drift. Build the mask from the padded shifted grid, and make its
-    # prohibited-position value configurable because BiRefNet uses -inf while MVANet uses -100.
+    # Match reference pad/shift/crop order to align non-divisible boundary windows and masks.
     from timm.models.swin_transformer import window_partition, window_reverse
 
+    block = cast("SwinTransformerBlock", block)
     _batch, height, width, channels = value.shape
     window_h, window_w = block.window_size
     pad_h = (window_h - height % window_h) % window_h
@@ -103,14 +102,23 @@ class TimmSwinBackbone(nn.Module):
             raise ImportError("TimmSwinBackbone requires the timm package") from exc
 
         self.mask_value = mask_value
-        self.model = timm.create_model(
-            architecture,
-            pretrained=False,
-            num_classes=0,
-            global_pool="",
-            img_size=image_size,
-            strict_img_size=False,
+        self._attention_buffers_initialized = False
+        self.model = cast(
+            "SwinTransformer",
+            timm.create_model(
+                architecture,
+                pretrained=False,
+                num_classes=0,
+                global_pool="",
+                img_size=image_size,
+                strict_img_size=False,
+            ),
         )
+        # Source uses SDPA; timm defaults fused_attn=False on CPU, so force the same path.
+        for block in self.model.modules():
+            if hasattr(block, "attn"):
+                vars(cast("SwinTransformerBlock", block).attn)["fused_attn"] = True
+
         dimensions = self.model.num_features
         channels = (dimensions // 8, dimensions // 4, dimensions // 2)
         for index, channel in enumerate(channels):
@@ -118,7 +126,8 @@ class TimmSwinBackbone(nn.Module):
 
         for block in self.model.modules():
             if hasattr(block, "shift_size") and hasattr(block, "get_attn_mask"):
-                block._attn = MethodType(
+                block = cast("SwinTransformerBlock", block)
+                vars(block)["_attn"] = MethodType(
                     lambda current, feature: _reference_order_attention(
                         current, feature, mask_value=self.mask_value
                     ),
@@ -133,6 +142,14 @@ class TimmSwinBackbone(nn.Module):
     ]:
         """Return patch embedding tokens and normalized stage feature maps."""
         model = self.model
+        if not self._attention_buffers_initialized:
+            # Transformers may skip initialization of timm's non-persistent indices.
+            for block in model.modules():
+                if hasattr(block, "attn"):
+                    cast("SwinTransformerBlock", block).attn._init_buffers()
+
+            self._attention_buffers_initialized = True
+
         patch = model.patch_embed(pixel_values)
         patch_tokens = patch.reshape(patch.shape[0], -1, patch.shape[-1])
         outputs = model.forward_intermediates(
@@ -149,6 +166,6 @@ class TimmSwinBackbone(nn.Module):
             else model.norm(feature.permute(0, 2, 3, 1))
             .permute(0, 3, 1, 2)
             .contiguous()
-            for index, feature in enumerate(outputs)
+            for index, feature in enumerate(cast(list[torch.Tensor], outputs))
         )
         return patch_tokens, stages
