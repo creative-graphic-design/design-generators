@@ -590,7 +590,7 @@ def _compare_training_masks(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", choices=("crello", "rico"), required=True)
-    parser.add_argument("--seed", type=int, choices=(0, 1, 2), required=True)
+    parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--batches", type=int, default=1500)
     parser.add_argument(
         "--asset-dir", default=os.environ.get("FLEX_DM_ORIGINAL_ASSET_DIR")
@@ -599,6 +599,8 @@ def main() -> None:
     parser.add_argument("--phase", choices=("capture", "compare"))
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
+    if args.seed < 0:
+        parser.error("--seed must be a non-negative integer")
     if args.dry_run:
         provenance = _worktree_provenance(dry_run=True)
         args.output_dir.mkdir(parents=True, exist_ok=True)
