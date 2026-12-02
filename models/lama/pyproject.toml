@@ -28,6 +28,29 @@ task = "image-to-image-generation"
 conditions = ["layers"]
 datasets = []
 
+[tool.design-generators.hub-publisher]
+repo-id = "creative-graphic-design/lama"
+archive-url-count = 0
+
+[tool.design-generators.hub-publisher.files]
+"README.md" = "README.md"
+"pipeline.py" = { content = "from lama import LamaPipeline\n" }
+"configuration_lama.py" = "src/lama/configuration_lama.py"
+"image_processing_lama.py" = "src/lama/image_processing_lama.py"
+"modeling_lama.py" = "src/lama/modeling_lama.py"
+
+[tool.design-generators.hub-publisher.weights]
+source-url = "https://huggingface.co/smartywu/big-lama/resolve/05cb2be7f8dbe6ca7c6e78f4fc827a4b2baaa4a9/models/best.ckpt"
+source-sha256 = "fccb7adffd53ec0974ee5503c3731c2c2f1e7e07856fd9228cdcc0b46fd5d423"
+converter = "scripts/convert_hub_checkpoint.py"
+output-files = [
+    "config.json",
+    "conversion_report.json",
+    "model.safetensors",
+    "preprocessor_config.json",
+]
+smoke-test = "scripts/smoke_test_hub_artifact.py"
+
 [tool.pytest.ini_options]
 addopts = ["--cov=lama", "--cov-report=term-missing", "--cov-fail-under=90"]
 markers = [

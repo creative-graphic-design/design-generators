@@ -225,6 +225,7 @@ PAPER_LINKS = {
 }
 HUB_LINKS = {
     "coarse-to-fine": "https://huggingface.co/creative-graphic-design/coarse-to-fine-rico25",
+    "lama": "https://huggingface.co/creative-graphic-design/lama",
     "lace": "https://huggingface.co/creative-graphic-design/lace-publaynet",
     "layousyn": "https://huggingface.co/creative-graphic-design/layousyn-grit",
     "layout-corrector": "https://huggingface.co/creative-graphic-design/layout-corrector-rico25",

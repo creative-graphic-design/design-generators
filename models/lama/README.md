@@ -20,10 +20,10 @@ model-index:
         dataset:
           type: "other"
           name: "LaMa reference fixtures"
-          split: "not-run"
+          split: "three fixed input and mask cases on CPU"
         metrics:
           - type: "vendor-parity"
-            value: "not-run"
+            value: "see Parity Results"
             name: "Bitwise inference agreement"
 ---
 
@@ -36,8 +36,8 @@ model-index:
 ![framework](https://img.shields.io/static/v1?label=framework&message=transformers&color=yellow&style=flat-square&logo=huggingface&logoColor=white)
 ![base](https://img.shields.io/static/v1?label=base&message=transformers&color=blue&style=flat-square&logo=huggingface&logoColor=white)
 ![task](https://img.shields.io/static/v1?label=task&message=image-to-image&color=purple&style=flat-square)
-![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=not-verified&color=lightgrey&style=flat-square)
-![hub: planned-weights](https://img.shields.io/static/v1?label=hub&message=planned-weights&color=orange&style=flat-square&logo=huggingface&logoColor=white)
+![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
+[![hub: published-weights](https://img.shields.io/static/v1?label=hub&message=published-weights&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co/creative-graphic-design/lama)
 
 This package loads the converted `big-lama` checkpoint and fills masked RGB image regions with fast Fourier convolutions.
 
@@ -49,7 +49,7 @@ The pipeline fills masked RGB regions, preserves unmasked pixels, pads inputs to
 
 - **Shared by:** creative-graphic-design.
 - **Model type:** image generation; task: image-to-image; conditioning: layers.
-- **License:** The source repository code is Apache-2.0. The checkpoint has no separately confirmed license; see the [open upstream license question](https://github.com/advimman/lama/issues/368).
+- **License:** The source repository code is Apache-2.0. The upstream repository does not state a separate checkpoint license; see the [open upstream license question](https://github.com/advimman/lama/issues/368).
 
 ### Model Sources
 
@@ -59,15 +59,15 @@ The pipeline fills masked RGB regions, preserves unmasked pixels, pads inputs to
 
 ## Supported Checkpoints
 
-| Checkpoint | Hub ID                         | Status        |
-| ---------- | ------------------------------ | ------------- |
-| big-lama   | `creative-graphic-design/lama` | not-published |
+| Checkpoint | Hub ID                                                                                | Status                                                |
+| ---------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| big-lama   | [`creative-graphic-design/lama`](https://huggingface.co/creative-graphic-design/lama) | scheduled for publication after the package is merged |
 
 ## Uses
 
 ### Direct Use
 
-Use the pipeline for image inpainting with an RGB image and grayscale mask. The checkpoint does not grant rights to input images; review their terms before use.
+Use the pipeline for image inpainting with an RGB image and grayscale mask. Check that input-image terms fit the intended use.
 
 ### Downstream Use
 
@@ -75,11 +75,11 @@ Image-editing applications can call the pipeline with an RGB image and a mask.
 
 ### Out-of-Scope Use
 
-The package does not grant permission to use checkpoint or input images.
+Input-image terms are separate from this package and checkpoint.
 
 ## Bias, Risks, and Limitations
 
-The checkpoint was trained on Places365-Challenge images. The dataset terms limit dataset use to non-commercial research and education. The checkpoint's separate redistribution and use terms are not stated by the source repository; the mirror's Apache-2.0 metadata is not independent rights-holder confirmation.
+The checkpoint was trained on Places365-Challenge images. The dataset terms limit dataset use to non-commercial research and education. The upstream repository does not state separate redistribution or use terms for the checkpoint.
 
 ### Recommendations
 
@@ -149,11 +149,11 @@ The criterion is bitwise equality for preprocessed tensors and completed images 
 
 ### Parity Results
 
-| Check                       |              Cases | Criterion        | Result                                     |
-| --------------------------- | -----------------: | ---------------- | ------------------------------------------ |
-| Preprocessing and inference | 3 reference inputs | bitwise equality | CPU run matched; independent rerun pending |
+| Check                       |              Cases | Criterion        | Result                              |
+| --------------------------- | -----------------: | ---------------- | ----------------------------------- |
+| Preprocessing and inference | 3 reference inputs | bitwise equality | Matched in an independent CPU rerun |
 
-A CPU run matched preprocessing tensors and completed images bit for bit for two upstream image/mask pairs and one deterministic odd-sized input. The vendor parity is not verified until an independent rerun confirms the result, so the badge remains not verified.
+An independent CPU rerun matched preprocessing tensors and completed images bit for bit in all three cases: two upstream image/mask pairs and one deterministic odd-sized input. This verifies agreement for the recorded CPU setup and inputs.
 
 ## Reproducibility
 

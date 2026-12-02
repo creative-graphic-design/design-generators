@@ -20,14 +20,28 @@ def test_pipeline_round_trip_and_preserves_unmasked_pixels(tmp_path):
     torch.testing.assert_close(result.images, torch.full((3, 9, 13), 127 / 255))
 
 
-def test_pipeline_fills_masked_pixel_from_model_prediction():
-    model = LamaModel(LamaConfig(ngf=8, n_downsampling=1, n_blocks=0)).eval()
+def test_pipeline_sets_eval_and_fills_masked_pixels_from_model_prediction():
+    model = LamaModel(LamaConfig(ngf=8, n_downsampling=1, n_blocks=0))
+    assert model.training
     pipeline = LamaPipeline(model, LamaImageProcessor())
+    assert not model.training
     image = Image.fromarray(np.zeros((8, 8, 3), dtype=np.uint8))
-    mask_array = np.full((8, 8), 255, dtype=np.uint8)
-    mask = Image.fromarray(mask_array)
+    mask = Image.fromarray(np.full((8, 8), 255, dtype=np.uint8))
+    batch = pipeline.image_processor.preprocess(image, mask)
+
+    with torch.inference_mode():
+        prediction = model(
+            torch.cat(
+                (
+                    batch["pixel_values"] * (1 - batch["mask"]),
+                    batch["mask"],
+                ),
+                dim=1,
+            )
+        ).predicted_image
 
     result = pipeline(image, mask)
 
     assert result.images is not None
-    assert bool(torch.all((result.images >= 0) & (result.images <= 1)))
+    assert prediction is not None
+    torch.testing.assert_close(result.images, prediction[0])

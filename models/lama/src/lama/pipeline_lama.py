@@ -29,6 +29,7 @@ class LamaPipeline:
         """Initialize the model and its image processor."""
         self.model = model
         self.image_processor = image_processor
+        self.model.eval()
 
     @classmethod
     def from_pretrained(
