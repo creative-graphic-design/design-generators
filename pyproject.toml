@@ -44,6 +44,11 @@ docs = [
     "mkdocstrings[python]>=0.31.0",
     "zensical>=0.0.50,<0.1",
 ]
+lama-publisher = [
+    "omegaconf>=2.3",
+    "pytorch-lightning>=1.2.9",
+    "pyyaml>=6",
+]
 
 [tool.uv]
 exclude-newer = "7 days"
@@ -195,6 +200,7 @@ members = ["lib/*", "models/*", "tools/*"]
 [tool.uv.sources]
 devharness = { workspace = true }
 basnet = { workspace = true }
+lama = { workspace = true }
 canvas-vae = { workspace = true }
 coarse-to-fine = { workspace = true }
 cgb-dm = { workspace = true }

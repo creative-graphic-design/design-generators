@@ -128,6 +128,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     {
                         "package": publisher.package,
                         "directory": publisher.directory.as_posix(),
+                        "prepare_group": publisher.prepare_group or "",
                     }
                     for publisher in publishers
                 ]

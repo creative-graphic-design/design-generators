@@ -164,7 +164,6 @@ def prepare_weight_files(
                 or not final_url.netloc
                 or final_url.username
                 or final_url.password
-                or final_url.query
                 or final_url.fragment
             ):
                 raise RuntimeError(

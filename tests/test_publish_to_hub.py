@@ -1,9 +1,10 @@
 import hashlib
+import sys
 from io import BytesIO
 from pathlib import Path
-import sys
-from types import SimpleNamespace
 from runpy import run_path
+from types import SimpleNamespace
+from urllib.parse import urlunsplit
 
 import pytest
 
@@ -15,7 +16,15 @@ REVISION = "a" * 40
 
 class FakeResponse(BytesIO):
     def geturl(self) -> str:
-        return "https://example.com/checkpoint.pt"
+        return urlunsplit(
+            (
+                "https",
+                "cdn.example.com",
+                "/checkpoint.pt",
+                "signature=download-token",
+                "",
+            )
+        )
 
 
 @pytest.mark.parametrize(
@@ -59,7 +68,7 @@ def test_existing_files_ignore_only_generated_archive_revision_changes() -> None
         publisher.files_match_published_revision(
             {"README.md"},
             {"README.md": expected},
-            lambda _: readme,
+            lambda _, readme=readme: readme,
             template,
         )
         for readme in (published, published.replace(b"c" * 40, b"d" * 40))

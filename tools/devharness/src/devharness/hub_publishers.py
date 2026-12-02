@@ -27,6 +27,7 @@ class HubPublisher:
     package: str
     directory: Path
     publishes_weights: bool = False
+    prepare_group: str | None = None
 
 
 def discover_publishers(repository_root: Path) -> list[HubPublisher]:
@@ -61,11 +62,26 @@ def discover_publishers(repository_root: Path) -> list[HubPublisher]:
         if not isinstance(package_name, str):
             raise TypeError(f"{pyproject_path} must define project.name")
 
+        prepare_group = publisher_config.get("prepare-group")
+        if prepare_group is not None:
+            root_project = tomllib.loads(
+                (repository_root / "pyproject.toml").read_text(encoding="utf-8")
+            )
+            dependency_groups = root_project.get("dependency-groups", {})
+            if (
+                not isinstance(prepare_group, str)
+                or prepare_group not in dependency_groups
+            ):
+                raise ValueError(
+                    f"{pyproject_path} prepare-group must name a declared root dependency group"
+                )
+
         publishers.append(
             HubPublisher(
                 package=package_name,
                 directory=Path("models") / package_directory.name,
                 publishes_weights="weights" in publisher_config,
+                prepare_group=prepare_group,
             )
         )
 

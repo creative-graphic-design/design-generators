@@ -1,0 +1,60 @@
+[project]
+name = "lama"
+version = "0.1.0"
+description = "Transformers-style LaMa image inpainting model."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "huggingface-hub>=0.24",
+    "jaxtyping>=0.3",
+    "numpy>=1.24",
+    "pillow>=10",
+    "torch>=2.1",
+    "transformers[torch,vision]>=5.0.0",
+]
+
+[project.optional-dependencies]
+vendor = [
+    "kornia>=0.5.0",
+    "omegaconf>=2.3",
+    "opencv-python-headless>=4.8",
+    "pytorch-lightning>=1.2.9",
+    "pyyaml>=6",
+]
+
+[tool.design-generators]
+framework = "transformers"
+task = "image-to-image-generation"
+conditions = ["layers"]
+datasets = []
+
+[tool.design-generators.hub-publisher]
+repo-id = "creative-graphic-design/lama"
+archive-url-count = 0
+prepare-group = "lama-publisher"
+
+[tool.design-generators.hub-publisher.files]
+"README.md" = "README.md"
+"pipeline.py" = { content = "from lama import LamaPipeline\n" }
+"configuration_lama.py" = "src/lama/configuration_lama.py"
+"image_processing_lama.py" = "src/lama/image_processing_lama.py"
+"modeling_lama.py" = "src/lama/modeling_lama.py"
+
+[tool.design-generators.hub-publisher.weights]
+source-url = "https://huggingface.co/smartywu/big-lama/resolve/05cb2be7f8dbe6ca7c6e78f4fc827a4b2baaa4a9/big-lama.zip"
+source-sha256 = "f1b358ca24093b93a106183b98a3dea6e8ed09f3b43ea7251eb2c81e7b4575f6"
+converter = "scripts/convert_hub_checkpoint.py"
+output-files = [
+    "config.json",
+    "conversion_report.json",
+    "model.safetensors",
+    "preprocessor_config.json",
+]
+smoke-test = "scripts/smoke_test_hub_artifact.py"
+
+[tool.pytest.ini_options]
+addopts = ["--cov=lama", "--cov-report=term-missing", "--cov-fail-under=90"]
+markers = [
+    "vendor_parity: requires the big-lama checkpoint and original reference assets",
+    "integration: requires external assets or heavyweight runtime setup",
+]
