@@ -634,6 +634,111 @@ def stage_original_checkpoint(vendor_output: Path) -> dict[str, JSONValue]:
     }
 
 
+def select_package_checkpoint(checkpoint_directory: Path) -> Path:
+    import torch
+
+    snapshots = sorted(checkpoint_directory.glob("epoch-*.ckpt"))
+    if not snapshots:
+        raise RuntimeError("package best-val-loss checkpoint is unavailable")
+    payload = torch.load(snapshots[-1], map_location="cpu", weights_only=False)
+    callbacks = (payload.get("callbacks") or {}) if isinstance(payload, dict) else {}
+    best_paths = {
+        state["best_model_path"]
+        for state in callbacks.values()
+        if isinstance(state, dict)
+        and isinstance(state.get("best_model_path"), str)
+        and state["best_model_path"]
+    }
+    if len(best_paths) != 1:
+        raise RuntimeError("package best-val-loss checkpoint is unavailable")
+
+    source = (checkpoint_directory / next(iter(best_paths))).resolve()
+    if source.parent != checkpoint_directory.resolve() or not source.is_file():
+        raise RuntimeError("selected package checkpoint is unavailable")
+    return source
+
+
+def vendor_model_state_names(family: str) -> set[str]:
+    import importlib.util
+
+    from layoutformerpp.training import get_training_recipe
+
+    recipe = get_training_recipe(f"publaynet_{family}")
+    path = VENDOR_SOURCE / "model" / "layout_transformer" / "model.py"
+    spec = importlib.util.spec_from_file_location("layoutformerpp_vendor_model", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("vendor model state names are unavailable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    # Match the vendor constructor's argument order and recipe dimensions.
+    model = module.LayoutTransformer(
+        recipe.vocab_size,
+        recipe.max_position_embeddings,
+        0,
+        2,
+        1,
+        recipe.d_model,
+        recipe.attention_heads,
+        recipe.num_layers,
+        recipe.dropout,
+    )
+    return set(model.state_dict())
+
+
+def stage_package_checkpoint(
+    source: Path,
+    vendor_output: Path,
+    vendor_parameter_names: set[str],
+) -> dict[str, JSONValue]:
+    import torch
+
+    payload = torch.load(source, map_location="cpu", weights_only=False)
+    state_dict = payload.get("state_dict") if isinstance(payload, dict) else None
+    if not isinstance(state_dict, Mapping) or not state_dict:
+        raise RuntimeError("package Lightning state_dict is unavailable or empty")
+    if any(
+        not isinstance(name, str) or not name.startswith("model.")
+        for name in state_dict
+    ):
+        raise RuntimeError("package checkpoint has keys outside model.*")
+
+    vendor_state = {
+        name.removeprefix("model."): value for name, value in state_dict.items()
+    }
+    if set(vendor_state) != vendor_parameter_names:
+        raise RuntimeError(
+            "package checkpoint parameter names differ from vendor model"
+        )
+    if any(not isinstance(value, torch.Tensor) for value in vendor_state.values()):
+        raise RuntimeError("package checkpoint state_dict contains non-tensors")
+
+    vendor_output.mkdir(parents=True, exist_ok=True)
+    staged = vendor_output / "s5_checkpoint.pth.tar"
+    torch.save(vendor_state, staged)
+    return {
+        "source": source.name,
+        "staged_as": staged.name,
+        "source_sha256": sha256(source),
+        "output_sha256": sha256(staged),
+    }
+
+
+def stage_package_track(
+    track_directory: Path,
+    family: str,
+    manifest: dict[str, JSONValue],
+    secrets: tuple[str, ...] = (),
+) -> None:
+    manifest["selected_checkpoint"] = stage_package_checkpoint(
+        select_package_checkpoint(
+            track_directory / "lightning" / "package-checkpoints"
+        ),
+        track_directory / "vendor-output",
+        vendor_model_state_names(family),
+    )
+    write_manifest(track_directory / "launch_manifest.json", manifest, secrets)
+
+
 def vendor_training_schedule(family: str) -> tuple[int, int]:
     script = VENDOR_SOURCE / "scripts" / VENDOR_SCRIPTS[family]
     tokens = shlex.split(
@@ -1157,6 +1262,9 @@ def launch(
                     )
                     return exit_code
                 phase = "checkpoint_selection" if arm == "original" else "training"
+            if arm == "package":
+                phase = "checkpoint_selection"
+                stage_package_track(track_directory, family, manifest, secrets)
             manifest["status"] = "complete"
             manifest["exit_code"] = 0
             write_manifest(manifest_path, manifest, secrets)
@@ -1185,6 +1293,13 @@ def launch(
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    values = argv if argv is not None else sys.argv[1:]
+    if values[:1] == ["stage-package"]:
+        parser = argparse.ArgumentParser()
+        parser.add_argument("command")
+        parser.add_argument("track_directory", type=Path)
+        return parser.parse_args(values)
+
     parser = argparse.ArgumentParser()
     parser.add_argument("campaign_rel")
     parser.add_argument("family", choices=tuple(FAMILIES))
@@ -1208,6 +1323,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     try:
+        if getattr(args, "command", None) == "stage-package":
+            manifest_path = args.track_directory / "launch_manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if (
+                not isinstance(manifest, dict)
+                or manifest.get("status") != "complete"
+                or manifest.get("arm") != "package"
+                or not isinstance(manifest.get("family"), str)
+                or manifest["family"] not in FAMILIES
+            ):
+                raise RuntimeError("completed package track manifest is unavailable")
+            stage_package_track(args.track_directory, manifest["family"], manifest)
+            return 0
+
         return launch(
             args.campaign_rel,
             args.family,
