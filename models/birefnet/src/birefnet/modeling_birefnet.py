@@ -195,9 +195,9 @@ class BiRefNetDecoder(nn.Module):
         patch_input = (3072, 768, 192, 48, 3)
         self.ipt_blk5 = SimpleConvs(patch_input[0], patch_channels[0])
         self.ipt_blk4 = SimpleConvs(patch_input[1], patch_channels[0])
-        self.ipt_blk3 = SimpleConvs(patch_input[2], patch_channels[1])
-        self.ipt_blk2 = SimpleConvs(patch_input[3], patch_channels[2])
-        self.ipt_blk1 = SimpleConvs(patch_input[4], patch_channels[3])
+        self.ipt_blk3 = SimpleConvs(patch_input[2], patch_channels[2])
+        self.ipt_blk2 = SimpleConvs(patch_input[3], patch_channels[3])
+        self.ipt_blk1 = SimpleConvs(patch_input[4], patch_channels[4])
         self.decoder_block4 = BasicDecoderBlock(
             channels[0] + patch_channels[0], decoder_out[0]
         )
@@ -205,16 +205,16 @@ class BiRefNetDecoder(nn.Module):
             channels[1] + patch_channels[0], decoder_out[1]
         )
         self.decoder_block2 = BasicDecoderBlock(
-            channels[2] + patch_channels[1], decoder_out[2]
+            channels[2] + patch_channels[2], decoder_out[2]
         )
         self.decoder_block1 = BasicDecoderBlock(
-            channels[3] + patch_channels[2], decoder_out[3]
+            channels[3] + patch_channels[3], decoder_out[3]
         )
         self.lateral_block4 = BasicLateralBlock(channels[1], decoder_out[0])
         self.lateral_block3 = BasicLateralBlock(channels[2], decoder_out[1])
         self.lateral_block2 = BasicLateralBlock(channels[3], decoder_out[2])
         self.conv_out1 = nn.Sequential(
-            nn.Conv2d(decoder_out[3] + patch_channels[3], 1, 1)
+            nn.Conv2d(decoder_out[3] + patch_channels[4], 1, 1)
         )
         for suffix, width in zip(("4", "3", "2"), decoder_out[:3], strict=True):
             setattr(self, f"conv_ms_spvn_{suffix}", nn.Conv2d(width, 1, 1))

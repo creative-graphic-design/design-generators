@@ -10,6 +10,10 @@ def test_decoder_blocks_accept_lateral_sum_and_patch_features() -> None:
     assert decoder.decoder_block3.conv_in.in_channels == 1536 + 384
     assert decoder.decoder_block2.conv_in.in_channels == 768 + 192
     assert decoder.decoder_block1.conv_in.in_channels == 384 + 96
+    assert decoder.ipt_blk3.conv_out.out_channels == 192
+    assert decoder.ipt_blk2.conv_out.out_channels == 96
+    assert decoder.ipt_blk1.conv_out.out_channels == 48
+    assert decoder.conv_out1[0].in_channels == 192 + 48
 
 
 def test_patch_grid_is_packed_into_channels() -> None:
