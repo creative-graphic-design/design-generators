@@ -151,3 +151,6 @@
 [submodule "vendor/structured-diffusion-guidance"]
 	path = vendor/structured-diffusion-guidance
 	url = https://github.com/weixi-feng/Structured-Diffusion-Guidance.git
+[submodule "vendor/lama"]
+	path = vendor/lama
+	url = https://github.com/advimman/lama

@@ -40,7 +40,7 @@ CSS_NAMED_COLORS = frozenset(
     peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue
     saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue
     slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise
-    violet wheat white whitesmoke yellow yellowgreen transparent""".split()
+    violet wheat white whitesmoke yellow yellowgreen transparent""".split()  # noqa: SIM905  # Keep the shared CSS color vocabulary compact.
 )
 BADGE_DOCS = [
     REPO_ROOT / "README.md",
@@ -173,6 +173,7 @@ DATASET_LINKS = {
 }
 PAPER_LINKS = {
     ("arXiv", "2411.15580"): "https://arxiv.org/abs/2411.15580",
+    ("arXiv", "2109.07161"): "https://arxiv.org/abs/2109.07161",
     (
         "paper",
         "CVPR 2019",

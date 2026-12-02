@@ -1,0 +1,36 @@
+[project]
+name = "lama"
+version = "0.1.0"
+description = "Transformers-style LaMa image inpainting model."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "huggingface-hub>=0.24",
+    "jaxtyping>=0.3",
+    "numpy>=1.24",
+    "pillow>=10",
+    "torch>=2.1",
+    "transformers[torch,vision]>=5.0.0",
+]
+
+[project.optional-dependencies]
+vendor = [
+    "kornia>=0.5.0",
+    "omegaconf>=2.3",
+    "opencv-python-headless>=4.8",
+    "pytorch-lightning>=1.2.9",
+    "pyyaml>=6",
+]
+
+[tool.design-generators]
+framework = "transformers"
+task = "image-to-image-generation"
+conditions = ["layers"]
+datasets = []
+
+[tool.pytest.ini_options]
+addopts = ["--cov=lama", "--cov-report=term-missing", "--cov-fail-under=90"]
+markers = [
+    "vendor_parity: requires the big-lama checkpoint and original reference assets",
+    "integration: requires external assets or heavyweight runtime setup",
+]

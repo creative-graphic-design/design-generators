@@ -199,6 +199,7 @@ EXPECTED_FRONTMATTER = {
         "license": "gpl-3.0",
         "datasets": ["housegan-floorplan-vectorized"],
     },
+    "lama": {"license": "other", "datasets": []},
     "lace": {
         "license": "mit",
         "datasets": [
@@ -338,6 +339,7 @@ EXPECTED_MODEL_NAMES = {
     "dlt": "DLT",
     "flex-dm": "Flex-DM",
     "housegan": "House-GAN",
+    "lama": "LaMa",
     "lace": "LACE",
     "layousyn": "LayouSyn",
     "layout-corrector": "Layout-Corrector",
@@ -391,6 +393,7 @@ EXPECTED_REPOSITORY_LINKS = {
     "basnet": "https://github.com/xuebinqin/BASNet",
     "flex-dm": "https://github.com/CyberAgentAILab/flex-dm",
     "housegan": "https://github.com/ennauata/housegan",
+    "lama": "https://github.com/advimman/lama",
     "structure-diffusion": "https://github.com/weixi-feng/Structured-Diffusion-Guidance",
     "tkg-dm": "https://github.com/ryugo417/TKG-DM",
     "sawna": "https://huggingface.co/spaces/EQUES/Space-Aware_Text-to-Image_Generation",
