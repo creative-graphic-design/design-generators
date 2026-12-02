@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import copy
-import json
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -79,8 +78,53 @@ def _fit(m: Tiny, p: Path, cb: Callback | None, epochs: int = 2) -> Trainer:
 @pytest.fixture
 def run_spec_template() -> list[dict[str, object]]:
     path = Path(__file__).with_name("ralf_objective_trace_run_spec.json")
-    runs = json.loads(path.read_text(encoding="utf-8"))
-    return [{**run, "cwd": str(ROOT)} for run in runs]
+    return collector._load_run_specs(path)
+
+
+def test_committed_run_spec_is_collector_valid() -> None:
+    path = Path(__file__).with_name("ralf_objective_trace_run_spec.json")
+    runs = collector._load_run_specs(path)
+
+    assert len(runs) == 6
+    assert {(run["system"], run["seed"]) for run in runs} == {
+        (system, seed) for system in ("original", "package") for seed in (1, 2, 3)
+    }
+    assert all(
+        run["cwd"] == str(ROOT) and Path(cast(str, run["cwd"])).is_absolute()
+        for run in runs
+    )
+
+
+@pytest.mark.vendor_parity
+def test_original_run_spec_command_composes_vendor_hydra_config(
+    run_spec_template: list[dict[str, object]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original_run = next(
+        run
+        for run in run_spec_template
+        if run["system"] == "original" and run["seed"] == 1
+    )
+    command = cast(list[str], original_run["command"])
+    overrides = command[command.index("original") + 1 :]
+    config_dir = ROOT / "vendor" / "ralf" / "image2layout" / "train" / "config"
+    monkeypatch.syspath_prepend(str(ROOT / "vendor" / "ralf"))
+    from hydra import compose, initialize_config_dir
+
+    from image2layout.train.config import init_train_config_store
+
+    init_train_config_store()
+
+    with initialize_config_dir(config_dir=str(config_dir), version_base=None):
+        config = compose(
+            config_name="main", overrides=overrides, return_hydra_config=True
+        )
+
+    assert config.generator._target_ == (
+        "image2layout.train.models.generator."
+        "ConcateAuxilaryTaskConcateCrossAttnRetrievalAugmentedAutoreg"
+    )
+    assert config.hydra.runtime.choices.experiment == "ralf"
 
 
 # fmt: off
