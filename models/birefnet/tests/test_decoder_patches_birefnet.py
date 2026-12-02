@@ -22,8 +22,9 @@ def test_patch_grid_is_packed_into_channels() -> None:
 
     patches = BiRefNetDecoder._patches(image, reference)
 
-    assert patches.shape == (1, 3 * 4, 4, 4)
-    assert torch.equal(patches[0, :3], image[:, :, :4, :4][0])
+    expected = image.reshape(1, 3, 4, 2, 4, 2).permute(0, 1, 2, 4, 3, 5)
+    assert patches.shape == (1, 3 * 16, 2, 2)
+    assert torch.equal(patches, expected.reshape(1, 3 * 16, 2, 2))
 
 
 def test_full_resolution_patch_grid_keeps_rgb_channels() -> None:

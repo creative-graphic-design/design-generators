@@ -134,9 +134,7 @@ class TimmSwinBackbone(nn.Module):
         """Return patch embedding tokens and normalized stage feature maps."""
         model = self.model
         patch = model.patch_embed(pixel_values)
-        patch_tokens = patch.permute(0, 2, 3, 1).reshape(
-            patch.shape[0], -1, patch.shape[1]
-        )
+        patch_tokens = patch.reshape(patch.shape[0], -1, patch.shape[-1])
         outputs = model.forward_intermediates(
             pixel_values,
             indices=[0, 1, 2, 3],
