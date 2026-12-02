@@ -126,9 +126,9 @@ This package converts released weights and runs inference. Training is outside i
 
 ### Parity Results
 
-| Check                   |                             Cases | Criterion                                                                                     | Result                                                        |
-| ----------------------- | --------------------------------: | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| 16 official checkpoints | 3 fixed RGB inputs per checkpoint | Sigmoid-mask maximum absolute error ≤ `1e-4`; thresholded pixel agreement ≥ `99.99%` at `0.5` | Final-output vendor parity is not verified; pending Colab run |
+| Check                   |                             Cases | Criterion                                                                                     | Result                                                                                           |
+| ----------------------- | --------------------------------: | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| 16 official checkpoints | 3 fixed RGB inputs per checkpoint | Sigmoid-mask maximum absolute error ≤ `1e-4`; thresholded pixel agreement ≥ `99.99%` at `0.5` | vendor parity is not verified; Colab measurements passed and independent verification is pending |
 
 The thresholds and fixed-input dimensions follow the [BiRefNet parity amendment](https://github.com/creative-graphic-design/design-generators/issues/592#issuecomment-7332682205).
 
