@@ -105,7 +105,7 @@ def build_birefnet_model_card(checkpoint_name: str) -> ModelCard:
         ),
         results=(
             "Per-checkpoint final-mask measurements passed on CPU in Google Colab. "
-            "The coordinator's independent rerun is still pending."
+            "An independent rerun is still pending."
         ),
         results_summary=(
             "All three fixed inputs met the declared final-mask error and thresholded "
