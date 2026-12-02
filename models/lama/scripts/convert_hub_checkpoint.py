@@ -5,7 +5,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from lama import LamaConfig, convert_original_checkpoint
+from lama import LamaConfig
+from lama.conversion import convert_original_checkpoint_archive
 
 SOURCE_REVISION = "05cb2be7f8dbe6ca7c6e78f4fc827a4b2baaa4a9"
 
@@ -25,8 +26,8 @@ def main() -> None:
         help="Directory for converted model and processor files.",
     )
     args = parser.parse_args()
-    convert_original_checkpoint(
-        checkpoint=args.source_checkpoint,
+    convert_original_checkpoint_archive(
+        source_archive=args.source_checkpoint,
         output_dir=args.output_dir,
         config=LamaConfig(source_checkpoint_revision=SOURCE_REVISION),
     )

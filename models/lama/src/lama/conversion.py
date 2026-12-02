@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
+import tempfile
 from pathlib import Path
 from typing import Final
+from zipfile import ZipFile
 
 import torch
 
@@ -69,3 +72,27 @@ def convert_original_checkpoint(
         json.dumps(report, indent=2, sort_keys=True), encoding="utf-8"
     )
     return report
+
+
+def convert_original_checkpoint_archive(
+    *, source_archive: Path, output_dir: Path, config: LamaConfig
+) -> dict[str, str | int | list[str]]:
+    """Convert the checkpoint stored in the pinned ``big-lama.zip`` archive."""
+    checkpoint_member = "big-lama/models/best.ckpt"
+    with tempfile.TemporaryDirectory(prefix="lama-checkpoint-") as directory:
+        checkpoint_path = Path(directory) / "best.ckpt"
+        with ZipFile(source_archive) as archive:
+            if checkpoint_member not in archive.namelist():
+                raise ValueError(f"checkpoint archive is missing {checkpoint_member}")
+
+            with (
+                archive.open(checkpoint_member) as source,
+                checkpoint_path.open("wb") as checkpoint,
+            ):
+                shutil.copyfileobj(source, checkpoint)
+
+        return convert_original_checkpoint(
+            checkpoint=checkpoint_path,
+            output_dir=output_dir,
+            config=config,
+        )
