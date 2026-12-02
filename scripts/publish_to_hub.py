@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import importlib
 import os
 import re
 import subprocess
@@ -17,7 +18,7 @@ from urllib.request import urlopen
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT))
 
-from scripts import hub_publishing  # noqa: E402
+hub_publishing = importlib.import_module("scripts.hub_publishing")
 
 ARCHIVE_URL_MARKER = "/archive/main.zip"
 ARCHIVE_REVISION_PATTERN = re.compile(r"^[0-9a-f]{40}$")
@@ -349,6 +350,28 @@ def _file_sha256(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def _prepared_weight_root(weight_paths: dict[str, Path]) -> Path:
+    """Find the prepared directory whose relative files match their Hub paths."""
+    if not weight_paths:
+        raise ValueError("at least one prepared weight file is required")
+
+    first_filename, first_path = next(iter(weight_paths.items()))
+    staging_directory = first_path
+    for _ in Path(first_filename).parts:
+        staging_directory = staging_directory.parent
+
+    for filename, path in weight_paths.items():
+        try:
+            relative_path = path.relative_to(staging_directory).as_posix()
+        except ValueError as exc:
+            raise RuntimeError("prepared weight files do not share a root") from exc
+
+        if relative_path != filename:
+            raise RuntimeError("prepared weight paths differ from their Hub paths")
+
+    return staging_directory
+
+
 def publish(
     *,
     config: PublisherConfig,
@@ -438,9 +461,7 @@ def publish(
             read_file=read_hub_file,
         )
     else:
-        staging_directory = Path(
-            os.path.commonpath([str(path) for path in weight_paths.values()])
-        )
+        staging_directory = _prepared_weight_root(weight_paths)
         for filename, contents in files.items():
             path = staging_directory / filename
             path.parent.mkdir(parents=True, exist_ok=True)

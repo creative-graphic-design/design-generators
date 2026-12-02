@@ -194,6 +194,21 @@ def test_prepared_weight_files_round_trip(tmp_path: Path) -> None:
     directory = tmp_path / "prepared"
 
     publisher.write_prepared_weight_files(directory, files)
-    assert publisher.load_prepared_weight_files(directory, list(files)) == {
-        filename: directory / filename for filename in files
+    loaded = publisher.load_prepared_weight_files(directory, list(files))
+    assert loaded == {filename: directory / filename for filename in files}
+    assert {filename: path.read_bytes() for filename, path in loaded.items()} == files
+
+
+def test_prepared_weight_root_preserves_multiple_hub_folders(
+    tmp_path: Path,
+) -> None:
+    prepared_root = tmp_path / "prepared"
+    weight_paths = {
+        f"checkpoints/{checkpoint}/model.safetensors": prepared_root
+        / "checkpoints"
+        / checkpoint
+        / "model.safetensors"
+        for checkpoint in ("BiRefNet", "BiRefNet_HR")
     }
+
+    assert publisher._prepared_weight_root(weight_paths) == prepared_root

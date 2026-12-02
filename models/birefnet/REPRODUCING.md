@@ -1,6 +1,6 @@
 # BiRefNet conversion and parity
 
-This package converts all 16 official BiRefNet checkpoints and compares each converted model with the corresponding pinned source implementation. The accepted output criterion is a sigmoid-mask maximum absolute error of at most `1e-4` and at least `99.99%` pixel agreement after thresholding at `0.5`, for each of three fixed 1024×1024 RGB inputs.
+This package converts all 16 official BiRefNet checkpoints and compares each converted model with the corresponding pinned source implementation. The accepted output criterion is a sigmoid-mask maximum absolute error of at most `1e-4` and at least `99.99%` pixel agreement after thresholding at `0.5`, for each of three fixed 1024×1024 RGB inputs. The [BiRefNet parity amendment](https://github.com/creative-graphic-design/design-generators/issues/592#issuecomment-7332682205) records these criteria.
 
 ## Checkpoints
 
