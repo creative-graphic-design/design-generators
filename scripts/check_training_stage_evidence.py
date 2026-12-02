@@ -662,11 +662,19 @@ def render_evidence_index(evidence: TrainingEvidence) -> str:
 
 def _markdown_cell(value: str, code: bool = False) -> str:
     """Escape table separators and flatten a YAML value for Markdown."""
-    escaped = " ".join(value.split()).replace("|", r"\|").replace("`", "&#96;")
+    flattened = " ".join(value.split())
+    escaped = flattened.replace("|", r"\|")
     is_placeholder = (
-        is_pending_or_placeholder(escaped) or escaped.lower() == "not required"
+        is_pending_or_placeholder(flattened) or flattened.lower() == "not required"
     )
-    return f"`{escaped}`" if code and not is_placeholder else escaped
+    if not code or is_placeholder:
+        return escaped
+
+    delimiter = "`" * (
+        max((len(run) for run in re.findall(r"`+", flattened)), default=0) + 1
+    )
+    padding = " " if flattened.startswith("`") or flattened.endswith("`") else ""
+    return f"{delimiter}{padding}{escaped}{padding}{delimiter}"
 
 
 def _markdown_table(headers: tuple[str, ...], rows: list[tuple[str, ...]]) -> str:

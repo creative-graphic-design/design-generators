@@ -76,6 +76,6 @@ scopes:
         result: >-
           PKU S5 verdict is no-underlay collapse that is not package-exclusive;
           CGL S5 practical parity is recorded separately in
-          .cache/cgb-dm/full-run/s5-eval-cgl-comparison.json.
+          `.cache/cgb-dm/full-run/s5-eval-cgl-comparison.json`.
         artifact_paths:
           - .cache/cgb-dm/full-run/s5-eval-ours-pku-val-archfixed/summary.json

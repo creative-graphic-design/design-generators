@@ -283,6 +283,29 @@ def complete_stage_evidence_table(checkpoint_fields: bool = True) -> str:
 """
 
 
+def test_markdown_cell_preserves_prose_backticks_and_escapes_pipes() -> None:
+    assert (
+        check_training_stage_evidence._markdown_cell(" literal `code` | value\n next ")
+        == "literal `code` \\| value next"
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("inside `` run | path", "```inside `` run \\| path```"),
+        ("`starts", "`` `starts ``"),
+        ("ends`", "`` ends` ``"),
+        ("`both`", "`` `both` ``"),
+    ],
+)
+def test_markdown_cell_renders_code_spans_with_safe_delimiters(
+    value: str,
+    expected: str,
+) -> None:
+    assert check_training_stage_evidence._markdown_cell(value, code=True) == expected
+
+
 def write_full_run_checkpoint_evidence(
     root: Path,
     package: str,
