@@ -388,6 +388,26 @@ def is_rerunnable_command(value: str) -> bool:
     if normalized in PENDING_VALUES:
         return False
 
+    seed_loop = re.fullmatch(r"for SEED in 0 1 2; do (.+); done", command)
+    if seed_loop is not None:
+        body = seed_loop.group(1)
+        if (
+            command.count(";") != 2
+            or any(
+                operator in body
+                for operator in ("&&", "||", ";", "|", ">", "<", "&", "`", "$(")
+            )
+            or re.search(r"\btraingen\s+fit\b", body) is None
+            or re.search(
+                r"""(?:^|\s)--seed_everything=(?:"\$\{SEED\}"|'\$\{SEED\}'|\$\{SEED\})(?=\s|$)""",
+                body,
+            )
+            is None
+        ):
+            return False
+
+        return is_rerunnable_command(body)
+
     while True:
         assignment = re.match(
             r"[A-Za-z_][A-Za-z0-9_]*=(?:<[^>]*>|'[^']*'|\"[^\"]*\"|\S*)\s+",
@@ -1031,6 +1051,7 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
     violations: list[StageEvidenceViolation] = []
     regions, prose, marker_errors = generated_regions(text)
     evidence_path = path.parent / "training-evidence.yaml"
+    typed_scopes: list[EvidenceScope] | None = None
     if evidence_path.is_file():
         try:
             evidence = load_training_evidence(evidence_path, root)
@@ -1042,6 +1063,7 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
                     f"invalid training evidence YAML: {error}",
                 )
             ]
+        typed_scopes = evidence.scopes
 
         if evidence.package != path.parent.name:
             marker_errors.append("YAML package does not match its model directory")
@@ -1069,6 +1091,8 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
             )
 
         evidence_sections = parse_stage_evidence_sections(text)
+        if marker_errors or len(evidence_sections) != len(typed_scopes):
+            typed_scopes = None
     else:
         if regions or marker_errors:
             violations.append(
@@ -1102,7 +1126,13 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
         )
 
         return violations
-    for _heading, evidence, duplicates in evidence_sections:
+
+    for scope_index, (_heading, evidence, duplicates) in enumerate(evidence_sections):
+        scope_s5 = (
+            typed_scopes[scope_index].stages.get("S5")
+            if typed_scopes is not None
+            else None
+        )
         for stage in sorted(duplicates):
             violations.append(
                 StageEvidenceViolation(
@@ -1121,6 +1151,10 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
                         "S5 result claim requires a complete evidence row for this stage",
                     )
                 )
+            elif (
+                stage == "S5" and scope_s5 is not None and scope_s5.status == "pending"
+            ):
+                continue
             elif stage == "S5" and not is_pending_or_placeholder(row.artifact):
                 manifest, parity_path = parse_s5_artifact_paths(row.artifact)
                 if parity_path is None:
@@ -1562,6 +1596,8 @@ def checkpoint_gate_entries(root: Path) -> set[str]:
         text = path.read_text(encoding="utf-8")
         relative_path = path.relative_to(root).as_posix()
         claimed = has_s5_claim(text)
+        evidence_path = path.parent / "training-evidence.yaml"
+        typed_evidence = None
         baseline_signatures = {
             signature
             for entry in grandfathered
@@ -1570,11 +1606,9 @@ def checkpoint_gate_entries(root: Path) -> set[str]:
         }
         legacy_signature = s5_legacy_record_signature(text)
         migrated_signature = None
-        if (
-            legacy_signature not in baseline_signatures
-            and (path.parent / "training-evidence.yaml").is_file()
-        ):
+        if evidence_path.is_file():
             try:
+                typed_evidence = load_training_evidence(evidence_path, root)
                 migrated_signature = s5_yaml_record_signature(path, text, root)
             except (OSError, ValueError, yaml.YAMLError):
                 pass
@@ -1583,12 +1617,49 @@ def checkpoint_gate_entries(root: Path) -> set[str]:
             legacy_signature in baseline_signatures
             or migrated_signature in baseline_signatures
         )
+        if evidence_path.is_file() and typed_evidence is None:
+            continue
+
+        if typed_evidence is not None:
+            if (
+                legacy_signature in baseline_signatures
+                or migrated_signature in baseline_signatures
+            ):
+                continue
+
+            regions, _prose, marker_errors = generated_regions(text)
+            expected_tables = evidence_tables(typed_evidence)
+            if marker_errors or len(regions) != len(expected_tables):
+                continue
+
+            sections = parse_stage_evidence_sections(text)
+            if len(sections) != len(typed_evidence.scopes):
+                continue
+
+            for scope, (_heading, evidence, _duplicates) in zip(
+                typed_evidence.scopes, sections
+            ):
+                s5_scope = scope.stages.get("S5")
+                if s5_scope is None or s5_scope.status != "complete":
+                    continue
+
+                s3_evidence = evidence.get("S3")
+                s5_evidence = evidence.get("S5")
+                package = path.parent.name
+                if not (
+                    is_bounded_production_checkpoint_smoke(
+                        s3_evidence, s5_evidence, package, root
+                    )
+                    or is_pre_rule_full_run_checkpoint(
+                        s3_evidence, s5_evidence, package, root
+                    )
+                ):
+                    entries.add(f"{relative_path}\tS3\t{CHECKPOINT_SMOKE_VIOLATION}")
+
+            continue
+
         new_claim = claimed and not grandfathered_claim
-        sections = (
-            parse_stage_evidence_sections(text)
-            if (path.parent / "training-evidence.yaml").is_file()
-            else parse_legacy_stage_evidence_sections(text)
-        )
+        sections = parse_legacy_stage_evidence_sections(text)
 
         if not sections:
             if new_claim:

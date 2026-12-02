@@ -131,6 +131,29 @@ def complete_training_evidence(
     )
 
 
+def pending_s5_scope(
+    evidence: check_training_stage_evidence.EvidenceScope,
+) -> check_training_stage_evidence.EvidenceScope:
+    stages = dict(evidence.stages)
+    stages["S5"] = stages["S5"].model_copy(
+        update={
+            "status": "pending",
+            "command": "pending",
+            "result": "pending",
+            "artifact_paths": [],
+            "manifest": None,
+            "evaluation_path_parity": None,
+        }
+    )
+    return evidence.model_copy(
+        update={
+            "dataset": "rico-pending",
+            "training_seeds": [],
+            "stages": stages,
+        }
+    )
+
+
 def test_pending_s5_allows_empty_seeds_after_completed_prior_stages() -> None:
     evidence_data = yaml.safe_load(complete_training_evidence_yaml())
     scope = evidence_data["scopes"][0]
@@ -1359,6 +1382,96 @@ def test_first_s5_claim_without_checkpoint_smoke_fails(tmp_path: Path) -> None:
         "models/layout-dm/TRAINING.md\tS3\t"
         + check_training_stage_evidence.CHECKPOINT_SMOKE_VIOLATION
     }
+
+
+def test_pending_scope_with_pending_s5_fields_passes(tmp_path: Path) -> None:
+    evidence = complete_training_evidence("layout-dm")
+    pending = pending_s5_scope(evidence.scopes[0])
+    evidence = evidence.model_copy(update={"scopes": [pending]})
+    training_md = write_typed_training_md(tmp_path, "layout-dm", evidence)
+
+    assert check_training_stage_evidence.current_entries(tmp_path) == set()
+    assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == set()
+    pending_row = next(
+        line
+        for line in training_md.read_text(encoding="utf-8").splitlines()
+        if "| S5" in line
+    )
+    assert pending_row.split("|")[2].strip() == "pending"
+    assert pending_row.split("|")[3].strip().strip("`") == "pending"
+
+
+def test_complete_scope_without_checkpoint_smoke_fails_with_pending_sibling(
+    tmp_path: Path,
+) -> None:
+    evidence = complete_training_evidence_without_checkpoint_smoke("layout-dm")
+    pending = pending_s5_scope(evidence.scopes[0])
+    evidence = evidence.model_copy(update={"scopes": [evidence.scopes[0], pending]})
+    write_typed_training_md(tmp_path, "layout-dm", evidence)
+
+    assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == {
+        "models/layout-dm/TRAINING.md\tS3\t"
+        + check_training_stage_evidence.CHECKPOINT_SMOKE_VIOLATION
+    }
+
+
+def test_crello_s5_loop_passes_and_still_checks_s3_smoke(tmp_path: Path) -> None:
+    evidence = complete_training_evidence("canvas-vae")
+    scope = evidence.scopes[0]
+    stages = dict(scope.stages)
+    stages["S5"] = stages["S5"].model_copy(
+        update={
+            "command": (
+                'for SEED in 0 1 2; do CUDA_VISIBLE_DEVICES="${GPU}" '
+                'NVIDIA_TF32_OVERRIDE=0 UV_PROJECT_ENVIRONMENT="${ENV_DIR}" '
+                'uv run --frozen --no-sync --project "${SOURCE_TREE}" '
+                "--package canvas-vae --extra training traingen fit --config "
+                "models/canvas-vae/configs/training/canvas_vae_crello.yaml "
+                '--seed_everything="${SEED}" --trainer.accelerator=gpu '
+                "--trainer.devices=1 --trainer.precision=32-true "
+                "--trainer.max_epochs=500 --trainer.log_every_n_steps=50 "
+                "--trainer.enable_progress_bar=false --data.init_args.num_workers=8 "
+                '--trainer.default_root_dir="${OUTPUT_DIR}/seed-${SEED}" '
+                '--model.init_args.data_dir="${DATA_DIR}" '
+                '--model.init_args.fixture_dir="${CACHE_DIR}" '
+                '--data.init_args.data_dir="${DATA_DIR}" '
+                '--data.init_args.fixture_dir="${CACHE_DIR}"; done'
+            )
+        }
+    )
+    evidence = evidence.model_copy(
+        update={"scopes": [scope.model_copy(update={"stages": stages})]}
+    )
+    write_typed_training_md(tmp_path, "canvas-vae", evidence)
+
+    assert check_training_stage_evidence.current_entries(tmp_path) == set()
+    assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == set()
+
+    stages["S3"] = stages["S3"].model_copy(update={"checkpoint_smoke": None})
+    evidence = evidence.model_copy(
+        update={
+            "scopes": [scope.model_copy(update={"stages": stages})],
+        }
+    )
+    write_typed_training_md(tmp_path, "canvas-vae", evidence)
+    assert check_training_stage_evidence.current_entries(tmp_path) == set()
+    assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == {
+        "models/canvas-vae/TRAINING.md\tS3\t"
+        + check_training_stage_evidence.CHECKPOINT_SMOKE_VIOLATION
+    }
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "for SEED in 0 1 2; do uv run pytest; done",
+        "for SEED in 0 1; do uv run --package pkg pytest; done",
+        "for SEED in 0 1 2; do uv run --package pkg pytest && touch marker; done",
+        "for SEED in 0 1 2; do uv run --package pkg pytest; done; touch marker",
+    ],
+)
+def test_rerunnable_command_rejects_other_shell_control_flow(command: str) -> None:
+    assert not check_training_stage_evidence.is_rerunnable_command(command)
 
 
 def test_pre_rule_full_run_checkpoint_passes_with_unreachable_source_commit(
