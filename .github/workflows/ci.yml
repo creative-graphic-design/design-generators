@@ -153,6 +153,18 @@ jobs:
       - name: Check lockfile
         run: uv lock --check
 
+      - name: Validate changed Hugging Face model card metadata
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          base_sha="${BASE_SHA:-HEAD~1}"
+          mapfile -t cards < <(git diff --diff-filter=ACMRTUXB --name-only "$base_sha" HEAD -- 'models/**/README.md' 'models/**/readme.md')
+          if ((${#cards[@]})); then
+            uv run --locked --package design-generators --group dev scripts/check_hub_card_metadata.py "${cards[@]}"
+          else
+            echo "No changed model cards to validate."
+          fi
+
       - name: Run pre-commit
         env:
           # The lock check already ran as a separate step above.
