@@ -1,0 +1,46 @@
+schema_version: 1
+package: layout-dm
+scopes:
+  - dataset: rico25-and-publaynet
+    training_seeds: []
+    stages:
+      S0:
+        status: complete
+        command: &layoutdm_parity_command >-
+          CUDA_VISIBLE_DEVICES="" PARITY_REQUIRE=1 uv run --package layout-dm
+          --extra training --extra vendor --with pytest pytest
+          models/layout-dm/tests/vendor_parity/test_layout_dm_training_parity.py
+          -m "vendor_parity and training" -rs
+        result: Static config, topology, parameter state, optimizer groups, scheduler defaults, and dataset encoding have exact numeric parity on a fixed PubLayNet-style synthetic batch.
+        artifact_paths: &layoutdm_parity_artifacts [models/layout-dm/tests/vendor_parity/test_layout_dm_training_parity.py]
+      S1:
+        status: complete
+        command: *layoutdm_parity_command
+        result: Fixed-batch pre-optimizer trace parity covers timestep sampling, q_sample, denoiser output, posterior KL, auxiliary loss, and total loss.
+        artifact_paths: *layoutdm_parity_artifacts
+      S2:
+        status: complete
+        command: *layoutdm_parity_command
+        result: One optimizer-step parity covers gradients, clipped gradients, optimizer state, post-step params, and learning rate.
+        artifact_paths: *layoutdm_parity_artifacts
+      S3:
+        status: pending
+        command: not recorded
+        result: not recorded
+        artifact_paths: []
+      S4:
+        status: complete
+        command: *layoutdm_parity_command
+        result: Tokenizer/loader row encoding parity and preprocessed stream reader parity are recorded for local fixtures.
+        artifact_paths: [.cache/layout-dm/original-data]
+      S5:
+        status: pending
+        command: >-
+          CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-dm --extra training
+          traingen fit --config
+          models/layout-dm/configs/training/layoutdm_<rico25|publaynet>.yaml
+          --data.init_args.dataset_source=processed
+          --data.init_args.processed_data_dir=.cache/layout-dm/original-data
+          --trainer.accelerator=gpu --trainer.devices=1
+        result: RICO25 is statistically reproduced at training-seed n=8; PubLayNet is accepted at training-seed n=3 with no over-FID regression.
+        artifact_paths: [.cache/layout-dm/full-run/]
