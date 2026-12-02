@@ -27,7 +27,7 @@ Fifteen pinned checkpoint cards declare MIT. The `BiRefNet-DIS5K-TR_TEs` card at
 
 ## Conversion
 
-The currently verified setup is a CPU High-RAM Google Colab runtime. Package processing requires `opencv-python-headless` because the pinned reference's [`utils.path_to_image`](https://github.com/ZhengPeng7/BiRefNet/blob/847fd9c325820b8b1649306d9f5afe0daf937f39/utils.py#L11-L22) reads the image with OpenCV and resizes it with `cv2.resize(..., interpolation=cv2.INTER_LINEAR)`. Download only public checkpoint files from their pinned revisions; no Hugging Face token is required. The reference inference script uses CUDA bf16 autocast when configured; that GPU execution path is not covered by the CPU results below.
+The currently verified setup is a CPU High-RAM Google Colab runtime. Package processing requires `opencv-python-headless` because the pinned reference's [`utils.path_to_image`](https://github.com/ZhengPeng7/BiRefNet/blob/847fd9c325820b8b1649306d9f5afe0daf937f39/utils.py#L11-L22) reads the image with OpenCV and resizes it with `cv2.resize(..., interpolation=cv2.INTER_LINEAR)`. Download only public checkpoint files from their pinned revisions; no Hugging Face token is required. The pinned [`inference.py`](https://github.com/ZhengPeng7/BiRefNet/blob/847fd9c325820b8b1649306d9f5afe0daf937f39/inference.py) uses CUDA bf16 autocast when configured; that GPU execution path is not covered by the CPU results below.
 
 ```bash
 uv run --package birefnet --extra vendor models/birefnet/scripts/convert_checkpoints.py --checkpoint all --output-root /content/birefnet-converted
