@@ -66,6 +66,7 @@ nav:
           - basnet: api/models/basnet.md
           - birefnet: api/models/birefnet.md
           - lama: api/models/lama.md
+          - mvanet: api/models/mvanet.md
           - canvas-vae: api/models/canvas-vae.md
           - pixel-vae: api/models/pixel-vae.md
           - cgb-dm: api/models/cgb-dm.md

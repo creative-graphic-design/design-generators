@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from timm.models.swin_transformer import SwinTransformer, SwinTransformerBlock
 
 SwinArchitecture = Literal[
+    "swin_base_patch4_window12_384",
     "swin_large_patch4_window12_384",
     "swin_tiny_patch4_window7_224",
     "swin_small_patch4_window7_224",
@@ -94,7 +95,12 @@ class TimmSwinBackbone(nn.Module):
         architecture: SwinArchitecture,
         *,
         mask_value: float,
+        use_sdpa: bool = True,
         image_size: int | tuple[int, int] = 1024,
+        embed_dim: int | None = None,
+        depths: tuple[int, int, int, int] | None = None,
+        num_heads: tuple[int, int, int, int] | None = None,
+        window_size: int | tuple[int, int] | None = None,
     ) -> None:
         """Build a timm Swin model for a released checkpoint architecture."""
         super().__init__()
@@ -114,12 +120,23 @@ class TimmSwinBackbone(nn.Module):
                 global_pool="",
                 img_size=image_size,
                 strict_img_size=False,
+                embed_dim=embed_dim,
+                depths=depths,
+                num_heads=num_heads,
+                window_size=window_size,
             ),
         )
-        # Reference uses SDPA; timm defaults fused_attn=False on CPU, so match its path. Fused kernels may round differently.
+        stage_width = self.model.num_features // 8
+        self.feature_channels = (
+            stage_width,
+            stage_width * 2,
+            stage_width * 4,
+            stage_width * 8,
+        )
+        # Match each reference's attention path; fused kernels can round differently.
         for block in self.model.modules():
             if hasattr(block, "attn"):
-                vars(cast("SwinTransformerBlock", block).attn)["fused_attn"] = True
+                vars(cast("SwinTransformerBlock", block).attn)["fused_attn"] = use_sdpa
 
         dimensions = self.model.num_features
         channels = (dimensions // 8, dimensions // 4, dimensions // 2)

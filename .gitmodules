@@ -157,3 +157,6 @@
 [submodule "vendor/birefnet"]
 	path = vendor/birefnet
 	url = https://github.com/ZhengPeng7/BiRefNet.git
+[submodule "models/mvanet/vendor/MVANet"]
+	path = models/mvanet/vendor/MVANet
+	url = https://github.com/qianyu-dlut/MVANet.git

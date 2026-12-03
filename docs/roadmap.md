@@ -90,6 +90,14 @@ The target registry below states each model's stable identity and high-level pla
 | TKG-DM                                     | CVPR 2025, training-free chroma-key text-to-image diffusion, [paper](https://arxiv.org/abs/2411.15580)                                                                                                                           | [:octicons-package-16:models/tkg-dm](api/models/tkg-dm.md)                           | Diffusers pipelines for Stable Diffusion 1.5 and SDXL | [:octicons-issue-opened-16:issue #552](https://github.com/creative-graphic-design/design-generators/issues/552) |
 | SAWNA                                        | SIGGRAPH Posters 2025, training-free space-aware text-to-image generation, [paper](https://doi.org/10.1145/3721250.3743023)                                                                                                        | [:octicons-package-16:models/sawna](api/models/sawna.md)                         | Diffusers pipelines for SD 1.5, 2.1, and XL     | [:octicons-issue-opened-16:issue #553](https://github.com/creative-graphic-design/design-generators/issues/553) |
 
+## Segmentation and design-support models
+
+The roadmap includes non-generative models that support graphic-design workflows, including foreground segmentation and inpainting.
+
+| Target | Stable identity                                                                                | Package                                                    | Planned scope                                  | Tracking issue                                                                                                  |
+| ------ | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| MVANet | CVPR 2024 Highlight, dichotomous image segmentation, [paper](https://arxiv.org/abs/2404.07445) | [:octicons-package-16:models/mvanet](api/models/mvanet.md) | Convert `Model_80.pth` and reproduce inference | [:octicons-issue-opened-16:issue #591](https://github.com/creative-graphic-design/design-generators/issues/591) |
+
 ## Existing owners for policy and interface decisions
 
 Policy and interface decisions live with their owners: public output and conditioning contracts are in [Conventions](conventions.md), shared package ownership and dependency direction are in [Shared library architecture](architecture.md), and contributor workflow and lifecycle rules are in [AGENTS.md](https://github.com/creative-graphic-design/design-generators/blob/main/AGENTS.md). Follow those links when you need the applicable rule; the roadmap does not duplicate their contents.

@@ -1,0 +1,73 @@
+[project]
+name = "mvanet"
+version = "0.1.0"
+description = "Transformers model and pipeline for MVANet dichotomous image segmentation."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "einops>=0.7",
+    "huggingface-hub>=0.24",
+    "jaxtyping>=0.3",
+    "laygen",
+    "Pillow>=10",
+    "timm>=1.0",
+    "torch>=2.1",
+    "torchvision>=0.16",
+    "transformers>=5.0.0",
+]
+
+[project.optional-dependencies]
+download = ["gdown>=5"]
+
+[tool.uv.sources]
+laygen = { workspace = true }
+
+[tool.design-generators]
+framework = "transformers"
+task = "image-segmentation"
+conditions = ["content_image"]
+datasets = ["DIS5K"]
+
+[tool.design-generators.hub-publisher]
+repo-id = "creative-graphic-design/mvanet-dis5k"
+archive-url-count = 0
+
+[tool.design-generators.hub-publisher.files]
+"README.md" = "README.md"
+"pipeline.py" = { content = "from mvanet import MVANetPipeline\n" }
+"configuration_mvanet.py" = "src/mvanet/configuration_mvanet.py"
+"image_processing_mvanet.py" = "src/mvanet/image_processing_mvanet.py"
+"modeling_mvanet.py" = "src/mvanet/modeling_mvanet.py"
+"pipeline_mvanet.py" = "src/mvanet/pipeline_mvanet.py"
+
+[tool.design-generators.hub-publisher.weights]
+converter = "scripts/convert_original_checkpoint.py"
+smoke-test = "scripts/smoke_from_pretrained.py"
+
+[[tool.design-generators.hub-publisher.weights.sources]]
+name = "DIS5K"
+source-url = "https://huggingface.co/creative-graphic-design/MVANet-checkpoints/resolve/a04e9dfe64a84fc162c23d365e40654914164ad5/Model_80.pth"
+source-sha256 = "ffec20a382b0a1832786438475e8b912a03be727a0e3197e7ab039153fb3bc46"
+output-directory = "checkpoints/DIS5K"
+output-files = ["config.json", "conversion_report.json", "model.safetensors", "preprocessor_config.json"]
+
+[tool.pytest.ini_options]
+markers = [
+    "integration: requires model weights or external assets",
+    "vendor_parity: requires the temporary original-code reference and generated assets",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["mvanet"]
+omit = [
+    "*/tests/vendor_parity/*",
+]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
