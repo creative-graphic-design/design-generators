@@ -36,17 +36,17 @@ def test_recipe_initialization_records_seed_checkpoint_and_disables_tf32(
     checkpoint = tmp_path / "seed-0-best.ckpt"
     torch.save({"state_dict": {"model.weight": torch.tensor(7.0)}}, checkpoint)
 
-    imp = FlexDmTrainingModule("tiny-config", "ours-imp", "random")
+    imp = FlexDmTrainingModule("tiny-config", "imp", "random")
     assert imp.model.config.masking_method == "random"
     assert imp.model.weight.item() == 0.0
     assert imp.resolved_initializer_checkpoint_path is None
     with pytest.raises(ValueError, match="initializer_checkpoint_path is required"):
-        FlexDmTrainingModule("tiny-config", "ours-exp-ft", "elem", None)
+        FlexDmTrainingModule("tiny-config", "exp_ft", "elem", None)
 
     monkeypatch.setenv("FLEX_DM_INITIALIZER_CHECKPOINT_PATH", str(checkpoint))
     exp_ft = FlexDmTrainingModule(
         "tiny-config",
-        "ours-exp-ft",
+        "exp_ft",
         "elem",
         "${FLEX_DM_INITIALIZER_CHECKPOINT_PATH}",
     )

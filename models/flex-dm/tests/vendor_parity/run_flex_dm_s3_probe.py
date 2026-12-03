@@ -672,7 +672,7 @@ def _write_row(stream, row: Mapping[str, object]) -> None:
 def _make_package(dataset: DatasetName, device: torch.device):
     module = FlexDmTrainingModule(
         str(ROOT / ".cache" / "flex-dm" / "converted" / f"flex-dm-{dataset}"),
-        "ours-imp",
+        "imp",
         "random",
     ).to(device)
     module.model.load_state_dict(_source_model_state(dataset), strict=True)

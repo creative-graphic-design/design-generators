@@ -6,7 +6,7 @@ trainer:
   check_val_every_n_epoch: 10
   precision: 32-true
   gradient_clip_val: 0.0
-  default_root_dir: .cache/flex-dm/checkpoint-smoke/crello/ours-exp-ft
+  default_root_dir: .cache/flex-dm/checkpoint-smoke/crello/exp_ft
   logger: false
   callbacks:
     - class_path: flex_dm.training.callbacks.FlexDmCheckpoint
@@ -14,7 +14,7 @@ model:
   class_path: flex_dm.training.lightning_module.FlexDmTrainingModule
   init_args:
     model_config_name_or_path: .cache/flex-dm/converted/flex-dm-crello
-    recipe: ours-exp-ft
+    recipe: exp_ft
     masking_method: elem_pos_attr_img_txt
     initializer_checkpoint_path: ${FLEX_DM_INITIALIZER_CHECKPOINT_PATH}
 data:

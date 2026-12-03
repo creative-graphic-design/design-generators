@@ -9,10 +9,10 @@ CONFIG_DIR = Path(__file__).parents[1] / "configs" / "training"
 
 def test_full_run_configs_preserve_the_training_contract() -> None:
     for dataset, recipe, masking_method in (
-        ("crello", "ours-imp", "random"),
-        ("crello", "ours-exp-ft", "elem_pos_attr_img_txt"),
-        ("rico", "ours-imp", "random"),
-        ("rico", "ours-exp-ft", "elem_pos_attr"),
+        ("crello", "imp", "random"),
+        ("crello", "exp_ft", "elem_pos_attr_img_txt"),
+        ("rico", "imp", "random"),
+        ("rico", "exp_ft", "elem_pos_attr"),
     ):
         path = CONFIG_DIR / f"flex_dm_{dataset}_{recipe.replace('-', '_')}.yaml"
         config = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -21,9 +21,7 @@ def test_full_run_configs_preserve_the_training_contract() -> None:
         assert (trainer["max_epochs"], trainer["check_val_every_n_epoch"]) == (500, 10)
         assert (model["recipe"], model["masking_method"]) == (recipe, masking_method)
         assert model["initializer_checkpoint_path"] == (
-            "${FLEX_DM_INITIALIZER_CHECKPOINT_PATH}"
-            if recipe == "ours-exp-ft"
-            else None
+            "${FLEX_DM_INITIALIZER_CHECKPOINT_PATH}" if recipe == "exp_ft" else None
         )
         data = config["data"]["init_args"]
         assert (data["batch_size"], data["data_dir"]) == (

@@ -67,7 +67,7 @@ def _training_module(monkeypatch, *, dataset: str, columns, groups, task_id: int
         "sample_training_tasks",
         lambda *args, **kwargs: torch.full((1,), task_id),
     )
-    return training_module.FlexDmTrainingModule("tiny", "ours-imp", "random")
+    return training_module.FlexDmTrainingModule("tiny", "imp", "random")
 
 
 def test_loaded_training_module_stays_in_training_mode_through_validation(
@@ -108,7 +108,7 @@ def test_loaded_training_module_stays_in_training_mode_through_validation(
         l2=0,
     )
     FlexDmForMaskedDocumentModeling(config).save_pretrained(tmp_path)
-    module = training_module.FlexDmTrainingModule(str(tmp_path), "ours-imp", "random")
+    module = training_module.FlexDmTrainingModule(str(tmp_path), "imp", "random")
 
     assert all(child.training for child in module.model.modules())
 

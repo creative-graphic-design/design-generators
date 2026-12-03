@@ -164,7 +164,7 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
         "FlexDmForMaskedDocumentModeling",
         lambda config: TinyModel(),
     )
-    module = training_module.FlexDmTrainingModule("tiny", "ours-imp", "elem")
+    module = training_module.FlexDmTrainingModule("tiny", "imp", "elem")
     logged: list[str] = []
     log_options: dict[str, dict[str, bool | int]] = {}
 

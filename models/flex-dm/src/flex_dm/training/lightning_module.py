@@ -117,20 +117,22 @@ class FlexDmTrainingModule(LightningModule):
     def __init__(
         self,
         model_config_name_or_path: str,
-        recipe: Literal["ours-imp", "ours-exp-ft"],
+        recipe: Literal["imp", "exp_ft"],
         masking_method: str,
         initializer_checkpoint_path: str | None = None,
     ) -> None:
         """Initialize the selected recipe and record its seed initializer."""
         super().__init__()
-        if recipe not in ("ours-imp", "ours-exp-ft"):
+        if recipe not in ("imp", "exp_ft"):
             raise ValueError(f"unsupported Flex-DM recipe: {recipe}")
 
-        if recipe == "ours-imp" and initializer_checkpoint_path is not None:
-            raise ValueError("Ours-IMP must start from fresh model parameters")
+        if recipe == "imp" and initializer_checkpoint_path is not None:
+            raise ValueError("imp recipe must start from fresh model parameters")
 
-        if recipe == "ours-exp-ft" and initializer_checkpoint_path is None:
-            raise ValueError("initializer_checkpoint_path is required for Ours-EXP-FT")
+        if recipe == "exp_ft" and initializer_checkpoint_path is None:
+            raise ValueError(
+                "initializer_checkpoint_path is required for exp_ft recipe"
+            )
 
         config = FlexDmConfig.from_pretrained(
             model_config_name_or_path, masking_method=masking_method
