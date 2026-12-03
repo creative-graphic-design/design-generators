@@ -16,6 +16,9 @@ dependencies = [
     "transformers[torch]>=5.0.0",
 ]
 
+[project.scripts]
+flex-dm-evaluate = "flex_dm.evaluation:main"
+
 [project.optional-dependencies]
 data = ["datasets>=2.20"]
 training = ["tfrecord>=1.14.6,<1.14.7", "traingen"]
