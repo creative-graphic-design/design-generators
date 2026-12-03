@@ -1536,6 +1536,13 @@ def test_pending_scope_with_pending_s5_fields_passes(tmp_path: Path) -> None:
     pending = pending_s5_scope(evidence.scopes[0])
     evidence = evidence.model_copy(update={"scopes": [pending]})
     training_md = write_typed_training_md(tmp_path, "layout-dm", evidence)
+    training_md.write_text(
+        training_md.read_text(encoding="utf-8").replace(
+            "Package training reproduction is achieved with training-seed n=3.",
+            "S5 full-run comparison is pending and is not claimed.",
+        ),
+        encoding="utf-8",
+    )
 
     assert check_training_stage_evidence.current_entries(tmp_path) == set()
     assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == set()
@@ -1546,6 +1553,45 @@ def test_pending_scope_with_pending_s5_fields_passes(tmp_path: Path) -> None:
     )
     assert pending_row.split("|")[2].strip() == "pending"
     assert pending_row.split("|")[3].strip().strip("`") == "pending"
+
+
+def test_pending_s5_scope_rejects_completed_prose_claim(tmp_path: Path) -> None:
+    evidence = complete_training_evidence("layout-dm")
+    pending = pending_s5_scope(evidence.scopes[0])
+    evidence = evidence.model_copy(update={"scopes": [pending]})
+    write_typed_training_md(tmp_path, "layout-dm", evidence)
+
+    assert check_training_stage_evidence.current_entries(tmp_path) == {
+        "models/layout-dm/TRAINING.md\tS5\tcompleted S5 claim conflicts with pending evidence"
+    }
+
+
+def test_each_pending_claim_baseline_entry_is_required(tmp_path: Path) -> None:
+    expected = {
+        "models/layout-dm/TRAINING.md\tS5\tcompleted S5 claim conflicts with pending evidence",
+        "models/layout-flow/TRAINING.md\tS5\tcompleted S5 claim conflicts with pending evidence",
+    }
+    for package in ("layout-dm", "layout-flow"):
+        evidence = complete_training_evidence(package)
+        pending = pending_s5_scope(evidence.scopes[0])
+        evidence = evidence.model_copy(update={"scopes": [pending]})
+        write_typed_training_md(tmp_path, package, evidence)
+
+    baseline = tmp_path / "baseline.txt"
+    baselines.write_entry_baseline(baseline, expected)
+    assert (
+        check_training_stage_evidence.check_training_stage_evidence(tmp_path, baseline)
+        == 0
+    )
+
+    for missing_entry in expected:
+        baselines.write_entry_baseline(baseline, expected - {missing_entry})
+        assert (
+            check_training_stage_evidence.check_training_stage_evidence(
+                tmp_path, baseline
+            )
+            == 1
+        )
 
 
 def test_complete_scope_without_checkpoint_smoke_fails_with_pending_sibling(

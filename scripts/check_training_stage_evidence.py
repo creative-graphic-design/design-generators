@@ -1162,6 +1162,19 @@ def violations_for_training_doc(path: Path, root: Path) -> list[StageEvidenceVio
 
         return violations
 
+    if typed_scopes is not None:
+        s5_records = [scope.stages.get("S5") for scope in typed_scopes]
+        if s5_records and all(
+            record is not None and record.status == "pending" for record in s5_records
+        ):
+            violations.append(
+                StageEvidenceViolation(
+                    relative_path,
+                    "S5",
+                    "completed S5 claim conflicts with pending evidence",
+                )
+            )
+
     for scope_index, (_heading, evidence, duplicates) in enumerate(evidence_sections):
         scope_s5 = (
             typed_scopes[scope_index].stages.get("S5")
