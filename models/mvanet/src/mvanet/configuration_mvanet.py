@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Literal, TypeAlias
+from typing import Literal, TypeAlias, TypedDict, Unpack
 
+import torch
 from transformers import PretrainedConfig
 
 SwinArchitecture: TypeAlias = Literal[
@@ -13,9 +14,22 @@ SwinArchitecture: TypeAlias = Literal[
     "swin_small_patch4_window7_224",
 ]
 
-JSONValue: TypeAlias = (
-    str | int | float | bool | None | list["JSONValue"] | dict[str, "JSONValue"]
-)
+
+class _MVANetConfigKwargs(TypedDict, total=False):
+    output_hidden_states: bool
+    return_dict: bool
+    dtype: str | torch.dtype | None
+    chunk_size_feed_forward: int
+    is_encoder_decoder: bool
+    architectures: list[str] | None
+    id2label: dict[int, str] | None
+    label2id: dict[str, int] | None
+    problem_type: (
+        Literal[
+            "regression", "single_label_classification", "multi_label_classification"
+        ]
+        | None
+    )
 
 
 class MVANetConfig(PretrainedConfig):
@@ -35,7 +49,7 @@ class MVANetConfig(PretrainedConfig):
         embedding_dim: int = 128,
         mclm_pool_ratios: tuple[int, int, int] = (1, 4, 8),
         mcrm_pool_ratios: tuple[int, int, int] = (2, 4, 8),
-        **kwargs: JSONValue,
+        **kwargs: Unpack[_MVANetConfigKwargs],
     ) -> None:
         """Set model dimensions and Swin options for the requested inference size."""
         if input_size < 128 or input_size % 32:
@@ -46,7 +60,7 @@ class MVANetConfig(PretrainedConfig):
         if embedding_dim < 2 or embedding_dim % 2:
             raise ValueError("MVANet embedding_dim must be a positive even number")
 
-        super().__init__(**kwargs)  # ty: ignore[invalid-argument-type]
+        super().__init__(**kwargs)
         self.input_size = input_size
         self.swin_architecture = swin_architecture
         self.swin_embed_dim = swin_embed_dim

@@ -50,7 +50,7 @@ The CPU High-RAM Colab run used PyTorch `2.13.0+cu130` with CUDA unavailable. It
 | Synthetic 517 × 381        |           `1.96695328e-6` |          `4.47034836e-7` |           `100%` |                   0 pixels |
 | Natural forest 4160 × 3120 |           `2.26497650e-6` |          `9.83476639e-7` |           `100%` |                  70 pixels |
 
-The maximum difference in returned 8-bit masks was `1/255`; this comparison is reported separately from the acceptance criteria. Natural-image SHA-256: `fad0d6b48507ac4d6792430a01470b60f926aae1ab8097ae85d8bea55d036819`; checkpoint SHA-256: `ffec20a382b0a1832786438475e8b912a03be727a0e3197e7ab039153fb3bc46`. All three cases met the parity criteria. The README parity badge remains `not-verified` until the coordinator independently reruns the parity suite.
+The maximum difference in returned 8-bit masks was `1/255`; this comparison is reported separately from the acceptance criteria. Natural-image SHA-256: `fad0d6b48507ac4d6792430a01470b60f926aae1ab8097ae85d8bea55d036819`; checkpoint SHA-256: `ffec20a382b0a1832786438475e8b912a03be727a0e3197e7ab039153fb3bc46`. All three cases met the parity criteria. The README parity badge remains `not-verified` until the independent result is confirmed as the recorded repository parity status.
 
 ## Smoke test
 
