@@ -11,7 +11,9 @@ from mvanet import MVANetImageProcessor, MVANetModel
 def main() -> None:
     """Load the package pipeline and predict one image mask."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model-path", type=Path, required=True, help="Converted model directory")
+    parser.add_argument(
+        "--model-path", type=Path, required=True, help="Converted model directory"
+    )
     args = parser.parse_args()
     MVANetModel.from_pretrained(args.model_path).eval()
     MVANetImageProcessor.from_pretrained(args.model_path)

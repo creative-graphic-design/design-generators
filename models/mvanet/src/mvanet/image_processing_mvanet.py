@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from typing import ClassVar, TypeAlias
 
 import torch
+from jaxtyping import Float
 from PIL import Image
 from torchvision.transforms import functional as tvf
 from transformers import BaseImageProcessor
@@ -32,7 +33,7 @@ class MVANetImageProcessor(BaseImageProcessor):
         self,
         images: Image.Image | Sequence[Image.Image],
         **kwargs: JSONValue,
-    ) -> dict[str, torch.Tensor]:
+    ) -> dict[str, Float[torch.Tensor, "batch 3 height width"]]:
         """Convert one or more images to normalized model tensors."""
         image_list = [images] if isinstance(images, Image.Image) else list(images)
         tensors = []

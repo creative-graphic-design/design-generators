@@ -26,8 +26,8 @@ uv run --package mvanet --extra download gdown --id 1_gabQXOF03MfXnf3EWDK1d_8wKi
 Convert the checkpoint, then run the parity runner against the pinned source checkout and the package on CPU. The source implementation hard-codes CUDA in its positional encoding; the runner redirects those device selections to CPU without changing tensor operations. Preprocessing uses the source's PIL bilinear resize and torchvision tensor conversion and normalization.
 
 ```bash
-uv run --package mvanet python models/mvanet/scripts/convert_original_checkpoint.py --checkpoint DIS5K --source-checkpoint /content/.cache/mvanet/Model_80.pth --output-dir /content/.cache/mvanet/converted
-uv run --package mvanet python models/mvanet/scripts/run_vendor_parity.py --checkpoint /content/.cache/mvanet/Model_80.pth --vendor-root models/mvanet/vendor/MVANet --model-path /content/.cache/mvanet/converted --output /content/.cache/mvanet/parity.json
+uv run --package mvanet models/mvanet/scripts/convert_original_checkpoint.py --checkpoint DIS5K --source-checkpoint /content/.cache/mvanet/Model_80.pth --output-dir /content/.cache/mvanet/converted
+uv run --package mvanet models/mvanet/scripts/run_vendor_parity.py --checkpoint /content/.cache/mvanet/Model_80.pth --vendor-root models/mvanet/vendor/MVANet --model-path /content/.cache/mvanet/converted --output /content/.cache/mvanet/parity.json
 PARITY_REQUIRE=1 MVANET_PARITY_RESULT=/content/.cache/mvanet/parity.json uv run --package mvanet --with pytest pytest models/mvanet/tests/vendor_parity -m vendor_parity -q
 ```
 
@@ -44,7 +44,7 @@ The named CPU High-RAM Colab run used PyTorch `2.13.0+cu130` with CUDA unavailab
 Use an RGB image at `.cache/mvanet/input.jpg` and load the converted checkpoint through the public pipeline.
 
 ```bash
-uv run --package mvanet python models/mvanet/scripts/smoke_from_pretrained.py --model-path .cache/mvanet/converted
+uv run --package mvanet models/mvanet/scripts/smoke_from_pretrained.py --model-path .cache/mvanet/converted
 ```
 
 ## Scope and provenance

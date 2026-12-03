@@ -207,7 +207,9 @@ def test_swin_backbone_load_error_names_optional_dependency(
         TimmSwinBackbone("swin_tiny_patch4_window7_224", mask_value=-100.0)
 
 
-@pytest.mark.parametrize(("use_sdpa", "expected_fused_attn"), [(True, True), (False, False)])
+@pytest.mark.parametrize(
+    ("use_sdpa", "expected_fused_attn"), [(True, True), (False, False)]
+)
 def test_swin_backbone_initializes_timm_and_returns_normalized_stages(
     monkeypatch: pytest.MonkeyPatch,
     use_sdpa: bool,

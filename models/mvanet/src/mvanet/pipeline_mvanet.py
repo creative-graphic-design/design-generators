@@ -7,6 +7,7 @@ from typing import Never, TypedDict, Unpack, cast
 
 import torch
 import torch.nn.functional as F
+from jaxtyping import Float, Shaped
 from PIL import Image
 from torchvision.transforms import functional as tvf
 from transformers import Pipeline
@@ -14,7 +15,7 @@ from transformers.pipelines.base import GenericTensor
 from transformers.utils import ModelOutput
 
 from .image_processing_mvanet import MVANetImageProcessor
-from .modeling import MVANetModel
+from .modeling_mvanet import MVANetModel
 
 
 class _PipelineOptions(TypedDict):
@@ -24,14 +25,14 @@ class _PipelineOptions(TypedDict):
 class MVANetSegmentation(TypedDict):
     """Full-resolution probability mask and its height-width dimensions."""
 
-    mask: torch.Tensor
+    mask: Float[torch.Tensor, "height width"]
     size: tuple[int, int]
 
 
 @dataclass
 class _ModelOutputs(ModelOutput):
-    mask: torch.Tensor | None = None
-    original_size: torch.Tensor | None = None
+    mask: Float[torch.Tensor, "1 1 height width"] | None = None
+    original_size: Shaped[torch.Tensor, "width height"] | None = None
 
 
 class MVANetPipeline(Pipeline):
@@ -56,7 +57,9 @@ class MVANetPipeline(Pipeline):
         return {}, {}, {}
 
     def preprocess(
-        self, input_: object, **preprocess_parameters: dict[str, object]
+        self,
+        input_: Image.Image | GenericTensor,
+        **preprocess_parameters: Unpack[_PipelineOptions],
     ) -> dict[str, GenericTensor]:
         """Convert one RGB image to normalized model inputs."""
         del preprocess_parameters
@@ -73,7 +76,7 @@ class MVANetPipeline(Pipeline):
     def _forward(
         self,
         input_tensors: dict[str, GenericTensor],
-        **forward_parameters: dict[str, object],
+        **forward_parameters: Unpack[_PipelineOptions],
     ) -> ModelOutput:
         del forward_parameters
         values = cast(torch.Tensor, input_tensors["pixel_values"])
@@ -102,6 +105,7 @@ class MVANetPipeline(Pipeline):
 
                 if flip:
                     logits = logits.flip(-1)
+
                 predictions.append(logits)
 
         return _ModelOutputs(
@@ -112,15 +116,21 @@ class MVANetPipeline(Pipeline):
     def postprocess(
         self,
         model_outputs: ModelOutput,
-        **postprocess_parameters: dict[str, object],
+        **postprocess_parameters: Unpack[_PipelineOptions],
     ) -> MVANetSegmentation:
         """Resize probabilities to the input dimensions using the released output path."""
         del postprocess_parameters
         if not isinstance(model_outputs, ModelOutput):
             raise TypeError("MVANetPipeline received an unexpected model output")
 
-        mask_tensor = cast(torch.Tensor | None, model_outputs.get("mask"))
-        size_tensor = cast(torch.Tensor | None, model_outputs.get("original_size"))
+        mask_tensor = cast(
+            Float[torch.Tensor, "1 1 height width"] | None,
+            model_outputs.get("mask"),
+        )
+        size_tensor = cast(
+            Shaped[torch.Tensor, "width height"] | None,
+            model_outputs.get("original_size"),
+        )
         if mask_tensor is None or size_tensor is None:
             raise ValueError("MVANetPipeline output is missing required tensors")
 

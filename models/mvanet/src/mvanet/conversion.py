@@ -5,16 +5,27 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import Final
+from typing import Final, TypedDict
 
 import torch
 from laygen.nn.swin_transformer import convert_swin_state_dict
 
 from .configuration_mvanet import MVANetConfig
 from .image_processing_mvanet import MVANetImageProcessor
-from .modeling import MVANetModel
+from .modeling_mvanet import MVANetModel
 
 CONVERSION_REPORT: Final[str] = "conversion_report.json"
+
+
+class ConversionReport(TypedDict):
+    """Checkpoint keys and conversion outcomes recorded beside model weights."""
+
+    checkpoint_sha256: str
+    checkpoint_name: str
+    source_key_count: int
+    ignored_training_keys: list[str]
+    missing_keys: list[str]
+    unexpected_keys: list[str]
 
 
 def sha256_file(path: Path) -> str:
@@ -27,16 +38,14 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def convert_checkpoint(checkpoint: Path, output_dir: Path) -> dict[str, object]:
+def convert_checkpoint(checkpoint: Path, output_dir: Path) -> ConversionReport:
     """Convert ``Model_80.pth`` into a Transformers model directory."""
     model = MVANetModel(MVANetConfig())
     state = torch.load(checkpoint, map_location="cpu", weights_only=True)
     if not isinstance(state, dict):
         raise TypeError("Expected a state dictionary in the checkpoint")
 
-    source_state = {
-        key.removeprefix("module."): value for key, value in state.items()
-    }
+    source_state = {key.removeprefix("module."): value for key, value in state.items()}
     backbone_prefix = "backbone."
     backbone_state = {
         key.removeprefix(backbone_prefix): value
@@ -66,13 +75,16 @@ def convert_checkpoint(checkpoint: Path, output_dir: Path) -> dict[str, object]:
     ]
     if unknown_backbone_keys:
         raise RuntimeError(f"Unmapped Swin checkpoint keys: {unknown_backbone_keys}")
+
     inference_state = {
         key: value for key, value in normalized.items() if key in target_keys
     }
     missing, unexpected = model.load_state_dict(inference_state, strict=False)
     missing = [key for key in missing if not key.endswith("relative_position_index")]
-    unexpected = [key for key in unexpected if not key.endswith("relative_position_index")]
-    report: dict[str, object] = {
+    unexpected = [
+        key for key in unexpected if not key.endswith("relative_position_index")
+    ]
+    report: ConversionReport = {
         "checkpoint_sha256": sha256_file(checkpoint),
         "checkpoint_name": checkpoint.name,
         "source_key_count": len(normalized),
@@ -86,5 +98,7 @@ def convert_checkpoint(checkpoint: Path, output_dir: Path) -> dict[str, object]:
     model.eval()
     model.save_pretrained(output_dir, safe_serialization=True)
     MVANetImageProcessor().save_pretrained(output_dir)
-    (output_dir / CONVERSION_REPORT).write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+    (output_dir / CONVERSION_REPORT).write_text(
+        json.dumps(report, indent=2, sort_keys=True) + "\n"
+    )
     return report

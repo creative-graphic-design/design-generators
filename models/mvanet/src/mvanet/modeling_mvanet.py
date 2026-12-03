@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from typing import Literal
+from dataclasses import dataclass
+from typing import ClassVar, Literal
 
 import torch
 import torch.nn.functional as F
@@ -12,6 +13,10 @@ from einops import rearrange
 from jaxtyping import Float
 from laygen.nn.swin_transformer import TimmSwinBackbone
 from torch import nn
+from transformers import PreTrainedModel
+from transformers.utils import ModelOutput
+
+from .configuration_mvanet import MVANetConfig
 
 Interpolation = Literal["nearest", "bilinear"]
 
@@ -79,6 +84,7 @@ class _PositionEmbeddingSine:
         self.normalize = normalize
         if scale is not None and not normalize:
             raise ValueError("normalize must be true when scale is set")
+
         self.scale = 2 * math.pi if scale is None else scale
 
     def __call__(
@@ -265,6 +271,7 @@ class _MVANetMCRM(nn.Module):
         for index, query in enumerate(local_queries.unbind(dim=0)):
             key = pooled_keys[index]
             attended.append(self.attention[index](query, key, key)[0])
+
         local_tokens = local.view(4, channels, -1).permute(2, 0, 1)
         local_tokens = local_tokens + self.dropout1(torch.cat(attended, dim=1))
         local_tokens = self.norm1(local_tokens)
@@ -292,6 +299,7 @@ class MVANetCore(nn.Module):
             mask_value=-100.0,
             use_sdpa=False,
         )
+
         embedding_dim = 128
         self.output5 = _make_cbr(1024, embedding_dim)
         self.output4 = _make_cbr(512, embedding_dim)
@@ -299,14 +307,17 @@ class MVANetCore(nn.Module):
         self.output2 = _make_cbr(128, embedding_dim)
         self.output1 = _make_cbr(128, embedding_dim)
         self.multifieldcrossatt = _MVANetMCLM(embedding_dim, 1, (1, 4, 8))
+
         self.conv1 = _make_cbr(embedding_dim, embedding_dim)
         self.conv2 = _make_cbr(embedding_dim, embedding_dim)
         self.conv3 = _make_cbr(embedding_dim, embedding_dim)
         self.conv4 = _make_cbr(embedding_dim, embedding_dim)
+
         self.dec_blk1 = _MVANetMCRM(embedding_dim, 1, (2, 4, 8))
         self.dec_blk2 = _MVANetMCRM(embedding_dim, 1, (2, 4, 8))
         self.dec_blk3 = _MVANetMCRM(embedding_dim, 1, (2, 4, 8))
         self.dec_blk4 = _MVANetMCRM(embedding_dim, 1, (2, 4, 8))
+
         self.insmask_head = nn.Sequential(
             nn.Conv2d(embedding_dim, 384, kernel_size=3, padding=1),
             nn.BatchNorm2d(384),
@@ -343,17 +354,20 @@ class MVANetCore(nn.Module):
             patch_tokens.shape[0], patch_tokens.shape[-1], patch_height, patch_width
         )
         features = (patch_features, *stages)
+
         output5 = self.output5(features[4])
         output4 = self.output4(features[3])
         output3 = self.output3(features[2])
         output2 = self.output2(features[1])
         output1 = self.output1(features[0])
+
         local5, global5 = output5.split([4, 1], dim=0)
         fused5 = self.multifieldcrossatt(local5, global5)
         output4 = self.conv4(self.dec_blk4(output4 + _resize_as(fused5, output4)))
         output3 = self.conv3(self.dec_blk3(output3 + _resize_as(output4, output3)))
         output2 = self.conv2(self.dec_blk2(output2 + _resize_as(output3, output2)))
         output1 = self.conv1(self.dec_blk1(output1 + _resize_as(output2, output1)))
+
         local1, global1 = output1.split([4, 1], dim=0)
         merged = _patches_to_image(local1)
         merged = merged + _resize_as(global1, merged)
@@ -362,3 +376,31 @@ class MVANetCore(nn.Module):
         logits = self.upsample1(_rescale_to(logits))
         logits = _rescale_to(logits + _resize_as(shallow, logits))
         return self.output(self.upsample2(logits))
+
+
+@dataclass
+class MVANetOutput(ModelOutput):
+    """Logits predicted for each input image."""
+
+    logits: Float[torch.Tensor, "batch 1 height width"]
+
+
+class MVANetModel(PreTrainedModel):
+    """Predict dichotomous object masks from RGB images."""
+
+    config_class = MVANetConfig
+    base_model_prefix = "mvanet"
+    main_input_name = "pixel_values"
+    _tied_weights_keys: ClassVar[list[str]] = []
+
+    def __init__(self, config: MVANetConfig) -> None:
+        """Initialize the released architecture from its configuration."""
+        super().__init__(config)
+        self.all_tied_weights_keys: dict[str, str] = {}
+        self.mvanet = MVANetCore()
+
+    def forward(
+        self, pixel_values: Float[torch.Tensor, "batch 3 height width"]
+    ) -> MVANetOutput:
+        """Run one forward pass on normalized images."""
+        return MVANetOutput(logits=self.mvanet(pixel_values))

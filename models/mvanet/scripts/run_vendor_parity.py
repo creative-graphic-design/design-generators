@@ -12,17 +12,20 @@ import types
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
-from typing import Final, cast
+from typing import Final, ParamSpec, TypeVar, cast
 from unittest.mock import patch
 
 import torch
 import torch.nn.functional as F
+from jaxtyping import Float, Shaped
 from mvanet import MVANetImageProcessor, MVANetModel, MVANetPipeline
 from PIL import Image
 from torchvision.transforms import functional as tvf
 
 MAX_MASK_ERROR: Final[float] = 1e-4
 MIN_BINARY_AGREEMENT: Final[float] = 0.9999
+P = ParamSpec("P")
+R = TypeVar("R")
 
 
 def sha256_file(path: Path) -> str:
@@ -35,7 +38,10 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def compare_masks(reference: torch.Tensor, candidate: torch.Tensor) -> dict[str, float | bool]:
+def compare_masks(
+    reference: Shaped[torch.Tensor, ...],
+    candidate: Shaped[torch.Tensor, ...],
+) -> dict[str, float | bool]:
     """Measure sigmoid-mask error and agreement after binary thresholding."""
     difference = (reference - candidate).abs()
     agreement = (reference >= 0.5) == (candidate >= 0.5)
@@ -55,10 +61,12 @@ def cpu_device_context() -> Iterator[None]:
     original_arange = torch.arange
     original_zeros = torch.zeros
 
-    def cpu_device(function: Callable[..., torch.Tensor]) -> Callable[..., torch.Tensor]:
-        def call(*args: object, **kwargs: object) -> torch.Tensor:
+    def cpu_device(function: Callable[P, R]) -> Callable[P, R]:
+        def call(*args: P.args, **kwargs: P.kwargs) -> R:
             if kwargs.get("device") == "cuda":
-                kwargs["device"] = "cpu"
+                cpu_kwargs = cast(P.kwargs, {**kwargs, "device": "cpu"})
+                return function(*args, **cpu_kwargs)
+
             return function(*args, **kwargs)
 
         return call
@@ -75,7 +83,9 @@ def cpu_device_context() -> Iterator[None]:
 def cpu_reference_model(vendor_root: Path, checkpoint: Path) -> torch.nn.Module:
     """Load the pinned source inference model on CPU."""
     mmdet_utils = types.ModuleType("mmdet.utils")
-    mmdet_utils.__dict__["get_root_logger"] = lambda: logging.getLogger("mvanet-reference")
+    mmdet_utils.__dict__["get_root_logger"] = lambda: logging.getLogger(
+        "mvanet-reference"
+    )
     mmdet = types.ModuleType("mmdet")
     mmdet.__dict__["utils"] = mmdet_utils
     sys.modules["mmdet"] = mmdet
@@ -92,13 +102,17 @@ def cpu_reference_model(vendor_root: Path, checkpoint: Path) -> torch.nn.Module:
         key: value for key, value in source_state.items() if key in current_state
     }
     if not selected:
-        raise RuntimeError("The checkpoint has no keys matching the source inference model")
+        raise RuntimeError(
+            "The checkpoint has no keys matching the source inference model"
+        )
     current_state.update(selected)
     network.load_state_dict(current_state)
     return network
 
 
-def source_preprocess(image: Image.Image) -> torch.Tensor:
+def source_preprocess(
+    image: Image.Image,
+) -> Float[torch.Tensor, "1 3 height width"]:
     """Apply the official PIL resize and torchvision normalization operations."""
     resized = image.convert("RGB").resize((1024, 1024), Image.Resampling.BILINEAR)
     return tvf.normalize(
@@ -109,8 +123,12 @@ def source_preprocess(image: Image.Image) -> torch.Tensor:
 
 
 def source_prediction(
-    network: torch.nn.Module, values: torch.Tensor
-) -> tuple[torch.Tensor, torch.Tensor]:
+    network: torch.nn.Module,
+    values: Float[torch.Tensor, "1 3 height width"],
+) -> tuple[
+    Shaped[torch.Tensor, "1 height width"],
+    Shaped[torch.Tensor, "1 height width"],
+]:
     """Return the restored float mask and saved 8-bit source mask."""
     predictions = []
     with cpu_device_context(), torch.inference_mode():
@@ -124,7 +142,10 @@ def source_prediction(
                     )
                 logits = network(augmented)
                 if scale != 1.0:
-                    size = (int(logits.shape[-2] / scale), int(logits.shape[-1] / scale))
+                    size = (
+                        int(logits.shape[-2] / scale),
+                        int(logits.shape[-1] / scale),
+                    )
                     logits = F.interpolate(
                         logits, size=size, mode="bilinear", align_corners=False
                     )
@@ -149,7 +170,9 @@ def main() -> None:
     parser.add_argument("--vendor-root", type=Path, required=True)
     parser.add_argument("--model-path", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--phase", choices=("all", "reference", "candidate", "compare"), default="all")
+    parser.add_argument(
+        "--phase", choices=("all", "reference", "candidate", "compare"), default="all"
+    )
     args = parser.parse_args()
 
     if torch.cuda.is_available():
@@ -185,7 +208,9 @@ def main() -> None:
 
     if args.phase == "reference":
         source_input = source_preprocess(image)
-        package_input = MVANetImageProcessor()(image, return_tensors="pt")["pixel_values"]
+        package_input = MVANetImageProcessor()(image, return_tensors="pt")[
+            "pixel_values"
+        ]
         source = cpu_reference_model(args.vendor_root, args.checkpoint)
         with cpu_device_context(), torch.inference_mode():
             reference_same_tensor = source(package_input).sigmoid()
@@ -206,8 +231,12 @@ def main() -> None:
         return
 
     if args.phase == "candidate":
-        package_input = MVANetImageProcessor()(image, return_tensors="pt")["pixel_values"]
-        package = MVANetModel.from_pretrained(args.model_path, local_files_only=True).eval()
+        package_input = MVANetImageProcessor()(image, return_tensors="pt")[
+            "pixel_values"
+        ]
+        package = MVANetModel.from_pretrained(
+            args.model_path, local_files_only=True
+        ).eval()
         print("package checkpoint loaded", flush=True)
         with torch.inference_mode():
             candidate_same_tensor = package(pixel_values=package_input).logits.sigmoid()
@@ -219,13 +248,17 @@ def main() -> None:
         )
         with torch.inference_mode():
             package_output = pipeline._forward(pipeline.preprocess(image))
-        candidate_probability = cast(torch.Tensor, package_output["mask"])[0]
+        candidate_probability = cast(
+            Shaped[torch.Tensor, "1 1 height width"], package_output["mask"]
+        )[0]
         candidate_end_to_end = tvf.pil_to_tensor(
             tvf.to_pil_image(candidate_probability, mode="F").resize(
                 image.size, Image.Resampling.BILINEAR
             )
         )
-        candidate_saved_image = pipeline.postprocess(package_output)["mask"].unsqueeze(0)
+        candidate_saved_image = pipeline.postprocess(package_output)["mask"].unsqueeze(
+            0
+        )
         torch.save(
             {
                 "same_tensor": candidate_same_tensor,
@@ -249,19 +282,24 @@ def main() -> None:
         map_location="cpu",
         weights_only=True,
     )
-    preprocessing_difference = (reference["preprocessing"] - candidate["preprocessing"]).abs()
+    preprocessing_difference = (
+        reference["preprocessing"] - candidate["preprocessing"]
+    ).abs()
+    same_tensor = compare_masks(reference["same_tensor"], candidate["same_tensor"])
+    preprocessing = {
+        "max_absolute_error": float(preprocessing_difference.max()),
+        "exact": torch.equal(reference["preprocessing"], candidate["preprocessing"]),
+        "passed": torch.equal(reference["preprocessing"], candidate["preprocessing"]),
+    }
+    end_to_end = compare_masks(reference["end_to_end"], candidate["end_to_end"])
     results = {
         "checkpoint_sha256": sha256_file(args.checkpoint),
         "input_sha256": reference["input_sha256"],
         "device": "cpu",
         "framework": {"torch": torch.__version__},
-        "same_tensor": compare_masks(reference["same_tensor"], candidate["same_tensor"]),
-        "preprocessing": {
-            "max_absolute_error": float(preprocessing_difference.max()),
-            "exact": torch.equal(reference["preprocessing"], candidate["preprocessing"]),
-            "passed": torch.equal(reference["preprocessing"], candidate["preprocessing"]),
-        },
-        "end_to_end": compare_masks(reference["end_to_end"], candidate["end_to_end"]),
+        "same_tensor": same_tensor,
+        "preprocessing": preprocessing,
+        "end_to_end": end_to_end,
         "serialized_output": {
             "exact": torch.equal(reference["saved_image"], candidate["saved_image"]),
             "differing_pixels": int(
@@ -269,9 +307,8 @@ def main() -> None:
             ),
         },
     }
-    results["passed"] = all(
-        cast(bool, cast(dict[str, object], results[key])["passed"])
-        for key in ("same_tensor", "preprocessing", "end_to_end")
+    results["passed"] = (
+        same_tensor["passed"] and preprocessing["passed"] and end_to_end["passed"]
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
