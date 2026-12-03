@@ -1051,17 +1051,14 @@ def _rico_sort_diagnostic(
                 value = (
                     value.argmax(dim=-1) if torch_values else tf.argmax(value, axis=-1)
                 )
-            if torch_values:
-                array = value[..., 0].cpu().numpy()
             else:
-                array = value[..., 0].numpy()
+                value = value[..., 0]
+            if torch_values:
+                array = value.cpu().numpy()
+            else:
+                array = value.numpy()
             keys.append(array)
-        priority = np.zeros_like(
-            keys[0], dtype=np.result_type(*(key.dtype for key in keys))
-        )
-        for key in keys:
-            priority = priority * 100 + key
-        return priority
+        return np.stack(keys, axis=-1)
 
     ref_keys = priorities(labels, logits=False, torch_values=False)[positions]
     pkg_keys = priorities(package_labels, logits=False, torch_values=True)[positions]
@@ -1069,7 +1066,9 @@ def _rico_sort_diagnostic(
 
     def tie_groups(values: np.ndarray, count: int) -> int:
         return int(
-            np.count_nonzero(np.unique(values[:count], return_counts=True)[1] > 1)
+            np.count_nonzero(
+                np.unique(values[:count], axis=0, return_counts=True)[1] > 1
+            )
         )
 
     position_tie_groups_reference = sum(

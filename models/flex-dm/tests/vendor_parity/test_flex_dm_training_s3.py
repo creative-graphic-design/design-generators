@@ -137,8 +137,8 @@ def test_rico_sort_diagnostic_preserves_fractional_keys(monkeypatch) -> None:
 
     labels = {
         "type": np.ones((1, 2, 1), dtype=np.int64),
-        "left": np.array([[[0.1], [0.2]]], dtype=np.float32),
-        "top": np.zeros((1, 2, 1), dtype=np.float32),
+        "left": np.array([[[0.0078125], [0.0]]], dtype=np.float32),
+        "top": np.array([[[0.0], [0.78125]]], dtype=np.float32),
         "width": np.zeros((1, 2, 1), dtype=np.float32),
         "height": np.zeros((1, 2, 1), dtype=np.float32),
         "length": np.array([[1]], dtype=np.int64),
