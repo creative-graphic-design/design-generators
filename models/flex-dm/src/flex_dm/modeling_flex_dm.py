@@ -22,14 +22,13 @@ _RICO_SORT_KEYS = ("type", "left", "top", "width", "height")
 _KERAS_EPSILON = 1e-7
 
 
-def sort_indices(
+def _sort_indices(
     values: Mapping[str, Shaped[torch.Tensor, "..."]],
     columns: Mapping[str, FlexDmColumnSpec],
     lengths: Shaped[torch.Tensor, "batch 1"],
     *,
     from_logits: bool,
 ) -> Int[torch.Tensor, "batch seq"]:
-    """Return the reference canonical ordering for RICO elements."""
     seq_len = values["type"].shape[1]
     priority = torch.zeros(
         lengths.shape[0], seq_len, dtype=torch.long, device=lengths.device
@@ -45,12 +44,11 @@ def sort_indices(
     return torch.argsort(priority + invalid.long() * 100 ** len(_RICO_SORT_KEYS), dim=1)
 
 
-def gather_sequence(
+def _gather_sequence(
     values: Mapping[str, Shaped[torch.Tensor, "..."]],
     columns: Mapping[str, FlexDmColumnSpec],
     indices: Int[torch.Tensor, "batch seq"],
 ) -> dict[str, Shaped[torch.Tensor, "..."]]:
-    """Reorder sequence columns while preserving non-sequence columns."""
     ordered: dict[str, Shaped[torch.Tensor, "..."]] = {}
     for key, value in values.items():
         if columns[key]["is_sequence"]:
@@ -377,22 +375,22 @@ class FlexDmForMaskedDocumentModeling(FlexDmPreTrainedModel):
     ) -> dict[str, Float[torch.Tensor, ""]]:
         if self.config.dataset_name == "rico" and task_ids is not None:
             sort_flag = task_ids == self.config.task_names.index("pos")
-            label_indices = sort_indices(
+            label_indices = _sort_indices(
                 labels,
                 self.config.input_columns,
                 labels["length"],
                 from_logits=False,
             )
-            prediction_indices = sort_indices(
+            prediction_indices = _sort_indices(
                 logits,
                 self.config.input_columns,
                 labels["length"],
                 from_logits=True,
             )
-            sorted_labels = gather_sequence(
+            sorted_labels = _gather_sequence(
                 labels, self.config.input_columns, label_indices
             )
-            sorted_logits = gather_sequence(
+            sorted_logits = _gather_sequence(
                 logits, self.config.input_columns, prediction_indices
             )
             labels = {
