@@ -783,6 +783,11 @@ def test_s5_manifest_artifact_passes(tmp_path: Path) -> None:
 
     assert check_training_stage_evidence.current_entries(tmp_path) == set()
 
+    path = tmp_path / "models" / "layout-dm" / "training-evidence.yaml"
+    path.write_text(path.read_text().replace("manifest.json", "notmanifest.json"))
+    entry = next(iter(check_training_stage_evidence.current_entries(tmp_path)))
+    assert "S5 manifest must be a repository-relative manifest.json" in entry
+
 
 def test_s5_valid_command_and_artifact_reject_placeholder_result(
     tmp_path: Path,
