@@ -2,7 +2,7 @@
 language:
   - en
 license: "other"
-license_name: "Checkpoint terms not stated"
+license_name: "lama-checkpoint-terms-not-stated"
 license_link: "https://github.com/advimman/lama/issues/368"
 library_name: "transformers"
 pipeline_tag: "image-to-image"
