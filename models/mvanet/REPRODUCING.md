@@ -33,7 +33,7 @@ Convert the checkpoint, then run the vendor-parity acceptance test on CPU. The t
 
 ```bash
 uv run --package mvanet models/mvanet/scripts/convert_original_checkpoint.py --checkpoint DIS5K --source-checkpoint /content/.cache/mvanet/Model_80.pth --output-dir /content/.cache/mvanet/converted
-PARITY_REQUIRE=1 MVANET_PARITY_CHECKPOINT=/content/.cache/mvanet/Model_80.pth MVANET_PARITY_VENDOR_ROOT=models/mvanet/vendor/MVANet MVANET_PARITY_MODEL_PATH=/content/.cache/mvanet/converted MVANET_PARITY_NATURAL_IMAGE=/content/.cache/mvanet/natural_forest.jpg MVANET_PARITY_RESULT=/content/.cache/mvanet/parity.json uv run --package mvanet --with pytest pytest models/mvanet/tests/vendor_parity -m vendor_parity -q
+PARITY_REQUIRE=1 MVANET_PARITY_CHECKPOINT=/content/.cache/mvanet/Model_80.pth MVANET_PARITY_VENDOR_ROOT=models/mvanet/vendor/MVANet MVANET_PARITY_MODEL_PATH=/content/.cache/mvanet/converted MVANET_PARITY_NATURAL_IMAGE=/content/.cache/mvanet/natural_forest.jpg MVANET_PARITY_RESULT=/content/.cache/mvanet/parity.json uv run --package mvanet --with pytest --with ttach==0.0.3 pytest models/mvanet/tests/vendor_parity -m vendor_parity -q
 ```
 
 The test launches the runner, which compares (1) source and package outputs for the same normalized tensor, (2) source and package preprocessing tensors, and (3) end-to-end masks through six-view test-time augmentation, sigmoid, and bilinear restoration to each original image size. It records float-mask metrics and the separate 8-bit output differences for every case. Preprocessing tensors must be exactly equal. Sigmoid masks must have a maximum absolute error of at most `1e-4` and at least `99.99%` agreement after thresholding at `0.5`; these acceptance limits are recorded in the [issue #591 parity amendment](https://github.com/creative-graphic-design/design-generators/issues/591#issuecomment-7373636067). The 8-bit output comparison is diagnostic and does not add an acceptance criterion. The JSON records input and checkpoint hashes and per-case metrics. The original checkpoint's inference keys are loaded into the source model using the official inference script's key filtering; the conversion report records ignored training-only keys.
@@ -46,11 +46,11 @@ The CPU High-RAM Colab run used PyTorch `2.13.0+cu130` with CUDA unavailable. It
 
 | Input case                 | Same-tensor maximum error | End-to-end maximum error | Binary agreement | Returned 8-bit differences |
 | -------------------------- | ------------------------: | -----------------------: | ---------------: | -------------------------: |
-| Synthetic 1024 × 1024      |           `1.66893005e-6` |          `3.87430191e-7` |           `100%` |                   8 pixels |
-| Synthetic 517 × 381        |           `1.96695328e-6` |          `4.47034836e-7` |           `100%` |                   0 pixels |
-| Natural forest 4160 × 3120 |           `2.26497650e-6` |          `9.83476639e-7` |           `100%` |                  70 pixels |
+| Synthetic 1024 × 1024      |           `1.54972076e-6` |          `3.87430191e-7` |           `100%` |                   4 pixels |
+| Synthetic 517 × 381        |           `1.90734863e-6` |          `4.47034836e-7` |           `100%` |                   2 pixels |
+| Natural forest 4160 × 3120 |           `2.23517418e-6` |          `8.04662704e-7` |           `100%` |                  84 pixels |
 
-The maximum difference in returned 8-bit masks was `1/255`; this comparison is reported separately from the acceptance criteria. Natural-image SHA-256: `fad0d6b48507ac4d6792430a01470b60f926aae1ab8097ae85d8bea55d036819`; checkpoint SHA-256: `ffec20a382b0a1832786438475e8b912a03be727a0e3197e7ab039153fb3bc46`. All three cases met the parity criteria. The README parity badge remains `not-verified` until the independent result is confirmed as the recorded repository parity status.
+The returned 8-bit masks differed at 90 pixels across all cases, with a maximum float difference of `0.00392160`; this comparison is reported separately from the acceptance criteria. Natural-image SHA-256: `fad0d6b48507ac4d6792430a01470b60f926aae1ab8097ae85d8bea55d036819`; checkpoint SHA-256: `ffec20a382b0a1832786438475e8b912a03be727a0e3197e7ab039153fb3bc46`. All three cases met the parity criteria. The README parity badge remains `not-verified` until the independent result is confirmed as the recorded repository parity status.
 
 ## Smoke test
 

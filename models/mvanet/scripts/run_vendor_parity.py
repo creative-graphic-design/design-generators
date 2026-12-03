@@ -16,7 +16,7 @@ from typing import Final, Literal, ParamSpec, TypedDict, TypeVar, cast
 from unittest.mock import patch
 
 import torch
-import torch.nn.functional as F
+import ttach as tta
 from jaxtyping import Float, Shaped
 from mvanet import MVANetImageProcessor, MVANetModel, MVANetPipeline
 from PIL import Image
@@ -197,28 +197,21 @@ def source_prediction(
 ]:
     """Return the restored float mask and saved 8-bit source mask."""
     predictions = []
+    transforms = tta.Compose(
+        [
+            tta.HorizontalFlip(),
+            tta.Scale(
+                scales=[0.75, 1, 1.125],
+                interpolation="bilinear",
+                align_corners=False,
+            ),
+        ]
+    )
     with cpu_device_context(), torch.inference_mode():
-        for flip in (False, True):
-            for scale in (0.75, 1.0, 1.125):
-                augmented = values.flip(-1) if flip else values
-                if scale != 1.0:
-                    size = (
-                        int(values.shape[-2] * scale),
-                        int(values.shape[-1] * scale),
-                    )
-                    augmented = F.interpolate(
-                        augmented, size=size, mode="bilinear", align_corners=False
-                    )
-                logits = network(augmented)
-                if scale != 1.0:
-                    size = (
-                        int(logits.shape[-2] / scale),
-                        int(logits.shape[-1] / scale),
-                    )
-                    logits = F.interpolate(
-                        logits, size=size, mode="bilinear", align_corners=False
-                    )
-                predictions.append(logits.flip(-1) if flip else logits)
+        for transform in transforms:
+            augmented = transform.augment_image(values)
+            logits = network(augmented)
+            predictions.append(transform.deaugment_mask(logits))
 
         probability = torch.stack(predictions).mean(0).sigmoid()[0]
         restored_float = tvf.pil_to_tensor(

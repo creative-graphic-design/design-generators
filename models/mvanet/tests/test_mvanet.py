@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 import torch
+from huggingface_hub.errors import StrictDataclassClassValidationError
 from mvanet import MVANetConfig, MVANetImageProcessor, MVANetModel
 from PIL import Image
 from transformers import PreTrainedModel
@@ -31,8 +32,13 @@ def test_config_uses_transformers_serialization_contract() -> None:
 
 
 def test_config_rejects_unsupported_input_size() -> None:
-    with pytest.raises(ValueError, match="at least 128"):
+    with pytest.raises(StrictDataclassClassValidationError, match="at least 128"):
         MVANetConfig(input_size=64)
+
+
+def test_config_rejects_unsupported_embedding_dim() -> None:
+    with pytest.raises(StrictDataclassClassValidationError, match="positive even"):
+        MVANetConfig(embedding_dim=7)
 
 
 def test_model_forward_and_save_pretrained_round_trip(
