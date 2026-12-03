@@ -728,6 +728,20 @@ def test_checkpoint_smoke_quotes_environment_values_inside_assignments() -> None
     assert "'CUDA_VISIBLE_DEVICES=<gpu-index>'" not in rendered
 
 
+def test_checkpoint_smoke_rejects_shell_syntax_in_environment_key() -> None:
+    evidence = complete_training_evidence("pkg")
+    checkpoint_smoke = evidence.scopes[0].stages["S3"].checkpoint_smoke
+    assert checkpoint_smoke is not None
+
+    with pytest.raises(
+        ValueError, match="checkpoint smoke environment keys must be shell identifiers"
+    ):
+        check_training_stage_evidence.CheckpointSmoke(
+            environment={"X=1; touch /tmp/pwned #": "value"},
+            argv=checkpoint_smoke.argv,
+        )
+
+
 @pytest.mark.parametrize(
     ("manifest", "evaluation_path_parity"),
     [
@@ -1678,6 +1692,18 @@ def test_stage_evidence_accepts_assignment_prefixed_commands() -> None:
     )
     assert check_training_stage_evidence.is_rerunnable_command(
         'CUDA_VISIBLE_DEVICES=<gpu-index> "$PACKAGE_VENV/bin/python" check.py'
+    )
+    assert not check_training_stage_evidence.is_rerunnable_command(
+        '"/opt/conda/bin/python" check.py'
+    )
+    assert not check_training_stage_evidence.is_rerunnable_command(
+        '"./.venv/bin/python" check.py'
+    )
+    assert not check_training_stage_evidence.is_rerunnable_command(
+        '"$PACKAGE_VENV/bin/bash" check.py'
+    )
+    assert not check_training_stage_evidence.is_rerunnable_command(
+        '"$PACKAGE_VENV/custom" check.py'
     )
 
 

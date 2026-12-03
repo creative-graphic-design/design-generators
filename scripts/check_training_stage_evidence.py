@@ -152,6 +152,18 @@ class CheckpointSmoke(BaseModel):
     argv: list[StrictStr]
 
     @model_validator(mode="after")
+    def validate_environment(self) -> "CheckpointSmoke":
+        if any(
+            re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key) is None
+            for key in self.environment
+        ):
+            raise ValueError(
+                "checkpoint smoke environment keys must be shell identifiers"
+            )
+
+        return self
+
+    @model_validator(mode="after")
     def validate_argv(self) -> "CheckpointSmoke":
         if not checkpoint_smoke_argv_is_valid(self.argv):
             raise ValueError(
