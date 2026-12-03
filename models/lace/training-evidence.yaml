@@ -15,7 +15,8 @@ scopes:
           Machine gate passed for both datasets, including
           source_stream_compatibility_equal=true. PubLayNet summary SHA-256
           002d68e1c8eec8dff5a69501b51f31240af09ce80c3b8f887ab0f0a8c84647e0;
-          RICO25 summary SHA-256 f2d59fac8286db2107905368531d19b90fd9ad8ca8398a466c2e2325145f7e25.
+          RICO25 summary SHA-256 f2d59fac8286db2107905368531d19b90fd9ad8ca8398a466c2e2325145f7e25;
+          vendor source commit 3df36879a1e80cce58affa4aadeeb768f676c7f1.
         artifact_paths: [.cache/lace/stage-evidence/314a625da0dffe43ea6d60d91461cf4edb80c88c-fresh-s0-publaynet/s0-static/summary.json, .cache/lace/stage-evidence/314a625da0dffe43ea6d60d91461cf4edb80c88c-fresh-s0-rico25/s0-static/summary.json]
       S1:
         status: complete
