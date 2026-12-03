@@ -1018,6 +1018,28 @@ def test_s5_claim_with_complete_stage_evidence_passes(tmp_path: Path) -> None:
     assert check_training_stage_evidence.current_entries(tmp_path) == set()
 
 
+def test_parse_legacy_stage_evidence_ignores_fenced_heading_and_table() -> None:
+    sections = check_training_stage_evidence.parse_legacy_stage_evidence_sections(
+        f"""
+```markdown
+## Stage Evidence
+
+| Stage | Command | Artifact | Result |
+| --- | --- | --- | --- |
+| S0 | placeholder | placeholder | placeholder |
+```
+
+{complete_stage_evidence_table()}
+"""
+    )
+
+    assert len(sections) == 1
+    evidence, duplicates = sections[0][1], sections[0][2]
+    assert sorted(evidence) == ["S0", "S1", "S2", "S3", "S4", "S5"]
+    assert evidence["S0"].command == "`uv run pytest s0`"
+    assert duplicates == set()
+
+
 @pytest.mark.parametrize("missing_stage", ("S0", "S1", "S2", "S3", "S4"))
 def test_s5_claim_missing_prior_stage_rows_fails(
     tmp_path: Path, missing_stage: str
