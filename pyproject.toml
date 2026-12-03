@@ -237,6 +237,9 @@ traingen = { workspace = true }
 traingen-parity = { workspace = true }
 pixel-vae = { workspace = true }
 
+[tool.uv.extra-build-dependencies]
+detectron2 = ["torch"]
+
 [tool.ruff]
 exclude = ["vendor"]
 extend-exclude = ["vendor"]
