@@ -23,7 +23,7 @@ model-index:
         metrics:
           - type: vendor-parity
             value: not-verified
-            name: "Bitwise prediction agreement"
+            name: "Mask parity (maximum error and binary agreement)"
 ---
 
 <!-- --8<-- [start:card] -->

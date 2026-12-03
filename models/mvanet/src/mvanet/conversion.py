@@ -5,9 +5,10 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import Final, TypedDict
+from typing import Final, TypedDict, cast
 
 import torch
+from jaxtyping import Shaped
 from laygen.nn.swin_transformer import convert_swin_state_dict
 
 from .configuration_mvanet import MVANetConfig
@@ -41,22 +42,27 @@ def sha256_file(path: Path) -> str:
 def convert_checkpoint(checkpoint: Path, output_dir: Path) -> ConversionReport:
     """Convert ``Model_80.pth`` into a Transformers model directory."""
     model = MVANetModel(MVANetConfig())
-    state = torch.load(checkpoint, map_location="cpu", weights_only=True)
+    state = cast(
+        dict[str, Shaped[torch.Tensor, "..."]],
+        torch.load(checkpoint, map_location="cpu", weights_only=True),
+    )
     if not isinstance(state, dict):
         raise TypeError("Expected a state dictionary in the checkpoint")
 
-    source_state = {key.removeprefix("module."): value for key, value in state.items()}
+    source_state: dict[str, Shaped[torch.Tensor, ...]] = {
+        key.removeprefix("module."): value for key, value in state.items()
+    }
     backbone_prefix = "backbone."
-    backbone_state = {
+    backbone_state: dict[str, Shaped[torch.Tensor, ...]] = {
         key.removeprefix(backbone_prefix): value
         for key, value in source_state.items()
         if key.startswith(backbone_prefix)
     }
-    converted_backbone = {
+    converted_backbone: dict[str, Shaped[torch.Tensor, ...]] = {
         f"mvanet.backbone.model.{key}": value
         for key, value in convert_swin_state_dict(backbone_state).items()
     }
-    normalized = {
+    normalized: dict[str, Shaped[torch.Tensor, ...]] = {
         **{
             f"mvanet.{key}": value
             for key, value in source_state.items()
@@ -76,7 +82,7 @@ def convert_checkpoint(checkpoint: Path, output_dir: Path) -> ConversionReport:
     if unknown_backbone_keys:
         raise RuntimeError(f"Unmapped Swin checkpoint keys: {unknown_backbone_keys}")
 
-    inference_state = {
+    inference_state: dict[str, Shaped[torch.Tensor, ...]] = {
         key: value for key, value in normalized.items() if key in target_keys
     }
     missing, unexpected = model.load_state_dict(inference_state, strict=False)
