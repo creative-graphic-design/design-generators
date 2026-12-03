@@ -1,0 +1,25 @@
+seed_everything: 0
+trainer:
+  accelerator: auto
+  devices: 1
+  max_epochs: 500
+  check_val_every_n_epoch: 10
+  precision: 32-true
+  gradient_clip_val: 0.0
+  default_root_dir: .cache/flex-dm/checkpoint-smoke/rico/ours-imp
+  logger: false
+  callbacks:
+    - class_path: flex_dm.training.callbacks.FlexDmCheckpoint
+model:
+  class_path: flex_dm.training.lightning_module.FlexDmTrainingModule
+  init_args:
+    model_config_name_or_path: .cache/flex-dm/converted/flex-dm-rico
+    recipe: ours-imp
+    masking_method: random
+    initializer_checkpoint_path: null
+data:
+  class_path: flex_dm.training.datamodule.FlexDmDataModule
+  init_args:
+    data_dir: ${FLEX_DM_ORIGINAL_ASSET_DIR}/data/rico
+    dataset_name: rico
+    batch_size: 256

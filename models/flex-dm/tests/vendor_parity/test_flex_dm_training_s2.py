@@ -302,9 +302,13 @@ def test_s2_flex_dm_trainer_step_matches_reference(dataset: str) -> None:
             and (keys is None or key.removeprefix(f"{prefix}::") in keys)
         }
 
-    module = FlexDmTrainingModule(
-        str(Path(asset_dir).parents[0] / "converted" / f"flex-dm-{dataset}")
+    model_config_path = str(
+        Path(asset_dir).parents[0] / "converted" / f"flex-dm-{dataset}"
     )
+    module = FlexDmTrainingModule(model_config_path, "ours-imp", "random")
+    # The reference step uses released weights; full Ours-IMP runs start fresh.
+    released_model = FlexDmForMaskedDocumentModeling.from_pretrained(model_config_path)
+    module.model.load_state_dict(released_model.state_dict(), strict=True)
     model_columns = set(module.model.config.input_columns)
     prepared_inputs = tensors("inputs", keys=model_columns)
     labels = tensors("labels", keys=model_columns)

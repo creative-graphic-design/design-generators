@@ -1,4 +1,4 @@
-"""CPU checks for Flex-DM S5 initialization and checkpoint behavior."""
+"""CPU checks for Flex-DM recipe initialization and checkpoint behavior."""
 
 import hashlib
 import json
@@ -53,9 +53,10 @@ def test_recipe_initialization_records_seed_checkpoint_and_disables_tf32(
     assert exp_ft.model.config.masking_method == "elem"
     assert exp_ft.model.weight.item() == 7.0
     assert exp_ft.resolved_initializer_checkpoint_path == checkpoint.resolve()
-    assert exp_ft.initializer_checkpoint_sha256 == hashlib.sha256(
-        checkpoint.read_bytes()
-    ).hexdigest()
+    assert (
+        exp_ft.initializer_checkpoint_sha256
+        == hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+    )
 
     monkeypatch.setenv("NVIDIA_TF32_OVERRIDE", "1")
     monkeypatch.setattr(torch.backends.cuda.matmul, "allow_tf32", True)
@@ -66,14 +67,15 @@ def test_recipe_initialization_records_seed_checkpoint_and_disables_tf32(
     assert os.environ["NVIDIA_TF32_OVERRIDE"] == "0"
 
     metadata = tmp_path / "run"
-    FlexDmCheckpoint().on_fit_start(
-        SimpleNamespace(default_root_dir=metadata), exp_ft
-    )
+    FlexDmCheckpoint().on_fit_start(SimpleNamespace(default_root_dir=metadata), exp_ft)
     run_config = json.loads((metadata / "run-config.json").read_text())
     assert run_config["resolved_initializer_checkpoint_path"] == str(
         checkpoint.resolve()
     )
-    assert run_config["initializer_checkpoint_sha256"] == exp_ft.initializer_checkpoint_sha256
+    assert (
+        run_config["initializer_checkpoint_sha256"]
+        == exp_ft.initializer_checkpoint_sha256
+    )
 
 
 def test_original_total_score_averages_masked_column_scores() -> None:
