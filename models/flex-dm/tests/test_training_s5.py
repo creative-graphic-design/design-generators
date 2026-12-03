@@ -43,12 +43,11 @@ def test_recipe_initialization_records_seed_checkpoint_and_disables_tf32(
     with pytest.raises(ValueError, match="initializer_checkpoint_path is required"):
         FlexDmTrainingModule("tiny-config", "exp_ft", "elem", None)
 
-    monkeypatch.setenv("FLEX_DM_INITIALIZER_CHECKPOINT_PATH", str(checkpoint))
     exp_ft = FlexDmTrainingModule(
         "tiny-config",
         "exp_ft",
         "elem",
-        "${FLEX_DM_INITIALIZER_CHECKPOINT_PATH}",
+        str(checkpoint),
     )
     assert exp_ft.model.config.masking_method == "elem"
     assert exp_ft.model.weight.item() == 7.0

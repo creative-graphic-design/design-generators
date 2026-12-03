@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from jaxtyping import Shaped
@@ -37,11 +36,7 @@ class FlexDmDataModule(LightningDataModule):
     ) -> None:
         """Store the data location and loader settings."""
         super().__init__()
-        expanded_data_dir = os.path.expandvars(data_dir)
-        if "$" in expanded_data_dir:
-            raise ValueError("data_dir references an unset environment variable")
-
-        self.data_dir = Path(expanded_data_dir)
+        self.data_dir = Path(data_dir)
         self.dataset_name = dataset_name
         self.batch_size = batch_size
         self.num_workers = num_workers

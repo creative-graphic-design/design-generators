@@ -7,7 +7,6 @@ dependencies = [
     "jsonargparse[signatures]>=4.27",
     "jaxtyping>=0.3.11,<0.4",
     "lightning>=2.4,<3",
-    "omegaconf>=2.3,<3",
     "torch>=2.1",
     "torchmetrics>=1.4",
 ]

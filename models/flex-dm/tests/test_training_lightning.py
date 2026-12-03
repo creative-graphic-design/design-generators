@@ -27,9 +27,8 @@ def test_datamodule_creates_splits_and_lazy_loaders(monkeypatch, tmp_path) -> No
             return {"value": torch.stack([record["value"] for record in records])}
 
     monkeypatch.setattr(datamodule_module, "FlexDmTfrecordDataset", TinyDataset)
-    monkeypatch.setenv("FLEX_DM_ORIGINAL_ASSET_DIR", str(tmp_path))
     data = datamodule_module.FlexDmDataModule(
-        data_dir="${FLEX_DM_ORIGINAL_ASSET_DIR}/data/crello",
+        data_dir=str(tmp_path / "data" / "crello"),
         dataset_name="crello",
         batch_size=2,
         shuffle_train=False,

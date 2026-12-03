@@ -51,7 +51,6 @@ def test_main_uses_yaml_class_path_mode(monkeypatch) -> None:
             "datamodule_class": None,
             "subclass_mode_model": True,
             "subclass_mode_data": True,
-            "parser_kwargs": {"parser_mode": "omegaconf+"},
             "args": ["fit", "--config", "config.yaml"],
         }
     ]

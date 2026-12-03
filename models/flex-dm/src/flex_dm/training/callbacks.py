@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 from lightning.pytorch import LightningModule, Trainer
@@ -26,14 +25,8 @@ class FlexDmCheckpoint(ModelCheckpoint):
         self._run_dir: Path | None = None
 
     def setup(self, trainer: Trainer, pl_module: LightningModule, stage: str) -> None:
-        """Resolve the per-seed run directory before placing checkpoint artifacts."""
-        root_dir = os.path.expandvars(str(trainer.default_root_dir))
-        if "${PL_GLOBAL_SEED}" in root_dir:
-            raise RuntimeError(
-                "Flex-DM run paths require Lightning to set PL_GLOBAL_SEED"
-            )
-
-        self._run_dir = Path(root_dir)
+        """Use the configured run directory for checkpoint artifacts."""
+        self._run_dir = Path(trainer.default_root_dir)
         if self.dirpath is None:
             self.dirpath = str(self._run_dir / "checkpoints")
 

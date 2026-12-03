@@ -140,10 +140,9 @@ def test_loaded_training_module_stays_in_training_mode_through_validation(
         logger=False,
         enable_model_summary=False,
         enable_progress_bar=False,
-        default_root_dir=tmp_path / "seed-${PL_GLOBAL_SEED}",
+        default_root_dir=tmp_path / "seed-17",
         callbacks=[checkpoint],
     )
-    monkeypatch.setenv("PL_GLOBAL_SEED", "17")
     trainer.fit(module, train_dataloaders=batches, val_dataloaders=batches)
 
     assert all(child.training for child in module.model.modules())

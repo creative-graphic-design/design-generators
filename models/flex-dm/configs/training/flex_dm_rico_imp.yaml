@@ -6,7 +6,7 @@ trainer:
   check_val_every_n_epoch: 10
   precision: 32-true
   gradient_clip_val: 0.0
-  default_root_dir: ${oc.env:FLEX_DM_RUN_ROOT,.cache/flex-dm/runs}/rico/imp/seed-${..seed_everything}
+  default_root_dir: .cache/flex-dm/runs/rico/imp
   logger: false
   callbacks:
     - class_path: flex_dm.training.callbacks.FlexDmCheckpoint
@@ -20,6 +20,6 @@ model:
 data:
   class_path: flex_dm.training.datamodule.FlexDmDataModule
   init_args:
-    data_dir: ${oc.env:FLEX_DM_ORIGINAL_ASSET_DIR}/data/rico
+    data_dir: .cache/flex-dm/original/data/rico
     dataset_name: rico
     batch_size: 256

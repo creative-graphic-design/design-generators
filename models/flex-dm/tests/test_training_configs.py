@@ -1,30 +1,54 @@
+import subprocess
+import sys
 from pathlib import Path
 
-from omegaconf import OmegaConf
+import yaml
 
 CONFIG_DIR = Path(__file__).parents[1] / "configs" / "training"
 
 
-def test_training_configs(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("FLEX_DM_RUN_ROOT", str(tmp_path))
-    monkeypatch.setenv("FLEX_DM_ORIGINAL_ASSET_DIR", str(tmp_path))
-    monkeypatch.setenv("FLEX_DM_INITIALIZER_CHECKPOINT_PATH", "x")
-
-    for dataset, recipe, masking_method in (
+def test_training_configs_use_fixed_plain_paths() -> None:
+    for dataset, recipe, masking in (
         ("crello", "imp", "random"),
         ("rico", "imp", "random"),
         ("crello", "exp_ft", "elem_pos_attr_img_txt"),
         ("rico", "exp_ft", "elem_pos_attr"),
     ):
-        cfg = OmegaConf.load(CONFIG_DIR / f"flex_dm_{dataset}_{recipe}.yaml")
-        root = OmegaConf.to_container(cfg.trainer, resolve=False)["default_root_dir"]
-        trainer, model, dm = cfg.trainer, cfg.model.init_args, cfg.data.init_args
-        assert (trainer.max_epochs, trainer.check_val_every_n_epoch) == (500, 10)
-        assert trainer.default_root_dir == str(tmp_path / dataset / recipe / "seed-0")
-        assert ".cache/flex-dm/runs" in root
-        assert root.endswith(f"/{dataset}/{recipe}/seed-${{..seed_everything}}")
-        assert (model.recipe, model.masking_method) == (recipe, masking_method)
-        assert model.initializer_checkpoint_path == {"imp": None, "exp_ft": "x"}[recipe]
-        assert (dm.batch_size, dm.data_dir) == (256, str(tmp_path / "data" / dataset))
-        callback = trainer.callbacks[0]
-        assert callback.class_path == "flex_dm.training.callbacks.FlexDmCheckpoint"
+        text = (CONFIG_DIR / f"flex_dm_{dataset}_{recipe}.yaml").read_text()
+        assert "$" not in text
+        config = yaml.safe_load(text)
+        trainer = config["trainer"]
+        model = config["model"]["init_args"]
+        data = config["data"]["init_args"]
+        initializer = (
+            None
+            if recipe == "imp"
+            else (f".cache/flex-dm/runs/{dataset}/imp/checkpoints/best.ckpt")
+        )
+        assert trainer["max_epochs"] == 500
+        assert trainer["check_val_every_n_epoch"] == 10
+        assert trainer["default_root_dir"] == f".cache/flex-dm/runs/{dataset}/{recipe}"
+        assert model["recipe"] == recipe and model["masking_method"] == masking
+        assert model["initializer_checkpoint_path"] == initializer
+        assert data["batch_size"] == 256
+        assert data["data_dir"] == f".cache/flex-dm/original/data/{dataset}"
+        assert (
+            trainer["callbacks"][0]["class_path"]
+            == "flex_dm.training.callbacks.FlexDmCheckpoint"
+        )
+
+
+def test_explicit_full_run_arguments_override_config_paths() -> None:
+    root = ".cache/flex-dm/runs/crello/exp_ft/seed-1"
+    initializer = ".cache/flex-dm/runs/crello/imp/checkpoints/best.ckpt"
+    args = [sys.executable, "-m", "traingen.lightning.cli", "fit"]
+    args += ["--config", str(CONFIG_DIR / "flex_dm_crello_exp_ft.yaml")]
+    args += ["--trainer.default_root_dir", root]
+    args += ["--seed_everything", "1"]
+    args += ["--model.init_args.initializer_checkpoint_path", initializer]
+    args += ["--print_config"]
+    result = subprocess.run(args, check=True, capture_output=True, text=True)
+    resolved = yaml.safe_load(result.stdout)
+    assert resolved["seed_everything"] == 1
+    assert resolved["trainer"]["default_root_dir"] == root
+    assert resolved["model"]["init_args"]["initializer_checkpoint_path"] == initializer

@@ -142,14 +142,8 @@ class FlexDmTrainingModule(LightningModule):
         self.resolved_initializer_checkpoint_path: Path | None = None
         self.initializer_checkpoint_sha256: str | None = None
         if initializer_checkpoint_path is not None:
-            expanded_initializer_path = os.path.expandvars(initializer_checkpoint_path)
-            if "$" in expanded_initializer_path:
-                raise ValueError(
-                    "initializer checkpoint path uses an unset environment variable"
-                )
-
             initializer_path = (
-                Path(expanded_initializer_path).expanduser().resolve(strict=True)
+                Path(initializer_checkpoint_path).expanduser().resolve(strict=True)
             )
             checkpoint = torch.load(
                 initializer_path, map_location="cpu", weights_only=False
