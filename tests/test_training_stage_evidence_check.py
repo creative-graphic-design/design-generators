@@ -283,6 +283,17 @@ def complete_stage_evidence_table(checkpoint_fields: bool = True) -> str:
 """
 
 
+def test_parse_legacy_stage_evidence_accepts_complete_rows() -> None:
+    sections = check_training_stage_evidence.parse_legacy_stage_evidence_sections(
+        complete_stage_evidence_table()
+    )
+    assert len(sections) == 1
+    rows, duplicates = sections[0][1], sections[0][2]
+    assert sorted(rows) == ["S0", "S1", "S2", "S3", "S4", "S5"]
+    assert rows["S0"].is_complete
+    assert duplicates == set()
+
+
 def test_markdown_cell_preserves_prose_backticks_and_escapes_pipes() -> None:
     assert (
         check_training_stage_evidence._markdown_cell(" literal `code` | value\n next ")
