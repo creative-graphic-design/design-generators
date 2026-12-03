@@ -122,29 +122,20 @@ def package_main() -> None:
     args = parser.parse_args()
     settings = _read_settings(args.settings)
     checkpoint = args.weights / "package"
-    if not checkpoint.is_dir() or not args.inputs.is_dir():
-        parser.error("weights must contain package/ and inputs must be a directory")
-    args.output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=args.output.parent) as temporary:
         prediction_path = Path(temporary) / "predictions.json"
+        command = ["flex-dm-evaluate"]
+        for option, value in (
+            ("--checkpoint", checkpoint),
+            ("--asset-dir", args.inputs),
+            ("--dataset-name", settings["dataset_name"]),
+            ("--task-mode", settings["task_mode"]),
+            ("--device", settings.get("device", "cpu")),
+            ("--prediction-output", prediction_path),
+        ):
+            command.extend((option, str(value)))
         completed = subprocess.run(
-            [
-                os.environ.get("FLEX_DM_EVALUATE", "flex-dm-evaluate"),
-                "--checkpoint",
-                str(checkpoint),
-                "--asset-dir",
-                str(args.inputs),
-                "--dataset-name",
-                str(settings["dataset_name"]),
-                "--task-mode",
-                str(settings["task_mode"]),
-                "--device",
-                str(settings.get("device", "cpu")),
-                "--seed",
-                "0",
-                "--prediction-output",
-                str(prediction_path),
-            ],
+            command,
             check=True,
             capture_output=True,
             text=True,
@@ -167,17 +158,11 @@ def package_main() -> None:
 
 def original_main() -> None:
     parser = _arguments(__doc__ or "Original evaluation adapter")
+    parser.add_argument("--reference-python", type=Path, required=True)
     args = parser.parse_args()
-    original_args = args.weights / "original" / "args.json"
-    if not original_args.is_file() or not args.inputs.is_dir():
-        parser.error("original/args.json and inputs directory are required")
-    reference_python = os.environ.get("FLEX_DM_REFERENCE_PYTHON")
-    if not reference_python:
-        parser.error("FLEX_DM_REFERENCE_PYTHON must name the TensorFlow parity Python")
-    args.output.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(
         [
-            reference_python,
+            str(args.reference_python),
             str(Path(__file__).resolve()),
             "--weights",
             str(args.weights.resolve()),

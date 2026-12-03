@@ -310,11 +310,8 @@ def main() -> None:
     parser.add_argument("--task-mode", choices=("elem", "all_feat"), required=True)
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--device", default="cpu")
-    parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--prediction-output", type=Path)
     args = parser.parse_args()
-    if args.seed != 0:
-        parser.error("evaluation parity requires seed 0")
 
     model = FlexDmForMaskedDocumentModeling.from_pretrained(args.checkpoint)
 
@@ -364,7 +361,7 @@ def main() -> None:
         data_module.test_dataloader,
         task_mode=args.task_mode,
         device=args.device,
-        seed=args.seed,
+        seed=0,
         prediction_callback=capture_predictions if args.prediction_output else None,
     )
     scores = {
