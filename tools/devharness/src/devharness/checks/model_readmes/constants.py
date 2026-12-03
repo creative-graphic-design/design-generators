@@ -153,6 +153,7 @@ LINK_REQUIRED_DATASET_IDS = [
 ]
 
 EXPECTED_FRONTMATTER = {
+    "mvanet": {"license": "mit", "datasets": ["DIS5K"]},
     "coarse-to-fine": {
         "license": "mit",
         "datasets": [
@@ -332,6 +333,7 @@ EXPECTED_MODEL_INDEX_TASKS = {"pixel-vae": "image-feature-extraction"}
 
 
 EXPECTED_MODEL_NAMES = {
+    "mvanet": "MVANet",
     "collage-diffusion": "Collage Diffusion",
     "coarse-to-fine": "Coarse-to-Fine",
     "cgb-dm": "CGB-DM",

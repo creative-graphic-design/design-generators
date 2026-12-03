@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from timm.models.swin_transformer import SwinTransformer, SwinTransformerBlock
 
 SwinArchitecture = Literal[
+    "swin_base_patch4_window12_384",
     "swin_large_patch4_window12_384",
     "swin_tiny_patch4_window7_224",
     "swin_small_patch4_window7_224",
@@ -94,6 +95,7 @@ class TimmSwinBackbone(nn.Module):
         architecture: SwinArchitecture,
         *,
         mask_value: float,
+        use_sdpa: bool = True,
         image_size: int | tuple[int, int] = 1024,
     ) -> None:
         """Build a timm Swin model for a released checkpoint architecture."""
@@ -116,10 +118,10 @@ class TimmSwinBackbone(nn.Module):
                 strict_img_size=False,
             ),
         )
-        # Reference uses SDPA; timm defaults fused_attn=False on CPU, so match its path. Fused kernels may round differently.
+        # Match each reference's attention path; fused kernels can round differently.
         for block in self.model.modules():
             if hasattr(block, "attn"):
-                vars(cast("SwinTransformerBlock", block).attn)["fused_attn"] = True
+                vars(cast("SwinTransformerBlock", block).attn)["fused_attn"] = use_sdpa
 
         dimensions = self.model.num_features
         channels = (dimensions // 8, dimensions // 4, dimensions // 2)

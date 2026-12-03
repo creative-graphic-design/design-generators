@@ -172,6 +172,7 @@ DATASET_LINKS = {
     "PKU-PosterLayout": "https://huggingface.co/datasets/creative-graphic-design/PKU-PosterLayout",
 }
 PAPER_LINKS = {
+    ("arXiv", "2404.07445"): "https://arxiv.org/abs/2404.07445",
     ("arXiv", "2411.15580"): "https://arxiv.org/abs/2411.15580",
     ("arXiv", "2109.07161"): "https://arxiv.org/abs/2109.07161",
     (
