@@ -46,7 +46,7 @@ def convert_swin_state_dict(
 
 
 def _reference_order_attention(
-    block: SwinTransformerBlock,
+    block: nn.Module,
     value: Float[torch.Tensor, "batch height width channels"],
     *,
     mask_value: float,
@@ -54,28 +54,31 @@ def _reference_order_attention(
     # Match reference pad/shift/crop order to align non-divisible boundary windows and masks.
     from timm.models.swin_transformer import window_partition, window_reverse
 
+    swin_block: SwinTransformerBlock = cast("SwinTransformerBlock", block)
     _batch, height, width, channels = value.shape
-    window_h, window_w = block.window_size
+    window_h, window_w = swin_block.window_size
     pad_h = (window_h - height % window_h) % window_h
     pad_w = (window_w - width % window_w) % window_w
     value = F.pad(value, (0, 0, 0, pad_w, 0, pad_h))
-    if any(block.shift_size):
+    if any(swin_block.shift_size):
         value = torch.roll(
-            value, shifts=tuple(-v for v in block.shift_size), dims=(1, 2)
+            value, shifts=tuple(-v for v in swin_block.shift_size), dims=(1, 2)
         )
 
     padded_h, padded_w = value.shape[1:3]
-    mask = block.get_attn_mask(value)
+    mask = swin_block.get_attn_mask(value)
     if mask is not None and mask_value != -100.0:
         mask = mask.masked_fill(mask != 0, mask_value)
 
-    windows = window_partition(value, block.window_size).reshape(
-        -1, block.window_area, channels
+    windows = window_partition(value, swin_block.window_size).reshape(
+        -1, swin_block.window_area, channels
     )
-    attended = block.attn(windows, mask=mask).reshape(-1, window_h, window_w, channels)
-    value = window_reverse(attended, block.window_size, padded_h, padded_w)
-    if any(block.shift_size):
-        value = torch.roll(value, shifts=block.shift_size, dims=(1, 2))
+    attended = swin_block.attn(windows, mask=mask).reshape(
+        -1, window_h, window_w, channels
+    )
+    value = window_reverse(attended, swin_block.window_size, padded_h, padded_w)
+    if any(swin_block.shift_size):
+        value = torch.roll(value, shifts=swin_block.shift_size, dims=(1, 2))
 
     if pad_h or pad_w:
         value = value[:, :height, :width, :].contiguous()
