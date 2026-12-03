@@ -19,6 +19,7 @@ def test_full_run_configs_preserve_the_training_contract() -> None:
         model = config["model"]["init_args"]
         trainer = config["trainer"]
         assert (trainer["max_epochs"], trainer["check_val_every_n_epoch"]) == (500, 10)
+        assert trainer["default_root_dir"].endswith("/seed-${PL_GLOBAL_SEED}")
         assert (model["recipe"], model["masking_method"]) == (recipe, masking_method)
         assert model["initializer_checkpoint_path"] == (
             "${FLEX_DM_INITIALIZER_CHECKPOINT_PATH}" if recipe == "exp_ft" else None

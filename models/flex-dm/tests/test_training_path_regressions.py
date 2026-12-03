@@ -140,15 +140,17 @@ def test_loaded_training_module_stays_in_training_mode_through_validation(
         logger=False,
         enable_model_summary=False,
         enable_progress_bar=False,
-        default_root_dir=tmp_path,
+        default_root_dir=tmp_path / "seed-${PL_GLOBAL_SEED}",
         callbacks=[checkpoint],
     )
+    monkeypatch.setenv("PL_GLOBAL_SEED", "17")
     trainer.fit(module, train_dataloaders=batches, val_dataloaders=batches)
 
     assert all(child.training for child in module.model.modules())
-    checkpoint_dir = tmp_path / "checkpoints"
+    checkpoint_dir = tmp_path / "seed-17" / "checkpoints"
     assert (checkpoint_dir / "best.ckpt").is_file()
     assert (checkpoint_dir / "final.ckpt").is_file()
+    assert (tmp_path / "seed-17" / "run-config.json").is_file()
     assert not any(path.name.startswith("last") for path in checkpoint_dir.iterdir())
 
 
