@@ -79,8 +79,14 @@ def test_loaded_training_module_stays_in_training_mode_through_validation(
     from torch.utils.data import DataLoader, Dataset
     from flex_dm.training.callbacks import FlexDmCheckpoint
     from flex_dm.training import lightning_module as training_module
+
     checkpoint = FlexDmCheckpoint()
-    assert (checkpoint.monitor, checkpoint.mode, checkpoint.save_top_k, checkpoint.save_last) == (
+    assert (
+        checkpoint.monitor,
+        checkpoint.mode,
+        checkpoint.save_top_k,
+        checkpoint.save_last,
+    ) == (
         "val_total_score",
         "max",
         1,

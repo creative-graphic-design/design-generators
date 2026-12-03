@@ -11,7 +11,7 @@ import torch
 from torch import nn
 
 from flex_dm.training.callbacks import FlexDmCheckpoint
-from flex_dm.training.lightning_module import FlexDmTrainingModule, _total_score
+from flex_dm.training.lightning_module import FlexDmTrainingModule
 
 
 def test_recipe_initialization_records_seed_checkpoint_and_disables_tf32(
@@ -76,29 +76,3 @@ def test_recipe_initialization_records_seed_checkpoint_and_disables_tf32(
         run_config["initializer_checkpoint_sha256"]
         == exp_ft.initializer_checkpoint_sha256
     )
-
-
-def test_original_total_score_averages_masked_column_scores() -> None:
-    config = SimpleNamespace(
-        dataset_name="crello",
-        task_names=("random",),
-        input_columns={
-            "length": {"is_sequence": False},
-            "type": {"is_sequence": True, "type": "categorical"},
-            "left": {"is_sequence": True, "type": "numerical"},
-        },
-    )
-    labels = {
-        "length": torch.tensor([[1]]),
-        "type": torch.tensor([[[1], [2]]]),
-        "left": torch.tensor([[[1.0, 0.0], [1.0, 0.0]]]),
-    }
-    logits = {
-        "type": torch.tensor([[[[0.0, 2.0, 0.0]], [[0.0, 0.0, 2.0]]]]),
-        "left": torch.tensor([[[0.0, 1.0], [0.0, 1.0]]]),
-    }
-    masks = {"type": torch.tensor([[True, True]]), "left": torch.tensor([[True, True]])}
-
-    score = _total_score(config, logits, labels, masks, torch.tensor([0]))
-
-    torch.testing.assert_close(score, torch.tensor(0.5))

@@ -5,7 +5,6 @@ from types import SimpleNamespace
 import pytest
 import torch
 from torch import nn
-from torch.nn import functional as F
 
 
 def test_datamodule_creates_splits_and_lazy_loaders(monkeypatch, tmp_path) -> None:
@@ -157,7 +156,9 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
         assert model_config_name_or_path == "tiny"
         return SimpleNamespace(**kwargs)
 
-    monkeypatch.setattr(training_module.FlexDmConfig, "from_pretrained", classmethod(load_config))
+    monkeypatch.setattr(
+        training_module.FlexDmConfig, "from_pretrained", classmethod(load_config)
+    )
     monkeypatch.setattr(
         training_module,
         "FlexDmForMaskedDocumentModeling",
