@@ -578,7 +578,7 @@ def render_stage_evidence_table(scope: EvidenceScope) -> str:
         smoke = "not required"
         if stage.checkpoint_smoke is not None:
             smoke = " ".join(
-                shlex.quote(f"{key}={value}")
+                f"{key}={_shell_quote_environment_value(value)}"
                 for key, value in stage.checkpoint_smoke.environment.items()
             )
             argv = shlex.join(stage.checkpoint_smoke.argv)
@@ -624,6 +624,16 @@ def render_stage_evidence_table(scope: EvidenceScope) -> str:
         )
 
     return _markdown_table(headers, rows)
+
+
+def _shell_quote_environment_value(value: str) -> str:
+    """Quote an assignment value without hiding its assignment prefix."""
+    if "$" not in value:
+        return shlex.quote(value)
+
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"').replace("`", "\\`")
+
+    return f'"{escaped}"'
 
 
 def render_evidence_index(evidence: TrainingEvidence) -> str:

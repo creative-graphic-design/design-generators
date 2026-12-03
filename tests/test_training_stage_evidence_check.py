@@ -701,6 +701,31 @@ def test_stage_evidence_accepts_quoted_compound_artifact_cells() -> None:
     )
 
 
+def test_checkpoint_smoke_quotes_environment_values_inside_assignments() -> None:
+    evidence = complete_training_evidence("pkg")
+    scope = evidence.scopes[0]
+    stages = dict(scope.stages)
+    s3 = stages["S3"]
+    assert s3.checkpoint_smoke is not None
+    smoke = s3.checkpoint_smoke.model_copy(
+        update={
+            "environment": {
+                "PATH": "<audit venv>/bin:$PATH",
+                "CUDA_VISIBLE_DEVICES": "<gpu-index>",
+            }
+        }
+    )
+    stages["S3"] = s3.model_copy(update={"checkpoint_smoke": smoke})
+    scope = scope.model_copy(update={"stages": stages})
+
+    rendered = check_training_stage_evidence.render_stage_evidence_table(scope)
+
+    assert 'PATH="<audit venv>/bin:$PATH"' in rendered
+    assert "CUDA_VISIBLE_DEVICES='<gpu-index>'" in rendered
+    assert "'PATH=<audit venv>/bin:$PATH'" not in rendered
+    assert "'CUDA_VISIBLE_DEVICES=<gpu-index>'" not in rendered
+
+
 @pytest.mark.parametrize(
     ("manifest", "evaluation_path_parity"),
     [
