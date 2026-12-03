@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from types import MethodType
-from typing import TYPE_CHECKING, Literal, Protocol, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 import torch
 import torch.nn.functional as F
@@ -21,23 +21,6 @@ SwinArchitecture = Literal[
     "swin_tiny_patch4_window7_224",
     "swin_small_patch4_window7_224",
 ]
-
-
-class _TimmModelFactory(Protocol):
-    def __call__(
-        self,
-        model_name: str,
-        *,
-        pretrained: bool,
-        num_classes: int,
-        global_pool: str,
-        img_size: int | tuple[int, int],
-        strict_img_size: bool,
-        embed_dim: int | None,
-        depths: tuple[int, int, int, int] | None,
-        num_heads: tuple[int, int, int, int] | None,
-        window_size: int | tuple[int, int] | None,
-    ) -> nn.Module: ...
 
 
 def convert_swin_state_dict(
@@ -130,7 +113,7 @@ class TimmSwinBackbone(nn.Module):
         self._attention_buffers_initialized = False
         self.model: SwinTransformer = cast(
             "SwinTransformer",
-            cast(_TimmModelFactory, timm.create_model)(
+            timm.create_model(
                 architecture,
                 pretrained=False,
                 num_classes=0,
