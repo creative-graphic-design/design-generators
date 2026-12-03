@@ -712,6 +712,7 @@ def test_checkpoint_smoke_quotes_environment_values_inside_assignments() -> None
             "environment": {
                 "PATH": "<audit venv>/bin:$PATH",
                 "CUDA_VISIBLE_DEVICES": "<gpu-index>",
+                "SHELL_TEXT": "$(touch /tmp/pwned)",
             }
         }
     )
@@ -722,6 +723,7 @@ def test_checkpoint_smoke_quotes_environment_values_inside_assignments() -> None
 
     assert 'PATH="<audit venv>/bin:$PATH"' in rendered
     assert "CUDA_VISIBLE_DEVICES='<gpu-index>'" in rendered
+    assert 'SHELL_TEXT="\\$(touch /tmp/pwned)"' in rendered
     assert "'PATH=<audit venv>/bin:$PATH'" not in rendered
     assert "'CUDA_VISIBLE_DEVICES=<gpu-index>'" not in rendered
 
@@ -1665,6 +1667,18 @@ def test_crello_s5_loop_passes_and_still_checks_s3_smoke(tmp_path: Path) -> None
 )
 def test_rerunnable_command_rejects_other_shell_control_flow(command: str) -> None:
     assert not check_training_stage_evidence.is_rerunnable_command(command)
+
+
+def test_stage_evidence_accepts_assignment_prefixed_commands() -> None:
+    assert check_training_stage_evidence.is_rerunnable_command(
+        'CUDA_VISIBLE_DEVICES="" PARITY_REQUIRE=1 uv run pytest models/pkg/tests'
+    )
+    assert check_training_stage_evidence.is_rerunnable_command(
+        "CACHE_DIR= python models/pkg/scripts/check.py"
+    )
+    assert check_training_stage_evidence.is_rerunnable_command(
+        'CUDA_VISIBLE_DEVICES=<gpu-index> "$PACKAGE_VENV/bin/python" check.py'
+    )
 
 
 def test_pre_rule_full_run_checkpoint_passes_with_unreachable_source_commit(

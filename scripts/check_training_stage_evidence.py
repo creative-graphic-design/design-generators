@@ -631,9 +631,31 @@ def _shell_quote_environment_value(value: str) -> str:
     if "$" not in value:
         return shlex.quote(value)
 
-    escaped = value.replace("\\", "\\\\").replace('"', '\\"').replace("`", "\\`")
+    escaped = []
+    index = 0
+    while index < len(value):
+        character = value[index]
+        if character == "$":
+            variable = re.match(
+                r"\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})",
+                value[index:],
+            )
+            if variable is not None:
+                escaped.append(variable.group())
+                index += len(variable.group())
+                continue
 
-    return f'"{escaped}"'
+            escaped.append("\\$")
+        elif character == "\\":
+            escaped.append("\\\\")
+        elif character in {'"', "`"}:
+            escaped.append(f"\\{character}")
+        else:
+            escaped.append(character)
+
+        index += 1
+
+    return f'"{"".join(escaped)}"'
 
 
 def render_evidence_index(evidence: TrainingEvidence) -> str:
