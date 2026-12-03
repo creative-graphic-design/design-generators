@@ -15,14 +15,14 @@ def test_adapter_uses_runner_arguments_and_pins_seed() -> None:
 
 def test_adapter_predictions_are_trimmed_and_count_original_frame_bounds() -> None:
     predictions = {
-        "left": [[60, 1], [2, 30]],
+        "left": [[60, 1], [2, 60]],
         "top": [[2, 1], [2, 1]],
-        "width": [[8, 1], [8, 1]],
+        "width": [[8, 1], [8, 8]],
         "height": [[2, 1], [2, 1]],
     }
     records = _records_from_batch("elem", 0, predictions, [1, 1])
     result = _build_result(records, {"elem": {"left": 1.0}})
 
-    assert (records[0]["task"], records[0]["predictions"]["left"]) == ("elem", [60, 30])
+    assert (records[0]["task"], records[0]["predictions"]["left"]) == ("elem", [60, 60])
     assert (result["prediction_count"], result["out_of_bounds_count"]) == (1, 1)
     assert result["metrics"] == {"elem": {"left": 1.0}}

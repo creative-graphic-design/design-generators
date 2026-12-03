@@ -90,15 +90,14 @@ def _build_result(
     out_of_bounds = 0
     for record in predictions:
         outputs = record["predictions"]
-        coordinates = [
-            outputs.get(key, []) for key in ("left", "top", "width", "height")
-        ]
+        coordinates = [outputs.get(key, []) for key in ("left", "top", "width", "height")]
         if record["task"] not in {"elem", "pos"} or not all(coordinates):
             continue
         for left, top, width, height in zip(*coordinates, strict=True):
             x, y, w, h = (float(value) / 63 for value in (left, top, width, height))
             if x < 0 or y < 0 or w < 0 or h < 0 or x + w > 1 or y + h > 1:
                 out_of_bounds += 1
+                break
     return {
         "predictions": predictions,
         "prediction_count": len(predictions),
