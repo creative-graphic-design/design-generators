@@ -30,7 +30,14 @@ listed below.
 | --------------------------------------- | ------------------------------------------------------------------ |
 | `.cache/basnet/original/gdi-basnet.pth` | `765035edb07d31207e12be8a692c04dbbff98703ebd33ee5dcc7b75219fe0140` |
 
-Verify the downloaded checkpoint with `sha256sum -c` using the value above.
+Verify the downloaded checkpoint with:
+
+```bash
+printf '%s  %s\n' \
+  '765035edb07d31207e12be8a692c04dbbff98703ebd33ee5dcc7b75219fe0140' \
+  '.cache/basnet/original/gdi-basnet.pth' \
+  | sha256sum -c
+```
 
 ## Generate References
 
