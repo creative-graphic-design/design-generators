@@ -4,15 +4,98 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from jaxtyping import Float, Int, Shaped
+from jaxtyping import Bool, Float, Int, Shaped
 from lightning.pytorch import LightningModule
+import torch
 from torch import Tensor
+from torch.nn import functional as F
 from torch.optim import Optimizer
 from traingen.lightning.steps import finish_training_step, log_validation_loss
 from traingen.optim import KerasAdam, clip_gradients_by_norm
 
-from ..modeling_flex_dm import FlexDmForMaskedDocumentModeling
+from ..configuration_flex_dm import FlexDmColumnSpec, FlexDmConfig
+from ..masking import get_seq_mask
+from ..modeling_flex_dm import (
+    FlexDmForMaskedDocumentModeling,
+    _gather_sequence,
+    _sort_indices,
+)
 from .masking import prepare_training_batch, sample_training_tasks
+
+
+def _select_sorted_sequence(
+    values: Mapping[str, Shaped[Tensor, "..."]],
+    sorted_values: Mapping[str, Shaped[Tensor, "..."]],
+    columns: Mapping[str, FlexDmColumnSpec],
+    sort_flag: Bool[Tensor, "batch"],
+) -> dict[str, Shaped[Tensor, "..."]]:
+    return {
+        key: torch.where(
+            sort_flag.view(-1, *((1,) * (value.ndim - 1))), sorted_values[key], value
+        )
+        if columns[key]["is_sequence"]
+        else value
+        for key, value in values.items()
+    }
+
+
+def _total_score(
+    config: FlexDmConfig,
+    logits: Mapping[str, Shaped[Tensor, "..."]],
+    labels: Mapping[str, Shaped[Tensor, "..."]],
+    masks: Mapping[str, Shaped[Tensor, "..."]],
+    task_ids: Int[Tensor, "batch"] | None,
+) -> Float[Tensor, ""]:
+    columns = config.input_columns
+    if columns is None:
+        raise RuntimeError("Flex-DM validation requires input columns")
+
+    if config.dataset_name == "rico" and task_ids is not None:
+        sort_flag = task_ids == config.task_names.index("pos")
+        label_indices = _sort_indices(
+            labels, columns, labels["length"], from_logits=False
+        )
+        prediction_indices = _sort_indices(
+            logits, columns, labels["length"], from_logits=True
+        )
+        sorted_labels = _gather_sequence(labels, columns, label_indices)
+        sorted_logits = _gather_sequence(logits, columns, prediction_indices)
+        labels = _select_sorted_sequence(labels, sorted_labels, columns, sort_flag)
+        logits = _select_sorted_sequence(logits, sorted_logits, columns, sort_flag)
+
+    sequence_key = next(key for key, column in columns.items() if column["is_sequence"])
+    sequence_mask = get_seq_mask(labels["length"], maxlen=logits[sequence_key].shape[1])
+    total = logits[sequence_key].new_zeros(())
+    for key, column in columns.items():
+        if column.get("demo_only", False) or not column["is_sequence"]:
+            continue
+
+        prediction = logits[key][:, : sequence_mask.shape[1]]
+        target = labels[key]
+        if column["type"] == "categorical":
+            score = prediction.argmax(dim=-1).eq(target).to(torch.float32)
+        else:
+            score = (
+                F.cosine_similarity(target, prediction, dim=-1) * 0.5 + 0.5
+            ).unsqueeze(-1)
+
+        weight = masks[key].unsqueeze(-1).to(device=score.device, dtype=score.dtype)
+        condition = column.get("loss_condition")
+        if condition is not None:
+            condition_labels = labels[condition["key"]].squeeze(-1).long()
+            condition_mask = torch.as_tensor(condition["mask"], device=score.device)[
+                condition_labels
+            ]
+            weight = weight * condition_mask.unsqueeze(-1).to(score.dtype)
+
+        weight = weight * sequence_mask.unsqueeze(-1).to(score.dtype)
+        numerator = (score * weight).sum()
+        denominator = weight.expand_as(score).sum()
+        total = total + torch.where(
+            denominator == 0, numerator.new_ones(()), numerator / denominator
+        )
+
+    return total / len(columns)
 
 
 class FlexDmTrainingModule(LightningModule):
@@ -87,7 +170,18 @@ class FlexDmTrainingModule(LightningModule):
         if output.loss is None:
             raise RuntimeError("Flex-DM validation requires a loss")
 
+        if output.logits is None:
+            raise RuntimeError("Flex-DM validation requires logits")
+
         log_validation_loss(self, output.loss)
+        self.log(
+            "val_total_score",
+            _total_score(self.model.config, output.logits, labels, masks, task_ids),
+            on_step=False,
+            on_epoch=True,
+            batch_size=1,
+        )
+
         return output.loss
 
     def configure_optimizers(self) -> Optimizer:

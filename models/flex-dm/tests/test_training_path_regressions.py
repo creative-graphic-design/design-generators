@@ -68,6 +68,7 @@ def test_loaded_training_module_stays_in_training_mode_through_validation(
     from lightning.pytorch import Trainer
     from torch.utils.data import DataLoader, Dataset
     from flex_dm.training import lightning_module as training_module
+    from flex_dm.training.callbacks import FlexDmCheckpoint
 
     columns = {
         "length": _column("categorical", 3, sequence=False),
@@ -85,6 +86,7 @@ def test_loaded_training_module_stays_in_training_mode_through_validation(
     )
     FlexDmForMaskedDocumentModeling(config).save_pretrained(tmp_path)
     module = training_module.FlexDmTrainingModule(str(tmp_path))
+    checkpoint = FlexDmCheckpoint()
 
     assert all(child.training for child in module.model.modules())
 
@@ -96,7 +98,7 @@ def test_loaded_training_module_stays_in_training_mode_through_validation(
 
     class TinyDataset(Dataset):
         def __len__(self) -> int:
-            return 1
+            return 2
 
         def __getitem__(self, index: int) -> dict[str, torch.Tensor]:
             del index
@@ -111,16 +113,21 @@ def test_loaded_training_module_stays_in_training_mode_through_validation(
         devices=1,
         max_epochs=1,
         limit_train_batches=1,
-        limit_val_batches=1,
+        limit_val_batches=2,
         num_sanity_val_steps=0,
         logger=False,
-        enable_checkpointing=False,
         enable_model_summary=False,
         enable_progress_bar=False,
+        default_root_dir=tmp_path,
+        callbacks=[checkpoint],
     )
     trainer.fit(module, train_dataloaders=batches, val_dataloaders=batches)
 
     assert all(child.training for child in module.model.modules())
+    checkpoint_dir = tmp_path / "checkpoints"
+    assert (checkpoint_dir / "best.ckpt").is_file()
+    assert (checkpoint_dir / "final.ckpt").is_file()
+    assert not any(path.name.startswith("last") for path in checkpoint_dir.iterdir())
 
 
 def test_crello_condition_uses_original_type_labels_not_mask_tokens(
