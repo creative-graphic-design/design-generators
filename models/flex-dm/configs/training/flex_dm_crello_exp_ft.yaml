@@ -6,7 +6,7 @@ trainer:
   check_val_every_n_epoch: 10
   precision: 32-true
   gradient_clip_val: 0.0
-  default_root_dir: .cache/flex-dm/runs/crello/exp_ft/seed-${PL_GLOBAL_SEED}
+  default_root_dir: ${oc.env:FLEX_DM_RUN_ROOT,.cache/flex-dm/runs}/crello/exp_ft/seed-${..seed_everything}
   logger: false
   callbacks:
     - class_path: flex_dm.training.callbacks.FlexDmCheckpoint
@@ -16,10 +16,10 @@ model:
     model_config_name_or_path: .cache/flex-dm/converted/flex-dm-crello
     recipe: exp_ft
     masking_method: elem_pos_attr_img_txt
-    initializer_checkpoint_path: ${FLEX_DM_INITIALIZER_CHECKPOINT_PATH}
+    initializer_checkpoint_path: ${oc.env:FLEX_DM_INITIALIZER_CHECKPOINT_PATH}
 data:
   class_path: flex_dm.training.datamodule.FlexDmDataModule
   init_args:
-    data_dir: ${FLEX_DM_ORIGINAL_ASSET_DIR}/data/crello
+    data_dir: ${oc.env:FLEX_DM_ORIGINAL_ASSET_DIR}/data/crello
     dataset_name: crello
     batch_size: 256

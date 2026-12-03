@@ -30,6 +30,7 @@ def main(args: list[str] | None = None) -> None:
         datamodule_class=None,
         subclass_mode_model=True,
         subclass_mode_data=True,
+        parser_kwargs={"parser_mode": "omegaconf+"},
         args=args,
     )
 
