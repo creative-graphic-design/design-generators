@@ -208,11 +208,12 @@ def test_swin_backbone_load_error_names_optional_dependency(
 
 
 @pytest.mark.parametrize(
-    ("use_sdpa", "expected_fused_attn"), [(True, True), (False, False)]
+    ("use_sdpa", "expected_fused_attn"),
+    [(None, True), (True, True), (False, False)],
 )
 def test_swin_backbone_initializes_timm_and_returns_normalized_stages(
     monkeypatch: pytest.MonkeyPatch,
-    use_sdpa: bool,
+    use_sdpa: bool | None,
     expected_fused_attn: bool,
 ) -> None:
     block = FakeSwinBlock(shift_size=(0, 0), attention_mask=None)
@@ -245,9 +246,12 @@ def test_swin_backbone_initializes_timm_and_returns_normalized_stages(
 
     model = FakeSwin()
     _install_fake_timm(monkeypatch, create_model=lambda *_args, **_kwargs: model)
-    backbone = TimmSwinBackbone(
-        "swin_tiny_patch4_window7_224", mask_value=-100.0, use_sdpa=use_sdpa
-    )
+    if use_sdpa is None:
+        backbone = TimmSwinBackbone("swin_tiny_patch4_window7_224", mask_value=-100.0)
+    else:
+        backbone = TimmSwinBackbone(
+            "swin_tiny_patch4_window7_224", mask_value=-100.0, use_sdpa=use_sdpa
+        )
 
     assert block.attn.fused_attn is expected_fused_attn
     model = cast(FakeSwin, backbone.model)
