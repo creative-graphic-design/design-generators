@@ -108,6 +108,17 @@ class FlexDmPreTrainedModel(PreTrainedModel):
     base_model_prefix = "flex_dm"
     supports_gradient_checkpointing = False
 
+    def _init_weights(self, module: nn.Module) -> None:
+        """Initialize linear and embedding weights like the reference model."""
+        if isinstance(module, nn.Linear):
+            # Xavier's fan sum is invariant to the reference kernel transpose.
+            nn.init.xavier_uniform_(module.weight)
+            if module.bias is not None:
+                nn.init.zeros_(module.bias)
+        elif isinstance(module, nn.Embedding):
+            # The reference Keras embedding initializer uses this uniform interval.
+            nn.init.uniform_(module.weight, -0.05, 0.05)
+
 
 class FlexDmInputEncoder(nn.Module):
     """Encode heterogeneous Flex-DM input columns into one hidden sequence."""
