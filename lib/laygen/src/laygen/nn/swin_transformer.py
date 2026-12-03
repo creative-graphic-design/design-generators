@@ -46,7 +46,7 @@ def convert_swin_state_dict(
 
 
 def _reference_order_attention(
-    block: nn.Module,
+    block: SwinTransformerBlock,
     value: Float[torch.Tensor, "batch height width channels"],
     *,
     mask_value: float,
@@ -54,7 +54,6 @@ def _reference_order_attention(
     # Match reference pad/shift/crop order to align non-divisible boundary windows and masks.
     from timm.models.swin_transformer import window_partition, window_reverse
 
-    block = cast("SwinTransformerBlock", block)
     _batch, height, width, channels = value.shape
     window_h, window_w = block.window_size
     pad_h = (window_h - height % window_h) % window_h
@@ -103,7 +102,7 @@ class TimmSwinBackbone(nn.Module):
 
         self.mask_value = mask_value
         self._attention_buffers_initialized = False
-        self.model = cast(
+        self.model: SwinTransformer = cast(
             "SwinTransformer",
             timm.create_model(
                 architecture,
