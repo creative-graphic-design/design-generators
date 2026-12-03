@@ -22,7 +22,7 @@ model-index:
           split: test
         metrics:
           - type: vendor-parity
-            value: not-verified
+            value: tolerance-verified
             name: "Mask parity (maximum error and binary agreement)"
 ---
 
@@ -35,7 +35,7 @@ model-index:
 ![license](https://img.shields.io/static/v1?label=license&message=MIT&color=green&style=flat-square&logo=opensourceinitiative&logoColor=white)
 ![base](https://img.shields.io/static/v1?label=base&message=transformers&color=blue&style=flat-square&logo=huggingface&logoColor=white)
 ![dataset](https://img.shields.io/static/v1?label=dataset&message=DIS5K&color=informational&style=flat-square)
-![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=not-verified&color=lightgrey&style=flat-square)
+![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=published-weights&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)
 
 This package ports MVANet into a [`🤗transformers`](https://huggingface.co/docs/transformers/index) model, image processor, and segmentation pipeline. It converts the released `Model_80.pth` checkpoint for foreground-mask inference.
@@ -150,14 +150,14 @@ Parity compares source and package outputs on the same normalized tensor, their 
 
 ### Parity Results
 
-This result's vendor parity is not verified until an independent CPU comparison confirms it.
+An independent CPU rerun confirmed tolerance-based agreement for all three cases under the stated parity criteria.
 
-| Check                    |    Cases | Criterion                                                                                                                                                                       | Result                                                                                                               |
-| ------------------------ | -------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Same-tensor model output | 3 images | Sigmoid-mask maximum error ≤ `1e-4` and agreement ≥ `99.99%` ([parity limits](https://github.com/creative-graphic-design/design-generators/issues/591#issuecomment-7373636067)) | CPU: maximum error `2.26497650e-6`; `100%` threshold agreement                                                       |
-| Preprocessing            | 3 images | Exact normalized tensor equality                                                                                                                                                | CPU: exact equality in all cases; maximum error `0`                                                                  |
-| End-to-end float mask    | 3 images | Sigmoid-mask maximum error ≤ `1e-4` and agreement ≥ `99.99%` ([parity limits](https://github.com/creative-graphic-design/design-generators/issues/591#issuecomment-7373636067)) | CPU: maximum error `9.83476639e-7`; `100%` threshold agreement                                                       |
-| Returned 8-bit mask      | 3 images | Diagnostic comparison                                                                                                                                                           | CPU: 78 pixels differ across cases; maximum float difference was `0.003921572118997574`; not an acceptance criterion |
+| Check                    |    Cases | Criterion                                                                                                                                                                                     | Result                                                                                                               |
+| ------------------------ | -------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Same-tensor model output | 3 images | Sigmoid-mask maximum absolute error (`atol=1e-4`) and agreement ≥ `99.99%` ([parity limits](https://github.com/creative-graphic-design/design-generators/issues/591#issuecomment-7373636067)) | CPU: maximum error `2.26497650e-6`; `100%` threshold agreement                                                       |
+| Preprocessing            | 3 images | Exact normalized tensor equality                                                                                                                                                              | CPU: exact equality in all cases; maximum error `0`                                                                  |
+| End-to-end float mask    | 3 images | Sigmoid-mask maximum absolute error (`atol=1e-4`) and agreement ≥ `99.99%` ([parity limits](https://github.com/creative-graphic-design/design-generators/issues/591#issuecomment-7373636067)) | CPU: maximum error `9.83476639e-7`; `100%` threshold agreement                                                       |
+| Returned 8-bit mask      | 3 images | Diagnostic comparison                                                                                                                                                                         | CPU: 78 pixels differ across cases; maximum float difference was `0.003921572118997574`; not an acceptance criterion |
 
 The three-case CPU run used Python `3.11.18`, PyTorch `2.13.0+cu130`, NumPy `2.4.6`, Pillow `12.3.0`, torchvision `0.28.0+cu130`, and `ttach==0.0.3`; the parity runner sets one PyTorch thread. In a controlled 1024 × 1024 comparison on an AMD EPYC 7B12 CPU with these versions, changing only PyTorch CPU dispatch from AVX2 to `default` changed the same-tensor maximum error from `1.6689300537109375e-6` to `1.519918441772461e-6`, the end-to-end maximum error from `3.8743019104003906e-7` to `3.5762786865234375e-7`, and the diagnostic 8-bit difference count from 8 to 4 pixels. Both runs had exact preprocessing and `100%` binary agreement. These measurements show that reported low-`1e-6` errors and 8-bit counts can vary with CPU dispatch; parity is judged only by the stated float-mask and binary-agreement limits.
 
