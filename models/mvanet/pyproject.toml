@@ -60,7 +60,12 @@ markers = [
 [tool.coverage.run]
 branch = true
 source = ["mvanet"]
-omit = ["*/tests/vendor_parity/*", "*/modeling_mvanet.py"]
+omit = [
+    "*/tests/vendor_parity/*",
+    "models/mvanet/src/mvanet/modeling_mvanet.py",
+    "src/mvanet/modeling_mvanet.py",
+    "*/src/mvanet/modeling_mvanet.py",
+]
 
 [tool.coverage.report]
 fail_under = 90

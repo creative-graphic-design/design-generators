@@ -138,25 +138,26 @@ This package converts released weights and does not train the model.
 
 #### Testing Data
 
-The agreement fixture is a fixed synthetic RGB image. Dataset-level metrics are not claimed.
+The parity inputs are a deterministic synthetic 1024 × 1024 RGB image, a deterministic synthetic 517 × 381 RGB image, and a 4160 × 3120 natural forest photograph from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Image_of_a_forest.jpg), published under CC0 1.0. Dataset-level metrics are not claimed.
 
 #### Factors
 
-The comparison covers one non-square 381 × 517 image, all six flip and scale augmentations, and the final probability mask.
+The comparison covers the three parity inputs, all six flip and scale augmentations, and the final probability mask restored to each original image size.
 
 #### Metrics
 
-Parity compares source and package outputs on the same normalized tensor, their preprocessing tensors, and end-to-end float masks restored to the original image size. The sigmoid-mask maximum absolute error must be at most `1e-4`, with at least `99.99%` agreement after thresholding at `0.5`; preprocessing tensors must match exactly. Differences in the source's saved 8-bit image are recorded separately.
+Parity compares source and package outputs on the same normalized tensor, their preprocessing tensors, and end-to-end float masks restored to the original image size. The sigmoid-mask maximum absolute error must be at most `1e-4`, with at least `99.99%` agreement after thresholding at `0.5`; preprocessing tensors must match exactly. These acceptance limits follow the [issue #591 parity amendment](https://github.com/creative-graphic-design/design-generators/issues/591#issuecomment-7373636067). Differences in the source's returned 8-bit image are recorded separately and do not define a pass criterion.
 
 ### Parity Results
 
 This result's vendor parity is not verified until an independent CPU comparison confirms it.
 
-| Check                           |   Cases | Criterion                                                                                   | Result                                                                                                        |
-| ------------------------------- | ------: | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Same-tensor model output        | 1 image | Sigmoid-mask maximum error ≤ `1e-4`; threshold agreement ≥ `99.99%`                         | CPU: `1.97e-6` maximum error; `100%` threshold agreement                                                      |
-| Preprocessing                   | 1 image | Exact normalized tensor equality                                                            | CPU: exact equality; maximum error `0`                                                                        |
-| End-to-end mask and saved image | 1 image | Sigmoid-mask maximum error ≤ `1e-4`; threshold agreement ≥ `99.99%`; 8-bit image comparison | CPU: `4.47e-7` maximum error; `100%` threshold agreement; saved image exact; pending independent verification |
+| Check                    |    Cases | Criterion                                                           | Result                                                                              |
+| ------------------------ | -------: | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Same-tensor model output | 3 images | Sigmoid-mask maximum error ≤ `1e-4`; threshold agreement ≥ `99.99%` | CPU: maximum error `2.26e-6`; `100%` threshold agreement                            |
+| Preprocessing            | 3 images | Exact normalized tensor equality                                    | CPU: exact equality in all cases; maximum error `0`                                 |
+| End-to-end float mask    | 3 images | Sigmoid-mask maximum error ≤ `1e-4`; threshold agreement ≥ `99.99%` | CPU: maximum error `9.83e-7`; `100%` threshold agreement                            |
+| Returned 8-bit mask      | 3 images | Diagnostic comparison                                               | CPU: 78 pixels differ across cases, by at most `1/255`; not an acceptance criterion |
 
 ## Reproducibility
 

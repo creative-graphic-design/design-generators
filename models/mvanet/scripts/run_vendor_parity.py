@@ -12,7 +12,7 @@ import types
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
-from typing import Final, ParamSpec, TypeVar, cast
+from typing import Final, Literal, ParamSpec, TypedDict, TypeVar, cast
 from unittest.mock import patch
 
 import torch
@@ -24,8 +24,49 @@ from torchvision.transforms import functional as tvf
 
 MAX_MASK_ERROR: Final[float] = 1e-4
 MIN_BINARY_AGREEMENT: Final[float] = 0.9999
+SOURCE_REVISION: Final[str] = "edecec5db30c1c40d5204c630ec3779a428795ee"
 P = ParamSpec("P")
 R = TypeVar("R")
+
+
+class MaskComparison(TypedDict):
+    """Error and binary agreement for one sigmoid mask comparison."""
+
+    max_absolute_error: float
+    binary_pixel_agreement: float
+    passed: bool
+
+
+class PreprocessingComparison(TypedDict):
+    """Exact equality result for a source/package input tensor pair."""
+
+    exact: bool
+    max_absolute_error: float
+    passed: bool
+
+
+class SerializedComparison(TypedDict):
+    """Pixel differences for masks returned by the public image pipeline."""
+
+    exact: bool
+    differing_pixels: int
+    max_absolute_error: float
+
+
+class CaseResult(TypedDict):
+    """Parity result for one RGB input case."""
+
+    name: str
+    input_size_width_height: list[int]
+    input_sha256: str
+    checkpoint_sha256: str
+    device: str
+    framework: dict[str, str]
+    same_tensor: MaskComparison
+    preprocessing: PreprocessingComparison
+    end_to_end: MaskComparison
+    serialized_output: SerializedComparison
+    passed: bool
 
 
 def sha256_file(path: Path) -> str:
@@ -41,7 +82,7 @@ def sha256_file(path: Path) -> str:
 def compare_masks(
     reference: Shaped[torch.Tensor, ...],
     candidate: Shaped[torch.Tensor, ...],
-) -> dict[str, float | bool]:
+) -> MaskComparison:
     """Measure sigmoid-mask error and agreement after binary thresholding."""
     difference = (reference - candidate).abs()
     agreement = (reference >= 0.5) == (candidate >= 0.5)
@@ -122,9 +163,34 @@ def source_preprocess(
     ).unsqueeze(0)
 
 
+def make_image(
+    case: str, natural_image: Path | None
+) -> tuple[Image.Image, Shaped[torch.Tensor, "3 height width"]]:
+    """Create the pinned synthetic input or load the supplied natural image."""
+    if case == "natural_forest_original":
+        if natural_image is None:
+            raise ValueError("--natural-image is required for the natural image case")
+
+        image = Image.open(natural_image).convert("RGB")
+        pixels = tvf.pil_to_tensor(image)
+        return image, pixels
+
+    size = {
+        "synthetic_square_1024": (1024, 1024),
+        "synthetic_nonsquare_517x381": (517, 381),
+    }[case]
+    width, height = size
+    generator = torch.Generator(device="cpu").manual_seed(1729)
+    pixels = torch.randint(
+        0, 256, (3, height, width), dtype=torch.uint8, generator=generator
+    )
+    return tvf.to_pil_image(pixels), pixels
+
+
 def source_prediction(
     network: torch.nn.Module,
     values: Float[torch.Tensor, "1 3 height width"],
+    original_size: tuple[int, int],
 ) -> tuple[
     Shaped[torch.Tensor, "1 height width"],
     Shaped[torch.Tensor, "1 height width"],
@@ -136,7 +202,10 @@ def source_prediction(
             for scale in (0.75, 1.0, 1.125):
                 augmented = values.flip(-1) if flip else values
                 if scale != 1.0:
-                    size = (int(1024 * scale), int(1024 * scale))
+                    size = (
+                        int(values.shape[-2] * scale),
+                        int(values.shape[-1] * scale),
+                    )
                     augmented = F.interpolate(
                         augmented, size=size, mode="bilinear", align_corners=False
                     )
@@ -154,34 +223,78 @@ def source_prediction(
         probability = torch.stack(predictions).mean(0).sigmoid()[0]
         restored_float = tvf.pil_to_tensor(
             tvf.to_pil_image(probability, mode="F").resize(
-                (517, 381), Image.Resampling.BILINEAR
+                original_size, Image.Resampling.BILINEAR
             )
         )
         restored_image = tvf.to_tensor(
-            tvf.to_pil_image(probability).resize((517, 381), Image.Resampling.BILINEAR)
+            tvf.to_pil_image(probability).resize(
+                original_size, Image.Resampling.BILINEAR
+            )
         )
         return restored_float, restored_image
 
 
 def main() -> None:
-    """Run all three parity comparisons on CPU and save their evidence."""
+    """Run the planned multi-image parity comparisons on CPU."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--checkpoint", type=Path, required=True)
-    parser.add_argument("--vendor-root", type=Path, required=True)
-    parser.add_argument("--model-path", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
-        "--phase", choices=("all", "reference", "candidate", "compare"), default="all"
+        "--checkpoint", type=Path, required=True, help="Path to the released checkpoint"
+    )
+    parser.add_argument(
+        "--vendor-root",
+        type=Path,
+        required=True,
+        help="Path to the pinned MVANet source",
+    )
+    parser.add_argument(
+        "--model-path", type=Path, required=True, help="Converted model directory"
+    )
+    parser.add_argument(
+        "--output", type=Path, required=True, help="Path for the combined parity JSON"
+    )
+    parser.add_argument(
+        "--natural-image",
+        type=Path,
+        help="Path to the CC0 forest image; required when --case includes the natural image",
+    )
+    parser.add_argument(
+        "--case",
+        choices=(
+            "all",
+            "synthetic_square_1024",
+            "synthetic_nonsquare_517x381",
+            "natural_forest_original",
+        ),
+        default="all",
+        help="Input case to compare (default: all three planned cases)",
+    )
+    parser.add_argument(
+        "--phase",
+        choices=("all", "reference", "candidate", "compare"),
+        default="all",
+        help="Comparison stage (default: run all stages)",
     )
     args = parser.parse_args()
 
     if torch.cuda.is_available():
         raise RuntimeError("Run MVANet parity on a CPU Colab runtime")
 
+    if args.case in ("all", "natural_forest_original") and args.natural_image is None:
+        parser.error("--natural-image is required for the planned input matrix")
+
     if args.phase == "all":
-        for phase in ("reference", "candidate", "compare"):
-            subprocess.run(
-                [
+        cases = (
+            (
+                "synthetic_square_1024",
+                "synthetic_nonsquare_517x381",
+                "natural_forest_original",
+            )
+            if args.case == "all"
+            else (args.case,)
+        )
+        for case in cases:
+            for phase in ("reference", "candidate", "compare"):
+                command = [
                     sys.executable,
                     str(Path(__file__).resolve()),
                     "--checkpoint",
@@ -192,19 +305,83 @@ def main() -> None:
                     str(args.model_path),
                     "--output",
                     str(args.output),
+                    "--case",
+                    case,
                     "--phase",
                     phase,
-                ],
-                check=True,
+                ]
+                if args.natural_image is not None:
+                    command.extend(("--natural-image", str(args.natural_image)))
+
+                subprocess.run(command, check=True)
+
+        case_results: list[CaseResult] = [
+            cast(
+                CaseResult, json.loads(case_output_path(args.output, case).read_text())
             )
+            for case in cases
+        ]
+        same_tensor = aggregate_mask_comparison(case_results, "same_tensor")
+        end_to_end = aggregate_mask_comparison(case_results, "end_to_end")
+        preprocessing = {
+            "exact": all(case["preprocessing"]["exact"] for case in case_results),
+            "max_absolute_error": max(
+                case["preprocessing"]["max_absolute_error"] for case in case_results
+            ),
+            "passed": all(case["preprocessing"]["passed"] for case in case_results),
+        }
+        serialized_output = {
+            "exact": all(case["serialized_output"]["exact"] for case in case_results),
+            "max_absolute_error": max(
+                case["serialized_output"]["max_absolute_error"] for case in case_results
+            ),
+            "differing_pixels": sum(
+                case["serialized_output"]["differing_pixels"] for case in case_results
+            ),
+        }
+        results = {
+            "checkpoint_sha256": sha256_file(args.checkpoint),
+            "device": "cpu",
+            "framework": {"torch": torch.__version__},
+            "source_revision": SOURCE_REVISION,
+            "criteria": {
+                "max_mask_error": MAX_MASK_ERROR,
+                "minimum_binary_agreement": MIN_BINARY_AGREEMENT,
+                "preprocessing": "exact tensor equality",
+            },
+            "cases": case_results,
+            "same_tensor": same_tensor,
+            "preprocessing": preprocessing,
+            "end_to_end": end_to_end,
+            "serialized_output": serialized_output,
+            "passed": (
+                same_tensor["passed"]
+                and preprocessing["passed"]
+                and end_to_end["passed"]
+            ),
+        }
+        if args.natural_image is not None:
+            results["natural_image_sha256"] = sha256_file(args.natural_image)
+
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
+        print(json.dumps(results, indent=2, sort_keys=True))
+        if not results["passed"]:
+            raise SystemExit(1)
 
         return
 
+    if args.case == "all":
+        parser.error("phase-specific runs require one --case")
+
     torch.manual_seed(1729)
     torch.set_num_threads(1)
-    pixels = torch.randint(0, 256, (3, 381, 517), dtype=torch.uint8)
-    image = tvf.to_pil_image(pixels)
-    phase_path = args.output.with_name(f"{args.output.stem}.{args.phase}.pt")
+    image, pixels = make_image(args.case, args.natural_image)
+    phase_path = args.output.with_name(
+        f"{args.output.stem}.{args.case}.{args.phase}.pt"
+    )
+    case_output = case_output_path(args.output, args.case)
+    input_sha256 = hashlib.sha256(pixels.numpy().tobytes()).hexdigest()
 
     if args.phase == "reference":
         source_input = source_preprocess(image)
@@ -215,14 +392,16 @@ def main() -> None:
         with cpu_device_context(), torch.inference_mode():
             reference_same_tensor = source(package_input).sigmoid()
         print("source same-tensor inference complete", flush=True)
-        source_end_to_end, source_saved_image = source_prediction(source, source_input)
+        source_end_to_end, source_saved_image = source_prediction(
+            source, source_input, image.size
+        )
         torch.save(
             {
                 "same_tensor": reference_same_tensor,
                 "preprocessing": source_input,
                 "end_to_end": source_end_to_end,
                 "saved_image": source_saved_image,
-                "input_sha256": hashlib.sha256(pixels.numpy().tobytes()).hexdigest(),
+                "input_sha256": input_sha256,
             },
             phase_path,
         )
@@ -273,12 +452,12 @@ def main() -> None:
         return
 
     reference = torch.load(
-        args.output.with_name(f"{args.output.stem}.reference.pt"),
+        args.output.with_name(f"{args.output.stem}.{args.case}.reference.pt"),
         map_location="cpu",
         weights_only=True,
     )
     candidate = torch.load(
-        args.output.with_name(f"{args.output.stem}.candidate.pt"),
+        args.output.with_name(f"{args.output.stem}.{args.case}.candidate.pt"),
         map_location="cpu",
         weights_only=True,
     )
@@ -292,9 +471,12 @@ def main() -> None:
         "passed": torch.equal(reference["preprocessing"], candidate["preprocessing"]),
     }
     end_to_end = compare_masks(reference["end_to_end"], candidate["end_to_end"])
+    serialized_difference = (reference["saved_image"] - candidate["saved_image"]).abs()
     results = {
-        "checkpoint_sha256": sha256_file(args.checkpoint),
+        "name": args.case,
+        "input_size_width_height": list(image.size),
         "input_sha256": reference["input_sha256"],
+        "checkpoint_sha256": sha256_file(args.checkpoint),
         "device": "cpu",
         "framework": {"torch": torch.__version__},
         "same_tensor": same_tensor,
@@ -305,19 +487,43 @@ def main() -> None:
             "differing_pixels": int(
                 (reference["saved_image"] != candidate["saved_image"]).sum()
             ),
+            "max_absolute_error": float(serialized_difference.max()),
         },
+        "passed": same_tensor["passed"]
+        and preprocessing["passed"]
+        and end_to_end["passed"],
     }
-    results["passed"] = (
-        same_tensor["passed"] and preprocessing["passed"] and end_to_end["passed"]
-    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
+    case_output.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
     phase_path.unlink(missing_ok=True)
-    args.output.with_name(f"{args.output.stem}.reference.pt").unlink(missing_ok=True)
-    args.output.with_name(f"{args.output.stem}.candidate.pt").unlink(missing_ok=True)
+    args.output.with_name(f"{args.output.stem}.{args.case}.reference.pt").unlink(
+        missing_ok=True
+    )
+    args.output.with_name(f"{args.output.stem}.{args.case}.candidate.pt").unlink(
+        missing_ok=True
+    )
     print(json.dumps(results, indent=2, sort_keys=True))
     if not results["passed"]:
         raise SystemExit(1)
+
+
+def case_output_path(output: Path, case: str) -> Path:
+    """Return the per-case JSON result path for the requested output stem."""
+    return output.with_name(f"{output.stem}.{case}.json")
+
+
+def aggregate_mask_comparison(
+    cases: list[CaseResult], key: Literal["same_tensor", "end_to_end"]
+) -> MaskComparison:
+    """Aggregate worst-case mask error and binary agreement across inputs."""
+    comparisons = [case[key] for case in cases]
+    maximum_error = max(case["max_absolute_error"] for case in comparisons)
+    binary_agreement = min(case["binary_pixel_agreement"] for case in comparisons)
+    return {
+        "max_absolute_error": maximum_error,
+        "binary_pixel_agreement": binary_agreement,
+        "passed": all(case["passed"] for case in comparisons),
+    }
 
 
 if __name__ == "__main__":

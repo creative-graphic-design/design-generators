@@ -1,6 +1,6 @@
 # Reproducing MVANet inference agreement
 
-This walkthrough converts the released `Model_80.pth` checkpoint and compares package predictions with the official inference implementation on a CPU Colab runtime. The agreement case uses one deterministic synthetic 381 × 517 RGB image.
+This walkthrough converts the released `Model_80.pth` checkpoint and compares package predictions with the official inference implementation on a CPU Colab runtime. The parity input matrix contains a deterministic synthetic 1024 × 1024 image, a deterministic synthetic 517 × 381 image, and a redistributable 4160 × 3120 forest photograph.
 
 Workflow order: initialize the pinned source submodule, download the checkpoint, convert it, run the source and package comparisons, then smoke-test local loading.
 
@@ -21,23 +21,37 @@ Download the checkpoint linked by the official repository. Its SHA-256 is record
 uv run --package mvanet --extra download gdown --id 1_gabQXOF03MfXnf3EWDK1d_8wKiOemOv -O /content/.cache/mvanet/Model_80.pth
 ```
 
+Download the natural-image case from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Image_of_a_forest.jpg), which publishes the image under CC0 1.0. The runner verifies its recorded SHA-256 in the final parity JSON.
+
+```bash
+curl -L https://upload.wikimedia.org/wikipedia/commons/a/af/Image_of_a_forest.jpg -o /content/.cache/mvanet/natural_forest.jpg
+```
+
 ## Convert and compare
 
 Convert the checkpoint, then run the parity runner against the pinned source checkout and the package on CPU. The source implementation hard-codes CUDA in its positional encoding; the runner redirects those device selections to CPU without changing tensor operations. Preprocessing uses the source's PIL bilinear resize and torchvision tensor conversion and normalization.
 
 ```bash
 uv run --package mvanet models/mvanet/scripts/convert_original_checkpoint.py --checkpoint DIS5K --source-checkpoint /content/.cache/mvanet/Model_80.pth --output-dir /content/.cache/mvanet/converted
-uv run --package mvanet models/mvanet/scripts/run_vendor_parity.py --checkpoint /content/.cache/mvanet/Model_80.pth --vendor-root models/mvanet/vendor/MVANet --model-path /content/.cache/mvanet/converted --output /content/.cache/mvanet/parity.json
+uv run --package mvanet models/mvanet/scripts/run_vendor_parity.py --checkpoint /content/.cache/mvanet/Model_80.pth --vendor-root models/mvanet/vendor/MVANet --model-path /content/.cache/mvanet/converted --natural-image /content/.cache/mvanet/natural_forest.jpg --output /content/.cache/mvanet/parity.json
 PARITY_REQUIRE=1 MVANET_PARITY_RESULT=/content/.cache/mvanet/parity.json uv run --package mvanet --with pytest pytest models/mvanet/tests/vendor_parity -m vendor_parity -q
 ```
 
-The runner separately compares (1) source and package outputs for the same normalized tensor, (2) source and package preprocessing tensors, and (3) the end-to-end six-view test-time augmentation result after sigmoid and bilinear resize to the source dimensions. It preserves float mask values through PIL's `F` mode for the end-to-end error metrics, and separately records differences in the source's saved 8-bit output. Mask comparisons require maximum absolute error at most `1e-4` and at least `99.99%` agreement after thresholding at `0.5`; preprocessing must be exactly equal. It records the input and checkpoint hashes and per-comparison metrics in JSON. The original checkpoint's inference keys are loaded into the source model using the official inference script's key filtering; the conversion report records ignored training-only keys.
+The runner compares (1) source and package outputs for the same normalized tensor, (2) source and package preprocessing tensors, and (3) end-to-end masks through six-view test-time augmentation, sigmoid, and bilinear restoration to each original image size. It records float-mask metrics and the separate 8-bit output differences for every case. Preprocessing tensors must be exactly equal. Sigmoid masks must have a maximum absolute error of at most `1e-4` and at least `99.99%` agreement after thresholding at `0.5`; these acceptance limits are recorded in the [issue #591 parity amendment](https://github.com/creative-graphic-design/design-generators/issues/591#issuecomment-7373636067). The 8-bit output comparison is diagnostic and does not add an acceptance criterion. The JSON records input and checkpoint hashes and per-case metrics. The original checkpoint's inference keys are loaded into the source model using the official inference script's key filtering; the conversion report records ignored training-only keys.
 
 The shared [`laygen.nn.swin_transformer`](https://github.com/creative-graphic-design/design-generators/blob/main/lib/laygen/src/laygen/nn/swin_transformer.py) adapter preserves the source's pad, shift, mask, reverse-shift, and crop order with mask value `-100`. MVANet uses manual attention (`use_sdpa=False`) because the original MVANet Swin implementation computes scaled QKᵀ, adds relative-position bias and the shifted-window mask, then applies softmax and attention dropout. See [BiRefNet's explanation of the shared Swin attention paths](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md#swin-numerical-correspondence).
 
 ## Results
 
-The named CPU High-RAM Colab run used PyTorch `2.13.0+cu130` with CUDA unavailable. On the deterministic 381 × 517 fixture, the same-tensor sigmoid-mask maximum error was `1.96695328e-6` with `100%` binary agreement. Source and package preprocessing tensors were exactly equal. The end-to-end float mask, including six-view augmentation, sigmoid, and PIL bilinear resize with float values preserved, had maximum error `4.47034836e-7` and `100%` binary agreement. The source's saved 8-bit output matched the package output at every pixel. Input SHA-256: `a86d8d0a54ea90c4cd3e5385010dcdb33869a74d8f2687ea48c620c08659caba`; checkpoint SHA-256: `ffec20a382b0a1832786438475e8b912a03be727a0e3197e7ab039153fb3bc46`. The README parity badge remains `not-verified` until an independent rerun confirms these results.
+The CPU High-RAM Colab run used PyTorch `2.13.0+cu130` with CUDA unavailable. It tested two deterministic synthetic inputs and the 4160 × 3120 CC0 forest photograph. Source and package preprocessing tensors were exactly equal in all cases. The results were:
+
+| Input case                 | Same-tensor maximum error | End-to-end maximum error | Binary agreement | Returned 8-bit differences |
+| -------------------------- | ------------------------: | -----------------------: | ---------------: | -------------------------: |
+| Synthetic 1024 × 1024      |           `1.66893005e-6` |          `3.87430191e-7` |           `100%` |                   8 pixels |
+| Synthetic 517 × 381        |           `1.96695328e-6` |          `4.47034836e-7` |           `100%` |                   0 pixels |
+| Natural forest 4160 × 3120 |           `2.26497650e-6` |          `9.83476639e-7` |           `100%` |                  70 pixels |
+
+The maximum difference in returned 8-bit masks was `1/255`; this comparison is reported separately from the acceptance criteria. Natural-image SHA-256: `fad0d6b48507ac4d6792430a01470b60f926aae1ab8097ae85d8bea55d036819`; checkpoint SHA-256: `ffec20a382b0a1832786438475e8b912a03be727a0e3197e7ab039153fb3bc46`. All three cases met the parity criteria. The README parity badge remains `not-verified` until the coordinator independently reruns the parity suite.
 
 ## Smoke test
 

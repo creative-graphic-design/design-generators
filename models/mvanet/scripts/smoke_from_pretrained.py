@@ -1,4 +1,4 @@
-"""Load and run a converted MVANet checkpoint."""
+"""Load a converted MVANet checkpoint and its image processor."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from mvanet import MVANetImageProcessor, MVANetModel
 
 
 def main() -> None:
-    """Load the package pipeline and predict one image mask."""
+    """Load the converted model and processor without running inference."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--model-path", type=Path, required=True, help="Converted model directory"

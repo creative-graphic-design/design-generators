@@ -50,6 +50,7 @@ class MVANetPipeline(Pipeline):
     ) -> None:
         """Initialize the model and its image processor."""
         super().__init__(model=model, image_processor=image_processor, device=device)
+        self.model.eval()
 
     def _sanitize_parameters(
         self, **parameters: Unpack[_PipelineOptions]
