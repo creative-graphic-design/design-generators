@@ -6,14 +6,13 @@ import math
 import random
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import cast
+from pathlib import Path
+from typing import Final, cast
 
 import numpy as np
 import torch
 from jaxtyping import Bool, Shaped
 from torch import Tensor
-from torch.nn import functional as F
-
 from .configuration_flex_dm import FlexDmColumnSpec
 from .masking import apply_token, filter_padding, get_initial_masks, get_seq_mask
 from .modeling_flex_dm import (
@@ -22,6 +21,8 @@ from .modeling_flex_dm import (
     gather_sequence,
     sort_indices,
 )
+
+REFERENCE_COSINE_SQUARED_NORM_EPSILON: Final[float] = 1e-12
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,12 +131,22 @@ def score_batch(
         if column["type"] == "categorical":
             score = prediction.argmax(dim=-1).eq(target.long()).to(torch.float32)
         else:
-            score = (
-                F.cosine_similarity(
-                    target.to(dtype=prediction.dtype), prediction, dim=-1
-                )
-                + 1.0
-            ) * 0.5
+            target = target.to(dtype=prediction.dtype)
+            # The reference clamps each squared norm before cosine normalization.
+            target_scale = torch.rsqrt(
+                target.square()
+                .sum(dim=-1, keepdim=True)
+                .clamp_min(REFERENCE_COSINE_SQUARED_NORM_EPSILON)
+            )
+            prediction_scale = torch.rsqrt(
+                prediction.square()
+                .sum(dim=-1, keepdim=True)
+                .clamp_min(REFERENCE_COSINE_SQUARED_NORM_EPSILON)
+            )
+            cosine = ((target * target_scale) * (prediction * prediction_scale)).sum(
+                dim=-1
+            )
+            score = (cosine + 1.0) * 0.5
             score = score.unsqueeze(-1)
 
         valid = masks[key] & sequence_mask
@@ -252,3 +263,73 @@ def evaluate_batches(
         model.train(was_training)
 
     return task_metrics
+
+
+def main() -> None:
+    """Load a package checkpoint and score its original Flex-DM test split."""
+    import argparse
+    import json
+    import os
+
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser.add_argument("--checkpoint", type=Path, required=True)
+    parser.add_argument(
+        "--asset-dir",
+        type=Path,
+        default=Path(
+            os.environ.get("FLEX_DM_ORIGINAL_ASSET_DIR", ".cache/flex-dm/original")
+        ),
+    )
+    parser.add_argument("--dataset-name", choices=("crello", "rico"), required=True)
+    parser.add_argument("--task-mode", choices=("elem", "all_feat"), required=True)
+    parser.add_argument("--batch-size", type=int, default=256)
+    parser.add_argument("--device", default="cpu")
+    args = parser.parse_args()
+
+    device = torch.device(args.device)
+    model = FlexDmForMaskedDocumentModeling.from_pretrained(args.checkpoint)
+
+    from .training.datamodule import FlexDmDataModule
+
+    batch_size = 1 if args.task_mode == "elem" else args.batch_size
+    data_dir = args.asset_dir / "data" / args.dataset_name
+    indexed_data_dir = (
+        Path(".cache") / "flex-dm" / "evaluation-data" / args.dataset_name
+    )
+    indexed_data_dir.mkdir(parents=True, exist_ok=True)
+    for source in (
+        *data_dir.glob("*.tfrecord"),
+        data_dir / "count.json",
+        data_dir / "vocabulary.json",
+    ):
+        target = indexed_data_dir / source.name
+        if not target.exists():
+            target.symlink_to(source.resolve())
+
+    data_module = FlexDmDataModule(
+        data_dir=str(indexed_data_dir),
+        dataset_name=args.dataset_name,
+        batch_size=batch_size,
+        shuffle_train=False,
+    )
+    data_module.setup("test")
+
+    metrics = evaluate_batches(
+        model,
+        data_module.test_dataloader,
+        task_mode=args.task_mode,
+        device=device,
+        seed=0,
+    )
+    print(
+        json.dumps(
+            {
+                task: {key: score.score for key, score in values.items()}
+                for task, values in metrics.items()
+            },
+            sort_keys=True,
+        )
+    )
