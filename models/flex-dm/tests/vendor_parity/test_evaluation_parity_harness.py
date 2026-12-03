@@ -67,18 +67,19 @@ def test_artifact_records_hashes_commits_predictions_and_metric_verdicts(
 
 def test_metric_comparison_obeys_two_ulp_and_rejects_empty() -> None:
     higher = math.nextafter(math.nextafter(1.0, math.inf), math.inf)
+    metrics = {"pos": {"left": 1.0}}
+    comparisons, passed = _compare_metrics(metrics, {"pos": {"left": higher}})
 
-    comparisons, passed = _compare_metrics(
-        {"pos": {"left": 1.0}}, {"pos": {"left": higher}}
-    )
-
-    assert passed
-    assert (
-        comparisons["pos.left"]["absolute_difference"]
-        <= comparisons["pos.left"]["two_ulp_bound"]
-    )
+    comparison = comparisons["pos.left"]
+    assert passed and comparison["absolute_difference"] <= comparison["two_ulp_bound"]
     with pytest.raises(ValueError, match="non-empty"):
         _compare_metrics({}, {})
+
+
+def test_two_ulp_protocol_boundary_passes() -> None:
+    # docs/training-reproduction.md:58 defines the 2-ULP pass formula.
+    reference = {"pos": {"left": 1.0}}
+    assert _compare_metrics(reference, {"pos": {"left": 1.0 - 2**-51}})[1]
 
 
 def test_adapter_requires_all_shared_argument_tokens(tmp_path: Path) -> None:
@@ -102,10 +103,9 @@ def test_metric_mismatch_makes_harness_exit_nonzero(tmp_path: Path) -> None:
         "'metrics': {'pos': {'left': a.value}}}, open(a.output, 'w'))\n",
         encoding="utf-8",
     )
-    script = Path(__file__).with_name("run_evaluation_parity.py")
     base = [
         sys.executable,
-        str(script),
+        str(Path(__file__).with_name("run_evaluation_parity.py")),
         "--weights",
         str(weights),
         "--inputs",
