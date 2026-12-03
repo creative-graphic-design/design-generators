@@ -6,7 +6,7 @@ trainer:
   check_val_every_n_epoch: 10
   precision: 32-true
   gradient_clip_val: 0.0
-  default_root_dir: .cache/flex-dm/checkpoint-smoke/crello/imp/seed-${PL_GLOBAL_SEED}
+  default_root_dir: .cache/flex-dm/runs/crello/imp/seed-${PL_GLOBAL_SEED}
   logger: false
   callbacks:
     - class_path: flex_dm.training.callbacks.FlexDmCheckpoint
