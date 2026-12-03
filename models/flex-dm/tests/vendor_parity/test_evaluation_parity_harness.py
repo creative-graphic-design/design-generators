@@ -37,8 +37,6 @@ def test_artifact_records_hashes_commits_predictions_and_metric_verdicts(
         "prediction_frame": "original_input",
         "metrics": {"pos": {"left": 0.5}},
     }
-    original = package
-
     artifact = build_artifact(
         weights,
         inputs,
@@ -46,7 +44,7 @@ def test_artifact_records_hashes_commits_predictions_and_metric_verdicts(
         "package-commit",
         "original-commit",
         package,
-        original,
+        package,
     )
 
     assert artifact["sha256"] == {
@@ -67,7 +65,7 @@ def test_artifact_records_hashes_commits_predictions_and_metric_verdicts(
     assert artifact["systems"]["package"]["prediction_count"] == 1
 
 
-def test_metric_comparison_accepts_the_two_ulp_limit() -> None:
+def test_metric_comparison_obeys_two_ulp_and_rejects_empty() -> None:
     higher = math.nextafter(math.nextafter(1.0, math.inf), math.inf)
 
     comparisons, passed = _compare_metrics(
@@ -79,6 +77,8 @@ def test_metric_comparison_accepts_the_two_ulp_limit() -> None:
         comparisons["pos.left"]["absolute_difference"]
         <= comparisons["pos.left"]["two_ulp_bound"]
     )
+    with pytest.raises(ValueError, match="non-empty"):
+        _compare_metrics({}, {})
 
 
 def test_adapter_requires_all_shared_argument_tokens(tmp_path: Path) -> None:

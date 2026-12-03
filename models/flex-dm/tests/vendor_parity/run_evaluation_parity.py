@@ -59,8 +59,8 @@ def _compare_metrics(
 ) -> tuple[dict[str, dict[str, object]], bool]:
     package_values = _metric_values(package)
     original_values = _metric_values(original)
-    if package_values.keys() != original_values.keys():
-        raise ValueError("package and original metric keys differ")
+    if not package_values or package_values.keys() != original_values.keys():
+        raise ValueError("metric key sets must match and be non-empty")
 
     comparisons: dict[str, dict[str, object]] = {}
     passed = True
