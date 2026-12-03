@@ -8,7 +8,7 @@ tags:
 
 # Layout-Corrector Training
 
-This record compares the Layout-Corrector package with the original implementation on RICO25 and PubLayNet. S0-S4 pass at evidence commit `74eff797f8101eee6bbc5b0493361c2ee353fb87` using audited runtime freeze SHA-256 `bc89365b87e323f3c6641cd48659b04f3d7711ddb8a2ccab5d6873c2357cdec4`; the 300-update traces match bit for bit, and test predictions, FID, and coverage match for unconditional, c, and cwh. The three-seed full-run comparison for RICO25 and PubLayNet is blocked before full runs; the owner stopped S5 for both datasets. Crello remains not-yet-run.
+This record compares the Layout-Corrector package with the original implementation on RICO25 and PubLayNet. S0-S4 pass at evidence commit `74eff797f8101eee6bbc5b0493361c2ee353fb87` using the audited runtime freeze listed below; the 300-update traces match bit for bit, and test predictions, FID, and coverage match for unconditional, c, and cwh. The three-seed full-run comparison for RICO25 and PubLayNet is blocked before full runs; the owner stopped S5 for both datasets. Crello remains not-yet-run.
 
 Run commands from the repository root. Generated data, logs, checkpoints, converted local pipelines, and evaluation artifacts stay under `.cache/layout-corrector/` or an explicitly supplied local audit root.
 
@@ -28,7 +28,14 @@ LAYOUT_CORRECTOR_TORCHVISION_WHEEL=<torchvision-wheel> \
   scripts/build_layout_corrector_audit_runtime.sh
 ```
 
-The audited runtime uses Python 3.11.15. PyTorch and TorchVision are pinned by wheel SHA-256 `039b9dcdd6bdbaa10a8a5cd6be22c4cb3e3589a341e5f904cbb571ca28f55bed` and `93f1b5f56b20cd6869bca40943de4fd3ca9ccc56e1b57f47c671de1cdab39cdb`. Its freeze SHA-256 is `bc89365b87e323f3c6641cd48659b04f3d7711ddb8a2ccab5d6873c2357cdec4`.
+The audited runtime uses Python 3.11.15. PyTorch and TorchVision wheel checksums and the runtime freeze checksum are listed below.
+
+| File                           | SHA-256                                                            |
+| ------------------------------ | ------------------------------------------------------------------ |
+| PyTorch 2.8.0+cu128 wheel      | `039b9dcdd6bdbaa10a8a5cd6be22c4cb3e3589a341e5f904cbb571ca28f55bed` |
+| TorchVision 0.23.0+cu128 wheel | `93f1b5f56b20cd6869bca40943de4fd3ca9ccc56e1b57f47c671de1cdab39cdb` |
+| Audited runtime freeze         | `bc89365b87e323f3c6641cd48659b04f3d7711ddb8a2ccab5d6873c2357cdec4` |
+| Builder's pinned source freeze | `3fdc59949e80293c858d8eba525ad4cd46713dd8e4ca31e8c9fab428e46cefdf` |
 
 ## Data
 
@@ -38,7 +45,16 @@ The audited runtime uses Python 3.11.15. PyTorch and TorchVision are pinned by w
 | PubLayNet | [creative-graphic-design/PubLayNet](https://huggingface.co/datasets/creative-graphic-design/PubLayNet)                                                                 | `datasets/publaynet-max25/{train,val,test}.pt`; frozen LayoutDM checkpoint `pretrained_weights/layoutdm_publaynet/0/best_model.pt`                          |
 | Crello    | [cyberagent/crello](https://huggingface.co/datasets/cyberagent/crello)                                                                                                 | not-yet-run ([issue 426](https://github.com/creative-graphic-design/design-generators/issues/426)); no approved starter-kit evaluation assets are available |
 
-The processed split SHA-256 values are RICO25 train `7ae17f4f5ef5061932609e93fb6568c2b0d4bd553d27e72affa550e1686f37b9`, val `6bd5a3d0333cfb4cd97cc3e526eb580ace1959fa7b766bdbe33d9f92b0a926f5`, test `2377d2893db7d0356fd174f943f894ea40e44166f4142827137b2c7d1f217ebc`; PubLayNet train `efb09fd0571be3a4be07afeccdc07bc04f283f0f8b946ef742be3ef17e662d71`, val `5725c2cae89549497c07d4ca8a96fc24a82bb397f146cc66bf3cb0388a648874`, test `392ca5119d1d8c21878f43fb9214cca705a9600e10dfac744a5624a9a48c8e73`.
+The processed split checksums are listed below.
+
+| File                       | SHA-256                                                            |
+| -------------------------- | ------------------------------------------------------------------ |
+| RICO25 train split         | `7ae17f4f5ef5061932609e93fb6568c2b0d4bd553d27e72affa550e1686f37b9` |
+| RICO25 validation split    | `6bd5a3d0333cfb4cd97cc3e526eb580ace1959fa7b766bdbe33d9f92b0a926f5` |
+| RICO25 test split          | `2377d2893db7d0356fd174f943f894ea40e44166f4142827137b2c7d1f217ebc` |
+| PubLayNet train split      | `efb09fd0571be3a4be07afeccdc07bc04f283f0f8b946ef742be3ef17e662d71` |
+| PubLayNet validation split | `5725c2cae89549497c07d4ca8a96fc24a82bb397f146cc66bf3cb0388a648874` |
+| PubLayNet test split       | `392ca5119d1d8c21878f43fb9214cca705a9600e10dfac744a5624a9a48c8e73` |
 
 ## Configs
 
@@ -106,7 +122,7 @@ S0 initialization uses seed 123. Natural S1-S3 evidence uses training seed 42975
 
 ## Reproduction Results
 
-S0-S4 pass for RICO25 and PubLayNet at evidence commit `74eff797f8101eee6bbc5b0493361c2ee353fb87` using audited runtime freeze SHA-256 `bc89365b87e323f3c6641cd48659b04f3d7711ddb8a2ccab5d6873c2357cdec4`. The evidence covers the shipped production `traingen fit` path, configured validation and scheduler, 16 loader workers, and the original evaluation entry point. The S3 traces match bit for bit, and the package and original evaluation paths match on TEST predictions, FID, and coverage for unconditional, c, and cwh. S3 uses training seed `42975`, and S4 uses evaluation seed `0`. The metrics below are S4 reference values from released checkpoints. S5 is blocked for RICO25 and PubLayNet before the full-run comparison; Crello remains not-yet-run.
+S0-S4 pass for RICO25 and PubLayNet at evidence commit `74eff797f8101eee6bbc5b0493361c2ee353fb87` using the audited runtime freeze listed above. The evidence covers the shipped production `traingen fit` path, configured validation and scheduler, 16 loader workers, and the original evaluation entry point. The S3 traces match bit for bit, and the package and original evaluation paths match on TEST predictions, FID, and coverage for unconditional, c, and cwh. S3 uses training seed `42975`, and S4 uses evaluation seed `0`. The metrics below are S4 reference values from released checkpoints. S5 is blocked for RICO25 and PubLayNet before the full-run comparison; Crello remains not-yet-run.
 
 | Dataset   | System   | Status                                                                                             | Seed scope                                   | Primary metrics                                                                                                                                                   | Loss evidence                                                       | Artifact summary                                                                                                                                         |
 | --------- | -------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -142,7 +158,7 @@ The OOB counts are report-only counts of decoded elements outside the original n
 
 ## Regeneration Metadata
 
-S0-S4 evidence is at source commit `74eff797f8101eee6bbc5b0493361c2ee353fb87` with runtime freeze SHA-256 `bc89365b87e323f3c6641cd48659b04f3d7711ddb8a2ccab5d6873c2357cdec4`. The runtime uses Python 3.11.15; PyTorch and TorchVision are pinned by wheel SHA-256 `039b9dcdd6bdbaa10a8a5cd6be22c4cb3e3589a341e5f904cbb571ca28f55bed` and `93f1b5f56b20cd6869bca40943de4fd3ca9ccc56e1b57f47c671de1cdab39cdb`. The `Install` section gives the committed runtime-build command. The raw freeze hash identifies this checkout's editable paths and changes when rebuilt from another checkout. The builder checks line-for-line freeze equality after replacing source editable paths with this checkout's paths and normalizing TorchVision's local-version label; its pinned source freeze has SHA-256 `3fdc59949e80293c858d8eba525ad4cd46713dd8e4ca31e8c9fab428e46cefdf`.
+S0-S4 evidence is at source commit `74eff797f8101eee6bbc5b0493361c2ee353fb87` with the runtime and source freeze checksums listed above. The runtime uses Python 3.11.15; PyTorch and TorchVision are pinned by wheel checksums in the same table. The `Install` section gives the committed runtime-build command. The raw freeze hash identifies this checkout's editable paths and changes when rebuilt from another checkout. The builder checks line-for-line freeze equality after replacing source editable paths with this checkout's paths and normalizing TorchVision's local-version label.
 
 | Dataset   | Stage              | Artifact                                                                                  | SHA-256                                                            |
 | --------- | ------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |

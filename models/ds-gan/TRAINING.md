@@ -21,7 +21,11 @@ UV_FROZEN=1 uv sync --package ds-gan --extra training --extra vendor --frozen
 CUDA_VISIBLE_DEVICES="" UV_FROZEN=1 uv run --package ds-gan --extra training --extra vendor pytest models/ds-gan/tests -q
 ```
 
-The audited CUDA runtime was created with Python 3.11.15, Torch `2.8.0+cu128`, and torchvision `0.23.0+cu128`. Each evidence stage writes a freeze beside its own record, such as `.cache/ds-gan/stage-evidence/round-5/s1-forward-loss/run.pip-freeze.txt`; no shared mutable freeze file is used. The round-5 freeze files have SHA-256 `02a1f7cfdb058ce8bfd5134c4860ea98d6385c0abf9c6e1a38804f7ee6c3346b`. The evidence records synthesized venv-command provenance; the creating shell command was not captured. The wheel direct URLs and distributions are recorded in the stage `run.json` files.
+The audited CUDA runtime was created with Python 3.11.15, Torch `2.8.0+cu128`, and torchvision `0.23.0+cu128`. Each evidence stage writes a freeze beside its own record, such as `.cache/ds-gan/stage-evidence/round-5/s1-forward-loss/run.pip-freeze.txt`; no shared mutable freeze file is used. The round-5 freeze checksum is listed below. The evidence records synthesized venv-command provenance; the creating shell command was not captured. The wheel direct URLs and distributions are recorded in the stage `run.json` files.
+
+| File                                                         | SHA-256                                                            |
+| ------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `.cache/ds-gan/stage-evidence/round-5/**/run.pip-freeze.txt` | `02a1f7cfdb058ce8bfd5134c4860ea98d6385c0abf9c6e1a38804f7ee6c3346b` |
 
 Create and populate that audited runtime with the documented commands below. Do not install `pip` into the audited venv, and do not set an evidence freeze hash from an environment variable.
 
@@ -36,7 +40,11 @@ UV_FROZEN=1 uv pip install --python "$DS_GAN_AUDIT_VENV/bin/python" --no-deps --
 CUDA_VISIBLE_DEVICES="" "$DS_GAN_AUDIT_VENV/bin/python" -m pytest models/ds-gan/tests -q
 ```
 
-The runtime records measure the package set at execution time with `uv pip freeze --python "$DS_GAN_AUDIT_VENV/bin/python"` into the stage-specific `run.pip-freeze.txt` files and record Torch and torchvision through package metadata and direct URLs. The released checkpoint is downloaded from the authors' [Google Drive weights folder](https://drive.google.com/drive/folders/1UYJ34BhqgYztfh5n5A4GU4nqgboPtoWS); its measured SHA-256 is `d1afdf0a4965229122f111a842a8afabaca94ef2501ad156a930193994b6bf15`. The two pinned backbone downloads are:
+The runtime records measure the package set at execution time with `uv pip freeze --python "$DS_GAN_AUDIT_VENV/bin/python"` into the stage-specific `run.pip-freeze.txt` files and record Torch and torchvision through package metadata and direct URLs. The released checkpoint is downloaded from the authors' [Google Drive weights folder](https://drive.google.com/drive/folders/1UYJ34BhqgYztfh5n5A4GU4nqgboPtoWS); its measured SHA-256 is listed below. The two pinned backbone downloads are:
+
+| File                                         | SHA-256                                                            |
+| -------------------------------------------- | ------------------------------------------------------------------ |
+| `.cache/ds-gan/original/DS-GAN-Epoch300.pth` | `d1afdf0a4965229122f111a842a8afabaca94ef2501ad156a930193994b6bf15` |
 
 ```bash
 mkdir -p .cache/ds-gan/backbones
@@ -120,9 +128,20 @@ S2 uses path B because strict deterministic mode raised at the vendor operation 
 
 The round-5 S2 cross-system distributions have 12 paired comparisons: gradient max/median absolute differences `9.080395102500916E-9`/`4.249159246683121E-9`, optimizer-state `9.313225746154785E-10`/`4.511093720793724E-10`, post-step parameter `4.76837158203125E-7`/`2.384185791015625E-7`, and reconstruction loss `4.76837158203125E-7`/`0.0`. The round-5 first differing gradient magnitudes are `8.498318493366241E-9` and `9.080395102500916E-9`; its first differing optimizer-state magnitudes are `8.440110832452774E-10` and `9.022187441587448E-10`. The like-for-like elementwise gate reports zero gradient and parameter elements outside the combined self envelopes. Its maximum parameter probe is `generator.resnet_fpn.resnet_tilconv4.1.bias[57]`; all 24 measured gradients are positive, so no sign straddle occurred, and all 12 Adam first-step predictions have zero residual. The probe's cross gradient and self maxima are both `4.6202330850064754e-10`; the configured Adam values are `lr=8.000000000000001e-06`, `betas=(0.9, 0.999)`, and `eps=1e-08`. Because no parameter element was outside the combined self envelope, no sign-straddling exception was needed. This is the recorded mechanism, not a post-hoc tolerance. Round 4 remains reported separately as `FAIL`; round 5 is the one `PASS` among the two fresh runs.
 
-The fresh natural S3 record contains three independent 300-step repeats per system in separate processes, with fresh per-run freeze files. Its artifact SHA-256 is `fc1cd77eeeadf47aad94f20bf7cf8d10dffd93f2abe880bfc1b0d5f2356f6186`; the result is `FAIL`, with identical batch streams, parameter cross max `0.10126656293869019` inside the larger self envelope `0.12920798361301422`, and optimizer-state cross max `0.00888778641819954` inside the larger self envelope `0.010661458596587181`; the cause is not localized. The cited round-5 synchronized 300-step record has identical vendor/package batch digests at all 300 steps and zero pre-synchronization loader mismatches. It is `FAIL under the declared rule; rule not applicable as implemented (one in-process self pair per step; lower bound); not localized to an op`. The trace first fails at step 2, and its gradients and optimizer state first fail at step 3.
+The fresh natural S3 record contains three independent 300-step repeats per system in separate processes, with fresh per-run freeze files. Its artifact checksum is listed below; the result is `FAIL`, with identical batch streams, parameter cross max `0.10126656293869019` inside the larger self envelope `0.12920798361301422`, and optimizer-state cross max `0.00888778641819954` inside the larger self envelope `0.010661458596587181`; the cause is not localized. The cited round-5 synchronized 300-step record has identical vendor/package batch digests at all 300 steps and zero pre-synchronization loader mismatches. It is `FAIL under the declared rule; rule not applicable as implemented (one in-process self pair per step; lower bound); not localized to an op`. The trace first fails at step 2, and its gradients and optimizer state first fail at step 3.
 
-S4 compares the full deterministic TRAIN population of 9,974 rows in 78 batches. Every batch has equal order and equal `pixel_values`, `layout`, `labels`, `boxes`, and `mask` fields, with zero failed field comparisons. TEST has 905 rows in 227 batches, equal order, and three expected padded rows. The source has no validation split. The fresh bridge artifact SHA-256 is `36e08a52bd016daf098d332ec7cd1783781860b431cae98245f8ac4dc9f48cfa`; the fresh evaluation artifact SHA-256 is `6313bd21a62ca4fd95f50ea6cd28a7a37a2e8046fdbdb52f9e875d4d9198ff23`. For evaluation, S4 preserves each raw vendor prediction file before canonical comparison and truncates the final padded inference batch from 908 raw rows to 905 TEST rows before `eval.py:main`; class-axis squeezing and pixel-scale conversion are only in-memory canonical comparisons. The two `.npz` prediction files are bitwise equal, both have 905 rows and SHA-256 `d127e029cbdc7c1f7583ddcefeeb63f5744bad158a2963dd810f9807454df197`, and both captured evaluator stdout files have SHA-256 `449538f81d20bfd177e8f79811f05607b46d188e8752b2fe2765351b150c4ca1`. The vendor writes are isolated in `.cache/ds-gan/stage-evidence/round-5/s4-evaluation/vendor-overlay`; the bridge remains read-only and the stale `output` and `test_order.pt` paths are recorded by the bridge stage.
+| File                             | SHA-256                                                            |
+| -------------------------------- | ------------------------------------------------------------------ |
+| Fresh natural S3 record artifact | `fc1cd77eeeadf47aad94f20bf7cf8d10dffd93f2abe880bfc1b0d5f2356f6186` |
+
+S4 compares the full deterministic TRAIN population of 9,974 rows in 78 batches. Every batch has equal order and equal `pixel_values`, `layout`, `labels`, `boxes`, and `mask` fields, with zero failed field comparisons. TEST has 905 rows in 227 batches, equal order, and three expected padded rows. The source has no validation split. The fresh bridge and evaluation artifact checksums are listed below. For evaluation, S4 preserves each raw vendor prediction file before canonical comparison and truncates the final padded inference batch from 908 raw rows to 905 TEST rows before `eval.py:main`; class-axis squeezing and pixel-scale conversion are only in-memory canonical comparisons. The two `.npz` prediction files are bitwise equal and both have 905 rows; their checksum and the captured evaluator stdout checksum are listed below. The vendor writes are isolated in `.cache/ds-gan/stage-evidence/round-5/s4-evaluation/vendor-overlay`; the bridge remains read-only and the stale `output` and `test_order.pt` paths are recorded by the bridge stage.
+
+| File                                 | SHA-256                                                            |
+| ------------------------------------ | ------------------------------------------------------------------ |
+| Fresh bridge artifact                | `36e08a52bd016daf098d332ec7cd1783781860b431cae98245f8ac4dc9f48cfa` |
+| Fresh evaluation artifact            | `6313bd21a62ca4fd95f50ea6cd28a7a37a2e8046fdbdb52f9e875d4d9198ff23` |
+| Both `.npz` prediction files         | `d127e029cbdc7c1f7583ddcefeeb63f5744bad158a2963dd810f9807454df197` |
+| Both captured evaluator stdout files | `449538f81d20bfd177e8f79811f05607b46d188e8752b2fe2765351b150c4ca1` |
 
 ### Comparison Scope
 
@@ -132,9 +151,13 @@ S4 compares the full deterministic TRAIN population of 9,974 rows in 78 batches.
 
 ## Regeneration Metadata
 
-The round-5 S0, S1, S2, natural S3, synchronized S3, production-wiring S3, and S4 records are produced at source commit `d31f9e8f9173f81dd124334a49bad1697bf3cd03`. Every record has a stage- or run-specific `run.pip-freeze.txt` beside it, and all cited fresh freeze files have SHA-256 `02a1f7cfdb058ce8bfd5134c4860ea98d6385c0abf9c6e1a38804f7ee6c3346b`. The vendor checkout is read-only at `44ee576471f3c06d06fc632f13e3f96d0c381847`. The approved source revision is `af3a6fdadeaf604fec8a735fd05043e44b93879d`. The final audited runtime measured in the fresh round-5 records is Python 3.11.15, Torch `2.8.0+cu128`, torchvision `0.23.0+cu128`, and freeze SHA-256 `02a1f7cfdb058ce8bfd5134c4860ea98d6385c0abf9c6e1a38804f7ee6c3346b`. The stage `run.json` files record the direct wheel URLs and backbone URLs and SHA-256 values.
+The round-5 S0, S1, S2, natural S3, synchronized S3, production-wiring S3, and S4 records are produced at source commit `d31f9e8f9173f81dd124334a49bad1697bf3cd03`. Every record has a stage- or run-specific `run.pip-freeze.txt` beside it, and all cited fresh freeze files have the checksum listed above. The vendor checkout is read-only at `44ee576471f3c06d06fc632f13e3f96d0c381847`. The approved source revision is `af3a6fdadeaf604fec8a735fd05043e44b93879d`. The final audited runtime measured in the fresh round-5 records is Python 3.11.15, Torch `2.8.0+cu128`, and torchvision `0.23.0+cu128`; its freeze checksum is listed above. The stage `run.json` files record the direct wheel URLs and backbone URLs and SHA-256 values.
 
-The current `sha256sum` of `.cache/ds-gan/bridge/pku_posterlayout_manifest.json` is `0c4b673b302e7d37c7ac6fe305fe1a8c4397e48926cfdcb931e5f639a2cb7b69`. The bridge stage records that file hash, source hashes, bridge hashes, the read-only bridge, and the vendor write overlay; a local audit must recompute the file hash rather than copy an embedded self-hash field.
+The current `sha256sum` of `.cache/ds-gan/bridge/pku_posterlayout_manifest.json` is listed below. The bridge stage records that file hash, source hashes, bridge hashes, the read-only bridge, and the vendor write overlay; a local audit must recompute the file hash rather than copy an embedded self-hash field.
+
+| File                                                  | SHA-256                                                            |
+| ----------------------------------------------------- | ------------------------------------------------------------------ |
+| `.cache/ds-gan/bridge/pku_posterlayout_manifest.json` | `0c4b673b302e7d37c7ac6fe305fe1a8c4397e48926cfdcb931e5f639a2cb7b69` |
 
 ## Training Commands
 

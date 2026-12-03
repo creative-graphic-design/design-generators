@@ -10,9 +10,11 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE_RE = re.compile(r"(?<!\w)#\d+\b")
+SHA256_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])", re.IGNORECASE)
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 HEADING_RE = re.compile(r"^\s*#{1,6}\s+")
 REFERENCE_DEFINITION_RE = re.compile(r"^\s{0,3}\[([^\]\n]+)\]:\s*(?:<[^>\n]+>|\S+)")
+TABLE_DELIMITER_RE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$")
 TRAILING_PUNCTUATION = ".!?;:,。！？；：、…"
 
 # Include only exact standalone English intro fragments: a prefix match would
@@ -66,10 +68,35 @@ class SlopViolation:
         return f"{relative_path}:{self.line}: {self.category}: {self.marker}{suffix}"
 
 
+@dataclass(frozen=True)
+class HashViolation:
+    """A SHA-256 value in reader-facing Markdown prose."""
+
+    path: Path
+    line: int
+    value: str
+
+    def format(self, root: Path) -> str:
+        """Return a stable human-readable violation line."""
+        relative_path = self.path.relative_to(root).as_posix()
+        return f"{relative_path}:{self.line}: SHA-256 value in prose: {self.value}"
+
+
 def reader_facing_paths(root: Path = ROOT) -> list[Path]:
     """Return Markdown files covered by the reader-facing documentation rule."""
     paths = sorted((root / "docs").glob("*.md"))
     paths.extend(sorted((root / "models").glob("*/TRAINING.md")))
+    return [path for path in paths if path.is_file()]
+
+
+def hash_reader_facing_paths(root: Path = ROOT) -> list[Path]:
+    """Return package and repository Markdown checked for prose hashes."""
+    paths = [root / "README.md"]
+    paths.extend(sorted((root / "docs").rglob("*.md")))
+    paths.extend(sorted((root / "lib").glob("*/README.md")))
+    for name in ("README.md", "TRAINING.md", "REPRODUCING.md"):
+        paths.extend(sorted((root / "models").glob(f"*/{name}")))
+
     return [path for path in paths if path.is_file()]
 
 
@@ -119,11 +146,14 @@ def reference_definitions(text: str) -> set[str]:
     return definitions
 
 
-def mask_markdown_links(line: str, definitions: set[str] | None = None) -> str:
-    """Replace Markdown link and autolink spans with spaces.
+def mask_markdown_links(
+    line: str,
+    definitions: set[str] | None = None,
+    preserve_labels: bool = False,
+) -> str:
+    """Replace Markdown links with spaces, optionally preserving labels.
 
-    Keeping the line length unchanged lets callers report the original line
-    number and reference while allowing issue numbers in link labels or URLs.
+    Keeping line length unchanged preserves match positions for callers.
     """
     characters = list(line)
     index = 0
@@ -164,7 +194,8 @@ def mask_markdown_links(line: str, definitions: set[str] | None = None) -> str:
                 ):
                     valid_link = True
                 if valid_link:
-                    characters[index:end] = [" "] * (end - index)
+                    start = label_end + 1 if preserve_labels else index
+                    characters[start:end] = [" "] * (end - start)
                     index = end
                     continue
         if line[index] == "<":
@@ -246,6 +277,58 @@ def _unfenced_lines(text: str) -> list[tuple[int, str | None]]:
         if not in_fence:
             lines.append((line_number, line))
     return lines
+
+
+def _markdown_table_lines(lines: list[tuple[int, str | None]]) -> set[int]:
+    """Return line numbers belonging to Markdown tables."""
+    table_lines: set[int] = set()
+    for index in range(1, len(lines)):
+        header_number, header = lines[index - 1]
+        delimiter_number, delimiter = lines[index]
+        if (
+            header is None
+            or delimiter is None
+            or "|" not in header
+            or not TABLE_DELIMITER_RE.match(delimiter)
+        ):
+            continue
+
+        table_lines.update((header_number, delimiter_number))
+        for row_number, row in lines[index + 1 :]:
+            if row is None or "|" not in row:
+                break
+
+            table_lines.add(row_number)
+
+    return table_lines
+
+
+def hash_violations_for_document(path: Path) -> list[HashViolation]:
+    """Return SHA-256 values in prose outside tables, fences, and link URLs."""
+    text = path.read_text(encoding="utf-8")
+    definitions = reference_definitions(text)
+    lines = _unfenced_lines(text)
+    table_lines = _markdown_table_lines(lines)
+    violations: list[HashViolation] = []
+    for line_number, line in lines:
+        if (
+            line is None
+            or line_number in table_lines
+            or REFERENCE_DEFINITION_RE.match(line)
+        ):
+            continue
+
+        prose = mask_markdown_links(line, definitions, preserve_labels=True)
+        prose = re.sub(
+            r"(?:https?://|mailto:)\S+",
+            lambda match: " " * len(match.group()),
+            prose,
+            flags=re.IGNORECASE,
+        )
+        for match in SHA256_RE.finditer(prose):
+            violations.append(HashViolation(path, line_number, match.group()))
+
+    return violations
 
 
 def slop_violations_for_document(path: Path) -> list[SlopViolation]:
@@ -338,17 +421,22 @@ def violations_for_document(path: Path) -> list[ReferenceViolation]:
     return violations
 
 
-def current_violations(root: Path = ROOT) -> list[ReferenceViolation | SlopViolation]:
-    """Return reader-facing reference and slop violations under the root."""
-    violations: list[ReferenceViolation | SlopViolation] = []
+def current_violations(
+    root: Path = ROOT,
+) -> list[ReferenceViolation | SlopViolation | HashViolation]:
+    """Return reference, slop, and hash violations under the root."""
+    violations: list[ReferenceViolation | SlopViolation | HashViolation] = []
     for path in reader_facing_paths(root):
         violations.extend(violations_for_document(path))
         violations.extend(slop_violations_for_document(path))
+    for path in hash_reader_facing_paths(root):
+        violations.extend(hash_violations_for_document(path))
+
     return violations
 
 
 def check_reader_facing_references(root: Path = ROOT) -> int:
-    """Check reader-facing docs for references and curated slop markers."""
+    """Check reader-facing docs for references, slop markers, and hashes."""
     violations = current_violations(root)
     if not violations:
         return 0

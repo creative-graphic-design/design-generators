@@ -18,9 +18,14 @@ Run commands from the repository root. Generated data, logs, checkpoints, runtim
 UV_FROZEN=1 uv sync --package lace --extra training --extra vendor
 ```
 
-The verified CUDA runtime is selected through `LACE_AUDIT_VENV=<your audit venv>` and one selected device through `CUDA_VISIBLE_DEVICES=<gpu>`. The cited audited freeze is `.cache/lace/stage-evidence/314a625da0dffe43ea6d60d91461cf4edb80c88c-s4-fid-refresh/s4-loader-evaluation/runtime/pip-freeze.txt` with SHA-256 `90bace448bc88abf9a1683fd625e83f73d8f19239d2f2f8eec2348a331418332`. It contains editable `lace`, `laygen`, `traingen`, and `traingen-parity` installs, torch `2.8.0+cu128`, and torchvision `0.23.0+cu128`. It also contains editable `ds_gan` and `posgen` from another worktree; they are present in the cited freeze, not imported by LACE.
+The verified CUDA runtime is selected through `LACE_AUDIT_VENV=<your audit venv>` and one selected device through `CUDA_VISIBLE_DEVICES=<gpu>`. The cited audited freeze is `.cache/lace/stage-evidence/314a625da0dffe43ea6d60d91461cf4edb80c88c-s4-fid-refresh/s4-loader-evaluation/runtime/pip-freeze.txt`; its SHA-256 is recorded in the [runtime rebuild log](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/tests/vendor_parity/runtime_rebuild_log.txt). It contains editable `lace`, `laygen`, `traingen`, and `traingen-parity` installs, torch `2.8.0+cu128`, and torchvision `0.23.0+cu128`. It also contains editable `ds_gan` and `posgen` from another worktree; they are present in the cited freeze, not imported by LACE.
 
-Recreate the audited runtime with [`rebuild_audit_runtime.sh`](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/scripts/rebuild_audit_runtime.sh). The script reads the cited freeze, writes `recorded-runtime-requirements.txt` from its exact pinned distributions while omitting editable and torch/torchvision wheel lines, and writes `wheel-hash-requirements.txt` from `<wheel-root>` with the recorded torch and torchvision hashes. The frozen distribution input therefore includes `imageio` and the CUDA `nvidia-*` distributions; the hash-checked local-wheel input enforces torch SHA-256 `039b9dcdd6bdbaa10a8a5cd6be22c4cb3e3589a341e5f904cbb571ca28f55bed` and torchvision SHA-256 `93f1b5f56b20cd6869bca40943de4fd3ca9ccc56e1b57f47c671de1cdab39cdb`.
+Recreate the audited runtime with [`rebuild_audit_runtime.sh`](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/scripts/rebuild_audit_runtime.sh). The script reads the cited freeze, writes `recorded-runtime-requirements.txt` from its exact pinned distributions while omitting editable and torch/torchvision wheel lines, and writes `wheel-hash-requirements.txt` from `<wheel-root>` with the recorded torch and torchvision hashes listed below. The frozen distribution input therefore includes `imageio` and the CUDA `nvidia-*` distributions; the hash-checked local-wheel input enforces these values.
+
+| File                           | SHA-256                                                            |
+| ------------------------------ | ------------------------------------------------------------------ |
+| PyTorch 2.8.0+cu128 wheel      | `039b9dcdd6bdbaa10a8a5cd6be22c4cb3e3589a341e5f904cbb571ca28f55bed` |
+| torchvision 0.23.0+cu128 wheel | `93f1b5f56b20cd6869bca40943de4fd3ca9ccc56e1b57f47c671de1cdab39cdb` |
 
 ```bash
 export LACE_AUDIT_VENV="<your audit venv>"
@@ -41,7 +46,7 @@ UV_NO_CONFIG=1 UV_FROZEN=1 uv pip install --python "$LACE_AUDIT_VENV/bin/python"
 UV_NO_CONFIG=1 UV_FROZEN=1 uv pip freeze --python "$LACE_AUDIT_VENV/bin/python" > .cache/lace/runtime/rebuild-20261009/pip-freeze.txt
 ```
 
-The measured command transcript is [`runtime_rebuild_log.txt`](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/tests/vendor_parity/runtime_rebuild_log.txt). Its generated input hashes are `f8196235d8c4e073449a65055c8e6312b3801835c8212fe4632955f4c7bdff16` for `recorded-runtime-requirements.txt` and `c5b9a53084773e73680305768e71a5593ab819910da70461d080dd2f9ae31afb` for `wheel-hash-requirements.txt`. The resulting freeze is `.cache/lace/runtime/rebuild-20261009/pip-freeze.txt` with SHA-256 `7fc45d8710e05650c7dff7926815f7cfcf2f397e9f3a0e5a195bb1558b35d6e7`; its distribution diff is `.cache/lace/runtime/rebuild-20261009/distribution-diff.txt` with SHA-256 `3b6b454c06319fe4d4d3a6422985fab74afd6871d916d28c254e7c8ef07aebdc` and contains exactly `ds_gan (editable)` and `posgen (editable)` only in the cited freeze, with no rebuilt-only distributions. The rebuilt freeze lacks the `#sha256=` URL fragments on the torch and torchvision lines because hashes were enforced through `wheel-hash-requirements.txt`; the script's canonical distribution diff folds those fragments away. The existing final S0/S1 records are reused without rerunning because their cited freeze is the same `90bace448bc88abf9a1683fd625e83f73d8f19239d2f2f8eec2348a331418332` freeze and the new rebuild differs from it only by those two unused editables.
+The measured command transcript is [`runtime_rebuild_log.txt`](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/tests/vendor_parity/runtime_rebuild_log.txt). It records the generated input hashes and rebuilt-freeze hashes. The resulting freeze is `.cache/lace/runtime/rebuild-20261009/pip-freeze.txt`; its checksum is recorded in the transcript. Its distribution diff is `.cache/lace/runtime/rebuild-20261009/distribution-diff.txt`; its checksum is also recorded there, and it contains exactly `ds_gan (editable)` and `posgen (editable)` only in the cited freeze, with no rebuilt-only distributions. The rebuilt freeze lacks the `#sha256=` URL fragments on the torch and torchvision lines because hashes were enforced through `wheel-hash-requirements.txt`; the script's canonical distribution diff folds those fragments away. The existing final S0/S1 records are reused without rerunning because their cited freeze is the same freeze recorded in the runtime rebuild log and the new rebuild differs from it only by those two unused editables.
 
 ```bash
 export LACE_AUDIT_VENV="<your audit venv>"
@@ -61,7 +66,11 @@ The claimed datasets are [creative-graphic-design/PubLayNet](https://huggingface
 | PubLayNet | `creative-graphic-design/PubLayNet` | `.cache/lace/data/publaynet-max25/processed/{train,val,test}.pt` |
 | RICO25    | `creative-graphic-design/Rico`      | `.cache/lace/data/rico25-max25/processed/{train,val,test}.pt`    |
 
-The approved source and processed-stream amendment is recorded in [issue 423](https://github.com/creative-graphic-design/design-generators/issues/423#issuecomment-6035776247). The machine-written dataset identity proof `.cache/lace/stage-evidence/532b2312f13dfd4d-s4-full/dataset-path-identity.json` has SHA-256 `d6cf7b0f68ac34a47e142a427c2f227ed07ad32d4a0dc429292a8ae198fca2ba` and records equal file, loaded-dataset, and sample-ID hashes for all six split pairs.
+The approved source and processed-stream amendment is recorded in [issue 423](https://github.com/creative-graphic-design/design-generators/issues/423#issuecomment-6035776247). The machine-written dataset identity proof `.cache/lace/stage-evidence/532b2312f13dfd4d-s4-full/dataset-path-identity.json` and its checksum are listed below; it records equal file, loaded-dataset, and sample-ID hashes for all six split pairs.
+
+| File                                                                             | SHA-256                                                            |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `.cache/lace/stage-evidence/532b2312f13dfd4d-s4-full/dataset-path-identity.json` | `d6cf7b0f68ac34a47e142a427c2f227ed07ad32d4a0dc429292a8ae198fca2ba` |
 
 The proof compares the legacy data-root form used at source commit `2c4f37691c9ae663fcf6e000eb977cd688ac8e6a` with the direct processed-root form introduced at source commit `532b2312f13dfd4d9821d623d311aef440b6676f`. It records `file_sha256_equal=true`, `loaded_dataset_equal=true`, and `sample_ids_equal=true` for every split; the loaded-dataset and sample-ID hashes are:
 
@@ -166,7 +175,15 @@ The natural S3 records actually ran `traingen fit` with the shipped config and t
 
 ## Regeneration Metadata
 
-The authors' checkpoints are under `.cache/lace/original/model/`; the cited fresh FID evaluator, FIDNetV3 weights, and feature caches are under `.cache/lace/fidroot-refresh-20261008T125333/`; the superseded cache is retained under `.cache/lace/fidroot-superseded/`. The FID evaluator source is LayoutDM commit `873b5eebe4c61862e5c08a10859accf65a168dfd`; its SHA-256 is `5df4cf82a869167d8cb6ab19470e58ecf42a576c0b8ae134c424cbd8505fdced`; the fresh PubLayNet and RICO25 FIDNetV3 weight SHA-256 values are `ff7208304e5c5f673ddd7cd5d73f85a0982df97a70713016f1b034a9c972d6fd` and `3e99f113bdea8f6e4623103bea88aff6217f322eef3deba5a787f3acd19e3296`; the LayoutDM starter archive SHA-256 is `357a0b8cd305793164ae4e9da1033ac1b687bfd46a53716673b32c83280c443b`. The machine-written fresh-cache provenance is `.cache/lace/fidroot-refresh-20261008T125333/provenance.json` with SHA-256 `d3e2ccc630680f0b8455e46ac6fc832a615c0a42b9a58265960e1425784f3842`.
+The authors' checkpoints are under `.cache/lace/original/model/`; the cited fresh FID evaluator, FIDNetV3 weights, and feature caches are under `.cache/lace/fidroot-refresh-20261008T125333/`; the superseded cache is retained under `.cache/lace/fidroot-superseded/`. The FID evaluator source is LayoutDM commit `873b5eebe4c61862e5c08a10859accf65a168dfd`. The SHA-256 values for the evaluator source, fresh PubLayNet and RICO25 FIDNetV3 weights, LayoutDM starter archive, and machine-written fresh-cache provenance are listed below.
+
+| File                                                          | SHA-256                                                            |
+| ------------------------------------------------------------- | ------------------------------------------------------------------ |
+| LayoutDM FID evaluator source                                 | `5df4cf82a869167d8cb6ab19470e58ecf42a576c0b8ae134c424cbd8505fdced` |
+| Fresh PubLayNet FIDNetV3 weights                              | `ff7208304e5c5f673ddd7cd5d73f85a0982df97a70713016f1b034a9c972d6fd` |
+| Fresh RICO25 FIDNetV3 weights                                 | `3e99f113bdea8f6e4623103bea88aff6217f322eef3deba5a787f3acd19e3296` |
+| LayoutDM starter archive                                      | `357a0b8cd305793164ae4e9da1033ac1b687bfd46a53716673b32c83280c443b` |
+| `.cache/lace/fidroot-refresh-20261008T125333/provenance.json` | `d3e2ccc630680f0b8455e46ac6fc832a615c0a42b9a58265960e1425784f3842` |
 
 ```text
 .cache/lace/data/

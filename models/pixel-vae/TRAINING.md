@@ -85,7 +85,12 @@ Scheduler cadence — not applicable: the source and package use a constant lear
 
 ## Completed Crello v1 PixelVAE Run
 
-The package checkpoint rule selects minimum `val_reconstruction` (`mode=min`, top-k 1). In the recorded continuation, `best.ckpt` was selected at epoch 249 (SHA-256 `1f2db7a9013ad296307ec1413701392596884dcd80c49e863e901dfba2d27c65`). It was selected using sampled-posterior validation, a deviation from the original's deterministic-mean selection; the exported encoder depends on that choice. The encoder was re-exported from the selected checkpoint on CPU. The exported `model.safetensors` SHA-256 is `b7925fe15d057925d2b3c28cebe920aa7bb5b88d9988d29e450610b7ba5c9c22`; `PixelVAEEncoder.from_pretrained` loaded it with 2,880,032 parameters. Export with:
+The package checkpoint rule selects minimum `val_reconstruction` (`mode=min`, top-k 1). In the recorded continuation, `best.ckpt` was selected at epoch 249. It was selected using sampled-posterior validation, a deviation from the original's deterministic-mean selection; the exported encoder depends on that choice. The encoder was re-exported from the selected checkpoint on CPU; `PixelVAEEncoder.from_pretrained` loaded it with 2,880,032 parameters. The selected checkpoint and exported encoder checksums are listed below. Export with:
+
+| File                         | SHA-256                                                            |
+| ---------------------------- | ------------------------------------------------------------------ |
+| Epoch-249 `best.ckpt`        | `1f2db7a9013ad296307ec1413701392596884dcd80c49e863e901dfba2d27c65` |
+| Exported `model.safetensors` | `b7925fe15d057925d2b3c28cebe920aa7bb5b88d9988d29e450610b7ba5c9c22` |
 
 ```bash
 uv run --package pixel-vae --extra training models/pixel-vae/scripts/export_trained_encoder.py \
@@ -93,9 +98,21 @@ uv run --package pixel-vae --extra training models/pixel-vae/scripts/export_trai
   --output-dir .cache/pixel-vae/encoder-best-e249-20261108
 ```
 
-The final epoch-250 `last.ckpt` SHA-256 is `ab2c0249f08302c5fd81e5fdaf01cf1d16e9c866e2877fe69311077e32eaae87` and stores the final training state. The existing cache contains 114,007 × 256 float32 rows. It was generated from the epoch-250 `last.ckpt` encoder file (SHA-256 `dd8ed8e8a85bae96eeba8a2cbf5cfdad7b5e23a5456f856039db63ef279a53f2`), not the re-exported epoch-249 best encoder. Its array SHA-256 is `33f1d1757bc8ae1a6e46d0dd8bd1230c21b133d881a65dfcf1f012ff9738bb3e`; its encoder-state SHA-256 is `1c3345e75e57add7fc529dd02fee01a5550f48ac09b8e798e51ca570fa9ac62e`. No cache was regenerated from the best-checkpoint encoder. CanvasVAE uses the separate untrained-original cache `fc432517afc2732c0b1ff218e3b0064800ce3f27349b2d96777cb5b08be7ed1a`, so its comparison is unaffected.
+The final epoch-250 `last.ckpt` stores the final training state. The existing cache contains 114,007 × 256 float32 rows and was generated from the epoch-250 `last.ckpt` encoder file, not the re-exported epoch-249 best encoder. Its file and array checksums are listed below. No cache was regenerated from the best-checkpoint encoder. CanvasVAE uses the separate untrained-original cache recorded in the [Crello results](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/tests/vendor_parity/metadata/crello_s5_fc432/results.json), so its comparison is unaffected.
 
-The first PixelVAE run covered epochs 1–227 using Torch 2.13.0 with the CUDA 13.0 build. The continuation used Torch `2.13.0+cu126` because the available driver could not initialize the locked CUDA 13.0 build. Its `pip freeze` SHA-256 is `67127ccc31819828846e2cd41bada86d37800801436cb47461aff4d4a248f149`. Eighteen package records differed from the first run's environment record (`5edbe286b3b2851230c36f3b92c659e95923e8e3f7780810f5d52c2e97cc274a`). All differences are Torch or CUDA runtime distributions.
+| File                               | SHA-256                                                            |
+| ---------------------------------- | ------------------------------------------------------------------ |
+| Epoch-250 `last.ckpt`              | `ab2c0249f08302c5fd81e5fdaf01cf1d16e9c866e2877fe69311077e32eaae87` |
+| Epoch-250 `last.ckpt` encoder file | `dd8ed8e8a85bae96eeba8a2cbf5cfdad7b5e23a5456f856039db63ef279a53f2` |
+| Existing cache array               | `33f1d1757bc8ae1a6e46d0dd8bd1230c21b133d881a65dfcf1f012ff9738bb3e` |
+| Existing cache encoder state       | `1c3345e75e57add7fc529dd02fee01a5550f48ac09b8e798e51ca570fa9ac62e` |
+
+The first PixelVAE run covered epochs 1–227 using Torch 2.13.0 with the CUDA 13.0 build. The continuation used Torch `2.13.0+cu126` because the available driver could not initialize the locked CUDA 13.0 build. The continuation freeze and first-run environment record checksums are listed below. Eighteen package records differed between the environments. All differences are Torch or CUDA runtime distributions.
+
+| File                         | SHA-256                                                            |
+| ---------------------------- | ------------------------------------------------------------------ |
+| Continuation `pip freeze`    | `67127ccc31819828846e2cd41bada86d37800801436cb47461aff4d4a248f149` |
+| First-run environment record | `5edbe286b3b2851230c36f3b92c659e95923e8e3f7780810f5d52c2e97cc274a` |
 
 The final resumed segment ran with `--trainer.max_epochs=-1 --trainer.max_steps=350000` from the epoch-245 `last.ckpt` at `global_step=343000`, with sampler start epoch 245. `reports/segment-e250.json` records steps 343,000 to 350,000. The 7,000-step difference is five epochs at 1,400 steps each, advancing boundary 245 to 250. Lightning increments `fit_loop.epoch_progress.processed` at train-epoch end before saving the boundary checkpoint. The epoch-250 `last.ckpt` records `epoch_progress.completed=250`, `started=255`, and `processed=256`. Restored Lightning counters can run ahead of absolute epochs, so the segmented script passes `--trainer.max_epochs=-1` and uses the absolute `max_steps` target for completion.
 The retained full-size report `reports/segment-e227.json` records steps 270,200 to 317,800. The 47,600-step difference is 34 epochs at 1,400 steps each, advancing boundary 193 to 227. The attempt planned for endpoint 214 has no retained ending report, so its final global step and stop point are unknown. The next segment resumed from boundary 193, making absolute epoch 194 its first training epoch, not a saved endpoint. No completed epoch is evidenced as repeated. The reports do not show whether the stopped process made unsaved updates during epoch 194; any such updates would have been replayed from step 270,200. Reports for planned endpoints 10, 78, and 146 are not retained here, so their saved step boundaries are not established.
@@ -146,7 +163,7 @@ PixelVAE S5 is not claimed. Its status is `not-yet-run (PixelVAE trainings defer
 
 ### Downstream CanvasVAE Comparison (Separate Scope)
 
-The CanvasVAE systems shared the full-size cache (array SHA-256: `fc432517afc2732c0b1ff218e3b0064800ce3f27349b2d96777cb5b08be7ed1a`). Untrained original PixelVAE weights with seed 0 produced it. Their three-seed ranges intersect for Sreconst, layout mIoU, KL, and Sgen. This comparison evaluates CanvasVAE training on shared inputs; it does not evaluate package PixelVAE training. Per-seed results, commands, and artifact hashes are recorded in [CanvasVAE PR 458](https://github.com/creative-graphic-design/design-generators/pull/458).
+The CanvasVAE systems shared the full-size cache whose array checksum is recorded in the [Crello results](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/tests/vendor_parity/metadata/crello_s5_fc432/results.json). Untrained original PixelVAE weights with seed 0 produced it. Their three-seed ranges intersect for Sreconst, layout mIoU, KL, and Sgen. This comparison evaluates CanvasVAE training on shared inputs; it does not evaluate package PixelVAE training. Per-seed results, commands, and artifact hashes are recorded in [CanvasVAE PR 458](https://github.com/creative-graphic-design/design-generators/pull/458).
 
 ### Comparison Scope
 
@@ -203,4 +220,4 @@ The source input is the only `--hub-input` value that is not an `hf://` model-re
 
 The first production segment runs a 300-step lockstep, which records matched updates from both systems without a pass/fail gate. After changing the training path, update the pinned attribution-report SHA-256 and set `PIXELVAE_RUN_LOCKSTEP=1`. Later segments check that hash and skip the lockstep unless this setting requests another run. The runner scans its detailed log and evidence files for token-shaped strings before reporting completion; it does not upload Hub files itself.
 
-The direct command runs the full 250-epoch config in one process. The completed segmented run selected epoch 249 by minimum `val_reconstruction`. The encoder was re-exported on CPU from that best checkpoint; its `model.safetensors` SHA-256 is `b7925fe15d057925d2b3c28cebe920aa7bb5b88d9988d29e450610b7ba5c9c22`. For S5 status, see Reproduction Results.
+The direct command runs the full 250-epoch config in one process. The completed segmented run selected epoch 249 by minimum `val_reconstruction`. The encoder was re-exported on CPU from that best checkpoint; its `model.safetensors` checksum is listed in the completed-run table above. For S5 status, see Reproduction Results.

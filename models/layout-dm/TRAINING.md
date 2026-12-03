@@ -113,7 +113,19 @@ RICO25 conditional metrics use `num_timesteps=100`, `sampling=random`, and the o
 
 ### Authors' Released-Checkpoint Reference
 
-The authors' released-checkpoint reference uses the [LayoutDM v1.0.0 release archive](https://github.com/CyberAgentAILab/layout-dm/releases/download/v1.0.0/layoutdm_starter.zip): `pretrained_weights/layoutdm_rico/{0,1,2}/best_model.pt` (seed 0/1/2 SHA-256 `7759bdf9e05cccef7a6a7e4260adc50f8c1ef6e6faa10351b79fb63f6b51c853`, `072437756fb4ea687cbfee42ddc07357649b1ab053b2b280470150f74f62c911`, `fe48ff6091915bf1d871422dc8483a469598ef085ec3edacd75d270cb1b36b68`) and `pretrained_weights/layoutdm_publaynet/{0,1,2}/best_model.pt` (seed 0/1/2 SHA-256 `9f7aee8ca600cc7cc96182affc85f96ebafc2b41a9ae72b05dfacfd64e89791d`, `f1ec096c6d9d7df803b08c5db5db8a7563ac48c32c17d021afcfe645b9dada0e`, `732100c2b1700720db20c1f063103f1c6af8a44d8bdda28daea8405e01ad756b`) extracted from `layoutdm_starter.zip` (SHA-256 `357a0b8cd305793164ae4e9da1033ac1b687bfd46a53716673b32c83280c443b`), under the pinned [CyberAgentAILab/layout-dm vendor commit](https://github.com/CyberAgentAILab/layout-dm/tree/873b5eebe4c61862e5c08a10859accf65a168dfd). Evaluation protocol: RICO25 and PubLayNet metrics use the original implementation's `cond=unconditional`, `num_uncond_samples=1000`, `num_timesteps=100` evaluation path with FIDNetV3; Alignment and Overlap are the original implementation's `LayoutGAN++` variants; mIoU is reported from the original implementation's `average_iou-VTN` output. RICO25 conditional reference uses `cond=c`, `cond=partial`, and `cond=refinement` with `num_timesteps=100`, `sampling=random`, `temperature=1.0`, and original-implementation mask construction. Model-specific caveat: mean ± population SD over the released seeds 0/1/2 (n=3).
+The authors' released-checkpoint reference uses the [LayoutDM v1.0.0 release archive](https://github.com/CyberAgentAILab/layout-dm/releases/download/v1.0.0/layoutdm_starter.zip): `pretrained_weights/layoutdm_rico/{0,1,2}/best_model.pt` and `pretrained_weights/layoutdm_publaynet/{0,1,2}/best_model.pt`, extracted from `layoutdm_starter.zip` under the pinned [CyberAgentAILab/layout-dm vendor commit](https://github.com/CyberAgentAILab/layout-dm/tree/873b5eebe4c61862e5c08a10859accf65a168dfd). The archive and checkpoint SHA-256 values are listed below. Evaluation protocol: RICO25 and PubLayNet metrics use the original implementation's `cond=unconditional`, `num_uncond_samples=1000`, `num_timesteps=100` evaluation path with FIDNetV3; Alignment and Overlap are the original implementation's `LayoutGAN++` variants; mIoU is reported from the original implementation's `average_iou-VTN` output. RICO25 conditional reference uses `cond=c`, `cond=partial`, and `cond=refinement` with `num_timesteps=100`, `sampling=random`, `temperature=1.0`, and original-implementation mask construction. Model-specific caveat: mean ± population SD over the released seeds 0/1/2 (n=3).
+
+| File                              | SHA-256                                                            |
+| --------------------------------- | ------------------------------------------------------------------ |
+| RICO25 `best_model.pt`, seed 0    | `7759bdf9e05cccef7a6a7e4260adc50f8c1ef6e6faa10351b79fb63f6b51c853` |
+| RICO25 `best_model.pt`, seed 1    | `072437756fb4ea687cbfee42ddc07357649b1ab053b2b280470150f74f62c911` |
+| RICO25 `best_model.pt`, seed 2    | `fe48ff6091915bf1d871422dc8483a469598ef085ec3edacd75d270cb1b36b68` |
+| PubLayNet `best_model.pt`, seed 0 | `9f7aee8ca600cc7cc96182affc85f96ebafc2b41a9ae72b05dfacfd64e89791d` |
+| PubLayNet `best_model.pt`, seed 1 | `f1ec096c6d9d7df803b08c5db5db8a7563ac48c32c17d021afcfe645b9dada0e` |
+| PubLayNet `best_model.pt`, seed 2 | `732100c2b1700720db20c1f063103f1c6af8a44d8bdda28daea8405e01ad756b` |
+| `layoutdm_starter.zip`            | `357a0b8cd305793164ae4e9da1033ac1b687bfd46a53716673b32c83280c443b` |
+
+Verify downloaded files with `sha256sum -c` using these table values.
 
 These values are reference only and are excluded from the package/original statistical test.
 

@@ -56,7 +56,12 @@ The test saves its generated examples as `sawna-<checkpoint>-lion-seed1234.png`.
 
 The recorded acceptance used SAWNA commit `fafffc06b78210e9ec902ed9549d7bdefc48774d` and Space revision `e0a8f843a0b4e62c0650b03d5f335271ecb36d0b`.
 
-The pinned Space `app.py` SHA-256 is `0e162d6e90f288d19731ac67a0cb7c7a77154221c75d71f86495172e205b5ed5`. The pinned Space `tkg_dm.py` SHA-256 is `475c4b7f82e133eb7ff589dd94f08535a88cbe32b3d40ea90e7daafce8a974b7`.
+The pinned Space source checksums are listed below.
+
+| File                                     | SHA-256                                                            |
+| ---------------------------------------- | ------------------------------------------------------------------ |
+| `app.py` at the pinned Space revision    | `0e162d6e90f288d19731ac67a0cb7c7a77154221c75d71f86495172e205b5ed5` |
+| `tkg_dm.py` at the pinned Space revision | `475c4b7f82e133eb7ff589dd94f08535a88cbe32b3d40ea90e7daafce8a974b7` |
 
 The run used PyTorch `2.13.0+cu130`, `diffusers` `0.39.0`, `transformers` `5.13.0`, and Hugging Face Hub `1.23.0`.
 

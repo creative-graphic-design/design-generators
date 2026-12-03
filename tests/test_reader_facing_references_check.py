@@ -69,6 +69,60 @@ def test_accepts_contextual_markdown_links_and_autolinks(tmp_path: Path) -> None
     assert checker.check_reader_facing_references(tmp_path) == 0
 
 
+def test_rejects_sha256_values_in_prose_and_ignores_tables_fences_and_urls(
+    tmp_path: Path,
+) -> None:
+    checker = load_checker()
+    sha256 = "a" * 64
+    commit = "b" * 40
+    path = write_doc(
+        tmp_path,
+        "docs/example.md",
+        f"The output is `{sha256}`; [record]({sha256}.json).\n"
+        f"[{sha256}](record.json) names the checked file.\n"
+        f"[{sha256}][record-ref]\n[record-ref]: https://example.test/{sha256}.json\n"
+        "\n"
+        "| file | SHA-256 |\n"
+        "| --- | --- |\n"
+        f"| archive.zip | {sha256} |\n"
+        "\n"
+        "```text\n"
+        f"{sha256}\n"
+        "```\n"
+        f"URL https://example.test/{sha256}\n"
+        f"Source commit `{commit}`.\n",
+    )
+
+    violations = checker.hash_violations_for_document(path)
+
+    assert [(item.line, item.value) for item in violations] == [
+        (1, sha256),
+        (2, sha256),
+        (3, sha256),
+    ]
+
+
+def test_current_check_covers_package_readmes_and_reproduction_guides(
+    tmp_path: Path,
+) -> None:
+    checker = load_checker()
+    sha256 = "c" * 64
+    write_doc(tmp_path, "models/example/README.md", f"Digest `{sha256}`.\n")
+    write_doc(
+        tmp_path,
+        "models/example/REPRODUCING.md",
+        f"See [record](record-{sha256}.json).\n",
+    )
+
+    violations = checker.current_violations(tmp_path)
+
+    assert [
+        (item.path.relative_to(tmp_path).as_posix(), item.line, item.value)
+        for item in violations
+        if hasattr(item, "value")
+    ] == [("models/example/README.md", 1, sha256)]
+
+
 def test_rejects_escaped_and_undefined_reference_links(tmp_path: Path) -> None:
     checker = load_checker()
     write_doc(
