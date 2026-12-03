@@ -1052,11 +1052,13 @@ def _rico_sort_diagnostic(
                     value.argmax(dim=-1) if torch_values else tf.argmax(value, axis=-1)
                 )
             if torch_values:
-                array = value[..., 0].long().cpu().numpy()
+                array = value[..., 0].cpu().numpy()
             else:
-                array = tf.cast(value[..., 0], tf.int64).numpy()
+                array = value[..., 0].numpy()
             keys.append(array)
-        priority = np.zeros_like(keys[0], dtype=np.int64)
+        priority = np.zeros_like(
+            keys[0], dtype=np.result_type(*(key.dtype for key in keys))
+        )
         for key in keys:
             priority = priority * 100 + key
         return priority
@@ -1975,6 +1977,8 @@ def main() -> None:
         json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     print(json.dumps(result, sort_keys=True))
+    if result["gate_eligible"] and result["passed"] is False:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
