@@ -32,7 +32,7 @@ class MVANetSegmentation(TypedDict):
 @dataclass
 class _ModelOutputs(ModelOutput):
     mask: Float[torch.Tensor, "1 1 height width"] | None = None
-    original_size: Shaped[torch.Tensor, "width height"] | None = None
+    original_size: Shaped[torch.Tensor, 2] | None = None
 
 
 class MVANetPipeline(Pipeline):
@@ -129,7 +129,7 @@ class MVANetPipeline(Pipeline):
             model_outputs.get("mask"),
         )
         size_tensor = cast(
-            Shaped[torch.Tensor, "width height"] | None,
+            Shaped[torch.Tensor, "2"] | None,
             model_outputs.get("original_size"),
         )
         if mask_tensor is None or size_tensor is None:

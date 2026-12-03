@@ -2,27 +2,32 @@
 
 from __future__ import annotations
 
-from types import SimpleNamespace
+from typing import cast
 
 import pytest
 import torch
-from mvanet import MVANetImageProcessor, MVANetPipeline
+from jaxtyping import Float, Shaped
+from mvanet import MVANetImageProcessor, MVANetModel, MVANetPipeline
+from mvanet.modeling_mvanet import MVANetOutput
 from mvanet.pipeline_mvanet import _ModelOutputs
 from PIL import Image
 from torch import nn
 from transformers import Pipeline
+from transformers.utils import ModelOutput
 
 
-class FakeModel(nn.Module):
+class FakeModel(MVANetModel):
     """Return the first image channel as deterministic logits."""
 
     def __init__(self) -> None:
-        super().__init__()
-        self.inputs: list[torch.Tensor] = []
+        nn.Module.__init__(self)
+        self.inputs: list[Float[torch.Tensor, "batch 3 height width"]] = []
 
-    def forward(self, *, pixel_values: torch.Tensor) -> SimpleNamespace:
+    def forward(
+        self, pixel_values: Float[torch.Tensor, "batch 3 height width"]
+    ) -> MVANetOutput:
         self.inputs.append(pixel_values.detach().clone())
-        return SimpleNamespace(logits=pixel_values[:, :1])
+        return MVANetOutput(logits=pixel_values[:, :1])
 
 
 def make_pipeline() -> MVANetPipeline:
@@ -40,11 +45,16 @@ def test_pipeline_preprocess_forward_and_postprocess() -> None:
     inputs = pipeline.preprocess(image)
     outputs = pipeline._forward(inputs)
     result = pipeline.postprocess(outputs)
+    pixel_values = cast(Float[torch.Tensor, "1 3 height width"], inputs["pixel_values"])
+    original_size = cast(Shaped[torch.Tensor, "2"], inputs["original_size"])
+    model_outputs = cast(_ModelOutputs, outputs)
+    model = cast(FakeModel, pipeline.model)
 
-    assert inputs["pixel_values"].shape == (1, 3, 16, 16)
-    assert inputs["original_size"].tolist() == [7, 5]
-    assert outputs["mask"].shape == (1, 1, 16, 16)
-    assert [values.shape[-2:] for values in pipeline.model.inputs] == [
+    assert pixel_values.shape == (1, 3, 16, 16)
+    assert original_size.tolist() == [7, 5]
+    assert model_outputs.mask is not None
+    assert model_outputs.mask.shape == (1, 1, 16, 16)
+    assert [values.shape[-2:] for values in model.inputs] == [
         (12, 12),
         (16, 16),
         (18, 18),
@@ -52,7 +62,7 @@ def test_pipeline_preprocess_forward_and_postprocess() -> None:
         (16, 16),
         (18, 18),
     ]
-    assert torch.equal(pipeline.model.inputs[4], inputs["pixel_values"].flip(-1))
+    assert torch.equal(model.inputs[4], pixel_values.flip(-1))
     assert result["mask"].shape == (5, 7)
     assert result["size"] == (5, 7)
     assert torch.all((result["mask"] >= 0) & (result["mask"] <= 1))
@@ -62,9 +72,9 @@ def test_pipeline_constructor_sets_model_to_eval(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def init_pipeline(
-        pipeline: Pipeline,
+        pipeline: MVANetPipeline,
+        model: MVANetModel,
         *,
-        model: FakeModel,
         image_processor: MVANetImageProcessor,
         device: torch.device,
     ) -> None:
@@ -91,7 +101,7 @@ def test_pipeline_rejects_non_image_preprocess_input() -> None:
 
 def test_pipeline_rejects_invalid_postprocess_output() -> None:
     with pytest.raises(TypeError, match="unexpected model output"):
-        make_pipeline().postprocess({"mask": torch.zeros(1)})  # type: ignore[arg-type]
+        make_pipeline().postprocess(cast(ModelOutput, {"mask": torch.zeros(1)}))
 
 
 def test_pipeline_rejects_missing_postprocess_tensors() -> None:
