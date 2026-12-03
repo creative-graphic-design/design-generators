@@ -1736,9 +1736,11 @@ def test_pre_rule_full_run_checkpoint_passes_with_unreachable_source_commit(
     unreachable_commit = "f" * 40
     evidence_path = tmp_path / "models" / "layout-dm" / "training-evidence.yaml"
     document = yaml.safe_load(evidence_path.read_text(encoding="utf-8"))
-    document["scopes"][0]["stages"]["S5"]["result"] = document["scopes"][0]["stages"][
-        "S5"
-    ]["result"].replace(source_commit, unreachable_commit)
+    original_result = document["scopes"][0]["stages"]["S5"]["result"]
+    updated_result = original_result.replace(source_commit, unreachable_commit)
+    assert source_commit in original_result
+    assert updated_result != original_result
+    document["scopes"][0]["stages"]["S5"]["result"] = updated_result
     evidence_path.write_text(
         yaml.safe_dump(document, sort_keys=False), encoding="utf-8"
     )
