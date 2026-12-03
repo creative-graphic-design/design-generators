@@ -7,6 +7,7 @@ import math
 import os
 import sys
 from dataclasses import dataclass
+from types import ModuleType
 
 import numpy as np
 import pytest
@@ -110,6 +111,123 @@ def test_s3_tensor_conversion_drops_source_string_metadata() -> None:
         converted["clickable"], torch.tensor([[0, 1]], dtype=torch.int32)
     )
     torch.testing.assert_close(converted["tokens"], torch.tensor([1, 2]))
+
+
+def test_rico_sort_diagnostic_preserves_fractional_keys(monkeypatch) -> None:
+    tf = pytest.importorskip("tensorflow")
+    pytest.importorskip("traingen_parity")
+    from flex_dm import modeling_flex_dm
+
+    from . import run_flex_dm_s3_probe as s3_probe
+
+    def sort_inputs(values, columns, *, from_logits):
+        del columns, from_logits
+        return values
+
+    def sort_indices(values, columns, lengths, *, from_logits):
+        del values, columns, lengths, from_logits
+        return torch.tensor([[0, 1]])
+
+    tensor_utils = ModuleType("mfp.models.tensor_utils")
+    tensor_utils.sort_inputs = sort_inputs
+    monkeypatch.setitem(sys.modules, "mfp", ModuleType("mfp"))
+    monkeypatch.setitem(sys.modules, "mfp.models", ModuleType("mfp.models"))
+    monkeypatch.setitem(sys.modules, "mfp.models.tensor_utils", tensor_utils)
+    monkeypatch.setattr(modeling_flex_dm, "_sort_indices", sort_indices)
+
+    labels = {
+        "type": np.ones((1, 2, 1), dtype=np.int64),
+        "left": np.array([[[0.0078125], [0.0]]], dtype=np.float32),
+        "top": np.array([[[0.0], [0.78125]]], dtype=np.float32),
+        "width": np.zeros((1, 2, 1), dtype=np.float32),
+        "height": np.zeros((1, 2, 1), dtype=np.float32),
+        "length": np.array([[1]], dtype=np.int64),
+    }
+    columns = {
+        "type": {"type": "categorical"},
+        **{name: {"type": "numerical"} for name in ("left", "top", "width", "height")},
+    }
+    original = type("Original", (), {"task_names": ["pos"], "input_columns": columns})()
+    package_model = type(
+        "PackageModel", (), {"config": type("Config", (), {"input_columns": columns})()}
+    )()
+    current = {
+        "tasks": np.array([0]),
+        "prepared": {"labels": labels},
+        "outputs": {name: value for name, value in labels.items() if name != "length"},
+    }
+    package = {
+        "outputs": {
+            name: torch.as_tensor(value) for name, value in current["outputs"].items()
+        }
+    }
+
+    result = s3_probe._rico_sort_diagnostic(
+        original, current, package_model, package, tf
+    )
+
+    assert result["position_key_tie_groups_reference"] == 0
+    assert result["position_key_tie_groups_package"] == 0
+    assert result["prediction_key_tie_groups_reference"] == 0
+    assert result["prediction_key_tie_groups_package"] == 0
+
+
+def test_s3_failed_gate_verdict_exits_nonzero_after_writing_summary(
+    monkeypatch, tmp_path, capsys
+) -> None:
+    pytest.importorskip("traingen_parity")
+    from . import run_flex_dm_s3_probe as s3_probe
+
+    output = tmp_path / "failed-run"
+    monkeypatch.setenv("PARITY_REQUIRE", "1")
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_flex_dm_s3_probe.py",
+            "--mode",
+            "run",
+            "--dataset",
+            "rico",
+            "--output-dir",
+            str(output),
+        ],
+    )
+    monkeypatch.setattr(s3_probe, "_validate_inputs", lambda dataset: None)
+    monkeypatch.setattr(s3_probe, "_tensorflow", lambda: None)
+    monkeypatch.setattr(
+        s3_probe, "_assert_gpu_environment", lambda tf: torch.device("cpu")
+    )
+    monkeypatch.setattr(s3_probe, "_seed", lambda seed, tf: None)
+    monkeypatch.setattr(
+        s3_probe,
+        "_run_natural",
+        lambda *args: {"s3_pass_each_repeat": [False]},
+    )
+    monkeypatch.setattr(
+        s3_probe,
+        "_run_lockstep",
+        lambda *args: {
+            "noise_floor_attributable": True,
+            "synchronized_within_s0_s2": False,
+        },
+    )
+    monkeypatch.setattr(
+        s3_probe.subprocess,
+        "check_output",
+        lambda *args, **kwargs: "0123456789abcdef\n",
+    )
+
+    with pytest.raises(SystemExit) as exit_info:
+        s3_probe.main()
+
+    assert exit_info.value.code != 0
+    summary_text = (output / "summary.json").read_text(encoding="utf-8")
+    summary = json.loads(summary_text)
+    assert summary["gate_eligible"] is True
+    assert summary["passed"] is False
+    assert capsys.readouterr().out == json.dumps(summary, sort_keys=True) + "\n"
 
 
 @pytest.mark.vendor_parity
