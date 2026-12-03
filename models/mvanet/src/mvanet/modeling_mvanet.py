@@ -291,32 +291,38 @@ class _MVANetMCRM(nn.Module):
 class MVANetCore(nn.Module):
     """MVANet encoder, multi-view feature blocks, and mask head."""
 
-    def __init__(self) -> None:
-        """Construct the layers needed for inference."""
+    def __init__(self, config: MVANetConfig) -> None:
+        """Construct inference layers from the model's dimensions and Swin options."""
         super().__init__()
         self.backbone = TimmSwinBackbone(
-            "swin_base_patch4_window12_384",
+            config.swin_architecture,
             mask_value=-100.0,
             use_sdpa=False,
+            image_size=config.input_size,
+            embed_dim=config.swin_embed_dim,
+            depths=config.swin_depths,
+            num_heads=config.swin_num_heads,
+            window_size=config.swin_window_size,
         )
 
-        embedding_dim = 128
-        self.output5 = _make_cbr(1024, embedding_dim)
-        self.output4 = _make_cbr(512, embedding_dim)
-        self.output3 = _make_cbr(256, embedding_dim)
-        self.output2 = _make_cbr(128, embedding_dim)
-        self.output1 = _make_cbr(128, embedding_dim)
-        self.multifieldcrossatt = _MVANetMCLM(embedding_dim, 1, (1, 4, 8))
+        embedding_dim = config.embedding_dim
+        channels = self.backbone.feature_channels
+        self.output5 = _make_cbr(channels[3], embedding_dim)
+        self.output4 = _make_cbr(channels[2], embedding_dim)
+        self.output3 = _make_cbr(channels[1], embedding_dim)
+        self.output2 = _make_cbr(channels[0], embedding_dim)
+        self.output1 = _make_cbr(channels[0], embedding_dim)
+        self.multifieldcrossatt = _MVANetMCLM(embedding_dim, 1, config.mclm_pool_ratios)
 
         self.conv1 = _make_cbr(embedding_dim, embedding_dim)
         self.conv2 = _make_cbr(embedding_dim, embedding_dim)
         self.conv3 = _make_cbr(embedding_dim, embedding_dim)
         self.conv4 = _make_cbr(embedding_dim, embedding_dim)
 
-        self.dec_blk1 = _MVANetMCRM(embedding_dim, 1, (2, 4, 8))
-        self.dec_blk2 = _MVANetMCRM(embedding_dim, 1, (2, 4, 8))
-        self.dec_blk3 = _MVANetMCRM(embedding_dim, 1, (2, 4, 8))
-        self.dec_blk4 = _MVANetMCRM(embedding_dim, 1, (2, 4, 8))
+        self.dec_blk1 = _MVANetMCRM(embedding_dim, 1, config.mcrm_pool_ratios)
+        self.dec_blk2 = _MVANetMCRM(embedding_dim, 1, config.mcrm_pool_ratios)
+        self.dec_blk3 = _MVANetMCRM(embedding_dim, 1, config.mcrm_pool_ratios)
+        self.dec_blk4 = _MVANetMCRM(embedding_dim, 1, config.mcrm_pool_ratios)
 
         self.insmask_head = nn.Sequential(
             nn.Conv2d(embedding_dim, 384, kernel_size=3, padding=1),
@@ -397,7 +403,7 @@ class MVANetModel(PreTrainedModel):
         """Initialize the released architecture from its configuration."""
         super().__init__(config)
         self.all_tied_weights_keys: dict[str, str] = {}
-        self.mvanet = MVANetCore()
+        self.mvanet = MVANetCore(config)
 
     def forward(
         self, pixel_values: Float[torch.Tensor, "batch 3 height width"]

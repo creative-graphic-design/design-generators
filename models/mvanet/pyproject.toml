@@ -62,9 +62,6 @@ branch = true
 source = ["mvanet"]
 omit = [
     "*/tests/vendor_parity/*",
-    "models/mvanet/src/mvanet/modeling_mvanet.py",
-    "src/mvanet/modeling_mvanet.py",
-    "*/src/mvanet/modeling_mvanet.py",
 ]
 
 [tool.coverage.report]

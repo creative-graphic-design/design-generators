@@ -312,7 +312,6 @@ omit = [
     "models/layout-flow/src/layout_flow/training/*",
     "models/layout-diffusion/src/layout_diffusion/training/*",
     "models/layoutformerpp/src/layoutformerpp/training/*",
-    "models/mvanet/src/mvanet/modeling_mvanet.py",
     "scripts/*",
     "scripts/**/*",
     "vendor/*",

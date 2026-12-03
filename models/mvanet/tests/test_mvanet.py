@@ -4,21 +4,24 @@ from pathlib import Path
 
 import pytest
 import torch
-from mvanet import MVANetConfig, MVANetImageProcessor, MVANetModel, modeling_mvanet
+from mvanet import MVANetConfig, MVANetImageProcessor, MVANetModel
 from PIL import Image
-from torch import nn
 from transformers import PreTrainedModel
 
 
-class TinyCore(nn.Module):
-    """Small deterministic core for public model forward and serialization tests."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.projection = nn.Conv2d(3, 1, kernel_size=1)
-
-    def forward(self, pixel_values: torch.Tensor) -> torch.Tensor:
-        return self.projection(pixel_values)
+def small_model_config() -> MVANetConfig:
+    """Return an actual compact Swin and MVANet configuration for CPU tests."""
+    return MVANetConfig(
+        input_size=128,
+        swin_architecture="swin_tiny_patch4_window7_224",
+        swin_embed_dim=8,
+        swin_depths=(1, 1, 1, 1),
+        swin_num_heads=(1, 2, 4, 8),
+        swin_window_size=2,
+        embedding_dim=8,
+        mclm_pool_ratios=(1, 1, 1),
+        mcrm_pool_ratios=(1, 1, 1),
+    )
 
 
 def test_config_uses_transformers_serialization_contract() -> None:
@@ -28,24 +31,27 @@ def test_config_uses_transformers_serialization_contract() -> None:
 
 
 def test_config_rejects_unsupported_input_size() -> None:
-    with pytest.raises(ValueError, match="1024-pixel"):
-        MVANetConfig(input_size=512)
+    with pytest.raises(ValueError, match="at least 128"):
+        MVANetConfig(input_size=64)
 
 
 def test_model_forward_and_save_pretrained_round_trip(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(modeling_mvanet, "MVANetCore", TinyCore)
-    model = MVANetModel(MVANetConfig()).eval()
-    pixel_values = torch.randn(1, 3, 8, 8)
+    torch.manual_seed(1729)
+    model = MVANetModel(small_model_config()).eval()
+    pixel_values = torch.randn(1, 3, 128, 128)
 
-    expected = model(pixel_values=pixel_values).logits
+    with torch.inference_mode():
+        expected = model(pixel_values=pixel_values).logits
     model.save_pretrained(tmp_path, safe_serialization=True)
     loaded = MVANetModel.from_pretrained(tmp_path).eval()
 
-    assert expected.shape == (1, 1, 8, 8)
-    assert torch.equal(loaded(pixel_values=pixel_values).logits, expected)
+    with torch.inference_mode():
+        actual = loaded(pixel_values=pixel_values).logits
+
+    assert expected.shape == (1, 1, 128, 128)
+    torch.testing.assert_close(actual, expected, atol=1e-6, rtol=1e-6)
 
 
 def test_image_processor_resizes_and_normalizes_rgb() -> None:

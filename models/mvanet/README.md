@@ -44,7 +44,7 @@ This package ports MVANet into a [`🤗transformers`](https://huggingface.co/doc
 
 ### Model Description
 
-MVANet combines distant and close-up image views in one encoder-decoder. It predicts a dichotomous foreground mask. Inference resizes images to 1024 × 1024, applies horizontal-flip and three-scale test-time augmentation, averages logits, applies sigmoid, and returns a mask at the input dimensions.
+MVANet combines distant and close-up image views in one encoder-decoder. It predicts a dichotomous foreground mask. Inference resizes images to 1024 × 1024 by default, applies horizontal-flip and three-scale test-time augmentation, averages logits, applies sigmoid, and returns a mask at the input dimensions. `MVANetConfig.input_size` can set a different square size that is at least 128 and divisible by 32.
 
 - **Developed by:** Qian Yu, Xiaoqi Zhao, Youwei Pang, Lihe Zhang, and Huchuan Lu.
 - **Shared by:** creative-graphic-design.

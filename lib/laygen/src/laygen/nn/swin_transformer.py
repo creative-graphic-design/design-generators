@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from types import MethodType
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 import torch
 import torch.nn.functional as F
@@ -21,6 +21,23 @@ SwinArchitecture = Literal[
     "swin_tiny_patch4_window7_224",
     "swin_small_patch4_window7_224",
 ]
+
+
+class _TimmModelFactory(Protocol):
+    def __call__(
+        self,
+        model_name: str,
+        *,
+        pretrained: bool,
+        num_classes: int,
+        global_pool: str,
+        img_size: int | tuple[int, int],
+        strict_img_size: bool,
+        embed_dim: int | None,
+        depths: tuple[int, int, int, int] | None,
+        num_heads: tuple[int, int, int, int] | None,
+        window_size: int | tuple[int, int] | None,
+    ) -> nn.Module: ...
 
 
 def convert_swin_state_dict(
@@ -97,6 +114,10 @@ class TimmSwinBackbone(nn.Module):
         mask_value: float,
         use_sdpa: bool = True,
         image_size: int | tuple[int, int] = 1024,
+        embed_dim: int | None = None,
+        depths: tuple[int, int, int, int] | None = None,
+        num_heads: tuple[int, int, int, int] | None = None,
+        window_size: int | tuple[int, int] | None = None,
     ) -> None:
         """Build a timm Swin model for a released checkpoint architecture."""
         super().__init__()
@@ -109,14 +130,25 @@ class TimmSwinBackbone(nn.Module):
         self._attention_buffers_initialized = False
         self.model: SwinTransformer = cast(
             "SwinTransformer",
-            timm.create_model(
+            cast(_TimmModelFactory, timm.create_model)(
                 architecture,
                 pretrained=False,
                 num_classes=0,
                 global_pool="",
                 img_size=image_size,
                 strict_img_size=False,
+                embed_dim=embed_dim,
+                depths=depths,
+                num_heads=num_heads,
+                window_size=window_size,
             ),
+        )
+        stage_width = self.model.num_features // 8
+        self.feature_channels = (
+            stage_width,
+            stage_width * 2,
+            stage_width * 4,
+            stage_width * 8,
         )
         # Match each reference's attention path; fused kernels can round differently.
         for block in self.model.modules():
