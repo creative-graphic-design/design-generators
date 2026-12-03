@@ -55,7 +55,7 @@ The maximum difference in returned 8-bit masks was `1/255`; this comparison is r
 
 ## Smoke test
 
-Use an RGB image at `.cache/mvanet/input.jpg` and load the converted checkpoint through the public pipeline.
+Load the converted checkpoint and image processor from the local output directory. This command checks loading only; it does not run inference.
 
 ```bash
 uv run --package mvanet models/mvanet/scripts/smoke_from_pretrained.py --model-path .cache/mvanet/converted
