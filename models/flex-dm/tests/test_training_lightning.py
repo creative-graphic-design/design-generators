@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 from torch import nn
+from torch.nn import functional as F
 
 
 def test_datamodule_creates_splits_and_lazy_loaders(monkeypatch, tmp_path) -> None:
@@ -128,6 +129,7 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
             super().__init__()
             self.weight = nn.Parameter(torch.tensor(2.0))
             self.config = SimpleNamespace(
+                dataset_name="crello",
                 task_names=("elem",),
                 masking_method="elem",
                 input_columns=columns,
@@ -136,12 +138,17 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
             )
 
         def forward(self, *, inputs, labels, masks, task_ids):
-            del inputs, labels, masks, task_ids
+            del inputs, masks, task_ids
             loss = self.weight.square()
             return SimpleNamespace(
                 loss=loss,
                 loss_components={"type": loss},
                 l2_loss=loss * 0,
+                logits={
+                    "type": F.one_hot(labels["type"].squeeze(-1), 3)
+                    .unsqueeze(-2)
+                    .float()
+                },
             )
 
     def load_model(cls, model_name_or_path: str) -> TinyModel:
@@ -155,9 +162,14 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
     )
     module = training_module.FlexDmTrainingModule("tiny")
     logged: list[str] = []
-    monkeypatch.setattr(
-        module, "log", lambda name, value, **kwargs: logged.append(name)
-    )
+    log_options: dict[str, dict[str, bool | int]] = {}
+
+    def record_log(name: str, value: torch.Tensor, **kwargs: bool | int) -> None:
+        del value
+        logged.append(name)
+        log_options[name] = kwargs
+
+    monkeypatch.setattr(module, "log", record_log)
     batch = {
         "length": torch.tensor([[1], [1]]),
         "type": torch.tensor([[[1], [2]], [[2], [1]]]),
@@ -171,7 +183,12 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
 
     logged.clear()
     assert module.validation_step(batch, 0).item() == 4.0
-    assert logged == ["val_loss"]
+    assert logged == ["val_loss", "val_total_score"]
+    assert log_options["val_total_score"] == {
+        "on_step": False,
+        "on_epoch": True,
+        "batch_size": 1,
+    }
 
     optimizer = module.configure_optimizers()
     assert isinstance(optimizer, KerasAdam)
