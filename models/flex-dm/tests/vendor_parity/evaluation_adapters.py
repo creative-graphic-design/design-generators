@@ -90,7 +90,8 @@ def _build_result(
     out_of_bounds = 0
     for record in predictions:
         outputs = record["predictions"]
-        coordinates = [outputs.get(key, []) for key in ("left", "top", "width", "height")]
+        coordinate_keys = ("left", "top", "width", "height")
+        coordinates = [outputs.get(key, []) for key in coordinate_keys]
         if record["task"] not in {"elem", "pos"} or not all(coordinates):
             continue
         for left, top, width, height in zip(*coordinates, strict=True):
