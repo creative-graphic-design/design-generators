@@ -858,6 +858,9 @@ def test_s5_marker_without_path_fails_as_missing_reference(tmp_path: Path) -> No
 
 
 def test_s5_reversed_artifact_order_and_part_quotes_pass() -> None:
+    assert check_training_stage_evidence.parse_s5_artifact_paths(
+        "`evaluation-path-parity: x.json`; `manifest.json`"
+    ) == ("manifest.json", "x.json")
     assert check_training_stage_evidence.s5_artifact_paths_are_valid(
         ".cache/pkg/full-run/manifest.json",
         ".cache/pkg/full-run/evaluation-path-parity.json",
