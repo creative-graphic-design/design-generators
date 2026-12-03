@@ -46,6 +46,7 @@ def _four_ints_from_config(value: _ConfigValue) -> tuple[int, int, int, int] | N
     for item in value:
         if not isinstance(item, int) or isinstance(item, bool):
             return None
+
         values.append(item)
 
     return values[0], values[1], values[2], values[3]
@@ -59,6 +60,7 @@ def _three_ints_from_config(value: _ConfigValue) -> tuple[int, int, int] | None:
     for item in value:
         if not isinstance(item, int) or isinstance(item, bool):
             return None
+
         values.append(item)
 
     return values[0], values[1], values[2]
