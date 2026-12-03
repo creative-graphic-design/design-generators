@@ -28,12 +28,12 @@ def test_score_batch_uses_reference_cosine_norm_floor() -> None:
     assert score["embedding"].score == pytest.approx(0.55)
 
 
-def test_evaluate_batches_preserves_task_and_key_metrics() -> None:
+def test_evaluate_batches_aligns_keys_with_unequal_batch_and_sequence_sizes() -> None:
     config = tiny_config()
     model = FlexDmForMaskedDocumentModeling(config)
     batch = {
         key: torch.zeros(
-            (2, 2, int(column["shape"][-1])),
+            (2, 3, int(column["shape"][-1])),
             dtype=torch.float32 if column["type"] == "numerical" else torch.long,
         )
         for key, column in config.input_columns.items()
@@ -46,12 +46,12 @@ def test_evaluate_batches_preserves_task_and_key_metrics() -> None:
     )
     batch["type"][0, 0, 0] = image_type
     batch["type"][1, 0, 0] = text_type
-    batch["length"] = torch.tensor([[0], [0]])
+    batch["length"] = torch.tensor([[2], [2]])
     all_features = evaluate_batches(model, lambda: [batch], task_mode="all_feat")
     element_batch = {key: value[:1] for key, value in batch.items()}
     elements = evaluate_batches(model, lambda: [element_batch], task_mode="elem")
 
     assert set(all_features) == {"pos", "attr", "img", "txt"}
-    assert "left" in all_features["pos"]
+    assert all_features["pos"]["left"].denominator == 6
     assert "image_embedding" in all_features["img"]
     assert "elem" in elements
