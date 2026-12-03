@@ -1,8 +1,4 @@
-"""Run explicitly requested Flex-DM evaluation comparisons.
-
-Adapter commands receive `{weights}`, `{inputs}`, `{settings}`, and `{output}`
-tokens. They write JSON with predictions, metrics, counts, and the original frame.
-"""
+"""Run evaluation adapters that write predictions, metrics, counts, and frame JSON."""
 
 from __future__ import annotations
 
@@ -31,6 +27,7 @@ def sha256_path(path: Path) -> str:
             if item.is_file():
                 digest.update(item.relative_to(path).as_posix().encode())
                 digest.update(b"\0")
+                digest.update(item.stat().st_size.to_bytes(8, "big"))
                 _update_digest(digest, item)
         return digest.hexdigest()
 

@@ -1,5 +1,3 @@
-"""CPU checks for the explicit Flex-DM evaluation parity harness."""
-
 import json
 import math
 import subprocess
@@ -16,11 +14,20 @@ from vendor_parity.run_evaluation_parity import (
 )
 
 
+def test_directory_hash_preserves_file_boundaries(tmp_path: Path) -> None:
+    packed, split = tmp_path / "packed", tmp_path / "split"
+    packed.mkdir()
+    split.mkdir()
+    (packed / "a").write_bytes(b"xb\0y")
+    (split / "a").write_bytes(b"x")
+    (split / "b").write_bytes(b"y")
+    assert sha256_path(packed) != sha256_path(split)
+
+
 def test_artifact_records_hashes_commits_predictions_and_metric_verdicts(
     tmp_path: Path,
 ) -> None:
-    weights = tmp_path / "weights.bin"
-    inputs = tmp_path / "inputs.json"
+    weights, inputs = (tmp_path / name for name in ("weights.bin", "inputs.json"))
     weights.write_bytes(b"weights")
     inputs.write_bytes(b"inputs")
     package = {
@@ -30,7 +37,7 @@ def test_artifact_records_hashes_commits_predictions_and_metric_verdicts(
         "prediction_frame": "original_input",
         "metrics": {"pos": {"left": 0.5}},
     }
-    original = {**package, "metrics": {"pos": {"left": 0.5}}}
+    original = package
 
     artifact = build_artifact(
         weights,
@@ -80,9 +87,8 @@ def test_adapter_requires_all_shared_argument_tokens(tmp_path: Path) -> None:
 
 
 def test_metric_mismatch_makes_harness_exit_nonzero(tmp_path: Path) -> None:
-    weights = tmp_path / "weights.bin"
-    inputs = tmp_path / "inputs.json"
-    runner = tmp_path / "runner.py"
+    paths = [tmp_path / name for name in ("weights.bin", "inputs.json", "runner.py")]
+    weights, inputs, runner = paths
     weights.write_bytes(b"weights")
     inputs.write_bytes(b"inputs")
     runner.write_text(
@@ -115,16 +121,13 @@ def test_metric_mismatch_makes_harness_exit_nonzero(tmp_path: Path) -> None:
     def adapter_command(value: str) -> str:
         return f"{sys.executable} {runner} --value {value} --output {{output}} --weights {{weights}} --inputs {{inputs}} --settings {{settings}}"
 
-    package_command = adapter_command("0.5")
-    original_command = adapter_command("0.75")
-
     result = subprocess.run(
         [
             *base,
             "--package-command",
-            package_command,
+            adapter_command("0.5"),
             "--original-command",
-            original_command,
+            adapter_command("0.75"),
             "--artifact",
             str(tmp_path / "artifact.json"),
         ],
