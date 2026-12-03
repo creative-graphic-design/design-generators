@@ -162,6 +162,17 @@ def evaluate_batches(
     task_mode: str,
     device: torch.device | str = "cpu",
     seed: int = 0,
+    prediction_callback: Callable[
+        [
+            str,
+            int,
+            Mapping[str, Shaped[Tensor, "..."]],
+            Mapping[str, Shaped[Tensor, "..."]],
+            Mapping[str, Bool[Tensor, "..."]],
+        ],
+        None,
+    ]
+    | None = None,
 ) -> dict[str, dict[str, FlexDmEvaluationScore]]:
     """Evaluate an ordered test stream while retaining separate task scores."""
     seed_evaluation(seed)
@@ -176,7 +187,7 @@ def evaluate_batches(
         with torch.inference_mode():
             for task_name, group_keys in tasks:
                 totals: dict[str, list[float]] = {}
-                for batch in batch_factory():
+                for batch_index, batch in enumerate(batch_factory()):
                     labels, inputs, masks = _prepare_eval_batch(
                         batch,
                         model.config.input_columns,
@@ -200,6 +211,15 @@ def evaluate_batches(
                         return_dict=True,
                     )
                     output = cast(FlexDmModelOutput, output)
+                    if prediction_callback is not None:
+                        prediction_callback(
+                            task_name,
+                            batch_index,
+                            output.logits,
+                            labels,
+                            masks,
+                        )
+
                     labels_for_score = labels
                     logits_for_score = output.logits
 
@@ -290,7 +310,11 @@ def main() -> None:
     parser.add_argument("--task-mode", choices=("elem", "all_feat"), required=True)
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--prediction-output", type=Path)
     args = parser.parse_args()
+    if args.seed != 0:
+        parser.error("evaluation parity requires seed 0")
 
     model = FlexDmForMaskedDocumentModeling.from_pretrained(args.checkpoint)
 
@@ -307,15 +331,50 @@ def main() -> None:
     )
     data_module.setup("test")
 
+    predictions: list[dict[str, object]] = []
+
+    def capture_predictions(
+        task_name: str,
+        batch_index: int,
+        logits: Mapping[str, Shaped[Tensor, "..."]],
+        labels: Mapping[str, Shaped[Tensor, "..."]],
+        masks: Mapping[str, Bool[Tensor, "..."]],
+    ) -> None:
+        output_values = {}
+        for key, tensor in logits.items():
+            categorical = model.config.input_columns[key]["type"] == "categorical"
+            mask = masks[key] if categorical else masks[key].unsqueeze(-1)
+            prediction = tensor.argmax(dim=-1) if categorical else tensor
+            target = labels[key].squeeze(-1) if categorical else labels[key]
+            output_values[key] = (
+                torch.where(mask, prediction, target).detach().cpu().tolist()
+            )
+
+        predictions.append(
+            {
+                "task": task_name,
+                "batch": batch_index,
+                "lengths": labels["length"].reshape(-1).tolist(),
+                "outputs": output_values,
+            }
+        )
+
     metrics = evaluate_batches(
         model,
         data_module.test_dataloader,
         task_mode=args.task_mode,
         device=args.device,
-        seed=0,
+        seed=args.seed,
+        prediction_callback=capture_predictions if args.prediction_output else None,
     )
     scores = {
         task: {key: score.score for key, score in values.items()}
         for task, values in metrics.items()
     }
+    if args.prediction_output:
+        args.prediction_output.write_text(
+            json.dumps(predictions, sort_keys=True, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
+
     print(json.dumps(scores, sort_keys=True))
