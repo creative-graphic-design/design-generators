@@ -19,7 +19,8 @@ uv run --package smarttext --extra download models/smarttext/scripts/download_or
   --download
 
 mkdir -p .cache/basnet/original
-cp .cache/smarttext/original/gdi-basnet.pth .cache/basnet/original/gdi-basnet.pth
+cp .cache/smarttext/original/gdi-basnet.pth \
+  .cache/basnet/original/gdi-basnet.pth
 ```
 
 The verified GDI BASNet checkpoint was downloaded from Google Drive file id
