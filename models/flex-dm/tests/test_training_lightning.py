@@ -28,13 +28,15 @@ def test_datamodule_creates_splits_and_lazy_loaders(monkeypatch, tmp_path) -> No
             return {"value": torch.stack([record["value"] for record in records])}
 
     monkeypatch.setattr(datamodule_module, "FlexDmTfrecordDataset", TinyDataset)
+    monkeypatch.setenv("FLEX_DM_ORIGINAL_ASSET_DIR", str(tmp_path))
     data = datamodule_module.FlexDmDataModule(
-        data_dir=str(tmp_path),
+        data_dir="${FLEX_DM_ORIGINAL_ASSET_DIR}/data/crello",
         dataset_name="crello",
         batch_size=2,
         shuffle_train=False,
     )
     data.setup()
+    assert data.data_dir == tmp_path / "data" / "crello"
     assert set(data.datasets) == {"train", "val", "test"}
     assert next(iter(data.train_dataloader()))["value"].tolist() == [0, 1]
     assert next(iter(data.val_dataloader()))["value"].tolist() == [0, 1]
@@ -145,22 +147,23 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
                 loss_components={"type": loss},
                 l2_loss=loss * 0,
                 logits={
-                    "type": F.one_hot(labels["type"].squeeze(-1), 3)
-                    .unsqueeze(-2)
-                    .float()
+                    "type": torch.nn.functional.one_hot(
+                        labels["type"].long(), num_classes=3
+                    ).float()
                 },
             )
 
-    def load_model(cls, model_name_or_path: str) -> TinyModel:
-        assert model_name_or_path == "tiny"
-        return TinyModel()
+    def load_config(cls, model_config_name_or_path: str, **kwargs):
+        assert model_config_name_or_path == "tiny"
+        return SimpleNamespace(**kwargs)
 
+    monkeypatch.setattr(training_module.FlexDmConfig, "from_pretrained", classmethod(load_config))
     monkeypatch.setattr(
-        training_module.FlexDmForMaskedDocumentModeling,
-        "from_pretrained",
-        classmethod(load_model),
+        training_module,
+        "FlexDmForMaskedDocumentModeling",
+        lambda config: TinyModel(),
     )
-    module = training_module.FlexDmTrainingModule("tiny")
+    module = training_module.FlexDmTrainingModule("tiny", "ours-imp", "elem")
     logged: list[str] = []
     log_options: dict[str, dict[str, bool | int]] = {}
 
