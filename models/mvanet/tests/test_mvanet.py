@@ -8,6 +8,7 @@ from transformers import PreTrainedModel
 
 def test_config_uses_transformers_serialization_contract() -> None:
     assert MVANetConfig.model_type == "mvanet"
+    assert MVANetConfig().auto_map["AutoModel"] == "modeling_mvanet.MVANetModel"
     assert issubclass(MVANetModel, PreTrainedModel)
 
 

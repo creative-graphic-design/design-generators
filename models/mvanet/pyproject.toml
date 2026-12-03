@@ -37,7 +37,6 @@ archive-url-count = 0
 "pipeline.py" = { content = "from mvanet import MVANetPipeline\n" }
 "configuration_mvanet.py" = "src/mvanet/configuration_mvanet.py"
 "image_processing_mvanet.py" = "src/mvanet/image_processing_mvanet.py"
-"modeling.py" = "src/mvanet/modeling.py"
 "modeling_mvanet.py" = "src/mvanet/modeling_mvanet.py"
 "pipeline_mvanet.py" = "src/mvanet/pipeline_mvanet.py"
 

@@ -25,5 +25,5 @@ class MVANetConfig(PretrainedConfig):
         self.input_size = input_size
         self.auto_map = {
             "AutoConfig": "configuration_mvanet.MVANetConfig",
-            "AutoModel": "modeling.MVANetModel",
+            "AutoModel": "modeling_mvanet.MVANetModel",
         }
