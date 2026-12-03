@@ -199,6 +199,7 @@ members = ["lib/*", "models/*", "tools/*"]
 
 [tool.uv.sources]
 devharness = { workspace = true }
+birefnet = { workspace = true }
 basnet = { workspace = true }
 lama = { workspace = true }
 canvas-vae = { workspace = true }

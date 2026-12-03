@@ -154,3 +154,6 @@
 [submodule "vendor/lama"]
 	path = vendor/lama
 	url = https://github.com/advimman/lama
+[submodule "vendor/birefnet"]
+	path = vendor/birefnet
+	url = https://github.com/ZhengPeng7/BiRefNet.git

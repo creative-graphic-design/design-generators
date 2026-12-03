@@ -212,6 +212,7 @@ PAPER_LINKS = {
     ("arXiv", "2311.13602"): "https://arxiv.org/abs/2311.13602",
     ("arXiv", "2212.05032"): "https://arxiv.org/abs/2212.05032",
     ("arXiv", "2403.18187"): "https://arxiv.org/abs/2403.18187",
+    ("arXiv", "2401.03407"): "https://arxiv.org/abs/2401.03407",
     ("arXiv", "2404.00995"): "https://arxiv.org/abs/2404.00995",
     ("arXiv", "2406.02884"): "https://arxiv.org/abs/2406.02884",
     ("arXiv", "2407.15233"): "https://arxiv.org/abs/2407.15233",

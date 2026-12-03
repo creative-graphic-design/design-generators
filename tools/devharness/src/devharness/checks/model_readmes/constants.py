@@ -324,6 +324,7 @@ EXPECTED_FRONTMATTER = {
     "structure-diffusion": {"license": "apache-2.0", "datasets": []},
     "tkg-dm": {"license": "apache-2.0", "datasets": []},
     "sawna": {"license": "apache-2.0", "datasets": []},
+    "birefnet": {"license": "other", "datasets": []},
 }
 
 EXPECTED_PIPELINE_TAGS = {"pixel-vae": "image-feature-extraction"}
@@ -367,6 +368,7 @@ EXPECTED_MODEL_NAMES = {
     "structure-diffusion": "StructureDiffusion",
     "tkg-dm": "TKG-DM",
     "sawna": "SAWNA",
+    "birefnet": "BiRefNet",
 }
 
 EXPECTED_REPOSITORY_LINKS = {

@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import importlib
 import os
 import re
 import subprocess
@@ -17,7 +18,7 @@ from urllib.request import urlopen
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY_ROOT))
 
-from scripts import hub_publishing  # noqa: E402
+hub_publishing = importlib.import_module("scripts.hub_publishing")
 
 ARCHIVE_URL_MARKER = "/archive/main.zip"
 ARCHIVE_REVISION_PATTERN = re.compile(r"^[0-9a-f]{40}$")
@@ -44,11 +45,21 @@ PublisherConfig = TypedDict(
 WeightPublisherConfig = TypedDict(
     "WeightPublisherConfig",
     {
+        "converter": str,
+        "smoke-test": str,
+        "sources": list["WeightSourceConfig"],
+    },
+)
+
+
+WeightSourceConfig = TypedDict(
+    "WeightSourceConfig",
+    {
+        "name": str,
         "source-url": str,
         "source-sha256": str,
-        "converter": str,
+        "output-directory": str,
         "output-files": list[str],
-        "smoke-test": str,
     },
 )
 
@@ -113,113 +124,140 @@ def _run_package_script(
 def prepare_weight_files(
     package_directory: Path,
     config: PublisherConfig,
-) -> dict[str, bytes]:
-    """Download, verify, convert, and locally load declared weight artifacts."""
+    prepared_directory: Path,
+) -> set[str]:
+    """Prepare each verified checkpoint under its exact Hub path on disk."""
     weight_config = config.get("weights")
     if weight_config is None:
-        return {}
-
-    source_url = weight_config["source-url"]
-    parsed_url = urlparse(source_url)
-    if (
-        parsed_url.scheme != "https"
-        or not parsed_url.netloc
-        or parsed_url.username
-        or parsed_url.password
-        or parsed_url.query
-        or parsed_url.fragment
-    ):
-        raise ValueError("weight source-url must be a credential-free HTTPS URL")
-
-    expected_sha256 = weight_config["source-sha256"]
-    if not re.fullmatch(r"[0-9a-f]{64}", expected_sha256):
-        raise ValueError("weight source-sha256 must be a lowercase SHA-256 digest")
-
-    output_files = weight_config["output-files"]
-    if not output_files or len(output_files) != len(set(output_files)):
-        raise ValueError("weight output-files must be a non-empty unique list")
-
-    for filename in output_files:
-        path = Path(filename)
-        if path.is_absolute() or ".." in path.parts or filename in {"", "."}:
-            raise ValueError(f"weight output path must be relative: {filename}")
+        return set()
 
     converter = _package_script(package_directory, weight_config["converter"])
     smoke_test = _package_script(package_directory, weight_config["smoke-test"])
+    sources = weight_config["sources"]
+    if not sources or len({source["name"] for source in sources}) != len(sources):
+        raise ValueError("weight sources must have unique names")
+
+    all_output_files: set[str] = set()
+    for source in sources:
+        output_directory = Path(source["output-directory"])
+        output_files = source["output-files"]
+        if (
+            output_directory.is_absolute()
+            or ".." in output_directory.parts
+            or not output_files
+            or len(output_files) != len(set(output_files))
+        ):
+            raise ValueError(
+                "weight outputs must use relative directories and unique files"
+            )
+
+        for filename in output_files:
+            path = Path(filename)
+            if path.is_absolute() or ".." in path.parts or filename in {"", "."}:
+                raise ValueError(f"weight output path must be relative: {filename}")
+
+            hub_filename = (output_directory / path).as_posix()
+            if hub_filename in all_output_files:
+                raise ValueError(f"duplicate weight output path: {hub_filename}")
+
+            all_output_files.add(hub_filename)
+
+        source_url = source["source-url"]
+        parsed_url = urlparse(source_url)
+        if (
+            parsed_url.scheme != "https"
+            or not parsed_url.netloc
+            or parsed_url.username
+            or parsed_url.password
+            or parsed_url.query
+            or parsed_url.fragment
+        ):
+            raise ValueError("weight source-url must be a credential-free HTTPS URL")
+
+        if not re.fullmatch(r"[0-9a-f]{64}", source["source-sha256"]):
+            raise ValueError("weight source-sha256 must be a lowercase SHA-256 digest")
 
     with tempfile.TemporaryDirectory(prefix="hub-weight-publish-") as directory:
         work_directory = Path(directory)
-        source_name = Path(parsed_url.path).name
-        checkpoint_path = work_directory / (
-            source_name if source_name not in {"", ".", ".."} else "source-checkpoint"
-        )
-        digest = hashlib.sha256()
-        with (
-            urlopen(source_url, timeout=60) as response,
-            checkpoint_path.open("wb") as checkpoint,
-        ):
-            final_url = urlparse(response.geturl())
-            if (
-                final_url.scheme != "https"
-                or not final_url.netloc
-                or final_url.username
-                or final_url.password
-                or final_url.fragment
-            ):
-                raise RuntimeError(
-                    "weight source redirected outside credential-free HTTPS"
-                )
-
-            while chunk := response.read(1024 * 1024):
-                digest.update(chunk)
-                checkpoint.write(chunk)
-
-        if digest.hexdigest() != expected_sha256:
-            raise RuntimeError(
-                "downloaded weight source SHA-256 does not match configuration"
-            )
-
-        output_directory = work_directory / "output"
-        output_directory.mkdir()
         child_environment = os.environ.copy()
         child_environment.pop("HF_TOKEN", None)
         child_environment["HF_HUB_OFFLINE"] = "1"
         child_environment["TRANSFORMERS_OFFLINE"] = "1"
-        _run_package_script(
-            converter,
-            [
-                "--source-checkpoint",
-                str(checkpoint_path),
-                "--output-dir",
-                str(output_directory),
-            ],
-            child_environment,
-        )
+        prepared_files: set[str] = set()
+        for source in sources:
+            parsed_url = urlparse(source["source-url"])
+            source_name = Path(parsed_url.path).name
+            checkpoint_path = work_directory / (
+                source_name
+                if source_name not in {"", ".", ".."}
+                else "source-checkpoint"
+            )
+            digest = hashlib.sha256()
+            with (
+                urlopen(source["source-url"], timeout=60) as response,
+                checkpoint_path.open("wb") as checkpoint,
+            ):
+                final_url = urlparse(response.geturl())
+                if (
+                    final_url.scheme != "https"
+                    or not final_url.netloc
+                    or final_url.username
+                    or final_url.password
+                    or final_url.fragment
+                ):
+                    raise RuntimeError(
+                        "weight source redirected outside credential-free HTTPS"
+                    )
 
-        output_paths = list(output_directory.rglob("*"))
-        if any(path.is_symlink() for path in output_paths):
-            raise RuntimeError("converted weight output must not contain symlinks")
+                while chunk := response.read(1024 * 1024):
+                    digest.update(chunk)
+                    checkpoint.write(chunk)
 
-        actual_paths = {
-            path.relative_to(output_directory).as_posix()
-            for path in output_paths
-            if path.is_file()
-        }
-        if actual_paths != set(output_files):
-            raise RuntimeError(
-                f"converted weight files differ from output-files: {sorted(actual_paths)}"
+            if digest.hexdigest() != source["source-sha256"]:
+                raise RuntimeError(
+                    f"downloaded weight source SHA-256 does not match {source['name']}"
+                )
+
+            model_directory = prepared_directory / source["output-directory"]
+            model_directory.mkdir(parents=True)
+            _run_package_script(
+                converter,
+                [
+                    "--checkpoint",
+                    source["name"],
+                    "--source-checkpoint",
+                    str(checkpoint_path),
+                    "--output-dir",
+                    str(model_directory),
+                ],
+                child_environment,
+            )
+            output_paths = list(model_directory.rglob("*"))
+            if any(path.is_symlink() for path in output_paths):
+                raise RuntimeError("converted weight output must not contain symlinks")
+
+            actual_paths = {
+                path.relative_to(model_directory).as_posix()
+                for path in output_paths
+                if path.is_file()
+            }
+            if actual_paths != set(source["output-files"]):
+                raise RuntimeError(
+                    f"converted files for {source['name']} differ from output-files: "
+                    f"{sorted(actual_paths)}"
+                )
+
+            _run_package_script(
+                smoke_test,
+                ["--model-path", str(model_directory)],
+                child_environment,
+            )
+            prepared_files.update(
+                (Path(source["output-directory"]) / filename).as_posix()
+                for filename in source["output-files"]
             )
 
-        _run_package_script(
-            smoke_test,
-            ["--model-path", str(output_directory)],
-            child_environment,
-        )
-
-        return {
-            filename: (output_directory / filename).read_bytes()
-            for filename in output_files
-        }
+        return prepared_files
 
 
 def write_prepared_weight_files(directory: Path, files: dict[str, bytes]) -> None:
@@ -238,7 +276,7 @@ def write_prepared_weight_files(directory: Path, files: dict[str, bytes]) -> Non
 def load_prepared_weight_files(
     directory: Path,
     expected_files: list[str],
-) -> dict[str, bytes]:
+) -> dict[str, Path]:
     """Read only the exact artifacts produced by the separate preparation step."""
     paths = list(directory.rglob("*"))
     if any(path.is_symlink() for path in paths):
@@ -250,9 +288,7 @@ def load_prepared_weight_files(
     if actual_files != set(expected_files):
         raise RuntimeError("prepared weight files differ from output-files")
 
-    return {
-        filename: (directory / filename).read_bytes() for filename in expected_files
-    }
+    return {filename: directory / filename for filename in expected_files}
 
 
 def prepare_readme(readme_text: str, config: PublisherConfig, revision: str) -> bytes:
@@ -309,6 +345,33 @@ def files_match_published_revision(
     return True
 
 
+def _file_sha256(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _prepared_weight_root(weight_paths: dict[str, Path]) -> Path:
+    """Find the prepared directory whose relative files match their Hub paths."""
+    if not weight_paths:
+        raise ValueError("at least one prepared weight file is required")
+
+    first_filename, first_path = next(iter(weight_paths.items()))
+    staging_directory = first_path
+    for _ in Path(first_filename).parts:
+        staging_directory = staging_directory.parent
+
+    for filename, path in weight_paths.items():
+        try:
+            relative_path = path.relative_to(staging_directory).as_posix()
+        except ValueError as exc:
+            raise RuntimeError("prepared weight files do not share a root") from exc
+
+        if relative_path != filename:
+            raise RuntimeError("prepared weight paths differ from their Hub paths")
+
+    return staging_directory
+
+
 def publish(
     *,
     config: PublisherConfig,
@@ -316,10 +379,19 @@ def publish(
     token: str,
     revision: str,
     comparison_template: bytes,
+    weight_paths: dict[str, Path] | None = None,
 ) -> None:
     from huggingface_hub import HfApi, hf_hub_download
 
     repo_id = config["repo-id"]
+    weight_paths = weight_paths or {}
+    overlap = set(files) & set(weight_paths)
+    if overlap:
+        raise ValueError(
+            f"weight outputs duplicate configured Hub files: {sorted(overlap)}"
+        )
+
+    upload_files = set(files) | set(weight_paths)
     api = HfApi(token=token)
     hub_publishing.verify_hub_write_access(api, repo_id=repo_id)
     parent_commit = hub_publishing.get_parent_commit(api, repo_id=repo_id)
@@ -334,21 +406,31 @@ def publish(
     if any(not names for names in preserved_files.values()):
         raise RuntimeError("a configured Hub path prefix has no existing files")
 
-    def read_hub_file(filename: str, file_revision: str) -> bytes:
-        path = hf_hub_download(
+    def read_hub_path(filename: str, file_revision: str) -> str:
+        return hf_hub_download(
             repo_id=repo_id,
             filename=filename,
             repo_type="model",
             revision=file_revision,
             token=token,
         )
-        return Path(path).read_bytes()
 
-    if files_match_published_revision(
-        repository_files,
-        files,
-        lambda name: read_hub_file(name, parent_commit),
-        comparison_template,
+    def read_hub_file(filename: str, file_revision: str) -> bytes:
+        return Path(read_hub_path(filename, file_revision)).read_bytes()
+
+    if (
+        files_match_published_revision(
+            repository_files,
+            files,
+            lambda name: read_hub_file(name, parent_commit),
+            comparison_template,
+        )
+        and set(weight_paths).issubset(repository_files)
+        and all(
+            _file_sha256(local_path)
+            == _file_sha256(Path(read_hub_path(filename, parent_commit)))
+            for filename, local_path in weight_paths.items()
+        )
     ):
         print(f"Hub files already match {parent_commit}; upload skipped.")
         return
@@ -366,20 +448,67 @@ def publish(
             run_as_future=False,
         )
 
-    published_revision = hub_publishing.upload_and_verify(
-        api,
-        repo_id=repo_id,
-        files=files,
-        allow_patterns=tuple(files),
-        parent_commit=parent_commit,
-        commit_message=f"Publish {repo_id} at {revision[:12]}",
-        staging_prefix="hub-publish-",
-        upload_folder=upload_folder,
-        read_file=read_hub_file,
-    )
+    if not weight_paths:
+        published_revision = hub_publishing.upload_and_verify(
+            api,
+            repo_id=repo_id,
+            files=files,
+            allow_patterns=tuple(files),
+            parent_commit=parent_commit,
+            commit_message=f"Publish {repo_id} at {revision[:12]}",
+            staging_prefix="hub-publish-",
+            upload_folder=upload_folder,
+            read_file=read_hub_file,
+        )
+    else:
+        staging_directory = _prepared_weight_root(weight_paths)
+        for filename, contents in files.items():
+            path = staging_directory / filename
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(contents)
+
+        staged_paths = list(staging_directory.rglob("*"))
+        if any(path.is_symlink() for path in staged_paths):
+            raise RuntimeError("Hub staging directory must not contain symlinks")
+
+        staged_files = {
+            path.relative_to(staging_directory).as_posix()
+            for path in staged_paths
+            if path.is_file()
+        }
+        if staged_files != upload_files:
+            raise RuntimeError("Hub staging files differ from the declared upload set")
+
+        commit_info = upload_folder(
+            hub_publishing.HubUploadRequest(
+                repo_id=repo_id,
+                folder_path=str(staging_directory),
+                allow_patterns=tuple(sorted(upload_files)),
+                commit_message=f"Publish {repo_id} at {revision[:12]}",
+                parent_commit=parent_commit,
+            )
+        )
+        published_revision = commit_info.oid
+
     updated_files = set(
         api.list_repo_files(repo_id, repo_type="model", revision=published_revision)
     )
+    if weight_paths:
+        missing_files = upload_files - updated_files
+        if missing_files:
+            raise RuntimeError(
+                f"Hub publication is missing files: {sorted(missing_files)}"
+            )
+
+        for filename, expected in files.items():
+            if read_hub_file(filename, published_revision) != expected:
+                raise RuntimeError(f"Hub read-back differs from the staged {filename}")
+
+        for filename, expected_path in weight_paths.items():
+            actual_path = Path(read_hub_path(filename, published_revision))
+            if _file_sha256(expected_path) != _file_sha256(actual_path):
+                raise RuntimeError(f"Hub read-back differs from the staged {filename}")
+
     for prefix, expected in preserved_files.items():
         actual = {name for name in updated_files if name.startswith(prefix)}
         if actual != expected:
@@ -387,7 +516,7 @@ def publish(
                 f"Hub publication changed the existing {prefix} file set"
             )
 
-    print(f"Published and verified {', '.join(files)} at {published_revision}.")
+    print(f"Published and verified {len(upload_files)} files at {published_revision}.")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -414,8 +543,12 @@ def main(argv: list[str] | None = None) -> int:
 
         print(f"Hub target: {config['repo-id']}")
         if "weights" in config:
-            print(f"Weight source SHA-256: {config['weights']['source-sha256']}")
-            print(f"Weight files: {', '.join(config['weights']['output-files'])}")
+            for source in config["weights"]["sources"]:
+                print(f"Weight source: {source['name']} ({source['source-sha256']})")
+                print(
+                    f"Weight files: {', '.join((Path(source['output-directory']) / name).as_posix() for name in source['output-files'])}"
+                )
+
             print("Weight conversion: skipped (--dry-run)")
 
         print("Hub write: skipped (--dry-run)")
@@ -425,14 +558,20 @@ def main(argv: list[str] | None = None) -> int:
         if args.prepared_weight_directory is None:
             parser.error("--prepare-weights requires --prepared-weight-directory")
 
-        weight_files = prepare_weight_files(package_directory, config)
-        collisions = set(files) & set(weight_files)
+        weight_config = config.get("weights")
+        declared_weight_files = {
+            (Path(source["output-directory"]) / filename).as_posix()
+            for source in (weight_config["sources"] if weight_config else [])
+            for filename in source["output-files"]
+        }
+        collisions = set(files) & declared_weight_files
         if collisions:
             parser.error(
                 f"weight outputs duplicate configured Hub files: {sorted(collisions)}"
             )
 
-        write_prepared_weight_files(args.prepared_weight_directory, weight_files)
+        args.prepared_weight_directory.mkdir(parents=True, exist_ok=False)
+        prepare_weight_files(package_directory, config, args.prepared_weight_directory)
         return 0
 
     token = os.environ.get("HF_TOKEN", "")
@@ -442,18 +581,22 @@ def main(argv: list[str] | None = None) -> int:
     comparison_template = prepare_upload_files(package_directory, config, "!" * 40)[
         "README.md"
     ]
-    declared_weight_files = set(config.get("weights", {}).get("output-files", []))
+    weight_config = config.get("weights")
+    declared_weight_files = {
+        (Path(source["output-directory"]) / filename).as_posix()
+        for source in (weight_config["sources"] if weight_config else [])
+        for filename in source["output-files"]
+    }
     collisions = set(files) & declared_weight_files
     if collisions:
         parser.error(
             f"weight outputs duplicate configured Hub files: {sorted(collisions)}"
         )
 
-    weight_config = config.get("weights")
-    weight_files = (
+    weight_paths = (
         load_prepared_weight_files(
             args.prepared_weight_directory,
-            weight_config["output-files"],
+            sorted(declared_weight_files),
         )
         if weight_config is not None and args.prepared_weight_directory is not None
         else {}
@@ -461,13 +604,13 @@ def main(argv: list[str] | None = None) -> int:
     if weight_config is not None and args.prepared_weight_directory is None:
         parser.error("weight publication requires --prepared-weight-directory")
 
-    files.update(weight_files)
     publish(
         config=config,
         files=files,
         token=token,
         revision=args.revision,
         comparison_template=comparison_template,
+        weight_paths=weight_paths,
     )
     return 0
 

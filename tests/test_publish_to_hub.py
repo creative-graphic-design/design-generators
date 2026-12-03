@@ -4,7 +4,6 @@ from io import BytesIO
 from pathlib import Path
 from runpy import run_path
 from types import SimpleNamespace
-from urllib.parse import urlunsplit
 
 import pytest
 
@@ -16,15 +15,7 @@ REVISION = "a" * 40
 
 class FakeResponse(BytesIO):
     def geturl(self) -> str:
-        return urlunsplit(
-            (
-                "https",
-                "cdn.example.com",
-                "/checkpoint.pt",
-                "signature=download-token",
-                "",
-            )
-        )
+        return "https://cdn.example.com/checkpoint.pt?signature=temporary"
 
 
 @pytest.mark.parametrize(
@@ -57,6 +48,22 @@ def test_declared_files_pin_archive_links_and_keep_generated_entrypoints(
     }.get(package)
     if pipeline is not None:
         assert files["pipeline.py"] == pipeline
+
+
+def test_birefnet_declares_sixteen_unique_pinned_weight_sources() -> None:
+    config = publisher.load_config(ROOT / "models" / "birefnet")
+    sources = config["weights"]["sources"]
+    paths = [
+        f"{source['output-directory']}/{filename}"
+        for source in sources
+        for filename in source["output-files"]
+    ]
+
+    assert len(sources) == 16
+    assert len({source["name"] for source in sources}) == 16
+    assert len({source["source-url"] for source in sources}) == 16
+    assert len(paths) == len(set(paths))
+    assert all(len(source["source-sha256"]) == 64 for source in sources)
 
 
 def test_existing_files_ignore_only_generated_archive_revision_changes() -> None:
@@ -104,7 +111,7 @@ def test_collage_preserves_source_asset_file_set(
         )
 
 
-def test_weight_files_verify_source_run_package_gates_and_strip_hub_token(
+def test_multiple_weight_sources_verify_and_run_package_gates_without_hub_token(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -113,9 +120,10 @@ def test_weight_files_verify_source_run_package_gates_and_strip_hub_token(
     scripts_directory.mkdir(parents=True)
     (scripts_directory / "convert.py").write_text("# test converter\n")
     (scripts_directory / "smoke.py").write_text("# test loader\n")
-    source = b"public-source-checkpoint"
+    sources = {"model-a": b"public-checkpoint-a", "model-b": b"public-checkpoint-b"}
     output_name = "model.safetensors"
     calls: list[list[str]] = []
+    downloads = iter(sources.values())
 
     def run(
         command: list[str],
@@ -129,34 +137,56 @@ def test_weight_files_verify_source_run_package_gates_and_strip_hub_token(
         assert env["TRANSFORMERS_OFFLINE"] == "1"
         if command[1].endswith("convert.py"):
             output_directory = Path(command[command.index("--output-dir") + 1])
-            (output_directory / output_name).write_bytes(b"converted-weights")
+            name = command[command.index("--checkpoint") + 1]
+            (output_directory / output_name).write_bytes(f"converted-{name}".encode())
 
     monkeypatch.setenv("HF_TOKEN", "test-secret")
     monkeypatch.setitem(
         publisher.prepare_weight_files.__globals__,
         "urlopen",
-        lambda *_args, **_kwargs: FakeResponse(source),
+        lambda *_args, **_kwargs: FakeResponse(next(downloads)),
     )
     monkeypatch.setattr(publisher.subprocess, "run", run)
+    prepared_directory = tmp_path / "prepared"
+    prepared_directory.mkdir()
     config = {
         "weights": {
-            "source-url": "https://example.com/checkpoint.pt",
-            "source-sha256": hashlib.sha256(source).hexdigest(),
             "converter": "scripts/convert.py",
-            "output-files": [output_name],
             "smoke-test": "scripts/smoke.py",
+            "sources": [
+                {
+                    "name": name,
+                    "source-url": f"https://example.com/{name}.pt",
+                    "source-sha256": hashlib.sha256(source).hexdigest(),
+                    "output-directory": str(Path("checkpoints") / name),
+                    "output-files": [output_name],
+                }
+                for name, source in sources.items()
+            ],
         }
     }
 
-    files = publisher.prepare_weight_files(package_directory, config)
+    files = publisher.prepare_weight_files(
+        package_directory, config, prepared_directory
+    )
 
-    assert files == {output_name: b"converted-weights"}
-    assert calls[1][1].endswith("smoke.py")
-    config["weights"]["source-sha256"] = "0" * 64
+    assert files == {
+        (Path("checkpoints") / name / output_name).as_posix() for name in sources
+    }
+    assert {
+        name: (prepared_directory / "checkpoints" / name / output_name).read_bytes()
+        for name in sources
+    } == {name: f"converted-{name}".encode() for name in sources}
+    assert len(calls) == 4
+    assert all(call[1].endswith("smoke.py") for call in calls[1::2])
+    config["weights"]["sources"][0]["source-sha256"] = "0" * 64
+    downloads = iter(sources.values())
+    failed_directory = tmp_path / "failed"
+    failed_directory.mkdir()
     with pytest.raises(RuntimeError, match="SHA-256"):
-        publisher.prepare_weight_files(package_directory, config)
+        publisher.prepare_weight_files(package_directory, config, failed_directory)
 
-    assert len(calls) == 2
+    assert len(calls) == 4
 
 
 def test_prepared_weight_files_round_trip(tmp_path: Path) -> None:
@@ -164,4 +194,21 @@ def test_prepared_weight_files_round_trip(tmp_path: Path) -> None:
     directory = tmp_path / "prepared"
 
     publisher.write_prepared_weight_files(directory, files)
-    assert publisher.load_prepared_weight_files(directory, list(files)) == files
+    loaded = publisher.load_prepared_weight_files(directory, list(files))
+    assert loaded == {filename: directory / filename for filename in files}
+    assert {filename: path.read_bytes() for filename, path in loaded.items()} == files
+
+
+def test_prepared_weight_root_preserves_multiple_hub_folders(
+    tmp_path: Path,
+) -> None:
+    prepared_root = tmp_path / "prepared"
+    weight_paths = {
+        f"checkpoints/{checkpoint}/model.safetensors": prepared_root
+        / "checkpoints"
+        / checkpoint
+        / "model.safetensors"
+        for checkpoint in ("BiRefNet", "BiRefNet_HR")
+    }
+
+    assert publisher._prepared_weight_root(weight_paths) == prepared_root
