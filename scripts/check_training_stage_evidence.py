@@ -532,9 +532,14 @@ def s5_artifact_paths_are_valid(manifest: str | None, parity_path: str | None) -
 def load_training_evidence(path: Path, root: Path = ROOT) -> TrainingEvidence:
     """Load and validate one package's safe YAML evidence record."""
     source_text = path.read_text(encoding="utf-8")
-    document = yaml.compose(source_text, Loader=yaml.SafeLoader)
+    try:
+        document = yaml.compose(source_text, Loader=yaml.SafeLoader)
+        loaded_evidence = yaml.safe_load(source_text)
+    except yaml.YAMLError as error:
+        raise ValueError(f"{path}: invalid YAML: {error}") from error
+
     validate_unique_yaml_keys(document)
-    evidence = TrainingEvidence.model_validate(yaml.safe_load(source_text))
+    evidence = TrainingEvidence.model_validate(loaded_evidence)
 
     for scope in evidence.scopes:
         if scope.full_run_config is None:
@@ -648,10 +653,13 @@ def _shell_quote_environment_value(value: str) -> str:
     while index < len(value):
         character = value[index]
         if character == "$":
-            variable = re.match(
-                r"\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})",
-                value[index:],
-            )
+            variable = None
+            if index == 0 or value[index - 1] != "$":
+                variable = re.match(
+                    r"\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})",
+                    value[index:],
+                )
+
             if variable is not None:
                 escaped.append(variable.group())
                 index += len(variable.group())

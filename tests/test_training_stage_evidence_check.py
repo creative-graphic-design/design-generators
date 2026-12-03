@@ -713,6 +713,7 @@ def test_checkpoint_smoke_quotes_environment_values_inside_assignments() -> None
                 "PATH": "<audit venv>/bin:$PATH",
                 "CUDA_VISIBLE_DEVICES": "<gpu-index>",
                 "SHELL_TEXT": "$(touch /tmp/pwned)",
+                "DOUBLE_DOLLAR": "$$NAME",
             }
         }
     )
@@ -724,6 +725,7 @@ def test_checkpoint_smoke_quotes_environment_values_inside_assignments() -> None
     assert 'PATH="<audit venv>/bin:$PATH"' in rendered
     assert "CUDA_VISIBLE_DEVICES='<gpu-index>'" in rendered
     assert 'SHELL_TEXT="\\$(touch /tmp/pwned)"' in rendered
+    assert 'DOUBLE_DOLLAR="\\$\\$NAME"' in rendered
     assert "'PATH=<audit venv>/bin:$PATH'" not in rendered
     assert "'CUDA_VISIBLE_DEVICES=<gpu-index>'" not in rendered
 
@@ -1161,6 +1163,21 @@ def test_duplicate_stage_rows_are_violations(tmp_path: Path) -> None:
 
     assert len(entries) == 1
     assert any("duplicate YAML mapping key: S0" in entry for entry in entries)
+
+
+def test_malformed_training_evidence_yaml_is_reported(tmp_path: Path) -> None:
+    write_typed_training_md(
+        tmp_path,
+        "layout-dm",
+        complete_training_evidence("layout-dm"),
+    )
+    evidence_path = tmp_path / "models" / "layout-dm" / "training-evidence.yaml"
+    evidence_path.write_text("scopes: [", encoding="utf-8")
+
+    entries = check_training_stage_evidence.current_entries(tmp_path)
+
+    assert len(entries) == 1
+    assert any("invalid training evidence YAML:" in entry for entry in entries)
 
 
 def test_pending_s5_text_without_result_claim_does_not_require_evidence(
