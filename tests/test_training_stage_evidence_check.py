@@ -1015,7 +1015,10 @@ def test_s5_claim_with_complete_stage_evidence_passes(tmp_path: Path) -> None:
     assert check_training_stage_evidence.current_entries(tmp_path) == set()
 
 
-def test_s5_claim_missing_prior_stage_rows_fails(tmp_path: Path) -> None:
+@pytest.mark.parametrize("missing_stage", ("S0", "S1", "S2", "S3", "S4"))
+def test_s5_claim_missing_prior_stage_rows_fails(
+    tmp_path: Path, missing_stage: str
+) -> None:
     write_typed_training_md(
         tmp_path,
         "layout-dm",
@@ -1023,8 +1026,7 @@ def test_s5_claim_missing_prior_stage_rows_fails(tmp_path: Path) -> None:
     )
     evidence_path = tmp_path / "models" / "layout-dm" / "training-evidence.yaml"
     document = yaml.safe_load(evidence_path.read_text(encoding="utf-8"))
-    for stage in ("S0", "S1", "S2", "S3", "S4"):
-        del document["scopes"][0]["stages"][stage]
+    del document["scopes"][0]["stages"][missing_stage]
     evidence_path.write_text(
         yaml.safe_dump(document, sort_keys=False), encoding="utf-8"
     )
@@ -1032,10 +1034,7 @@ def test_s5_claim_missing_prior_stage_rows_fails(tmp_path: Path) -> None:
     entries = check_training_stage_evidence.current_entries(tmp_path)
 
     assert len(entries) == 1
-    assert any(
-        "complete S5 evidence requires complete S0-S4 stages" in entry
-        for entry in entries
-    )
+    assert f"missing or incomplete: {missing_stage}" in next(iter(entries))
 
 
 def test_s5_claim_with_prose_only_evidence_cells_fails(tmp_path: Path) -> None:

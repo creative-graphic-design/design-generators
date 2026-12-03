@@ -299,12 +299,18 @@ class EvidenceScope(BaseModel):
             raise ValueError("checkpoint smoke config must match full_run_config")
 
         if s5 is not None and s5.status == "complete":
-            if any(
-                self.stages.get(stage) is None
-                or self.stages[stage].status != "complete"
+            incomplete_stages = [
+                stage
                 for stage in ("S0", "S1", "S2", "S3", "S4")
-            ):
-                raise ValueError("complete S5 evidence requires complete S0-S4 stages")
+                if self.stages.get(stage) is None
+                or self.stages[stage].status != "complete"
+            ]
+            if incomplete_stages:
+                stage_names = ", ".join(incomplete_stages)
+                raise ValueError(
+                    "complete S5 evidence requires complete S0-S4 stages; "
+                    f"missing or incomplete: {stage_names}"
+                )
 
             if not self.training_seeds:
                 raise ValueError(
