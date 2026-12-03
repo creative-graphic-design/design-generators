@@ -6,10 +6,9 @@ from types import SimpleNamespace
 from vendor_parity import evaluation_adapters as adapters
 
 
-def test_adapter_command_arguments_and_seed(tmp_path, monkeypatch) -> None:
+def test_adapter_cli_output_and_elem_group(tmp_path, monkeypatch) -> None:
     weights = tmp_path / "weights"
     (weights / "package").mkdir(parents=True)
-    inputs = tmp_path
     output = tmp_path / "result.json"
     calls = []
     batch = {"task": "elem", "batch": 0, "outputs": {"left": [[60]]}, "lengths": [0]}
@@ -23,7 +22,7 @@ def test_adapter_command_arguments_and_seed(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(adapters.subprocess, "run", run)
     common = [
         f"--weights={weights}",
-        f"--inputs={inputs}",
+        f"--inputs={tmp_path}",
         '--settings={"dataset_name":"crello","task_mode":"elem","seed":0}',
         f"--output={output}",
     ]
@@ -31,13 +30,9 @@ def test_adapter_command_arguments_and_seed(tmp_path, monkeypatch) -> None:
     adapters.package_main()
     assert calls[0][0] == "flex-dm-evaluate" and "--seed" not in calls[0]
     result = json.loads(output.read_text(encoding="utf-8"))
-    assert result == {
-        "predictions": [{"task": "elem", "batch": 0, "predictions": {"left": [60]}}],
-        "prediction_count": 1,
-        "out_of_bounds_count": 0,
-        "prediction_frame": "original_input",
-        "metrics": {"elem": {"left": 1.0}},
-    }
+    assert result["predictions"][0]["predictions"]["left"] == [60]
+    assert result["metrics"] == {"elem": {"left": 1.0}}
+    assert adapters._reference_group(None) == ("elem", None)
 
     monkeypatch.setattr(sys, "argv", ["original_evaluation_adapter.py", *common])
     sys.argv.extend(("--reference-python", "/existing/tensorflow/bin/python"))

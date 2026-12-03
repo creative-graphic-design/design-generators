@@ -117,6 +117,12 @@ def _arguments(description: str) -> argparse.ArgumentParser:
     return parser
 
 
+def _reference_group(
+    group: tuple[str, list[str] | None] | None,
+) -> tuple[str, list[str] | None]:
+    return ("elem", None) if group is None else group
+
+
 def package_main() -> None:
     parser = _arguments(__doc__ or "Package evaluation adapter")
     args = parser.parse_args()
@@ -206,10 +212,11 @@ def _original_worker_main() -> None:
     original_evaluate = reference_eval.evaluate
     captured: list[dict[str, object]] = []
     metrics: dict[str, object] = {}
-    state = {"task": str(settings["task_mode"]), "batch": 0}
+    state = {"batch": 0}
 
     def capture_evaluate(eval_args, model, data, input_columns, group):
-        state["task"] = group[0] if group else str(settings["task_mode"])
+        group = _reference_group(group)
+        state["task"] = group[0]
         state["batch"] = 0
         values = original_evaluate(eval_args, model, data, input_columns, group)
         metrics[state["task"]] = values
