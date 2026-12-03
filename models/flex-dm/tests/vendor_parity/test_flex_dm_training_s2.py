@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import time
+from typing import Literal
 
 import numpy as np
 import pytest
@@ -29,6 +30,35 @@ def _relative_l2(actual: torch.Tensor, expected: torch.Tensor) -> float:
     difference = torch.linalg.vector_norm(actual - expected)
     denominator = torch.linalg.vector_norm(expected).clamp_min(1e-30)
     return float((difference / denominator).item())
+
+
+def _optimizer_slot_values(
+    model: torch.nn.Module,
+    optimizer: torch.optim.Optimizer,
+    slot: Literal["exp_avg", "exp_avg_sq"],
+) -> dict[str, torch.Tensor]:
+    return {
+        name: optimizer.state[parameter][slot].detach().clone()
+        for name, parameter in model.named_parameters()
+        if parameter in optimizer.state
+    }
+
+
+def test_optimizer_slot_values_captures_cpu_adam_state() -> None:
+    model = torch.nn.Linear(2, 1, bias=False)
+    optimizer = torch.optim.Adam(model.parameters())
+    model(torch.ones((1, 2))).sum().backward()
+    optimizer.step()
+
+    first_moment = _optimizer_slot_values(model, optimizer, "exp_avg")
+    second_moment = _optimizer_slot_values(model, optimizer, "exp_avg_sq")
+
+    assert set(first_moment) == {"weight"}
+    assert set(second_moment) == {"weight"}
+    assert torch.equal(first_moment["weight"], optimizer.state[model.weight]["exp_avg"])
+    assert torch.equal(
+        second_moment["weight"], optimizer.state[model.weight]["exp_avg_sq"]
+    )
 
 
 def _reference_step(
@@ -394,16 +424,8 @@ def test_s2_flex_dm_trainer_step_matches_reference(dataset: str) -> None:
     package_gradients = {
         "raw": raw_gradients,
         "clipped": clipped_gradients,
-        "m": {
-            name: optimizer.state[parameter]["exp_avg"].detach().clone()
-            for name, parameter in module.model.named_parameters()
-            if parameter in optimizer.state
-        },
-        "v": {
-            name: optimizer.state[parameter]["exp_avg_sq"].detach().clone()
-            for name, parameter in module.model.named_parameters()
-            if parameter in optimizer.state
-        },
+        "m": _optimizer_slot_values(module.model, optimizer, "exp_avg"),
+        "v": _optimizer_slot_values(module.model, optimizer, "exp_avg_sq"),
         "after": {
             name: parameter.detach().to(device="cuda")
             for name, parameter in module.model.named_parameters()

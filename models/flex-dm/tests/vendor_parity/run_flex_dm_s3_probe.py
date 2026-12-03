@@ -608,22 +608,16 @@ def _package_update(
             "l2": cast(torch.Tensor, getattr(output, "l2_loss")),
             "total": loss.detach(),
         }
+        from .test_flex_dm_training_s2 import _optimizer_slot_values
+
         states = {
             "_before_model_state": initial_state,
             "before_m": {name: incoming_m[name] for name in raw},
             "before_v": {name: incoming_v[name] for name in raw},
             "raw": raw,
             "clipped": clipped,
-            "m": {
-                name: optimizer.state[parameter]["exp_avg"].detach().clone()
-                for name, parameter in module.model.named_parameters()
-                if parameter in optimizer.state
-            },
-            "v": {
-                name: optimizer.state[parameter]["exp_avg_sq"].detach().clone()
-                for name, parameter in module.model.named_parameters()
-                if parameter in optimizer.state
-            },
+            "m": _optimizer_slot_values(module.model, optimizer, "exp_avg"),
+            "v": _optimizer_slot_values(module.model, optimizer, "exp_avg_sq"),
             "after": {
                 name: parameter.detach().clone()
                 for name, parameter in module.model.named_parameters()
