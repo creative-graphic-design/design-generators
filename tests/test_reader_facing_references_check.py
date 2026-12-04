@@ -133,16 +133,34 @@ def test_changed_sentence_lengths_use_codepoints_and_parse_markdown(
         + "```text\n"
         + "C" * 250
         + "\n```\n"
+        + "Long prose can use e.g. "
+        + "x" * 177
+        + ".\n"
     )
 
     violations = checker.sentence_length_violations_for_document(
-        path, text, {1, 2, 3, 5, 6, 7, 9}
+        path, text, {1, 2, 3, 5, 6, 7, 9, 11}
     )
 
     assert [(item.line, item.length) for item in violations] == [
         (2, 201),
         (5, 201),
+        (11, 202),
     ]
+
+
+def test_changed_sentence_length_keeps_escaped_table_pipes_in_cell(
+    tmp_path: Path,
+) -> None:
+    checker = load_checker()
+    path = tmp_path / "docs" / "example.md"
+    sentence = "A" * 108 + r"\|" + "B" * 109 + "."
+    text = "| item | value |\n| --- | --- |\n| " + sentence + " | short |\n"
+
+    violations = checker.sentence_length_violations_for_document(path, text, {3})
+
+    assert len(sentence) == 220
+    assert [(item.line, item.length) for item in violations] == [(3, 220)]
 
 
 def test_added_markdown_lines_tracks_new_side_line_numbers() -> None:

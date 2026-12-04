@@ -18,7 +18,7 @@ HEADING_RE = re.compile(r"^\s*#{1,6}\s+")
 REFERENCE_DEFINITION_RE = re.compile(r"^\s{0,3}\[([^\]\n]+)\]:\s*(?:<[^>\n]+>|\S+)")
 TABLE_DELIMITER_RE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$")
 DIFF_HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
-SENTENCE_END_RE = re.compile(r"(?<=[.!?。！？])\s+")
+SENTENCE_END_RE = re.compile(r"(?<!e\.g\.)(?<!i\.e\.)(?<=[.!?。！？])\s+")
 INLINE_CODE_RE = re.compile(r"`+[^`]*`+")
 URL_RE = re.compile(r"(?:https?://|mailto:)\S+", re.IGNORECASE)
 SENTENCE_LIMIT = 200
@@ -387,6 +387,26 @@ def added_markdown_lines(diff: str) -> dict[str, set[int]]:
     return added
 
 
+def split_unescaped_table_cells(line: str) -> list[str]:
+    """Split a Markdown table row at pipes not escaped by an odd backslash."""
+    cells: list[str] = []
+    start = 0
+    backslashes = 0
+    for index, character in enumerate(line):
+        if character == "\\":
+            backslashes += 1
+            continue
+
+        if character == "|" and backslashes % 2 == 0:
+            cells.append(line[start:index])
+            start = index + 1
+
+        backslashes = 0
+
+    cells.append(line[start:])
+    return cells
+
+
 def sentence_length_violations_for_document(
     path: Path, text: str, changed_lines: set[int]
 ) -> list[SentenceLengthViolation]:
@@ -410,7 +430,7 @@ def sentence_length_violations_for_document(
         prose = mask_markdown_links(line, definitions, preserve_labels=True)
         prose = INLINE_CODE_RE.sub(" ", prose)
         prose = URL_RE.sub(" ", prose)
-        cells = prose.split("|") if table_line else [prose]
+        cells = split_unescaped_table_cells(prose) if table_line else [prose]
         for cell in cells:
             references = [item.strip() for item in cell.split(";")]
             if (

@@ -20,6 +20,22 @@ Expected artifacts:
 .cache/smarttext/original/manifest.json
 ```
 
+| File                                       | SHA-256                                                            |
+| ------------------------------------------ | ------------------------------------------------------------------ |
+| `.cache/smarttext/original/SMT.pth`        | `6449d9ba931ea5f6c4688c566ca9542626a5c9e453f732f3ef12345e61f3a85c` |
+| `.cache/smarttext/original/gdi-basnet.pth` | `765035edb07d31207e12be8a692c04dbbff98703ebd33ee5dcc7b75219fe0140` |
+
+Verify both downloaded checkpoints with:
+
+```bash
+printf '%s  %s\n' \
+  '6449d9ba931ea5f6c4688c566ca9542626a5c9e453f732f3ef12345e61f3a85c' \
+  '.cache/smarttext/original/SMT.pth' \
+  '765035edb07d31207e12be8a692c04dbbff98703ebd33ee5dcc7b75219fe0140' \
+  '.cache/smarttext/original/gdi-basnet.pth' \
+  | sha256sum -c
+```
+
 ## Generate Vendor References
 
 The original RoI/RoD CUDA extensions do not build against the current PyTorch extension API. This command keeps `vendor/` read-only and imports the vendor Python code with the package's PyTorch RoI/RoD shim. The shim is a source-level port of the vendor formulas: RoIAlign uses the scaled box lattice and bilinear interpolation, RoDAlign uses the whole-feature lattice and masks the inside of the scaled box, and both average variants apply the same 2x2 stride-1 pooling.
