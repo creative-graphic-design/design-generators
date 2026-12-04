@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from lightning.pytorch import LightningModule, Trainer
@@ -21,19 +22,30 @@ class FlexDmCheckpoint(ModelCheckpoint):
             filename="best",
             auto_insert_metric_name=False,
         )
+        self._run_dir: Path | None = None
 
     def setup(self, trainer: Trainer, pl_module: LightningModule, stage: str) -> None:
-        """Place checkpoint artifacts under the configured run directory."""
+        """Use the configured run directory for checkpoint artifacts."""
+        self._run_dir = Path(trainer.default_root_dir)
         if self.dirpath is None:
-            self.dirpath = str(Path(trainer.default_root_dir) / "checkpoints")
+            self.dirpath = str(self._run_dir / "checkpoints")
 
         super().setup(trainer, pl_module, stage)
+
+    def on_fit_start(self, trainer: Trainer, pl_module: LightningModule) -> None:
+        """Record resolved recipe settings beside the checkpoints."""
+        run_dir = self._run_dir or Path(trainer.default_root_dir)
+        run_dir.mkdir(parents=True, exist_ok=True)
+        (run_dir / "run-config.json").write_text(
+            json.dumps(dict(pl_module.hparams), indent=2) + "\n", encoding="utf-8"
+        )
 
     def on_fit_end(self, trainer: Trainer, pl_module: LightningModule) -> None:
         """Save the final state separately from the best checkpoint."""
         if not trainer.is_global_zero:
             return
 
-        final_path = Path(trainer.default_root_dir) / "checkpoints" / "final.ckpt"
+        run_dir = self._run_dir or Path(trainer.default_root_dir)
+        final_path = run_dir / "checkpoints" / "final.ckpt"
         final_path.parent.mkdir(parents=True, exist_ok=True)
         trainer.save_checkpoint(str(final_path))

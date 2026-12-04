@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from hashlib import sha256
+import os
+from pathlib import Path
+from typing import Literal
 
 from jaxtyping import Bool, Float, Int, Shaped
 from lightning.pytorch import LightningModule
@@ -21,6 +25,15 @@ from ..modeling_flex_dm import (
     _sort_indices,
 )
 from .masking import prepare_training_batch, sample_training_tasks
+
+
+def _checkpoint_digest(path: Path) -> str:
+    digest = sha256()
+    with path.open("rb") as checkpoint_file:
+        for chunk in iter(lambda: checkpoint_file.read(1024 * 1024), b""):
+            digest.update(chunk)
+
+    return digest.hexdigest()
 
 
 def _select_sorted_sequence(
@@ -99,14 +112,81 @@ def _total_score(
 
 
 class FlexDmTrainingModule(LightningModule):
-    """Train a converted Flex-DM checkpoint with the original Keras update."""
+    """Train Flex-DM from a fresh config or a per-seed initializer checkpoint."""
 
-    def __init__(self, model_name_or_path: str) -> None:
-        """Load the converted starting checkpoint."""
+    def __init__(
+        self,
+        model_config_name_or_path: str,
+        recipe: Literal["imp", "exp_ft"],
+        masking_method: str,
+        initializer_checkpoint_path: str | None = None,
+    ) -> None:
+        """Initialize the selected recipe and record its seed initializer."""
         super().__init__()
-        self.model = FlexDmForMaskedDocumentModeling.from_pretrained(model_name_or_path)
+        if recipe not in ("imp", "exp_ft"):
+            raise ValueError(f"unsupported Flex-DM recipe: {recipe}")
+
+        if recipe == "imp" and initializer_checkpoint_path is not None:
+            raise ValueError("imp recipe must start from fresh model parameters")
+
+        if recipe == "exp_ft" and initializer_checkpoint_path is None:
+            raise ValueError(
+                "initializer_checkpoint_path is required for exp_ft recipe"
+            )
+
+        config = FlexDmConfig.from_pretrained(
+            model_config_name_or_path, masking_method=masking_method
+        )
+        self.model = FlexDmForMaskedDocumentModeling(config)
         self.model.train()
+        self.resolved_initializer_checkpoint_path: Path | None = None
+        self.initializer_checkpoint_sha256: str | None = None
+        if initializer_checkpoint_path is not None:
+            initializer_path = (
+                Path(initializer_checkpoint_path).expanduser().resolve(strict=True)
+            )
+            checkpoint = torch.load(
+                initializer_path, map_location="cpu", weights_only=False
+            )
+            if not isinstance(checkpoint, dict) or not isinstance(
+                checkpoint.get("state_dict"), dict
+            ):
+                raise ValueError("initializer must be a Lightning checkpoint")
+
+            state_dict = {
+                key.removeprefix("model."): value
+                for key, value in checkpoint["state_dict"].items()
+                if key.startswith("model.")
+            }
+            if not state_dict:
+                raise ValueError("initializer checkpoint has no Flex-DM model weights")
+
+            self.model.load_state_dict(state_dict, strict=True)
+            self.resolved_initializer_checkpoint_path = initializer_path
+            self.initializer_checkpoint_sha256 = _checkpoint_digest(initializer_path)
+
+        self.save_hyperparameters()
+        self.hparams["resolved_initializer_checkpoint_path"] = (
+            str(self.resolved_initializer_checkpoint_path)
+            if self.resolved_initializer_checkpoint_path is not None
+            else None
+        )
+        self.hparams["initializer_checkpoint_sha256"] = (
+            self.initializer_checkpoint_sha256
+        )
         self.latest_step_trace: dict[str, Shaped[Tensor, "..."]] = {}
+
+    def on_fit_start(self) -> None:
+        """Disable TF32 before the first training or validation step."""
+        os.environ["NVIDIA_TF32_OVERRIDE"] = "0"
+        torch.backends.cuda.matmul.allow_tf32 = False
+        torch.backends.cudnn.allow_tf32 = False
+        if (
+            os.environ["NVIDIA_TF32_OVERRIDE"] != "0"
+            or torch.backends.cuda.matmul.allow_tf32
+            or torch.backends.cudnn.allow_tf32
+        ):
+            raise RuntimeError("Flex-DM training requires TF32 to be disabled")
 
     def prepare_batch(
         self, batch: Mapping[str, Shaped[Tensor, "..."]]

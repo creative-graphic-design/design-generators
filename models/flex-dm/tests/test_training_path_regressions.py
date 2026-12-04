@@ -43,21 +43,31 @@ def _training_module(monkeypatch, *, dataset: str, columns, groups, task_id: int
     )
     model = FlexDmForMaskedDocumentModeling(config)
 
-    def load_model(cls, model_name_or_path: str):
-        assert model_name_or_path == "tiny"
+    def load_config(cls, model_config_name_or_path: str, **kwargs):
+        assert model_config_name_or_path == "tiny"
+        config.masking_method = kwargs["masking_method"]
+        return config
+
+    def load_model(loaded_config):
+        model.config.masking_method = loaded_config.masking_method
         return model
 
     monkeypatch.setattr(
-        training_module.FlexDmForMaskedDocumentModeling,
+        training_module.FlexDmConfig,
         "from_pretrained",
-        classmethod(load_model),
+        classmethod(load_config),
+    )
+    monkeypatch.setattr(
+        training_module,
+        "FlexDmForMaskedDocumentModeling",
+        load_model,
     )
     monkeypatch.setattr(
         training_module,
         "sample_training_tasks",
         lambda *args, **kwargs: torch.full((1,), task_id),
     )
-    return training_module.FlexDmTrainingModule("tiny")
+    return training_module.FlexDmTrainingModule("tiny", "imp", "random")
 
 
 def test_loaded_training_module_stays_in_training_mode_through_validation(
@@ -67,8 +77,21 @@ def test_loaded_training_module_stays_in_training_mode_through_validation(
     pytest.importorskip("traingen")
     from lightning.pytorch import Trainer
     from torch.utils.data import DataLoader, Dataset
-    from flex_dm.training import lightning_module as training_module
     from flex_dm.training.callbacks import FlexDmCheckpoint
+    from flex_dm.training import lightning_module as training_module
+
+    checkpoint = FlexDmCheckpoint()
+    assert (
+        checkpoint.monitor,
+        checkpoint.mode,
+        checkpoint.save_top_k,
+        checkpoint.save_last,
+    ) == (
+        "val_total_score",
+        "max",
+        1,
+        False,
+    )
 
     columns = {
         "length": _column("categorical", 3, sequence=False),
@@ -85,8 +108,7 @@ def test_loaded_training_module_stays_in_training_mode_through_validation(
         l2=0,
     )
     FlexDmForMaskedDocumentModeling(config).save_pretrained(tmp_path)
-    module = training_module.FlexDmTrainingModule(str(tmp_path))
-    checkpoint = FlexDmCheckpoint()
+    module = training_module.FlexDmTrainingModule(str(tmp_path), "imp", "random")
 
     assert all(child.training for child in module.model.modules())
 
@@ -112,21 +134,22 @@ def test_loaded_training_module_stays_in_training_mode_through_validation(
         accelerator="cpu",
         devices=1,
         max_epochs=1,
-        limit_train_batches=1,
+        limit_train_batches=2,
         limit_val_batches=2,
         num_sanity_val_steps=0,
         logger=False,
         enable_model_summary=False,
         enable_progress_bar=False,
-        default_root_dir=tmp_path,
+        default_root_dir=tmp_path / "seed-17",
         callbacks=[checkpoint],
     )
     trainer.fit(module, train_dataloaders=batches, val_dataloaders=batches)
 
     assert all(child.training for child in module.model.modules())
-    checkpoint_dir = tmp_path / "checkpoints"
+    checkpoint_dir = tmp_path / "seed-17" / "checkpoints"
     assert (checkpoint_dir / "best.ckpt").is_file()
     assert (checkpoint_dir / "final.ckpt").is_file()
+    assert (tmp_path / "seed-17" / "run-config.json").is_file()
     assert not any(path.name.startswith("last") for path in checkpoint_dir.iterdir())
 
 
