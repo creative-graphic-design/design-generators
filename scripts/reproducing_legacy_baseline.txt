@@ -17,7 +17,6 @@ models/layout-diffusion/REPRODUCING.md
 models/layout-dm/REPRODUCING.md
 models/layout-fid/REPRODUCING.md
 models/layout-flow/REPRODUCING.md
-models/layout-gpt/REPRODUCING.md
 models/layout-vae/REPRODUCING.md
 models/layoutformerpp/REPRODUCING.md
 models/layoutganpp/REPRODUCING.md
