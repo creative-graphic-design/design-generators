@@ -1,0 +1,69 @@
+schema_version: 1
+package: pixel-vae
+scopes:
+  - dataset: crello-v1
+    training_seeds: [0]
+    full_run_config: models/pixel-vae/configs/training/pixel_vae_crello.yaml
+    stages:
+      S0:
+        status: complete
+        command: &cpu_acceptance >-
+          PIXELVAE_PARITY_DIR=.cache/pixel-vae/parity/run-<full-sha>
+          bash models/pixel-vae/scripts/run_cpu_parity_acceptance.sh
+        result: Pass; exact config, complete key map, and bitwise state tensors for one deterministic untrained state.
+        artifact_paths:
+          - .cache/pixel-vae/parity/run-<full-sha>/input-selection-plan.json
+          - .cache/pixel-vae/parity/run-<full-sha>/archive-dimensions.json
+          - .cache/pixel-vae/parity/run-<full-sha>/diagnostic/s1-diagnostic.json
+          - .cache/pixel-vae/parity/run-<full-sha>/diagnostic/inputs.json
+          - .cache/pixel-vae/parity/run-<full-sha>/calibration/repeat-1.inputs.json
+          - .cache/pixel-vae/parity/run-<full-sha>/calibration/repeat-2.inputs.json
+          - .cache/pixel-vae/parity/run-<full-sha>/calibration/repeat-3.inputs.json
+          - .cache/pixel-vae/parity/run-<full-sha>/calibration/repeat-1.json
+          - .cache/pixel-vae/parity/run-<full-sha>/calibration/repeat-2.json
+          - .cache/pixel-vae/parity/run-<full-sha>/calibration/repeat-3.json
+      S1:
+        status: complete
+        command: *cpu_acceptance
+        result: Pass; all 6 held-out forward and loss metrics met their frozen limits.
+        artifact_paths:
+          - .cache/pixel-vae/parity/run-<full-sha>/diagnostic/s1-diagnostic.json
+          - .cache/pixel-vae/parity/run-<full-sha>/input-selection-plan.json
+          - .cache/pixel-vae/parity/run-<full-sha>/diagnostic/inputs.json
+          - .cache/pixel-vae/parity/run-<full-sha>/calibration/repeat-1.inputs.json
+          - .cache/pixel-vae/parity/run-<full-sha>/calibration/repeat-2.inputs.json
+          - .cache/pixel-vae/parity/run-<full-sha>/calibration/repeat-3.inputs.json
+          - .cache/pixel-vae/parity/run-<full-sha>/heldout.inputs.json
+          - .cache/pixel-vae/parity/run-<full-sha>/calibration/repeat-1.json
+          - .cache/pixel-vae/parity/run-<full-sha>/calibration/repeat-2.json
+          - .cache/pixel-vae/parity/run-<full-sha>/calibration/repeat-3.json
+      S2:
+        status: complete
+        command: *cpu_acceptance
+        result: Pass; all 6 held-out gradient and optimizer metrics met their frozen limits.
+        artifact_paths:
+          - .cache/pixel-vae/parity/run-<full-sha>/calibration/repeat-1.json
+          - .cache/pixel-vae/parity/run-<full-sha>/calibration/repeat-2.json
+          - .cache/pixel-vae/parity/run-<full-sha>/calibration/repeat-3.json
+      S3:
+        status: complete
+        command: *cpu_acceptance
+        result: Pass; all 4 held-out metrics in the existing three-step model trace met their frozen limits.
+        artifact_paths:
+          - .cache/pixel-vae/parity/run-<full-sha>/calibration/repeat-1.json
+          - .cache/pixel-vae/parity/run-<full-sha>/calibration/repeat-2.json
+          - .cache/pixel-vae/parity/run-<full-sha>/calibration/repeat-3.json
+      S4:
+        status: complete
+        command: >-
+          PARITY_REQUIRE=1 uv run --package pixel-vae --extra training --group dev
+          pytest models/pixel-vae/tests/test_training.py -m training
+        result: Pass on CPU. The S4 legacy-order expectation is package-derived; the 41-PNG fixture's first 20 batch tensors (batch size 2) match the package-deterministic stream at epochs 1 and 11 with six workers, persistent workers, and pinned memory. The dedupe fixture asserts 89,545 train and 11,690 validation records, plus 1,400 and 183 batch-size-64 batches per epoch.
+        artifact_paths: [models/pixel-vae/tests/test_training.py]
+      S5:
+        status: pending
+        command: >-
+          uv run --package pixel-vae --extra training traingen fit --config
+          models/pixel-vae/configs/training/pixel_vae_crello.yaml
+        result: Not run; see Reproduction Results.
+        artifact_paths: []

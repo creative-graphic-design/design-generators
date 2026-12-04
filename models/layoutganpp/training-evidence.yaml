@@ -1,0 +1,178 @@
+schema_version: 1
+package: layoutganpp
+scopes:
+  - dataset: magazine
+    training_seeds: [42004, 42005, 42006]
+    full_run_config: models/layoutganpp/configs/training/layoutganpp_magazine.yaml
+    stages:
+      S0: &layoutganpp_s0
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES=<gpu-index> "$LAYOUTGANPP_AUDIT_VENV/bin/python"
+          models/layoutganpp/scripts/training_stage_evidence.py s0-static
+        result: PASS; initial generator and discriminator tensors, key maps, parameter counts, optimizer defaults, and Magazine static values match.
+        artifact_paths: [.cache/layoutganpp/stage-evidence/s0-static/summary.json]
+      S1: &layoutganpp_s1
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES=<gpu-index> "$LAYOUTGANPP_AUDIT_VENV/bin/python"
+          models/layoutganpp/scripts/training_stage_evidence.py s1-fixed-batch
+        result: PASS; package and vendor draws, prepared inputs, outputs, loss components, and total loss match.
+        artifact_paths: [.cache/layoutganpp/stage-evidence/s1-fixed-batch/summary.json]
+      S2: &layoutganpp_s2
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES=<gpu-index> "$LAYOUTGANPP_AUDIT_VENV/bin/python"
+          models/layoutganpp/scripts/training_stage_evidence.py s2-one-step
+        result: PASS; gradients, Adam state, update order, and post-step parameters match.
+        artifact_paths: [.cache/layoutganpp/stage-evidence/s2-one-step/summary.json]
+      S3:
+        status: complete
+        command: &layoutganpp_s3_command >-
+          CUDA_VISIBLE_DEVICES=<gpu-index> "$LAYOUTGANPP_AUDIT_VENV/bin/python"
+          models/layoutganpp/scripts/training_stage_evidence.py s3-lockstep --steps 300
+        result: &layoutganpp_s3_result >-
+          PASS; natural S3 remains bitwise. The full-config two-batch smoke saved the top-k
+          checkpoint listed here; see the [smoke rule](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md#checkpoint-smoke-before-full-runs).
+        artifact_paths: &layoutganpp_s3_artifacts [.cache/layoutganpp/stage-evidence/s3-lockstep/summary.json]
+        checkpoint_smoke:
+          environment:
+            PATH: "$LAYOUTGANPP_AUDIT_VENV/bin:$PATH"
+            CUDA_VISIBLE_DEVICES: <gpu-index>
+          argv:
+            - traingen
+            - fit
+            - --config
+            - models/layoutganpp/configs/training/layoutganpp_magazine.yaml
+            - --trainer.max_epochs=1
+            - --trainer.limit_train_batches=2
+            - --trainer.limit_val_batches=2
+            - --trainer.check_val_every_n_epoch=1
+        checkpoint_path: .cache/layoutganpp/training-runs/magazine/checkpoints/epoch=000000-step=00000002-iou=0.093779.ckpt
+        checkpoint_sha256: 702fb4d04958c3626412598dcf749e1afbb4bb280dd5e42fb74ab5463b4719e3
+      S4:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES=<gpu-index> "$LAYOUTGANPP_AUDIT_VENV/bin/python"
+          models/layoutganpp/scripts/training_stage_evidence.py s4-loader-eval --dataset magazine
+        result: >-
+          PASS; seeded train, validation, and TEST streams plus predictions and metrics match.
+          Summary SHA-256 7b7c028a52353c4716794a00179936e546e3bbf6da5c4a2d1494d9f99c8f7a47;
+          evaluation-path SHA-256 89e721cc3203afd4b711d7996076267a3aff2f635924d1116a31d6b7573b16ba.
+        artifact_paths:
+          - .cache/layoutganpp/stage-evidence/s4-loader-eval/magazine/summary.json
+          - .cache/layoutganpp/stage-evidence/s4-loader-eval/magazine/evaluation-path.json
+      S5:
+        status: complete
+        command: >-
+          "$LAYOUTGANPP_AUDIT_VENV/bin/python" -m traingen.lightning.cli fit --config
+          .cache/layoutganpp/package-rerun-295e2c6-20261026/magazine/package-seed-42004/training-config.yaml
+        result: >-
+          PASS for training seeds 42004, 42005, and 42006; selected generator, discriminator,
+          and Adam states plus regenerated predictions match bitwise, and all four metrics match
+          at reported precision. Full-run loss evidence uses the approved substitution in the
+          [loss-evidence amendment](https://github.com/creative-graphic-design/design-generators/issues/424#issuecomment-6633854669).
+        manifest: .cache/layoutganpp/package-rerun-295e2c6-20261026/magazine/package-seed-42004/manifest.json
+        evaluation_path_parity: .cache/layoutganpp/stage-evidence/s4-loader-eval/magazine/evaluation-path.json
+  - dataset: rico13
+    training_seeds: [42004, 42005, 42006]
+    full_run_config: models/layoutganpp/configs/training/layoutganpp_rico13.yaml
+    stages:
+      S0: *layoutganpp_s0
+      S1: *layoutganpp_s1
+      S2: *layoutganpp_s2
+      S3:
+        status: complete
+        command: *layoutganpp_s3_command
+        result: *layoutganpp_s3_result
+        artifact_paths: *layoutganpp_s3_artifacts
+        checkpoint_smoke:
+          environment:
+            PATH: "$LAYOUTGANPP_AUDIT_VENV/bin:$PATH"
+            CUDA_VISIBLE_DEVICES: <gpu-index>
+          argv:
+            - traingen
+            - fit
+            - --config
+            - models/layoutganpp/configs/training/layoutganpp_rico13.yaml
+            - --trainer.max_epochs=1
+            - --trainer.limit_train_batches=2
+            - --trainer.limit_val_batches=2
+            - --trainer.check_val_every_n_epoch=1
+        checkpoint_path: .cache/layoutganpp/training-runs/rico13/checkpoints/epoch=000000-step=00000002-iou=0.052503.ckpt
+        checkpoint_sha256: c45d61d29e43172e85db14d8a7e2ae6e924ebcd0051e088cd1c42932f8c00470
+      S4:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES=<gpu-index> "$LAYOUTGANPP_AUDIT_VENV/bin/python"
+          models/layoutganpp/scripts/training_stage_evidence.py s4-loader-eval --dataset rico13
+        result: >-
+          PASS; seeded train, validation, and TEST streams plus predictions and metrics match.
+          Summary SHA-256 bd93c4c738289dfd10003a41c3c19b55e8dbacfe883b03f83301bab5eb0403cc;
+          evaluation-path SHA-256 886ff2d3567238c4210681d21671bb8b046487ad0d63d07f8f54f6ba106f2011.
+        artifact_paths:
+          - .cache/layoutganpp/stage-evidence/s4-loader-eval/rico13/summary.json
+          - .cache/layoutganpp/stage-evidence/s4-loader-eval/rico13/evaluation-path.json
+      S5:
+        status: complete
+        command: >-
+          "$LAYOUTGANPP_AUDIT_VENV/bin/python" -m traingen.lightning.cli fit --config
+          .cache/layoutganpp/package-rerun-295e2c6-20261026/rico13/package-seed-42004/training-config.yaml
+        result: >-
+          PASS for training seeds 42004, 42005, and 42006; selected generator, discriminator,
+          and Adam states plus regenerated predictions match bitwise, and all four metrics match
+          at reported precision. Full-run loss evidence uses the approved substitution in the
+          [loss-evidence amendment](https://github.com/creative-graphic-design/design-generators/issues/424#issuecomment-6633854669).
+        manifest: .cache/layoutganpp/package-rerun-295e2c6-20261026/rico13/package-seed-42004/manifest.json
+        evaluation_path_parity: .cache/layoutganpp/stage-evidence/s4-loader-eval/rico13/evaluation-path.json
+  - dataset: publaynet
+    training_seeds: [42004, 42005, 42006]
+    full_run_config: models/layoutganpp/configs/training/layoutganpp_publaynet.yaml
+    stages:
+      S0: *layoutganpp_s0
+      S1: *layoutganpp_s1
+      S2: *layoutganpp_s2
+      S3:
+        status: complete
+        command: *layoutganpp_s3_command
+        result: *layoutganpp_s3_result
+        artifact_paths: *layoutganpp_s3_artifacts
+        checkpoint_smoke:
+          environment:
+            PATH: "$LAYOUTGANPP_AUDIT_VENV/bin:$PATH"
+            CUDA_VISIBLE_DEVICES: <gpu-index>
+          argv:
+            - traingen
+            - fit
+            - --config
+            - models/layoutganpp/configs/training/layoutganpp_publaynet.yaml
+            - --trainer.max_epochs=1
+            - --trainer.limit_train_batches=2
+            - --trainer.limit_val_batches=2
+            - --trainer.check_val_every_n_epoch=1
+        checkpoint_path: .cache/layoutganpp/training-runs/publaynet/checkpoints/epoch=000000-step=00000002-iou=0.107793.ckpt
+        checkpoint_sha256: af4691a3b4d63739e6f60df8480372f35b79d40257d4e9c4c1cf77ec3cce41da
+      S4:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES=<gpu-index> "$LAYOUTGANPP_AUDIT_VENV/bin/python"
+          models/layoutganpp/scripts/training_stage_evidence.py s4-loader-eval --dataset publaynet
+        result: >-
+          PASS; seeded train, validation, and TEST streams plus predictions and metrics match.
+          Summary SHA-256 f393f761708660562b26f91e1f00cc36cb7efb1d531bde3ea5a943c3801052cf;
+          evaluation-path SHA-256 e8e89b3f87e93d0673f0ee75839e969e0595e7dc6322ce842d311cf3937c0650.
+        artifact_paths:
+          - .cache/layoutganpp/stage-evidence/s4-loader-eval/publaynet/summary.json
+          - .cache/layoutganpp/stage-evidence/s4-loader-eval/publaynet/evaluation-path.json
+      S5:
+        status: complete
+        command: >-
+          "$LAYOUTGANPP_AUDIT_VENV/bin/python" -m traingen.lightning.cli fit --config
+          .cache/layoutganpp/package-rerun-295e2c6-20261026/publaynet/package-seed-42004/training-config.yaml
+        result: >-
+          PASS for training seeds 42004, 42005, and 42006; selected generator, discriminator,
+          and Adam states plus regenerated predictions match bitwise, and all four metrics match
+          at reported precision. Full-run loss evidence uses the approved substitution in the
+          [loss-evidence amendment](https://github.com/creative-graphic-design/design-generators/issues/424#issuecomment-6633854669).
+        manifest: .cache/layoutganpp/package-rerun-295e2c6-20261026/publaynet/package-seed-42004/manifest.json
+        evaluation_path_parity: .cache/layoutganpp/stage-evidence/s4-loader-eval/publaynet/evaluation-path.json

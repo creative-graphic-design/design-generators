@@ -1,0 +1,119 @@
+schema_version: 1
+package: layout-corrector
+scopes:
+  - dataset: PubLayNet and RICO25
+    training_seeds: [42975]
+    stages:
+      S0:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES" UV_FROZEN=1
+          LAYOUT_CORRECTOR_AUDIT_VENV=.cache/layout-corrector/runtime
+          LAYOUT_CORRECTOR_TORCH_WHEEL="$LAYOUT_CORRECTOR_TORCH_WHEEL"
+          LAYOUT_CORRECTOR_TORCHVISION_WHEEL="$LAYOUT_CORRECTOR_TORCHVISION_WHEEL"
+          LAYOUT_DM_CACHE="$LAYOUT_DM_CACHE" LAYOUT_CORRECTOR_EVIDENCE_WORKERS=16
+          TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 PARITY_REQUIRE=1
+          PYTHONPATH="$PWD/lib/traingen-parity/src:$PWD/lib/traingen/src:$PWD/lib/laygen/src:$PWD/models/layout-dm/src:$PWD/models/layout-corrector/src"
+          ./.cache/layout-corrector/runtime/bin/pytest
+          models/layout-corrector/tests/vendor_parity/test_layout_corrector_training_parity.py
+          -m 'vendor_parity and training' -k test_s0_training_static_state_matches_vendor -q
+        result: >-
+          PASS for both datasets; initialized model state, topology, optimizer, scheduler, and static dataset state agree.
+        artifact_paths: [.cache/layout-corrector/stage-evidence/s0-static/rico25/summary.json, .cache/layout-corrector/stage-evidence/s0-static/publaynet/summary.json]
+      S1:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES" UV_FROZEN=1
+          LAYOUT_CORRECTOR_AUDIT_VENV=.cache/layout-corrector/runtime
+          LAYOUT_CORRECTOR_TORCH_WHEEL="$LAYOUT_CORRECTOR_TORCH_WHEEL"
+          LAYOUT_CORRECTOR_TORCHVISION_WHEEL="$LAYOUT_CORRECTOR_TORCHVISION_WHEEL"
+          LAYOUT_DM_CACHE="$LAYOUT_DM_CACHE" LAYOUT_CORRECTOR_EVIDENCE_WORKERS=16
+          TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 PARITY_REQUIRE=1
+          PYTHONPATH="$PWD/lib/traingen-parity/src:$PWD/lib/traingen/src:$PWD/lib/laygen/src:$PWD/models/layout-dm/src:$PWD/models/layout-corrector/src"
+          ./.cache/layout-corrector/runtime/bin/pytest
+          models/layout-corrector/tests/vendor_parity/test_layout_corrector_training_parity.py
+          -m 'vendor_parity and training' -k test_s1_fixed_batch_pre_optimizer_trace_matches_vendor -q
+        result: >-
+          PASS for both datasets; pre-optimizer losses, gradients, and parameter registration match.
+        artifact_paths: [.cache/layout-corrector/stage-evidence/s1-fixed-batch/rico25/summary.json, .cache/layout-corrector/stage-evidence/s1-fixed-batch/publaynet/summary.json]
+      S2:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES" UV_FROZEN=1
+          LAYOUT_CORRECTOR_AUDIT_VENV=.cache/layout-corrector/runtime
+          LAYOUT_CORRECTOR_TORCH_WHEEL="$LAYOUT_CORRECTOR_TORCH_WHEEL"
+          LAYOUT_CORRECTOR_TORCHVISION_WHEEL="$LAYOUT_CORRECTOR_TORCHVISION_WHEEL"
+          LAYOUT_DM_CACHE="$LAYOUT_DM_CACHE" LAYOUT_CORRECTOR_EVIDENCE_WORKERS=16
+          TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 PARITY_REQUIRE=1
+          PYTHONPATH="$PWD/lib/traingen-parity/src:$PWD/lib/traingen/src:$PWD/lib/laygen/src:$PWD/models/layout-dm/src:$PWD/models/layout-corrector/src"
+          ./.cache/layout-corrector/runtime/bin/pytest
+          models/layout-corrector/tests/vendor_parity/test_layout_corrector_training_parity.py
+          -m 'vendor_parity and training' -k test_s2_one_optimizer_step_matches_vendor -q
+        result: >-
+          PASS for both datasets; gradients, clipping, optimizer state, post-step
+          parameters, and scheduler boundary match.
+        artifact_paths: [.cache/layout-corrector/stage-evidence/s2-optimizer-step/rico25/summary.json, .cache/layout-corrector/stage-evidence/s2-optimizer-step/publaynet/summary.json]
+      S3:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES" CUBLAS_WORKSPACE_CONFIG=:4096:8
+          UV_FROZEN=1 LAYOUT_CORRECTOR_AUDIT_VENV=.cache/layout-corrector/runtime
+          LAYOUT_CORRECTOR_TORCH_WHEEL="$LAYOUT_CORRECTOR_TORCH_WHEEL"
+          LAYOUT_CORRECTOR_TORCHVISION_WHEEL="$LAYOUT_CORRECTOR_TORCHVISION_WHEEL"
+          LAYOUT_DM_CACHE="$LAYOUT_DM_CACHE"
+          LAYOUT_CORRECTOR_DIAGNOSTIC_TAG=head-74eff797
+          LAYOUT_CORRECTOR_EVIDENCE_WORKERS=16 TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
+          PARITY_REQUIRE=1
+          PYTHONPATH="$PWD/lib/traingen-parity/src:$PWD/lib/traingen/src:$PWD/lib/laygen/src:$PWD/models/layout-dm/src:$PWD/models/layout-corrector/src"
+          ./.cache/layout-corrector/runtime/bin/pytest
+          models/layout-corrector/tests/vendor_parity/test_layout_corrector_training_parity.py
+          -m 'vendor_parity and training' -k test_s3_natural_lockstep_matches_vendor -q
+        result: >-
+          PASS for 300 natural production steps on both datasets; losses, gradients,
+          optimizer state, parameters, RNG, importance probabilities, scheduler state,
+          and validation traces match bit for bit. The synchronized diagnostic was
+          omitted after the natural trace passed.
+        artifact_paths: [
+          .cache/layout-corrector/stage-evidence/s3-lockstep/head-74eff797/rico25/summary.json, .cache/layout-corrector/stage-evidence/s3-lockstep/head-74eff797/rico25/trace.jsonl,
+          .cache/layout-corrector/stage-evidence/s3-lockstep/head-74eff797/publaynet/summary.json, .cache/layout-corrector/stage-evidence/s3-lockstep/head-74eff797/publaynet/trace.jsonl]
+      S4:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES" PYTHONHASHSEED=0 UV_FROZEN=1
+          LAYOUT_CORRECTOR_AUDIT_VENV=.cache/layout-corrector/runtime
+          LAYOUT_CORRECTOR_TORCH_WHEEL="$LAYOUT_CORRECTOR_TORCH_WHEEL"
+          LAYOUT_CORRECTOR_TORCHVISION_WHEEL="$LAYOUT_CORRECTOR_TORCHVISION_WHEEL"
+          LAYOUT_DM_CACHE="$LAYOUT_DM_CACHE" LAYOUT_CORRECTOR_EVIDENCE_WORKERS=16
+          TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 PARITY_REQUIRE=1
+          LAYOUT_CORRECTOR_EVAL_ASSET_ROOT="$LAYOUT_CORRECTOR_EVAL_ASSET_ROOT"
+          LAYOUT_CORRECTOR_EVAL_PIPELINE_ROOT="$LAYOUT_CORRECTOR_EVAL_PIPELINE_ROOT"
+          LAYOUT_CORRECTOR_S4_REUSE_VENDOR=1
+          LAYOUT_CORRECTOR_S4_VENDOR_SCRATCH_ROOT="$LAYOUT_CORRECTOR_S4_VENDOR_SCRATCH_ROOT"
+          LAYOUT_CORRECTOR_S4_VENDOR_SWEEP_COMMIT=74eff797f8101eee6bbc5b0493361c2ee353fb87
+          LAYOUT_CORRECTOR_S4_DEVICE="$LAYOUT_CORRECTOR_S4_DEVICE"
+          PYTHONPATH="$PWD/lib/traingen-parity/src:$PWD/lib/traingen/src:$PWD/lib/laygen/src:$PWD/models/layout-dm/src:$PWD/models/layout-corrector/src"
+          ./.cache/layout-corrector/runtime/bin/pytest
+          models/layout-corrector/tests/vendor_parity/test_layout_corrector_training_parity.py
+          -m vendor_parity -k 'test_s4_loader_stream_matches_vendor or test_s4_test_evaluation_path_matches_vendor' -q
+        result: >-
+          PASS for both datasets. The 16-worker loader streams match; fresh vendor
+          outputs with Hydra overrides match package predictions, FID, and coverage for
+          unconditional, c, and cwh.
+        artifact_paths: [
+          .cache/layout-corrector/stage-evidence/loader-stream/rico25/summary.json, .cache/layout-corrector/stage-evidence/loader-stream/publaynet/summary.json,
+          .cache/layout-corrector/stage-evidence/evaluation-path/rico25/summary.json, .cache/layout-corrector/stage-evidence/evaluation-path/publaynet/summary.json]
+      S5:
+        status: in-progress
+        command: >-
+          uv run --package layout-corrector --extra training traingen fit
+          --config models/layout-corrector/configs/training/layoutcorrector_rico25.yaml
+          --trainer.devices=1 --seed_everything 42975;
+          ./vendor/layout-corrector/bin/corrector_train.sh rico25 layout_corrector
+          "$LAYOUT_CORRECTOR_ORIGINAL_ASSET_ROOT/pretrained_weights/rico25/layoutdm"
+          seed=42975
+        result: >-
+          blocked (the original trainer failed the GPU-bound preflight; the owner stopped
+          the full-run comparison before the three-seed comparison).
+        artifact_paths: []
+        manifest: .cache/layout-corrector/full-run/{rico25,publaynet}/manifest.json
+        evaluation_path_parity: .cache/layout-corrector/stage-evidence/evaluation-path/{rico25,publaynet}/summary.json

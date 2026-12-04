@@ -1,0 +1,81 @@
+schema_version: 1
+package: layout-diffusion
+scopes:
+  - dataset: RICO25 and PubLayNet
+    training_seeds: [102, 103, 104]
+    stages:
+      S0:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES=<gpu-index> PARITY_REQUIRE=1 uv run --package layout-diffusion
+          --extra training --extra vendor --with pytest pytest
+          models/layout-diffusion/tests/vendor_parity/test_layout_diffusion_training_parity.py
+          -m "vendor_parity and training" -k s0 -rs
+        result: >-
+          12 passing S0 tests: parameter-count and state-dict topology with an explicit
+          allowlist, copied-weight forward equality, real-scale schedule buffers for
+          both datasets, optimizer/EMA/sampler static state, effective-uniform sampler
+          regression, and tokenizer/vocab statics.
+        artifact_paths: [models/layout-diffusion/tests/vendor_parity/test_layout_diffusion_training_parity.py]
+      S1:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES=<gpu-index> PARITY_REQUIRE=1 uv run --package layout-diffusion
+          --extra training --extra vendor --with pytest pytest
+          models/layout-diffusion/tests/vendor_parity/test_layout_diffusion_training_parity.py
+          -m "vendor_parity and training" -k "adapter_fixture or trace_matches_original_fixture" -rs
+        result: >-
+          Fixed-batch pre-optimizer trace parity (timesteps, q_sample, denoiser logits,
+          posterior KL, auxiliary loss, total loss) within atol=2e-5, rtol=2e-6;
+          effective-uniform Lt buffers asserted zero on the original side.
+        artifact_paths: [.cache/layout-diffusion/training-parity/<dataset>/s0_s2_reference.pt]
+      S2:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES=<gpu-index> PARITY_REQUIRE=1 uv run --package layout-diffusion
+          --extra training --extra vendor --with pytest pytest
+          models/layout-diffusion/tests/vendor_parity/test_layout_diffusion_training_parity.py
+          -m "vendor_parity and training" -k s3_repeated -rs
+        result: >-
+          Repeated-step parity against the real original TrainLoop.run_step covers
+          gradients, learning-rate anneal cadence, optimizer state, post-step parameters,
+          and EMA.
+        artifact_paths: [.cache/layout-diffusion/training-parity/<dataset>/s3_s4_reference.pt]
+      S3:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES=<gpu-index> PARITY_REQUIRE=1 uv run --package layout-diffusion
+          --extra training --extra vendor --with pytest pytest
+          models/layout-diffusion/tests/vendor_parity/test_layout_diffusion_training_parity.py
+          -m "vendor_parity and training" -k s3_repeated -rs
+        result: >-
+          The same repeated-step fixture drives multiple batches through the original
+          TrainLoop; a Lightning Trainer.fit cadence test additionally pins
+          scheduler-per-step, EMA-per-step, and checkpoint content.
+        artifact_paths: [.cache/layout-diffusion/training-parity/<dataset>/s3_s4_reference.pt]
+      S4:
+        status: complete
+        command: >-
+          CUDA_VISIBLE_DEVICES=<gpu-index> PARITY_REQUIRE=1 uv run --package layout-diffusion
+          --extra training --extra vendor --with pytest pytest
+          models/layout-diffusion/tests/vendor_parity/test_layout_diffusion_training_parity.py
+          -m "vendor_parity and training" -k s4_processed -rs
+        result: >-
+          Processed-stream order parity: the package first trained batch after
+          preconsume_train_batches: 1 equals the original first trained batch after the
+          pre-loop next(data) read, under the injected corpus-order vocab.
+        artifact_paths: [.cache/layout-diffusion/original-data/<stream>]
+      S5:
+        status: in-progress
+        command: >-
+          CUDA_VISIBLE_DEVICES=<gpu-index> TRANSFORMERS_NO_TORCHVISION=1 uv run
+          --package layout-diffusion --extra training traingen fit --config
+          models/layout-diffusion/configs/training/layout_diffusion_<rico25|publaynet>.yaml
+          --seed_everything=<seed> --trainer.accelerator=gpu --trainer.devices=1
+          --trainer.max_epochs=-1 --trainer.max_steps=<175000|400000>
+        result: >-
+          Training-seed n=3 statistical comparison under the original evaluation stack;
+          RICO25 statistically equivalent, PubLayNet structural metrics equivalent with
+          small FID/Alignment endpoint residuals (tables below). Training runs live under
+          .cache/layout-diffusion/s5/full-run-final-20260801-144316/.
+        artifact_paths: [.cache/layout-diffusion/s5/eval/summary.json]
