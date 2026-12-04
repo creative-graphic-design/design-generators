@@ -118,7 +118,7 @@ def test_changed_sentence_lengths_use_codepoints_and_parse_markdown(
 | item | value |
 | --- | --- |
 | {"D" * 200}. | ignored |
-| {"E" * 150} | {"F" * 150} |
+| {"E" * 100} e.g. Apple {"F" * 100}. | {"G" * 100} i.e. The {"H" * 100}. |
 | .cache/{"P" * 220}.json; .cache/{"Q" * 220}.json | artifact paths |
 ```text
 {"C" * 250}
@@ -133,11 +133,9 @@ Foo. <https://x> and {"E" * 191}. Bar. `code` and {"F" * 191}.
         path, text, {1, 2, 3, 5, 6, 7, 9, 11, 12, 13, 14}
     )
 
-    assert [(item.line, item.length) for item in violations] == [
-        (2, 201),
-        (5, 201),
-        (11, 202),
-    ]
+    assert [(item.line, item.length) for item in violations] == list(
+        zip((2, 5, 6, 6, 11), (201, 201, 213, 211, 202))
+    )
 
 
 def test_changed_sentence_length_keeps_escaped_table_pipes_in_cell(

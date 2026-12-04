@@ -18,8 +18,10 @@ HEADING_RE = re.compile(r"^\s*#{1,6}\s+")
 REFERENCE_DEFINITION_RE = re.compile(r"^\s{0,3}\[([^\]\n]+)\]:\s*(?:<[^>\n]+>|\S+)")
 TABLE_DELIMITER_RE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$")
 DIFF_HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
-SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+|(?<=[。！？])")
-# An abbreviation before a capitalized word may split, hiding long sentences but never failing short ones.
+SENTENCE_END_RE = re.compile(
+    r"(?i)(?<!\b(?:e\.g|i\.e|etc)\.)(?<!\b(?:vs|cf)\.)(?<!\bapprox\.)(?<=[.!?])\s+|(?<=[。！？])"
+)
+# Other abbreviations followed by capitals can split, hiding long sentences but never failing short ones.
 INLINE_CODE_RE = re.compile(r"`+[^`]*`+")
 URL_RE = re.compile(r"(?:https?://|mailto:)\S*[^\s.!?]", re.IGNORECASE)
 SENTENCE_LIMIT = 200
