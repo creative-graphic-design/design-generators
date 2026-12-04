@@ -113,33 +113,24 @@ def test_changed_sentence_lengths_use_codepoints_and_parse_markdown(
 ) -> None:
     checker = load_checker()
     path = tmp_path / "docs" / "example.md"
-    text = (
-        "A" * 199
-        + ".\n"
-        + "界" * 200
-        + ".\n"
-        + "| item | value |\n| --- | --- |\n| "
-        + "D" * 200
-        + ". | ignored |\n| "
-        + "E" * 150
-        + " | "
-        + "F" * 150
-        + " |\n"
-        + "| .cache/"
-        + "P" * 220
-        + ".json; .cache/"
-        + "Q" * 220
-        + ".json | artifact paths |\n"
-        + "```text\n"
-        + "C" * 250
-        + "\n```\n"
-        + "Long prose can use e.g. "
-        + "x" * 177
-        + ".\n"
-    )
+    text = f"""{"A" * 199}.
+{"界" * 200}.
+| item | value |
+| --- | --- |
+| {"D" * 200}. | ignored |
+| {"E" * 150} | {"F" * 150} |
+| .cache/{"P" * 220}.json; .cache/{"Q" * 220}.json | artifact paths |
+```text
+{"C" * 250}
+```
+Long prose can use etc. and e.g. the vs. other i.e. a {"x" * 147}.
+{"A" * 100}. Bar {"B" * 100}. {"A" * 100}. Éclair{"B" * 100}.
+{"語" * 120}。{"字" * 120}！ See https://example.com. {"D" * 199}.
+Foo. <https://x> and {"E" * 191}. Bar. `code` and {"F" * 191}.
+"""
 
     violations = checker.sentence_length_violations_for_document(
-        path, text, {1, 2, 3, 5, 6, 7, 9, 11}
+        path, text, {1, 2, 3, 5, 6, 7, 9, 11, 12, 13, 14}
     )
 
     assert [(item.line, item.length) for item in violations] == [

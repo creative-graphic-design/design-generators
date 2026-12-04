@@ -18,9 +18,10 @@ HEADING_RE = re.compile(r"^\s*#{1,6}\s+")
 REFERENCE_DEFINITION_RE = re.compile(r"^\s{0,3}\[([^\]\n]+)\]:\s*(?:<[^>\n]+>|\S+)")
 TABLE_DELIMITER_RE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$")
 DIFF_HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
-SENTENCE_END_RE = re.compile(r"(?<!e\.g\.)(?<!i\.e\.)(?<=[.!?。！？])\s+")
+SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+|(?<=[。！？])")
+# An abbreviation before a capitalized word may split, hiding long sentences but never failing short ones.
 INLINE_CODE_RE = re.compile(r"`+[^`]*`+")
-URL_RE = re.compile(r"(?:https?://|mailto:)\S+", re.IGNORECASE)
+URL_RE = re.compile(r"(?:https?://|mailto:)\S*[^\s.!?]", re.IGNORECASE)
 SENTENCE_LIMIT = 200
 TRAILING_PUNCTUATION = ".!?;:,。！？；：、…"
 
@@ -236,6 +237,9 @@ def mask_markdown_links(
                 characters[index : autolink_end + 1] = [" "] * (
                     autolink_end + 1 - index
                 )
+                if preserve_labels:
+                    characters[index] = "<"
+
                 index = autolink_end + 1
                 continue
         index += 1
@@ -428,7 +432,7 @@ def sentence_length_violations_for_document(
             continue
 
         prose = mask_markdown_links(line, definitions, preserve_labels=True)
-        prose = INLINE_CODE_RE.sub(" ", prose)
+        prose = INLINE_CODE_RE.sub(lambda _: "`", prose)
         prose = URL_RE.sub(" ", prose)
         cells = split_unescaped_table_cells(prose) if table_line else [prose]
         for cell in cells:
@@ -443,7 +447,24 @@ def sentence_length_violations_for_document(
                 continue
 
             cell = re.sub(r"\s+", " ", cell)
-            for sentence in SENTENCE_END_RE.split(cell):
+            sentences: list[str] = []
+            start = 0
+            for boundary in SENTENCE_END_RE.finditer(cell):
+                if cell[boundary.start() - 1] in ".!?" and not (
+                    boundary.end() < len(cell)
+                    and (
+                        cell[boundary.end()].isupper()
+                        or cell[boundary.end()].isdigit()
+                        or cell[boundary.end()] in "\"'“‘«‹([{<`"
+                    )
+                ):
+                    continue
+
+                sentences.append(cell[start : boundary.start()])
+                start = boundary.end()
+
+            sentences.append(cell[start:])
+            for sentence in sentences:
                 length = len(sentence.strip())
                 if length > SENTENCE_LIMIT:
                     violations.append(
