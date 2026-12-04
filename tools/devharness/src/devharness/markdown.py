@@ -4,8 +4,18 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from dataclasses import dataclass
 
-FENCE_START_RE = re.compile(r"^\s*(```|~~~)")
+
+@dataclass(frozen=True)
+class MarkdownLine:
+    """One source line with its fenced-code-block state."""
+
+    text: str
+    in_fence: bool
+    fence_opening: bool = False
+    fence_closing: bool = False
+    fence_info: str = ""
 
 
 def split_markdown_row(line: str) -> list[str]:
@@ -38,28 +48,54 @@ def is_table_delimiter(line: str) -> bool:
     return bool(cells) and all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells)
 
 
-def iter_unfenced_lines(text: str) -> Iterable[str]:
-    """Yield Markdown lines outside fenced code blocks."""
-    in_fence = False
-    fence_marker = ""
+def iter_markdown_lines(text: str) -> Iterable[MarkdownLine]:
+    """Yield Markdown lines with fenced blocks recognized by their delimiters."""
+    fence_marker: str | None = None
+    fence_length = 0
 
     for line in text.splitlines():
-        match = FENCE_START_RE.match(line)
+        if fence_marker is None:
+            opening = _fence_opener(line)
+            if opening is None:
+                yield MarkdownLine(line, False)
+                continue
 
-        if match:
-            marker = match.group(1)
-
-            if not in_fence:
-                in_fence = True
-                fence_marker = marker
-            elif marker == fence_marker:
-                in_fence = False
-                fence_marker = ""
-
+            fence_marker, fence_length, info = opening
+            yield MarkdownLine(line, True, fence_opening=True, fence_info=info)
             continue
 
-        if not in_fence:
-            yield line
+        closing = _is_fence_closer(line, fence_marker, fence_length)
+        yield MarkdownLine(line, True, fence_closing=closing)
+        if closing:
+            fence_marker = None
+            fence_length = 0
+
+
+def iter_fenced_blocks(text: str) -> Iterable[tuple[str, list[str]]]:
+    """Yield fenced code-block info strings and body lines, including unclosed blocks."""
+    info: str | None = None
+    body: list[str] = []
+
+    for line in iter_markdown_lines(text):
+        if line.fence_opening:
+            info = line.fence_info
+            body = []
+        elif info is not None and line.fence_closing:
+            yield info, body
+            info = None
+            body = []
+        elif info is not None:
+            body.append(line.text)
+
+    if info is not None:
+        yield info, body
+
+
+def iter_unfenced_lines(text: str) -> Iterable[str]:
+    """Yield Markdown lines outside fenced code blocks."""
+    for line in iter_markdown_lines(text):
+        if not line.in_fence:
+            yield line.text
 
 
 def iter_heading_sections_with_level(
@@ -88,6 +124,37 @@ def iter_heading_sections_with_level(
     if current_heading is not None:
         assert current_level is not None
         yield current_level, current_heading, current_lines
+
+
+def _fence_opener(line: str) -> tuple[str, int, str] | None:
+    indentation = len(line) - len(line.lstrip(" "))
+    if indentation > 3:
+        return None
+
+    candidate = line[indentation:]
+    if not candidate or candidate[0] not in "`~":
+        return None
+
+    marker = candidate[0]
+    length = len(candidate) - len(candidate.lstrip(marker))
+    if length < 3:
+        return None
+
+    info = candidate[length:]
+    if marker == "`" and "`" in info:
+        return None
+
+    return marker, length, info.strip()
+
+
+def _is_fence_closer(line: str, marker: str, minimum_length: int) -> bool:
+    indentation = len(line) - len(line.lstrip(" "))
+    if indentation > 3:
+        return False
+
+    candidate = line[indentation:]
+    length = len(candidate) - len(candidate.lstrip(marker))
+    return length >= minimum_length and not candidate[length:].strip(" \t")
 
 
 def iter_heading_sections(text: str) -> Iterable[tuple[str, list[str]]]:

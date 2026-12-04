@@ -209,3 +209,41 @@ three
         ("Second", ["two"]),
         ("Third", ["three"]),
     ]
+
+
+def test_unclosed_fence_hides_every_later_heading_and_fence() -> None:
+    text = "## Visible\n````text\n## Hidden\n```\n~~~\n## Still hidden\n"
+
+    assert list(markdown.iter_unfenced_lines(text)) == ["## Visible"]
+    assert [
+        (level, heading)
+        for level, heading, _ in markdown.iter_heading_sections_with_level(text)
+    ] == [(2, "Visible")]
+    assert list(markdown.iter_fenced_blocks(text)) == [
+        ("text", ["## Hidden", "```", "~~~", "## Still hidden"])
+    ]
+
+
+def test_longer_fence_closer_ends_code_block() -> None:
+    text = "```text\ninside\n````\noutside\n"
+
+    assert list(markdown.iter_unfenced_lines(text)) == ["outside"]
+    assert list(markdown.iter_fenced_blocks(text)) == [("text", ["inside"])]
+
+
+def test_backtick_fence_does_not_close_tilde_fence() -> None:
+    text = "~~~text\ninside\n```\nstill inside\n~~~\noutside\n"
+
+    assert list(markdown.iter_unfenced_lines(text)) == ["outside"]
+    assert list(markdown.iter_fenced_blocks(text)) == [
+        ("text", ["inside", "```", "still inside"])
+    ]
+
+
+def test_shorter_fence_closer_does_not_end_code_block() -> None:
+    text = "````text\ninside\n```\nstill inside\n`````\noutside\n"
+
+    assert list(markdown.iter_unfenced_lines(text)) == ["outside"]
+    assert list(markdown.iter_fenced_blocks(text)) == [
+        ("text", ["inside", "```", "still inside"])
+    ]
