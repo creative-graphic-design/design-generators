@@ -169,12 +169,10 @@ jobs:
         env:
           # The lock check already ran as a separate step above.
           #
-          # duplicate-code takes about 10 minutes in PR Lint and runs on merge
-          # queue or manual dispatches from non-main branches.
           # pytest-models duplicates the coverage-enforcing member matrix, and
           # vulture runs in Dead Code on merge queue, main pushes, manual
           # dispatches, and scheduled runs.
-          SKIP: uv-lock,pytest-models,vulture,ty,duplicate-code
+          SKIP: uv-lock,pytest-models,vulture,ty
         run: uv run --locked pre-commit run --all-files
 
   dead-code:

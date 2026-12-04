@@ -138,7 +138,6 @@
 - The checker excludes the standing roadmap/data-source issue and historical checklist issue.
 - `scripts/check_changed_urls.py` enforces changed-URL status in `.github/workflows/ci.yml`, and `.github/workflows/link-check.yml` checks full Markdown links.
 - `scripts/check_draft_prs.py` enforces draft completion, and `.github/workflows/draft-pr-audit.yml` runs it daily.
-- The Lint job runs `uv lock --check`; its pre-commit step uses `SKIP=uv-lock,pytest-models,vulture,ty,duplicate-code`.
 - The `Duplicate Code` and `Dead Code` scan scopes and event triggers are described in [dependency environments](docs/architecture.md#dependency-environments).
 - Typecheck and root/member tests require non-Markdown changes; the documentation build requires matching documentation-content changes.
 - Pull requests and merge queue entries run generated API documentation and strict Zensical when their CI path filters select the documentation job.
