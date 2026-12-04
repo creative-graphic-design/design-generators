@@ -80,6 +80,8 @@ def test_loaded_training_module_stays_in_training_mode_through_validation(
     from flex_dm.training.callbacks import FlexDmCheckpoint
     from flex_dm.training import lightning_module as training_module
 
+    monkeypatch.setenv("NVIDIA_TF32_OVERRIDE", "0")
+
     checkpoint = FlexDmCheckpoint()
     assert (
         checkpoint.monitor,

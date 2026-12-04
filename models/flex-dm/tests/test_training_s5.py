@@ -4,6 +4,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
+import textwrap
 from types import SimpleNamespace
 
 import pytest
@@ -14,7 +17,44 @@ from flex_dm.training.callbacks import FlexDmCheckpoint
 from flex_dm.training.lightning_module import FlexDmTrainingModule
 
 
-def test_recipe_initialization_records_seed_checkpoint_and_disables_tf32(
+def test_training_import_does_not_change_tf32_or_environment() -> None:
+    environment = os.environ.copy()
+    environment.pop("NVIDIA_TF32_OVERRIDE", None)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            textwrap.dedent(
+                """
+                import os
+                import torch
+
+                assert "NVIDIA_TF32_OVERRIDE" not in os.environ
+                tf32_before = (
+                    torch.backends.cuda.matmul.allow_tf32,
+                    torch.backends.cudnn.allow_tf32,
+                )
+
+                import flex_dm.training
+
+                assert "NVIDIA_TF32_OVERRIDE" not in os.environ
+                assert tf32_before == (
+                    torch.backends.cuda.matmul.allow_tf32,
+                    torch.backends.cudnn.allow_tf32,
+                )
+                """
+            ),
+        ],
+        check=False,
+        capture_output=True,
+        env=environment,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_recipe_initialization_records_seed_checkpoint_and_requires_tf32_setup(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     from flex_dm.training import lightning_module
@@ -58,6 +98,20 @@ def test_recipe_initialization_records_seed_checkpoint_and_disables_tf32(
     )
 
     monkeypatch.setenv("NVIDIA_TF32_OVERRIDE", "1")
+    monkeypatch.setattr(torch.backends.cuda.matmul, "allow_tf32", True)
+    monkeypatch.setattr(torch.backends.cudnn, "allow_tf32", True)
+    with pytest.raises(RuntimeError, match="NVIDIA_TF32_OVERRIDE=0"):
+        imp.on_fit_start()
+    assert torch.backends.cuda.matmul.allow_tf32 is False
+    assert torch.backends.cudnn.allow_tf32 is False
+    assert os.environ["NVIDIA_TF32_OVERRIDE"] == "1"
+
+    monkeypatch.delenv("NVIDIA_TF32_OVERRIDE")
+    with pytest.raises(RuntimeError, match="NVIDIA_TF32_OVERRIDE=0"):
+        imp.on_fit_start()
+    assert "NVIDIA_TF32_OVERRIDE" not in os.environ
+
+    monkeypatch.setenv("NVIDIA_TF32_OVERRIDE", "0")
     monkeypatch.setattr(torch.backends.cuda.matmul, "allow_tf32", True)
     monkeypatch.setattr(torch.backends.cudnn, "allow_tf32", True)
     imp.on_fit_start()
