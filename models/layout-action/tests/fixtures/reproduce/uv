@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""Record reproduction script calls without invoking uv or model code."""
+
+import json
+import os
+import sys
+from pathlib import Path
+
+record = Path(os.environ["UV_RECORD"])
+with record.open("a", encoding="utf-8") as stream:
+    json.dump(
+        {
+            "argv": sys.argv[1:],
+            "cwd": os.getcwd(),
+            "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"),
+            "asset_source_dir": os.environ.get("ASSET_SOURCE_DIR"),
+            "vendor_root": os.environ.get("LAYOUT_ACTION_VENDOR_ROOT"),
+            "asset_dir": os.environ.get("LAYOUT_ACTION_ASSET_DIR"),
+            "reference_dir": os.environ.get("LAYOUT_ACTION_REFERENCE_DIR"),
+        },
+        stream,
+    )
+    stream.write("\n")
+
+fail_on = os.environ.get("UV_FAIL_ON")
+if fail_on and fail_on in sys.argv[1:]:
+    raise SystemExit(23)
