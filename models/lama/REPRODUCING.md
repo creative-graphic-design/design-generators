@@ -20,7 +20,7 @@ git submodule update --init vendor/lama
 uv sync --package lama --extra vendor
 ```
 
-Run reference generation and package comparison on one machine. For CUDA, set `CUDA_VISIBLE_DEVICES=0`; for CPU, pass `--device cpu` to reference generation.
+Run reference generation and package comparison on one machine. For CUDA, select one GPU with `CUDA_VISIBLE_DEVICES`; for CPU, pass `--device cpu` to reference generation.
 
 ## 2. Download the released checkpoint and test images
 
