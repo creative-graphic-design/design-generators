@@ -9,6 +9,7 @@ import pytest
 from vendor_parity.run_evaluation_parity import (
     _compare_metrics,
     _run_adapter,
+    _validate_system,
     build_artifact,
     sha256_path,
 )
@@ -80,6 +81,21 @@ def test_two_ulp_protocol_boundary_passes() -> None:
     # docs/training-reproduction.md:58 defines the 2-ULP pass formula.
     reference = {"pos": {"left": 1.0}}
     assert _compare_metrics(reference, {"pos": {"left": 1.0 - 2**-51}})[1]
+
+
+@pytest.mark.parametrize("field", ("prediction_count", "out_of_bounds_count"))
+def test_validation_rejects_boolean_counts(field: str) -> None:
+    result = {
+        "predictions": [{}],
+        "prediction_count": 1,
+        "out_of_bounds_count": 0,
+        "prediction_frame": "original_input",
+        "metrics": {"pos": {"left": 1.0}},
+    }
+    result[field] = True
+
+    with pytest.raises(ValueError, match="counts"):
+        _validate_system(result, "fixture")
 
 
 def test_adapter_requires_all_shared_argument_tokens(tmp_path: Path) -> None:

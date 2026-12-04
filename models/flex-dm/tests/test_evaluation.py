@@ -58,7 +58,9 @@ def test_evaluate_batches_aligns_keys_with_unequal_batch_and_sequence_sizes() ->
     ].index(True)
     batch["type"][0, 0, 0] = image_type
     batch["length"] = torch.tensor([[2], [2]])
-    all_features = evaluate_batches(model, lambda: [batch], task_mode="all_feat")
+    all_features = evaluate_batches(
+        model, lambda: [batch], task_mode="all_feat", prediction_callback=print
+    )
     element_batch = {key: value[:1] for key, value in batch.items()}
     elements = evaluate_batches(model, lambda: [element_batch], task_mode="elem")
 

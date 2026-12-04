@@ -100,7 +100,13 @@ def _validate_system(result: Mapping[str, object], name: str) -> None:
         raise ValueError(f"{name} predictions must be a list")
     count = result.get("prediction_count")
     out_of_bounds = result.get("out_of_bounds_count")
-    if count != len(predictions) or not isinstance(out_of_bounds, int):
+    if (
+        isinstance(count, bool)
+        or not isinstance(count, int)
+        or count != len(predictions)
+        or isinstance(out_of_bounds, bool)
+        or not isinstance(out_of_bounds, int)
+    ):
         raise ValueError(f"{name} prediction counts do not match predictions")
     if not 0 <= out_of_bounds <= count:
         raise ValueError(f"{name} out-of-bounds count is invalid")
