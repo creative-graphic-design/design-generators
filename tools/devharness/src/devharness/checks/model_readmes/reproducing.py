@@ -8,7 +8,12 @@ import subprocess
 from pathlib import Path
 
 from devharness.baselines import read_entry_baseline
-from devharness.markdown import iter_unfenced_lines, split_markdown_row
+from devharness.markdown import (
+    iter_fenced_blocks,
+    iter_markdown_lines,
+    iter_unfenced_lines,
+    split_markdown_row,
+)
 
 from .card import section
 from .constants import CODE_ONLY_SLUGS, PROMPT_ONLY_SLUGS
@@ -19,11 +24,6 @@ STEP_TABLE_HEADER = (
     "Runtime and extras",
     "Resources and evidence",
     "Outputs",
-)
-_FENCE_BLOCK = re.compile(
-    r"(?ms)^ {0,3}(?P<fence_char>`|~)(?P<fence_tail>(?P=fence_char){2,})"
-    r"(?P<info>[^\n]*)\n(?P<body>.*?)^ {0,3}(?P=fence_char)(?P=fence_tail)"
-    r"(?P=fence_char)*[ \t]*$"
 )
 
 
@@ -188,24 +188,27 @@ def _script_name(step: str) -> str:
 
 
 def _h2_sections(text: str) -> list[tuple[str, list[str]]]:
-    masked = _FENCE_BLOCK.sub(lambda match: re.sub(r"[^\n]", " ", match.group()), text)
-    headings = list(re.finditer(r"(?m)^##(?!#)[ \t]+(.+?)[ \t]*#*[ \t]*$", masked))
-    ends = [match.start() for match in headings[1:]] + [len(text)]
+    lines = list(iter_markdown_lines(text))
+    headings = [
+        (index, match.group(1))
+        for index, line in enumerate(lines)
+        if not line.in_fence
+        and (match := re.match(r"^##(?!#)[ \t]+(.+?)[ \t]*#*[ \t]*$", line.text))
+    ]
+    ends = [index for index, _ in headings[1:]] + [len(lines)]
     return [
-        (match.group(1), text[match.end() : end].splitlines())
-        for match, end in zip(headings, ends)
+        (heading, [line.text for line in lines[index + 1 : end]])
+        for (index, heading), end in zip(headings, ends)
     ]
 
 
 def _fences(lines: list[str]) -> list[tuple[str, str]]:
     return [
         (
-            match.group("info").strip().split(maxsplit=1)[0].lower()
-            if match.group("info").strip()
-            else "",
-            match.group("body"),
+            info.strip().split(maxsplit=1)[0].lower() if info.strip() else "",
+            "\n".join(body),
         )
-        for match in _FENCE_BLOCK.finditer("\n".join(lines))
+        for info, body in iter_fenced_blocks("\n".join(lines))
     ]
 
 
