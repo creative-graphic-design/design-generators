@@ -1,0 +1,100 @@
+from pathlib import Path
+
+import pytest
+
+from devharness.checks.model_readmes import reproducing
+
+STEPS = "Get Assets|Check Data|Generate References|Convert Checkpoints|Smoke-Test Loading|Run Parity Checks".split(
+    "|"
+)
+SCRIPT = """#!/usr/bin/env bash
+set -Eeuo pipefail
+main() { :; }
+main "$@"
+"""
+
+
+def _document(slug: str = "example") -> str:
+    rows = "\n".join(
+        f"| {s} | {'Runnable' if s == STEPS[0] else 'Not applicable: none.'} | uv | CPU | output |"
+        for s in STEPS
+    )
+    sections = "\n\n".join(
+        f"## {s}\n\n"
+        + (
+            f"```bash\nbash models/{slug}/reproduce/get-assets.sh\n```"
+            if i == 0
+            else "Not applicable: none."
+        )
+        for i, s in enumerate(STEPS)
+    )
+    return (
+        "## Prerequisites\n\n| Step | Availability and required inputs | Runtime and extras | Resources and evidence | Outputs |\n"
+        "| --- | --- | --- | --- | --- |\n"
+        f"{rows}\n\n{sections}\n\n## Results and Limitations\n\nNo run is claimed.\n"
+    )
+
+
+def _script(root: Path, slug: str) -> Path:
+    path = root / "models" / slug / "reproduce" / "get-assets.sh"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(SCRIPT.replace("SLUG", slug), encoding="utf-8")
+    return path
+
+
+def test_reproducing_contract_accepts_a_linked_script(tmp_path: Path) -> None:
+    _script(tmp_path, "example")
+    reproducing.assert_reproducing_contract(
+        tmp_path / "models" / "example" / "REPRODUCING.md", _document(), tmp_path
+    )
+
+
+@pytest.mark.parametrize(
+    "change",
+    "reorder|duplicate|missing|fenced|wrong-package|wrong-name|multiple|missing-script|blocked-script|wrong-kind|malformed-shell|bad-separator|stale-baseline".split(
+        "|"
+    ),
+)
+def test_reproducing_contract_rejects_bad_scripts(tmp_path: Path, change: str) -> None:
+    slug = "layout-gpt" if change == "wrong-kind" else "example"
+    text = _document(slug)
+    if change == "stale-baseline":
+        baseline = tmp_path / "baseline.txt"
+        baseline.write_text("models/missing/REPRODUCING.md\n")
+        with pytest.raises(AssertionError, match="stale legacy entries"):
+            reproducing.assert_reproducing_documents([], baseline, tmp_path)
+        return
+    script = _script(tmp_path, slug)
+    edits = {
+        "duplicate": [("## Get Assets", "## Get Assets\n\n## Get Assets")],
+        "missing": [("## Check Data\n\n", "")],
+        "fenced": [("\n## Get Assets\n", "\n```text\n## Get Assets\n```\n")],
+        "wrong-package": [(f"models/{slug}/", "models/other/")],
+        "wrong-name": [("get-assets.sh", "check-data.sh")],
+        "multiple": [("get-assets.sh\n```", "get-assets.sh && true\n```")],
+        "reorder": [
+            ("## Get Assets", "## TEMP"),
+            ("## Check Data", "## Get Assets"),
+            ("## TEMP", "## Check Data"),
+        ],
+        "blocked-script": [
+            ("| Get Assets | Runnable |", "| Get Assets | Blocked: unavailable. |"),
+            (
+                "```bash\nbash models/example/reproduce/get-assets.sh\n```",
+                "Blocked: unavailable.",
+            ),
+        ],
+        "bad-separator": [
+            ("| --- | --- | --- | --- | --- |", "| --- | no | --- | --- | --- |")
+        ],
+    }
+    for old, new in edits.get(change, []):
+        text = text.replace(old, new, 1)
+    if change == "missing-script":
+        script.unlink()
+    elif change == "malformed-shell":
+        script.write_text(script.read_text() + "if [[\n")
+    with pytest.raises(AssertionError):
+        reproducing.assert_reproducing_contract(
+            tmp_path / "models" / slug / "REPRODUCING.md", text, tmp_path
+        )
