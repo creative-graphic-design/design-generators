@@ -1,6 +1,5 @@
 models/birefnet/REPRODUCING.md
 models/canvas-vae/REPRODUCING.md
-models/cgb-dm/REPRODUCING.md
 models/coarse-to-fine/REPRODUCING.md
 models/collage-diffusion/REPRODUCING.md
 models/dlt/REPRODUCING.md
