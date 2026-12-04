@@ -8,6 +8,10 @@ STEPS = "Get Assets|Check Data|Generate References|Convert Checkpoints|Smoke-Tes
     "|"
 )
 SCRIPT = """#!/usr/bin/env bash
+# @file models/SLUG/reproduce/get-assets.sh
+# @brief Check the local assets.
+# @description Verify assets before reproduction.
+set -Eeuo pipefail
 printf 'ready\\n'
 """
 
@@ -169,7 +173,7 @@ def test_reproducing_contract_rejects_fence_between_step_rows(
 
 @pytest.mark.parametrize(
     "change",
-    "reorder|duplicate|missing|fenced|wrong-package|wrong-name|multiple|extra-arguments|bare-variable-argument|single-quoted-variable-argument|literal-value-argument|missing-script|blocked-script|wrong-kind|malformed-shell|bad-separator|gap-after-header|gap-between-data-rows|stale-baseline".split(
+    "reorder|duplicate|missing|fenced|wrong-package|wrong-name|multiple|extra-arguments|bare-variable-argument|single-quoted-variable-argument|literal-value-argument|missing-script|blocked-script|wrong-kind|malformed-shell|missing-file-tag|wrong-file-path|missing-brief|missing-description|late-file-tag|strict-not-first|bad-separator|gap-after-header|gap-between-data-rows|stale-baseline".split(
         "|"
     ),
 )
@@ -238,6 +242,43 @@ def test_reproducing_contract_rejects_bad_scripts(tmp_path: Path, change: str) -
         script.unlink()
     elif change == "malformed-shell":
         script.write_text(script.read_text() + "if [[\n")
+    elif change == "missing-file-tag":
+        script.write_text(
+            script.read_text().replace(
+                "# @file models/example/reproduce/get-assets.sh\n", ""
+            )
+        )
+    elif change == "wrong-file-path":
+        script.write_text(
+            script.read_text().replace(
+                "models/example/reproduce", "models/other/reproduce"
+            )
+        )
+    elif change == "missing-brief":
+        script.write_text(
+            script.read_text().replace("# @brief Check the local assets.\n", "")
+        )
+    elif change == "missing-description":
+        script.write_text(
+            script.read_text().replace(
+                "# @description Verify assets before reproduction.\n", ""
+            )
+        )
+    elif change == "late-file-tag":
+        script.write_text(
+            script.read_text()
+            .replace("# @file models/example/reproduce/get-assets.sh\n", "")
+            .replace(
+                "set -Eeuo pipefail\n",
+                "set -Eeuo pipefail\n# @file models/example/reproduce/get-assets.sh\n",
+            )
+        )
+    elif change == "strict-not-first":
+        script.write_text(
+            script.read_text().replace(
+                "set -Eeuo pipefail\n", "printf 'before\\n'\nset -Eeuo pipefail\n"
+            )
+        )
     with pytest.raises(AssertionError):
         reproducing.assert_reproducing_contract(
             tmp_path / "models" / slug / "REPRODUCING.md", text, tmp_path

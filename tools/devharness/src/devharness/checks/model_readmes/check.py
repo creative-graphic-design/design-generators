@@ -24,6 +24,7 @@ from .constants import (
     LIB_READMES,
     MODEL_README_BASELINE_PATH,
     MODEL_READMES,
+    MODEL_REPRODUCING_BASELINE_PATH,
     MODEL_REPRODUCING,
     README_LINK_CONTRACTS,
     README_POLICY_DOCS,
@@ -123,10 +124,14 @@ def check() -> None:
 
     assert_model_readme_usage_baseline()
 
+    reproducing.assert_reproducing_documents(
+        MODEL_REPRODUCING,
+        MODEL_REPRODUCING_BASELINE_PATH,
+        REPO_ROOT,
+    )
     for path in MODEL_REPRODUCING:
         text = path.read_text(encoding="utf-8")
         card.assert_code_fences_tagged(path, text)
-        reproducing.assert_reproducing_commands(path, text)
         card.assert_banned_patterns(path, text)
 
     for path in README_LINK_CONTRACTS:

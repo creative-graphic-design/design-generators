@@ -393,6 +393,50 @@ def _assert_script(
         f"{path}: require the Bash shebang",
     )
 
+    leading_comments: list[str] = []
+    first_command = ""
+    for line in lines[1:]:
+        stripped = line.strip()
+        if not stripped or line.lstrip().startswith("#"):
+            leading_comments.append(line)
+            continue
+
+        first_command = stripped
+        break
+
+    header = "\n".join(leading_comments)
+    expected_file = path.relative_to(repo_root).as_posix()
+    file_tag = re.search(r"(?m)^\s*#\s*@file[ \t]+([^\s]+)\s*$", header)
+    _require(
+        file_tag is not None and file_tag.group(1) == expected_file,
+        f"{path}: leading comments need the canonical @file path {expected_file}",
+    )
+    _require(
+        re.search(r"(?m)^\s*#\s*@brief[ \t]+\S.*$", header) is not None,
+        f"{path}: leading comments need a nonempty @brief",
+    )
+    description = re.search(r"(?m)^\s*#\s*@description(?:[ \t]+(.*))?$", header)
+    if description is None:
+        raise AssertionError(f"{path}: leading comments need @description")
+
+    description_body = description.group(1) or ""
+    following_comments = header.splitlines()[
+        header[: description.start()].count("\n") + 1 :
+    ]
+    description_body += "\n" + "\n".join(
+        re.sub(r"^\s*#\s?", "", comment)
+        for comment in following_comments
+        if not re.match(r"^\s*#\s*@", comment)
+    )
+    _require(
+        bool(description_body.strip()),
+        f"{path}: @description needs nonempty comment text",
+    )
+    _require(
+        first_command == "set -Eeuo pipefail",
+        f"{path}: first command must be set -Eeuo pipefail",
+    )
+
     result = subprocess.run(
         ["bash", "-n", str(path)], capture_output=True, text=True, check=False
     )
