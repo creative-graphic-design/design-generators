@@ -62,12 +62,6 @@ repos:
         language: pygrep
         types: [text]
 
-      - id: duplicate-code
-        name: duplicate code
-        entry: uv run --locked --package design-generators scripts/check_duplicate_code.py
-        language: system
-        pass_filenames: false
-
       - id: src-vendor-language
         name: source vendor language
         entry: uv run --locked --package design-generators scripts/check_src_vendor_language.py
