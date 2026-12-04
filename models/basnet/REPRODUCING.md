@@ -23,9 +23,7 @@ cp .cache/smarttext/original/gdi-basnet.pth \
   .cache/basnet/original/gdi-basnet.pth
 ```
 
-The verified GDI BASNet checkpoint was downloaded from Google Drive file id
-`1dN_lqywxefd_R4Q93lZck0kEkfKo-wkj`; it is 348512823 bytes. Its SHA-256 is
-listed below.
+Verify the downloaded GDI BASNet checkpoint with the SHA-256 value below.
 
 | File                                    | SHA-256                                                            |
 | --------------------------------------- | ------------------------------------------------------------------ |

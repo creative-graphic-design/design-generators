@@ -69,7 +69,7 @@ def test_accepts_contextual_markdown_links_and_autolinks(tmp_path: Path) -> None
     assert checker.check_reader_facing_references(tmp_path) == 0
 
 
-def test_rejects_sha256_values_in_prose_and_ignores_tables_fences_and_urls(
+def test_rejects_hashes_in_prose_and_ignores_tables_fences_and_urls(
     tmp_path: Path,
 ) -> None:
     checker = load_checker()
@@ -90,7 +90,11 @@ def test_rejects_sha256_values_in_prose_and_ignores_tables_fences_and_urls(
         f"{sha256}\n"
         "```\n"
         f"URL https://example.test/{sha256}\n"
-        f"Source commit `{commit}`.\n",
+        f"Source commit `{commit}`.\n"
+        f"Pinned source [commit](https://example.test/commit/{commit}).\n"
+        "| revision | result |\n| --- | --- |\n"
+        f"| {commit} | passed |\n"
+        f"[{commit}]: https://example.test/{commit}.html\n",
     )
 
     violations = checker.hash_violations_for_document(path)
@@ -99,7 +103,62 @@ def test_rejects_sha256_values_in_prose_and_ignores_tables_fences_and_urls(
         (1, sha256),
         (2, sha256),
         (3, sha256),
+        (14, commit),
+        (19, commit),
     ]
+
+
+def test_changed_sentence_lengths_use_codepoints_and_parse_markdown(
+    tmp_path: Path,
+) -> None:
+    checker = load_checker()
+    path = tmp_path / "docs" / "example.md"
+    text = (
+        "A" * 199
+        + ".\n"
+        + "界" * 200
+        + ".\n"
+        + "| item | value |\n| --- | --- |\n| "
+        + "D" * 200
+        + ". | ignored |\n| "
+        + "E" * 150
+        + " | "
+        + "F" * 150
+        + " |\n"
+        + "| .cache/"
+        + "P" * 220
+        + ".json; .cache/"
+        + "Q" * 220
+        + ".json | artifact paths |\n"
+        + "```text\n"
+        + "C" * 250
+        + "\n```\n"
+    )
+
+    violations = checker.sentence_length_violations_for_document(
+        path, text, {1, 2, 3, 5, 6, 7, 9}
+    )
+
+    assert [(item.line, item.length) for item in violations] == [
+        (2, 201),
+        (5, 201),
+    ]
+
+
+def test_added_markdown_lines_tracks_new_side_line_numbers() -> None:
+    checker = load_checker()
+    diff = (
+        "diff --git a/docs/example.md b/docs/example.md\n"
+        "--- a/docs/example.md\n"
+        "+++ b/docs/example.md\n"
+        "@@ -4,2 +4,3 @@\n"
+        " old line\n"
+        "-removed line\n"
+        "+added line\n"
+        "+second added line\n"
+    )
+
+    assert checker.added_markdown_lines(diff) == {"docs/example.md": {5, 6}}
 
 
 def test_current_check_covers_package_readmes_and_reproduction_guides(

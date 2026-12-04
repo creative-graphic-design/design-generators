@@ -17,11 +17,11 @@ The reference source is downloaded to a temporary cache at the pinned Space revi
 
 ## Environment
 
-The verified environment used Python `3.11.17`, PyTorch `2.13.0+cu130`, and a Colab L4 GPU. It used [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) `0.39.0`, [`🤗transformers`](https://huggingface.co/docs/transformers/index) `5.13.0`, and Hugging Face Hub `1.23.0`. Use fp16, seed `1234`, prompt `A majestic lion in a natural landscape`, box `(0.3, 0.3, 0.7, 0.7)`, target shift `0.07`, automatic blur, 25 steps, guidance scale `7.5`, and no negative prompt.
+The verified environment used Python `3.11.17`, PyTorch `2.13.0+cu130`, and an L4 GPU. It used [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) `0.39.0`, [`🤗transformers`](https://huggingface.co/docs/transformers/index) `5.13.0`, and Hugging Face Hub `1.23.0`. Use fp16, seed `1234`, prompt `A majestic lion in a natural landscape`, box `(0.3, 0.3, 0.7, 0.7)`, target shift `0.07`, automatic blur, 25 steps, guidance scale `7.5`, and no negative prompt.
 
 The default output path is `.cache/sawna/parity`. Set `SAWNA_PARITY_OUTPUT_DIR` to a durable run directory before execution. The result directory contains one PNG and one tensor archive per checkpoint, plus `parity-results.json`. The JSON records source and model revisions, dependency versions, GPU, scheduler hashes, generation arguments, and result hashes.
 
-The latest required run used a named Colab L4 session. The no-GPU preflight skipped the GPU-only case in `11.86` seconds; the required parity test passed all three checkpoint cases in `114.91` seconds (`1 passed, 1 warning`). The run was estimated at `0.20` compute units. Across the SAWNA task, the account balance moved from `200.27` to `199.81` units (`0.46` units used); no units were purchased, and `colab sessions` showed no remaining session.
+The latest required run used a named L4 session. The no-GPU preflight skipped the GPU-only case in `11.86` seconds; the parity test passed all three checkpoint cases in `114.91` seconds (`1 passed, 1 warning`). The run used an estimated `0.20` compute units. Across the task, `0.46` units were used.
 
 ## Package Tests
 
@@ -54,7 +54,7 @@ The test saves its generated examples as `sawna-<checkpoint>-lion-seed1234.png`.
 
 ## Recording Results
 
-The recorded acceptance used SAWNA commit `fafffc06b78210e9ec902ed9549d7bdefc48774d` and Space revision `e0a8f843a0b4e62c0650b03d5f335271ecb36d0b`.
+The recorded comparison used the [SAWNA source commit](https://github.com/creative-graphic-design/design-generators/commit/fafffc06b78210e9ec902ed9549d7bdefc48774d) and the [EQUES Space revision](https://huggingface.co/spaces/EQUES/Space-Aware_Text-to-Image_Generation/tree/e0a8f843a0b4e62c0650b03d5f335271ecb36d0b).
 
 The pinned Space source checksums are listed below.
 
@@ -73,4 +73,4 @@ The run used PyTorch `2.13.0+cu130`, `diffusers` `0.39.0`, `transformers` `5.13.
 
 Record revisions, source hashes, package commit, GPU, runtime, elapsed time, compute-unit balance, dependency versions, scheduler hashes, generation settings, and pass and skip counts for future runs.
 
-An independent acceptance rerun used commit `bb1e369` and an L4 GPU. It matched masked noise, generated pixels, and repeated outputs bitwise for all three pinned checkpoints with no skips; it used 0.16 Colab units. If a comparison is not bitwise equal, preserve the artifacts and identify the first differing tensor before proposing a tolerance. A tolerance requires a measured numerical cause and written justification before changing the acceptance criterion.
+An independent rerun used commit `bb1e369` and an L4 GPU. It matched masked noise, generated pixels, and repeated outputs bitwise for all three pinned checkpoints with no skips; it used 0.16 compute units. If a comparison is not bitwise equal, preserve the artifacts and identify the first differing tensor before proposing a tolerance. A tolerance requires a measured numerical cause and written justification before changing the comparison criterion.

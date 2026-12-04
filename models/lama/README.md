@@ -53,7 +53,7 @@ The pipeline fills masked RGB regions, preserves unmasked pixels, pads inputs to
 
 ### Model Sources
 
-- **Repository:** [LaMa source repository](https://github.com/advimman/lama/tree/786f5936b27fb3dacd2b1ad799e4de968ea697e7), pinned to revision `786f5936b27fb3dacd2b1ad799e4de968ea697e7`.
+- **Repository:** [LaMa source repository at the pinned revision](https://github.com/advimman/lama/tree/786f5936b27fb3dacd2b1ad799e4de968ea697e7).
 - **Paper:** [LaMa: Resolution-robust Large Mask Inpainting with Fourier Convolutions](https://arxiv.org/abs/2109.07161).
 - **Released weights:** [`smartywu/big-lama`](https://huggingface.co/smartywu/big-lama), a mirror of the upstream `big-lama` weights.
 
@@ -161,7 +161,7 @@ Follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-genera
 
 ## Environmental Impact
 
-Conversion and parity were run in one Colab CPU runtime.
+Conversion and parity were run on CPU without an accelerator.
 
 ## Citation
 

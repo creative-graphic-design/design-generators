@@ -20,13 +20,6 @@ Expected artifacts:
 .cache/smarttext/original/manifest.json
 ```
 
-Verified downloaded assets:
-
-```text
-SMT.pth: Google Drive id 1zKVA9IGkPtmRkm-2_m7qriaEwVXBuaGX, size 7706283 bytes, sha256 6449d9ba931ea5f6c4688c566ca9542626a5c9e453f732f3ef12345e61f3a85c.
-gdi-basnet.pth: Google Drive id 1dN_lqywxefd_R4Q93lZck0kEkfKo-wkj, size 348512823 bytes, sha256 765035edb07d31207e12be8a692c04dbbff98703ebd33ee5dcc7b75219fe0140.
-```
-
 ## Generate Vendor References
 
 The original RoI/RoD CUDA extensions do not build against the current PyTorch extension API. This command keeps `vendor/` read-only and imports the vendor Python code with the package's PyTorch RoI/RoD shim. The shim is a source-level port of the vendor formulas: RoIAlign uses the scaled box lattice and bilinear interpolation, RoDAlign uses the whole-feature lattice and masks the inside of the scaled box, and both average variants apply the same 2x2 stride-1 pooling.

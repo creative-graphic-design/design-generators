@@ -51,7 +51,7 @@ SAWNA converts normalized `(x1, y1, x2, y2)` boxes to a binary latent-space mask
 
 - **Paper:** [SAWNA: Space-Aware Text to Image Generation](https://doi.org/10.1145/3721250.3743023), SIGGRAPH Posters 2025.
 - **Presentation record:** [SIGGRAPH 2025 schedule](https://s2025schedule.siggraph.org/index.html?post_type=page&p=14&id=pos_281&sess=sess439.html).
-- **Behavioral reference:** [EQUES Space source](https://huggingface.co/spaces/EQUES/Space-Aware_Text-to-Image_Generation/tree/e0a8f843a0b4e62c0650b03d5f335271ecb36d0b), pinned at `e0a8f843a0b4e62c0650b03d5f335271ecb36d0b`.
+- **Behavioral reference:** [EQUES Space source at the pinned revision](https://huggingface.co/spaces/EQUES/Space-Aware_Text-to-Image_Generation/tree/e0a8f843a0b4e62c0650b03d5f335271ecb36d0b).
 - **Shared channel shift:** [TKG-DM](https://github.com/creative-graphic-design/design-generators/tree/main/models/tkg-dm) is a runtime dependency.
 - **Package source:** [design-generators](https://github.com/creative-graphic-design/design-generators/tree/main/models/sawna).
 
@@ -210,7 +210,7 @@ The evaluation uses the pinned public Space implementation and the three checkpo
 | Package repeatability         |                   3 | Bitwise equality for repeated calls with the same generator                | 3/3 exact matches        |
 | Standard `diffusers` behavior | 2 pipeline families | Empty boxes preserve the normal initial-noise path                         | Covered by package tests |
 
-An independent acceptance rerun on an L4 GPU compared the pinned Space reference with all three package pipelines. Masked initial noise, generated image pixels, and repeated package outputs matched bitwise in all three cases, with no skips; the run used 0.16 Colab units. See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/sawna/REPRODUCING.md) for the implementation and independent run records.
+An independent rerun on an L4 GPU compared the pinned Space reference with all three package pipelines. Masked initial noise, generated image pixels, and repeated package outputs matched bitwise in all three cases, with no skips; the run used 0.16 compute units. See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/sawna/REPRODUCING.md) for implementation and run records.
 
 ## Reproducibility
 

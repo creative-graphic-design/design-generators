@@ -60,7 +60,7 @@ PixelVAE receives four-channel RGBA values at their original 256 × 256 size. A 
 
 ### Model Sources
 
-- **Repository:** [CanvasVAE source](https://github.com/CyberAgentAILab/canvas-vae), pinned at `bc1e2072ba3a253f1b099e8b0c604f6051e787da` for conversion and parity.
+- **Repository:** [CanvasVAE source at the pinned revision](https://github.com/CyberAgentAILab/canvas-vae/tree/bc1e2072ba3a253f1b099e8b0c604f6051e787da) for conversion and parity.
 - **Paper:** [CanvasVAE, ICCV 2021](https://openaccess.thecvf.com/content/ICCV2021/html/Yamaguchi_CanvasVAE_Learning_To_Generate_Vector_Graphic_Documents_ICCV_2021_paper.html).
 - **Released weights:** none; the conversion script can convert an original TensorFlow checkpoint or a deterministic untrained initialization.
 
@@ -144,16 +144,16 @@ Captured output will be added after running the example against the converted CP
 | ------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
 | Crello  | [`cyberagent/crello`](https://huggingface.co/datasets/cyberagent/crello) | The public v1 source archive is available for original-code parity; keep the archive and derived data local. |
 
-Original-code parity uses [crello-dataset-v1.zip](https://storage.googleapis.com/ailab-public/canvas-vae/crello-dataset-v1.zip), 2,989,732,284 bytes; its SHA-256 is recorded in the [Crello launch manifest template](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/configs/training/s5_crello_launch_manifest.template.json). Keep the archive and derived embeddings private.
+Original-code parity uses [crello-dataset-v1.zip](https://storage.googleapis.com/ailab-public/canvas-vae/crello-dataset-v1.zip); its SHA-256 is recorded in the [Crello launch manifest template](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/configs/training/s5_crello_launch_manifest.template.json). Keep the archive and derived embeddings private.
 
 ### Training Procedure
 
 This package includes a Lightning training module and a `traingen` configuration. The original and package Crello v1 training runs each completed 250 epochs. The package's recorded `193.7491` validation value was sampled-posterior; the original's `184.70` used deterministic posterior means. These values are not comparable. The epoch-249 best checkpoint used sampled-posterior validation, unlike the original's deterministic-mean selection. The exported encoder depends on that choice. The encoder was re-exported on CPU; its SHA-256 is listed in the artifact summary table. The existing cache came from the epoch-250 `last.ckpt` encoder, not the best encoder. No cache was regenerated from the best encoder. CanvasVAE uses a separate untrained-original cache. See [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/TRAINING.md) for the PixelVAE training status.
 
-| File                                       | SHA-256                                                              |
-| ------------------------------------------ | -------------------------------------------------------------------- |
-| Epoch-250 `last.ckpt` encoder file         | `dd8ed8e8a85bae96eeba8a2cbf5cfdad7b5e23a5456f856039db63ef279a53f2` |
-| Epoch-249 exported `model.safetensors`     | `b7925fe15d057925d2b3c28cebe920aa7bb5b88d9988d29e450610b7ba5c9c22` |
+| File                                   | SHA-256                                                            |
+| -------------------------------------- | ------------------------------------------------------------------ |
+| Epoch-250 `last.ckpt` encoder file     | `dd8ed8e8a85bae96eeba8a2cbf5cfdad7b5e23a5456f856039db63ef279a53f2` |
+| Epoch-249 exported `model.safetensors` | `b7925fe15d057925d2b3c28cebe920aa7bb5b88d9988d29e450610b7ba5c9c22` |
 
 #### Preprocessing
 

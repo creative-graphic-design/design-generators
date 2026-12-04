@@ -126,11 +126,11 @@ This package converts released weights and runs inference. Training is outside i
 
 ### Parity Results
 
-| Comparison                                            |                          Cases | Criterion                                                                                     | Result                                                                                            |
-| ----------------------------------------------------- | -----------------------------: | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Model only on identical normalized tensors            | 48 (3 images × 16 checkpoints) | Sigmoid-mask maximum absolute error ≤ `1e-4`; thresholded pixel agreement ≥ `99.99%` at `0.5` | CPU High-RAM Colab: 48/48 passed; maximum error `5.29289246e-05`; minimum agreement `99.9999702%` |
-| Reference and package preprocessing                   | 48 (3 images × 16 checkpoints) | Exact normalized input-tensor equality                                                        | CPU High-RAM Colab: 48/48 passed; maximum error `0`; exact agreement `100%`                       |
-| End-to-end through source-resolution mask restoration | 48 (3 images × 16 checkpoints) | Sigmoid-mask maximum absolute error ≤ `1e-4`; thresholded pixel agreement ≥ `99.99%` at `0.5` | CPU High-RAM Colab: 48/48 passed; maximum error `4.54485416e-05`; minimum agreement `99.9999046%` |
+| Comparison                                            |                          Cases | Criterion                                                                                     | Result                                                                             |
+| ----------------------------------------------------- | -----------------------------: | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Model only on identical normalized tensors            | 48 (3 images × 16 checkpoints) | Sigmoid-mask maximum absolute error ≤ `1e-4`; thresholded pixel agreement ≥ `99.99%` at `0.5` | CPU: 48/48 passed; maximum error `5.29289246e-05`; minimum agreement `99.9999702%` |
+| Reference and package preprocessing                   | 48 (3 images × 16 checkpoints) | Exact normalized input-tensor equality                                                        | CPU: 48/48 passed; maximum error `0`; exact agreement `100%`                       |
+| End-to-end through source-resolution mask restoration | 48 (3 images × 16 checkpoints) | Sigmoid-mask maximum absolute error ≤ `1e-4`; thresholded pixel agreement ≥ `99.99%` at `0.5` | CPU: 48/48 passed; maximum error `4.54485416e-05`; minimum agreement `99.9999046%` |
 
 vendor parity is not verified until these CPU results receive independent verification. The measurements do not cover the reference inference script's CUDA bf16 autocast path.
 

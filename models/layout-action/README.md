@@ -140,7 +140,7 @@ Training follows the original GPT-style causal language-model objective over pad
 | Category forced labels       |     2 | Exact forced label-token positions for RICO13 and PubLayNet                                                            | Pass   |
 | Decoded layouts              |     6 | Exact `bbox`, `labels`, and `mask` after token parity                                                                  | Pass   |
 
-The reference artifacts were generated from the released Google Drive checkpoints with synthetic fixed action-token prompts because the public Resources folder includes LayoutGAN++ processed data but not LayoutAction `preprocess_data` files. The converted checkpoints matched the original GPT and sampler bit-exactly for `random_generate`, `category_generate`, and `completion_generate`. Checkpoint SHA-256 values are listed below. InfoPPT was not present in the downloaded folder and remains pending original-author assets.
+Reference artifacts use the released Google Drive checkpoints. The public Resources folder contains LayoutGAN++ processed data but no LayoutAction `preprocess_data` files, so prompts used fixed synthetic action tokens. Converted checkpoints matched the original GPT and sampler bit for bit for `random_generate`, `category_generate`, and `completion_generate`. Checkpoint SHA-256 values are listed below. InfoPPT assets are unavailable in the release, so that checkpoint remains pending.
 
 | File                 | SHA-256                                                            |
 | -------------------- | ------------------------------------------------------------------ |

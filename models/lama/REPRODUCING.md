@@ -20,11 +20,11 @@ git submodule update --init vendor/lama
 uv sync --package lama --extra vendor
 ```
 
-Run both reference generation and package comparison in one Colab runtime. For CUDA, set `CUDA_VISIBLE_DEVICES=0`; for CPU, pass `--device cpu` to reference generation.
+Run reference generation and package comparison on one machine. For CUDA, set `CUDA_VISIBLE_DEVICES=0`; for CPU, pass `--device cpu` to reference generation.
 
 ## 2. Download the released checkpoint and test images
 
-The upstream README links to the public `big-lama.zip` mirror and the LaMa test-image folder. Download and extract both on the selected Colab runtime:
+The upstream README links to the public `big-lama.zip` mirror and the LaMa test-image folder. Download and extract both before running the checks:
 
 ```bash
 mkdir -p .cache/lama/source .cache/lama/inputs
@@ -38,7 +38,7 @@ unzip -q .cache/lama/inputs/LaMa_test_images.zip -d .cache/lama/inputs
 export MODEL_DIR="$PWD/.cache/lama/source/big-lama"
 ```
 
-The checkpoint mirror is `smartywu/big-lama`, pinned for conversion metadata to revision `05cb2be7f8dbe6ca7c6e78f4fc827a4b2baaa4a9`. Record the extracted `config.yaml` and `models/best.ckpt` SHA-256 values with the parity artifacts. The upstream test images are supplied separately from the checkpoint.
+The checkpoint mirror is `smartywu/big-lama`, pinned for conversion metadata to the [recorded revision](https://huggingface.co/smartywu/big-lama/commit/05cb2be7f8dbe6ca7c6e78f4fc827a4b2baaa4a9). Record the extracted `config.yaml` and `models/best.ckpt` SHA-256 values with parity artifacts. The upstream test images are supplied separately.
 
 ## 3. Generate original-code references
 

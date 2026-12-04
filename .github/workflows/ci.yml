@@ -77,6 +77,12 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: python scripts/check_changed_urls.py --base "$BASE_SHA" --head "$HEAD_SHA"
 
+      - name: Check changed prose sentence lengths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: python scripts/check_reader_facing_references.py --changed-sentence-length --base "$BASE_SHA" --head "$HEAD_SHA"
+
   changes:
     name: Changes
     runs-on: ubuntu-latest

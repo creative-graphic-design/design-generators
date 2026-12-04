@@ -174,7 +174,7 @@ See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generator
 
 ## Examples
 
-Both images use the displayed prompt with the negative prompt in the usage example, 50 DDIM steps, guidance scale `7.5`, seed `1234`, and fp16 inference. The SD 1.5 output is 512×512 with `target_shift=0.07`; the SDXL output is 1024×1024 with `target_shift=0.11`. The base model revisions and tested Colab GPU/runtime are recorded in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/tkg-dm/REPRODUCING.md).
+Both images use the displayed prompt with the negative prompt in the usage example, 50 DDIM steps, guidance scale `7.5`, seed `1234`, and fp16 inference. The SD 1.5 output is 512×512 with `target_shift=0.07`; the SDXL output is 1024×1024 with `target_shift=0.11`. The base model revisions and tested GPU/runtime are recorded in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/tkg-dm/REPRODUCING.md).
 
 ### Stable Diffusion 1.5
 
