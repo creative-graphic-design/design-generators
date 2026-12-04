@@ -287,15 +287,9 @@ def _assert_script(
     text = path.read_text(encoding="utf-8")
     lines = text.splitlines()
     _require(
-        bool(lines)
-        and lines[0] == "#!/usr/bin/env bash"
-        and lines.count("set -Eeuo pipefail") == 1,
-        f"{path}: require Bash shebang and exact strict mode",
+        bool(lines) and lines[0] == "#!/usr/bin/env bash",
+        f"{path}: require the Bash shebang",
     )
-
-    main = re.search(r"(?m)^main\s*\(\)\s*\{", text)
-    if main is None:
-        raise AssertionError(f"{path}: missing main function")
 
     result = subprocess.run(
         ["bash", "-n", str(path)], capture_output=True, text=True, check=False

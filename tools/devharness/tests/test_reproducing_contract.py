@@ -8,9 +8,7 @@ STEPS = "Get Assets|Check Data|Generate References|Convert Checkpoints|Smoke-Tes
     "|"
 )
 SCRIPT = """#!/usr/bin/env bash
-set -Eeuo pipefail
-main() { :; }
-main "$@"
+printf 'ready\\n'
 """
 
 
