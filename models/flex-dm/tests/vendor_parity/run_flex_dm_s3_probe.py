@@ -52,6 +52,7 @@ SCALAR_LOSS_LIMIT: Final[float] = 1e-6
 S2_DIRECT_LIMIT: Final[float] = 3.5e-4
 S2_FLOAT64_LIMIT: Final[float] = 4.1e-3
 S2_ZERO_GRADIENT_LIMIT: Final[float] = 1e-6
+_TF_OP_DETERMINISM_ENABLED: bool = False
 
 
 def _paths(dataset: DatasetName) -> dict[str, Path]:
@@ -129,6 +130,33 @@ def _configure_tf32(tf) -> None:
         raise RuntimeError("TensorFlow TF32 is enabled")
     if torch.backends.cuda.matmul.allow_tf32 or torch.backends.cudnn.allow_tf32:
         raise RuntimeError("PyTorch TF32 is enabled")
+
+
+# TensorFlow 2.15 has no public getter, so retain the successful API call state.
+def _assert_probe_determinism() -> None:
+    if not _TF_OP_DETERMINISM_ENABLED or os.environ.get("TF_DETERMINISTIC_OPS") != "1":
+        raise RuntimeError("TensorFlow op determinism is not enabled for the S3 probe")
+    if not torch.are_deterministic_algorithms_enabled():
+        raise RuntimeError("PyTorch deterministic algorithms are not enabled")
+    if os.environ.get("CUBLAS_WORKSPACE_CONFIG") not in {":4096:8", ":16:8"}:
+        raise RuntimeError(
+            "CUBLAS_WORKSPACE_CONFIG must be :4096:8 or :16:8 for the S3 probe"
+        )
+
+
+def _enable_probe_determinism(tf, seed: int) -> None:
+    global _TF_OP_DETERMINISM_ENABLED
+
+    if os.environ.get("TF_DETERMINISTIC_OPS") != "1":
+        raise RuntimeError("run mode requires TF_DETERMINISTIC_OPS=1")
+    if os.environ.get("CUBLAS_WORKSPACE_CONFIG") not in {":4096:8", ":16:8"}:
+        raise RuntimeError("run mode requires CUBLAS_WORKSPACE_CONFIG=:4096:8 or :16:8")
+
+    tf.random.set_global_generator(tf.random.Generator.from_seed(seed))
+    tf.config.experimental.enable_op_determinism()
+    torch.use_deterministic_algorithms(True)
+    _TF_OP_DETERMINISM_ENABLED = True
+    _assert_probe_determinism()
 
 
 def _assert_gpu_environment(tf) -> torch.device:
@@ -370,7 +398,7 @@ def _capture_original(
                     "operation": name,
                     "shape": list(array.shape),
                     "dtype": str(array.dtype),
-                    "sha256": hashlib.sha256(array.tobytes()).hexdigest(),
+                    "sha256": _array_sha256(array),
                 }
             )
             return value
@@ -580,7 +608,9 @@ def _package_update(
     )
 
     try:
-        _configure_tf32(_tensorflow())
+        tf = _tensorflow()
+        _assert_probe_determinism()
+        _configure_tf32(tf)
         optimizer.zero_grad(set_to_none=True)
         loss = module.training_step(dict(batch), update)
         loss.backward()
@@ -729,6 +759,7 @@ def _reference_step(
         metric.reset_state()
     dropout_masks.clear()
     current["random_draws"] = []
+    _assert_probe_determinism()
     _configure_tf32(tf)
     metrics = model.train_step(batch)
     if "loss" not in metrics:
@@ -755,17 +786,15 @@ def _reference_step(
         ),
         "learning_rate": float(model.optimizer.learning_rate.numpy()),
         "random_trace": {
-            "tasks_sha256": hashlib.sha256(
-                np.asarray(current["tasks"]).tobytes()
-            ).hexdigest(),
+            "tasks_sha256": _array_sha256(np.asarray(current["tasks"])),
             "prepared_sha256": hashlib.sha256(
-                b"".join(
-                    np.ascontiguousarray(value).tobytes()
+                "".join(
+                    _array_sha256(value)
                     for group in cast(
                         Mapping[str, Mapping[str, np.ndarray]], current["prepared"]
                     ).values()
                     for _, value in sorted(group.items())
-                )
+                ).encode("ascii")
             ).hexdigest(),
             "dropout_masks": len(dropout_masks),
             "draw_trace": current["random_draws"],
@@ -1159,6 +1188,44 @@ def _state_hash(values: Mapping[str, torch.Tensor]) -> str:
     ).hexdigest()
 
 
+def _array_sha256(value: np.ndarray) -> str:
+    array = np.asarray(value)
+    if array.dtype.kind == "O":
+
+        def stable_value(item: object) -> object:
+            if isinstance(item, np.generic):
+                return stable_value(item.item())
+            if isinstance(item, bytes):
+                return {"bytes": item.hex()}
+            if isinstance(item, str):
+                return {"string": item}
+            if item is None or isinstance(item, (bool, int)):
+                return {type(item).__name__: item}
+            if isinstance(item, float):
+                return {"float": item.hex()}
+            raise TypeError(
+                f"unsupported object-dtype digest value: {type(item).__name__}"
+            )
+
+        payload = json.dumps(
+            [stable_value(item) for item in array.flat],
+            ensure_ascii=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode("utf-8")
+    else:
+        payload = np.ascontiguousarray(array).tobytes()
+
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _source_commit() -> str:
+    source_root = Path(__file__).resolve().parents[4]
+    return subprocess.check_output(
+        ["git", "-C", str(source_root), "rev-parse", "HEAD"], text=True
+    ).strip()
+
+
 def _s2_arbitration(
     update: int,
     module: FlexDmTrainingModule,
@@ -1414,8 +1481,7 @@ def _run_natural(
                     "package_random_trace": {
                         "dropout_masks": len(package_dropout_masks),
                         "dropout_mask_sha256": [
-                            hashlib.sha256(mask.tobytes()).hexdigest()
-                            for mask in package_dropout_masks
+                            _array_sha256(mask) for mask in package_dropout_masks
                         ],
                     },
                     "reference_gradient_sha256": {
@@ -1888,15 +1954,26 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--allow-short-run",
+        action="store_true",
+        help="run at most 20 updates for a non-gate diagnostic",
+    )
     args = parser.parse_args()
     if args.mode == "preflight":
-        if args.dry_run or args.output_dir is not None:
-            parser.error("preflight does not accept --dry-run or --output-dir")
+        if args.dry_run or args.output_dir is not None or args.allow_short_run:
+            parser.error(
+                "preflight does not accept --dry-run, --output-dir, or --allow-short-run"
+            )
         _preflight(args.dataset)
         return
     if args.output_dir is None:
         parser.error("run mode requires --output-dir")
-    if args.steps < 300:
+    if args.allow_short_run and not 1 <= args.steps <= 20:
+        parser.error("--allow-short-run requires --steps between 1 and 20")
+    if args.allow_short_run and args.phase != "all":
+        parser.error("--allow-short-run requires --phase all")
+    if args.steps < 300 and not args.allow_short_run:
         parser.error("S3 evidence phases require at least 300 updates")
     output = _run_output_path(parser, args.output_dir)
     if os.environ.get("PARITY_REQUIRE") != "1":
@@ -1920,6 +1997,7 @@ def main() -> None:
     _validate_inputs(args.dataset)
     output.mkdir(parents=True)
     tf = _tensorflow()
+    _enable_probe_determinism(tf, args.seed)
     device = _assert_gpu_environment(tf)
     _seed(args.seed, tf)
     if args.phase == "synchronized":
@@ -1929,14 +2007,17 @@ def main() -> None:
         result = {
             "dataset": args.dataset,
             "phase_selector": args.phase,
-            "source_commit": subprocess.check_output(
-                ["git", "rev-parse", "HEAD"], text=True
-            ).strip(),
+            "source_commit": _source_commit(),
             "vendor_commit": subprocess.check_output(
                 ["git", "-C", "vendor/flex-dm", "rev-parse", "HEAD"], text=True
             ).strip(),
             "seed": args.seed,
             "tf32": "disabled in TensorFlow and PyTorch",
+            "determinism": {
+                "tensorflow_op_determinism": True,
+                "torch_deterministic_algorithms": True,
+                "cublas_workspace_config": os.environ["CUBLAS_WORKSPACE_CONFIG"],
+            },
             "tensorflow_gpu_memory_growth": "enabled",
             "synchronized": synchronized,
             "gate_eligible": False,
@@ -1953,15 +2034,18 @@ def main() -> None:
     synchronized_passed = bool(lockstep["synchronized_within_s0_s2"])
     result = {
         "dataset": args.dataset,
-        "source_commit": subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], text=True
-        ).strip(),
+        "source_commit": _source_commit(),
         "vendor_commit": subprocess.check_output(
             ["git", "-C", "vendor/flex-dm", "rev-parse", "HEAD"], text=True
         ).strip(),
         "seed": args.seed,
         "phase_selector": args.phase,
         "tf32": "disabled in TensorFlow and PyTorch",
+        "determinism": {
+            "tensorflow_op_determinism": True,
+            "torch_deterministic_algorithms": True,
+            "cublas_workspace_config": os.environ["CUBLAS_WORKSPACE_CONFIG"],
+        },
         "tensorflow_gpu_memory_growth": "enabled",
         "natural": natural,
         "lockstep": lockstep,
@@ -1972,7 +2056,8 @@ def main() -> None:
             synchronized_passed,
             lockstep_attributable,
         ),
-        "gate_eligible": True,
+        "gate_eligible": not args.allow_short_run,
+        "short_run": args.allow_short_run,
     }
     (output / "summary.json").write_text(
         json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8"

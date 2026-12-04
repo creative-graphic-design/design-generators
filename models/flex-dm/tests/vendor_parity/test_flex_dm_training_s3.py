@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 import math
 import os
+import subprocess
 import sys
 from dataclasses import dataclass
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import numpy as np
 import pytest
@@ -30,6 +31,88 @@ def test_s3_relative_loss_difference_uses_reference_scale_and_float32_epsilon() 
 
     assert _loss_difference(2.0, 2.5) == 0.25
     assert _loss_difference(0.0, epsilon) == 1.0
+
+
+def test_s3_determinism_setup_enables_both_frameworks_and_checks_environment(
+    monkeypatch,
+) -> None:
+    pytest.importorskip("traingen_parity")
+    from . import run_flex_dm_s3_probe as s3_probe
+
+    enabled = []
+    generator = object()
+    tf = SimpleNamespace(
+        config=SimpleNamespace(
+            experimental=SimpleNamespace(
+                enable_op_determinism=lambda: enabled.append("tensorflow")
+            )
+        ),
+        random=SimpleNamespace(
+            Generator=SimpleNamespace(
+                from_seed=lambda seed: enabled.append(("generator", seed)) or generator
+            ),
+            set_global_generator=lambda value: enabled.append(("set_generator", value)),
+        ),
+    )
+    previous_torch_setting = torch.are_deterministic_algorithms_enabled()
+    previous_tf_setting = s3_probe._TF_OP_DETERMINISM_ENABLED
+
+    try:
+        monkeypatch.setenv("TF_DETERMINISTIC_OPS", "1")
+        monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+        s3_probe._enable_probe_determinism(tf, seed=17)
+
+        assert enabled[0] == ("generator", 17)
+        assert enabled[1] == ("set_generator", generator)
+        assert enabled[2] == "tensorflow"
+        assert torch.are_deterministic_algorithms_enabled()
+        s3_probe._assert_probe_determinism()
+
+        monkeypatch.delenv("CUBLAS_WORKSPACE_CONFIG")
+        with pytest.raises(RuntimeError, match="CUBLAS_WORKSPACE_CONFIG"):
+            s3_probe._assert_probe_determinism()
+    finally:
+        torch.use_deterministic_algorithms(previous_torch_setting)
+        s3_probe._TF_OP_DETERMINISM_ENABLED = previous_tf_setting
+
+
+def test_s3_object_array_digest_hashes_values_not_object_pointers() -> None:
+    pytest.importorskip("traingen_parity")
+    from .run_flex_dm_s3_probe import _array_sha256
+
+    first = np.array(["".join(("record", "-a")), "record-b"], dtype=object)
+    second = np.array(["".join(("record", "-a")), "record-b"], dtype=object)
+    changed = np.array(["record-a", "record-c"], dtype=object)
+
+    assert _array_sha256(first) == _array_sha256(second)
+    assert _array_sha256(first) != _array_sha256(changed)
+
+
+def test_s3_source_commit_comes_from_probe_source_tree(monkeypatch, tmp_path) -> None:
+    pytest.importorskip("traingen_parity")
+    from . import run_flex_dm_s3_probe as s3_probe
+
+    source_root = tmp_path / "source"
+    probe_file = (
+        source_root / "models" / "flex-dm" / "tests" / "vendor_parity" / "probe.py"
+    )
+    probe_file.parent.mkdir(parents=True)
+    probe_file.write_text("", encoding="utf-8")
+    for command in (
+        ["git", "init", "-q", str(source_root)],
+        ["git", "-C", str(source_root), "config", "user.name", "test"],
+        ["git", "-C", str(source_root), "config", "user.email", "test@example.com"],
+        ["git", "-C", str(source_root), "add", "."],
+        ["git", "-C", str(source_root), "commit", "-qm", "source tree"],
+    ):
+        subprocess.run(command, check=True)
+    expected = subprocess.check_output(
+        ["git", "-C", str(source_root), "rev-parse", "HEAD"], text=True
+    ).strip()
+    monkeypatch.setattr(s3_probe, "__file__", str(probe_file))
+    monkeypatch.chdir(tmp_path)
+
+    assert s3_probe._source_commit() == expected
 
 
 @pytest.mark.parametrize(
@@ -181,6 +264,7 @@ def test_s3_failed_gate_verdict_exits_nonzero_after_writing_summary(
     output = tmp_path / "failed-run"
     monkeypatch.setenv("PARITY_REQUIRE", "1")
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0")
+    monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     monkeypatch.setattr(
         sys,
         "argv",
@@ -196,6 +280,7 @@ def test_s3_failed_gate_verdict_exits_nonzero_after_writing_summary(
     )
     monkeypatch.setattr(s3_probe, "_validate_inputs", lambda dataset: None)
     monkeypatch.setattr(s3_probe, "_tensorflow", lambda: None)
+    monkeypatch.setattr(s3_probe, "_enable_probe_determinism", lambda tf, seed: None)
     monkeypatch.setattr(
         s3_probe, "_assert_gpu_environment", lambda tf: torch.device("cpu")
     )
@@ -230,10 +315,66 @@ def test_s3_failed_gate_verdict_exits_nonzero_after_writing_summary(
     assert capsys.readouterr().out == json.dumps(summary, sort_keys=True) + "\n"
 
 
+def test_s3_short_run_is_recorded_as_not_gate_eligible(monkeypatch, tmp_path) -> None:
+    pytest.importorskip("traingen_parity")
+    from . import run_flex_dm_s3_probe as s3_probe
+
+    output = tmp_path / "short-run"
+    monkeypatch.setenv("PARITY_REQUIRE", "1")
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0")
+    monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_flex_dm_s3_probe.py",
+            "--mode",
+            "run",
+            "--dataset",
+            "rico",
+            "--steps",
+            "1",
+            "--allow-short-run",
+            "--output-dir",
+            str(output),
+        ],
+    )
+    monkeypatch.setattr(s3_probe, "_validate_inputs", lambda dataset: None)
+    monkeypatch.setattr(s3_probe, "_tensorflow", lambda: None)
+    monkeypatch.setattr(s3_probe, "_enable_probe_determinism", lambda tf, seed: None)
+    monkeypatch.setattr(
+        s3_probe, "_assert_gpu_environment", lambda tf: torch.device("cpu")
+    )
+    monkeypatch.setattr(s3_probe, "_seed", lambda seed, tf: None)
+    monkeypatch.setattr(
+        s3_probe, "_run_natural", lambda *args: {"s3_pass_each_repeat": [False]}
+    )
+    monkeypatch.setattr(
+        s3_probe,
+        "_run_lockstep",
+        lambda *args: {
+            "noise_floor_attributable": True,
+            "synchronized_within_s0_s2": False,
+        },
+    )
+    monkeypatch.setattr(
+        s3_probe.subprocess,
+        "check_output",
+        lambda *args, **kwargs: "0123456789abcdef\n",
+    )
+
+    s3_probe.main()
+
+    summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+    assert summary["short_run"] is True
+    assert summary["gate_eligible"] is False
+    assert summary["passed"] is False
+
+
 @pytest.mark.vendor_parity
 @pytest.mark.parametrize("dataset", ("crello", "rico"))
 def test_s3_cpu_runner_smoke_completes_both_phases(
-    dataset: str, tmp_path, monkeypatch
+    dataset: str, tmp_path, monkeypatch, request
 ) -> None:
     tf = pytest.importorskip("tensorflow")
     pytest.importorskip("traingen_parity")
@@ -249,6 +390,29 @@ def test_s3_cpu_runner_smoke_completes_both_phases(
         pytest.skip("CPU smoke requires hidden GPUs")
     assert not torch.cuda.is_available()
     assert not tf.config.list_physical_devices("GPU")
+    previous_torch_setting = torch.are_deterministic_algorithms_enabled()
+    previous_tf_setting = s3_probe._TF_OP_DETERMINISM_ENABLED
+    previous_tf_generator = tf.random.get_global_generator()
+    request.addfinalizer(
+        lambda: torch.use_deterministic_algorithms(previous_torch_setting)
+    )
+    request.addfinalizer(
+        lambda: setattr(s3_probe, "_TF_OP_DETERMINISM_ENABLED", previous_tf_setting)
+    )
+    request.addfinalizer(lambda: tf.random.set_global_generator(previous_tf_generator))
+    monkeypatch.setenv("TF_DETERMINISTIC_OPS", "1")
+    monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    monkeypatch.setenv("NVIDIA_TF32_OVERRIDE", "0")
+    monkeypatch.setattr(tf.config.experimental, "enable_op_determinism", lambda: None)
+    s3_probe._enable_probe_determinism(tf, seed=0)
+    checked_entrypoints = []
+    assert_determinism = s3_probe._assert_probe_determinism
+
+    def trace_determinism_check():
+        checked_entrypoints.append(sys._getframe(1).f_code.co_name)
+        assert_determinism()
+
+    monkeypatch.setattr(s3_probe, "_assert_probe_determinism", trace_determinism_check)
     _configure_tf32(tf)
 
     phase = "natural"
@@ -307,6 +471,7 @@ def test_s3_cpu_runner_smoke_completes_both_phases(
 
     assert natural["updates_per_repeat"] == 2
     assert lockstep["updates_per_phase"] == 2
+    assert {"_reference_step", "_package_update"} <= set(checked_entrypoints)
     assert all((output / record).is_file() for record in natural["records"])
     assert all((output / record).is_file() for record in lockstep["records"])
     synchronized_rows = [
