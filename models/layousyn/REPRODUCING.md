@@ -1,56 +1,72 @@
 # Reproducing LayouSyn Parity
 
-This guide reproduces the original-implementation agreement checks for the LayouSyn package.
+This guide reproduces agreement between the original Lay-Your-Scene implementation and converted LayouSyn weights. It uses one GRIT checkpoint and a fixed caption and concept pair.
 
-Workflow order: download assets, generate references, run parity checks, convert checkpoints or save prompt configuration, then smoke-test local loading.
+Workflow order: get assets, check data, generate references, convert checkpoints, smoke-test loading, then run parity checks.
 
-Reproduce original-implementation agreement by generating CUDA fixed-seed vendor
-references with real T5 and SentenceTransformer embeddings, converting the same
-checkpoint, and running the marked parity tests against those external assets.
+## Prerequisites
 
-Run the commands from the repository root. Initialize the vendor implementation
-with `git submodule update --init vendor/lay-your-scene`. The commands use
-`CUDA_VISIBLE_DEVICES=<gpu-index>`; replace `<gpu-index>` with one CUDA device
-visible on your machine.
+Run commands from the repository root. Set `CUDA_VISIBLE_DEVICES` to one selected device before the GPU steps. Generate References, Smoke-Test Loading, and Run Parity Checks require a Colab runtime with one visible CUDA device. Get Assets requires network access. No dataset download or separate data audit is part of this workflow.
+
+| Step                | Availability and required inputs                                              | Runtime and extras                                                                  | Resources and evidence                                      | Outputs                                                                       |
+| ------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Get Assets          | Runnable                                                                      | `uv`; `layousyn`; network access for the source submodule and Hugging Face snapshot | Colab or host with network access; no GPU                   | Lay-Your-Scene submodule and snapshot path in `.cache/layousyn/snapshot_path` |
+| Check Data          | Not applicable: no independent data preparation or validation command exists. | None                                                                                | No dataset audit or GPU resource                            | None                                                                          |
+| Generate References | Runnable                                                                      | `uv`; `layousyn` with the `vendor` extra; one available CUDA device                 | Colab GPU; loads real T5 and SentenceTransformer embeddings | `.cache/layousyn/reference/inputs.pt` and `reference.pt`                      |
+| Convert Checkpoints | Runnable                                                                      | `uv`; `layousyn`; snapshot from Get Assets                                          | Colab CPU or host CPU; no GPU required                      | `.cache/layousyn/converted`                                                   |
+| Smoke-Test Loading  | Runnable                                                                      | `uv`; `layousyn`; converted checkpoint and reference inputs                         | Colab GPU; uses the recorded reference embeddings           | Printed layout shape and label mapping                                        |
+| Run Parity Checks   | Runnable                                                                      | `uv`; `layousyn`; generated references and converted checkpoint                     | Colab GPU; runs the `vendor_parity` tests                   | Four checks for schedules, logits, a scheduler step, and the full sample      |
+
+## Get Assets
+
+The script initializes `vendor/lay-your-scene`, downloads the original snapshot, and records its returned path for later steps.
 
 ```bash
-git submodule update --init vendor/lay-your-scene
-
-SNAPSHOT="$(uv run --package layousyn models/layousyn/scripts/download_original.py)"
-CKPT="${SNAPSHOT}/grit/model.pt"
-CONFIG="${SNAPSHOT}/grit/config.json"
-
-CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layousyn --extra vendor models/layousyn/scripts/save_reference_outputs.py \
-  --vendor-root vendor/lay-your-scene \
-  --ckpt "${CKPT}" \
-  --ckpt-config "${CONFIG}" \
-  --output-dir .cache/layousyn/reference \
-  --seed 0 \
-  --caption "a person sitting on a bench" \
-  --concept person \
-  --concept bench \
-  --cfg-scale 2.0 \
-  --aspect-ratio 1.0 \
-  --num-sampling-steps 40
-
-uv run --package layousyn models/layousyn/scripts/convert_checkpoint.py \
-  --checkpoint-path "${CKPT}" \
-  --config-path "${CONFIG}" \
-  --output-dir .cache/layousyn/converted \
-  --variant-name grit
-
-CUDA_VISIBLE_DEVICES=<gpu-index> \
-LAYOUSYN_REFERENCE_DIR=.cache/layousyn/reference \
-LAYOUSYN_CONVERTED_DIR=.cache/layousyn/converted \
-uv run --package layousyn pytest models/layousyn/tests -m vendor_parity -q
-
-CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layousyn models/layousyn/scripts/smoke_from_pretrained.py \
-  --path .cache/layousyn/converted \
-  --inputs .cache/layousyn/reference/inputs.pt \
-  --device cuda
+bash models/layousyn/reproduce/get-assets.sh
 ```
 
-The selected-GPU Grit checkpoint parity run passes 4/4 marked checks:
-alpha-scale beta respacing, denoiser logits, first scheduler step, and full
-sample public layout output. The `from_pretrained` smoke prints
-`torch.Size([1, 60, 4]) {0: 'person', 1: 'bench'}`.
+## Check Data
+
+Not applicable: this workflow uses one fixed caption and concept pair and has no independent data preparation or validation step.
+
+## Generate References
+
+Generate original-code references with seed `0`, caption `a person sitting on a bench`, concepts `person` and `bench`, CFG scale `2.0`, aspect ratio `1.0`, and `40` DDIM sampling steps. The script loads real T5 and SentenceTransformer embeddings and writes `.cache/layousyn/reference/`.
+
+```bash
+bash models/layousyn/reproduce/generate-references.sh
+```
+
+## Convert Checkpoints
+
+Convert the `grit/model.pt` checkpoint and `grit/config.json` from the downloaded snapshot into `.cache/layousyn/converted`.
+
+```bash
+bash models/layousyn/reproduce/convert-checkpoints.sh
+```
+
+## Smoke-Test Loading
+
+Load the converted pipeline and run one inference step with embeddings from the generated reference inputs.
+
+```bash
+bash models/layousyn/reproduce/smoke-test-loading.sh
+```
+
+The recorded smoke output is:
+
+```text
+torch.Size([1, 60, 4]) {0: 'person', 1: 'bench'}
+```
+
+## Run Parity Checks
+
+Run the marked tests against the generated references and converted checkpoint. The recorded GPU run passed all four checks.
+
+```bash
+bash models/layousyn/reproduce/run-parity-checks.sh
+```
+
+## Results and Limitations
+
+The recorded run checked alpha-scale and respacing, denoiser logits, the first scheduler step, and the full-sample public layout output. The reference uses the original Lay-Your-Scene implementation and its real text and concept encoders. This guide does not claim a separate dataset audit or a new reproduction run.
