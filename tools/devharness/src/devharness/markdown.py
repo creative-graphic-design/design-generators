@@ -48,12 +48,22 @@ def is_table_delimiter(line: str) -> bool:
     return bool(cells) and all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells)
 
 
+def _iter_markdown_source_lines(text: str) -> Iterable[str]:
+    line_start = 0
+    for ending in re.finditer(r"\r\n|\r|\n", text):
+        yield text[line_start : ending.start()]
+        line_start = ending.end()
+
+    if line_start < len(text):
+        yield text[line_start:]
+
+
 def iter_markdown_lines(text: str) -> Iterable[MarkdownLine]:
     """Yield Markdown lines with fenced blocks recognized by their delimiters."""
     fence_marker: str | None = None
     fence_length = 0
 
-    for line in text.splitlines():
+    for line in _iter_markdown_source_lines(text):
         if fence_marker is None:
             opening = _fence_opener(line)
             if opening is None:

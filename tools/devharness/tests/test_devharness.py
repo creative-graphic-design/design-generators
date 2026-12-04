@@ -255,6 +255,23 @@ def test_fence_info_trims_only_spaces_and_tabs() -> None:
     assert list(markdown.iter_fenced_blocks(text)) == [("\u00a0text\u00a0", ["body"])]
 
 
+def test_unicode_line_separator_does_not_end_a_markdown_line() -> None:
+    text = "```text\nbody\u2028```\n## Hidden\n"
+
+    assert list(markdown.iter_unfenced_lines(text)) == []
+    assert list(markdown.iter_fenced_blocks(text)) == [
+        ("text", ["body\u2028```", "## Hidden"])
+    ]
+
+
+@pytest.mark.parametrize("line_ending", ["\n", "\r", "\r\n"])
+def test_fence_scanner_recognizes_commonmark_line_endings(line_ending: str) -> None:
+    text = f"```text{line_ending}body{line_ending}```{line_ending}outside"
+
+    assert list(markdown.iter_unfenced_lines(text)) == ["outside"]
+    assert list(markdown.iter_fenced_blocks(text)) == [("text", ["body"])]
+
+
 def test_three_space_fence_opener_hides_headings_inside() -> None:
     text = "## Before\n   ```text\n## Hidden\n   ```\n## After\n"
 
