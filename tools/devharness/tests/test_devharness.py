@@ -249,6 +249,12 @@ def test_shorter_fence_closer_does_not_end_code_block() -> None:
     ]
 
 
+def test_fence_info_trims_only_spaces_and_tabs() -> None:
+    text = "```\u00a0text\u00a0\nbody\n```\n"
+
+    assert list(markdown.iter_fenced_blocks(text)) == [("\u00a0text\u00a0", ["body"])]
+
+
 def test_three_space_fence_opener_hides_headings_inside() -> None:
     text = "## Before\n   ```text\n## Hidden\n   ```\n## After\n"
 

@@ -144,7 +144,7 @@ def _fence_opener(line: str) -> tuple[str, int, str] | None:
     if marker == "`" and "`" in info:
         return None
 
-    return marker, length, info.strip()
+    return marker, length, info.strip(" \t")
 
 
 def _is_fence_closer(line: str, marker: str, minimum_length: int) -> bool:
