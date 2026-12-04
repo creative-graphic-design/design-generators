@@ -184,6 +184,7 @@ def test_s2_flex_dm_trainer_step_matches_reference(dataset: str) -> None:
     from traingen.optim import KerasAdam
     from flex_dm.conversion import map_tensor_by_rule
     from flex_dm.data_specs import load_builtin_spec
+    from flex_dm import FlexDmForMaskedDocumentModeling
     from flex_dm.training.datamodule import FlexDmDataModule
     from flex_dm.training.lightning_module import FlexDmTrainingModule
 

@@ -178,15 +178,17 @@ class FlexDmTrainingModule(LightningModule):
 
     def on_fit_start(self) -> None:
         """Disable TF32 before the first training or validation step."""
-        os.environ["NVIDIA_TF32_OVERRIDE"] = "0"
         torch.backends.cuda.matmul.allow_tf32 = False
         torch.backends.cudnn.allow_tf32 = False
         if (
-            os.environ["NVIDIA_TF32_OVERRIDE"] != "0"
+            os.environ.get("NVIDIA_TF32_OVERRIDE") != "0"
             or torch.backends.cuda.matmul.allow_tf32
             or torch.backends.cudnn.allow_tf32
         ):
-            raise RuntimeError("Flex-DM training requires TF32 to be disabled")
+            raise RuntimeError(
+                "Flex-DM training requires TF32 to be disabled; launch with "
+                "NVIDIA_TF32_OVERRIDE=0"
+            )
 
     def prepare_batch(
         self, batch: Mapping[str, Shaped[Tensor, "..."]]
