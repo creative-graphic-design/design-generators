@@ -209,3 +209,96 @@ three
         ("Second", ["two"]),
         ("Third", ["three"]),
     ]
+
+
+def test_unclosed_fence_hides_every_later_heading_and_fence() -> None:
+    text = "## Visible\n````text\n## Hidden\n```\n~~~\n## Still hidden\n"
+
+    assert list(markdown.iter_unfenced_lines(text)) == ["## Visible"]
+    assert [
+        (level, heading)
+        for level, heading, _ in markdown.iter_heading_sections_with_level(text)
+    ] == [(2, "Visible")]
+    assert list(markdown.iter_fenced_blocks(text)) == [
+        ("text", ["## Hidden", "```", "~~~", "## Still hidden"])
+    ]
+
+
+def test_longer_fence_closer_ends_code_block() -> None:
+    text = "```text\ninside\n````\noutside\n"
+
+    assert list(markdown.iter_unfenced_lines(text)) == ["outside"]
+    assert list(markdown.iter_fenced_blocks(text)) == [("text", ["inside"])]
+
+
+def test_backtick_fence_does_not_close_tilde_fence() -> None:
+    text = "~~~text\ninside\n```\nstill inside\n~~~\noutside\n"
+
+    assert list(markdown.iter_unfenced_lines(text)) == ["outside"]
+    assert list(markdown.iter_fenced_blocks(text)) == [
+        ("text", ["inside", "```", "still inside"])
+    ]
+
+
+def test_shorter_fence_closer_does_not_end_code_block() -> None:
+    text = "````text\ninside\n```\nstill inside\n`````\noutside\n"
+
+    assert list(markdown.iter_unfenced_lines(text)) == ["outside"]
+    assert list(markdown.iter_fenced_blocks(text)) == [
+        ("text", ["inside", "```", "still inside"])
+    ]
+
+
+def test_fence_info_trims_only_spaces_and_tabs() -> None:
+    text = "```\u00a0text\u00a0\nbody\n```\n"
+
+    assert list(markdown.iter_fenced_blocks(text)) == [("\u00a0text\u00a0", ["body"])]
+
+
+def test_unicode_line_separator_does_not_end_a_markdown_line() -> None:
+    text = "```text\nbody\u2028```\n## Hidden\n"
+
+    assert list(markdown.iter_unfenced_lines(text)) == []
+    assert list(markdown.iter_fenced_blocks(text)) == [
+        ("text", ["body\u2028```", "## Hidden"])
+    ]
+
+
+@pytest.mark.parametrize("line_ending", ["\n", "\r", "\r\n"])
+def test_fence_scanner_recognizes_commonmark_line_endings(line_ending: str) -> None:
+    text = f"```text{line_ending}body{line_ending}```{line_ending}outside"
+
+    assert list(markdown.iter_unfenced_lines(text)) == ["outside"]
+    assert list(markdown.iter_fenced_blocks(text)) == [("text", ["body"])]
+
+
+def test_three_space_fence_opener_hides_headings_inside() -> None:
+    text = "## Before\n   ```text\n## Hidden\n   ```\n## After\n"
+
+    assert [heading for heading, _ in markdown.iter_heading_sections(text)] == [
+        "Before",
+        "After",
+    ]
+
+
+def test_four_space_fence_opener_leaves_headings_visible() -> None:
+    text = "## Before\n    ```text\n## Visible\n"
+
+    assert [heading for heading, _ in markdown.iter_heading_sections(text)] == [
+        "Before",
+        "Visible",
+    ]
+
+
+def test_three_space_fence_closer_reveals_following_heading() -> None:
+    text = "```text\n## Hidden\n   ```\n## Visible\n"
+
+    assert [heading for heading, _ in markdown.iter_heading_sections(text)] == [
+        "Visible",
+    ]
+
+
+def test_four_space_fence_closer_keeps_following_heading_hidden() -> None:
+    text = "```text\n## Hidden\n    ```\n## Still hidden\n"
+
+    assert list(markdown.iter_heading_sections(text)) == []
