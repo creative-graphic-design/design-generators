@@ -179,7 +179,7 @@ When auditing a pickle or Torch artifact on CPU, set `CUDA_VISIBLE_DEVICES=""` a
 
 Use [docs/templates/TRAINING.template.md](templates/TRAINING.template.md) as the canonical `TRAINING.md` structure. Complete its required sections, result tables, evidence fields, and Comparison Scope for every claimed dataset.
 
-The checker validates typed evidence fields, structural stage gates, S3 checkpoint-smoke argv, path forms, allowed placeholders, and synchronization between YAML records and generated Stage Evidence tables. Its prose check detects configured S5-claim phrases in authored prose outside generated tables; it does not interpret general English or shell syntax.
+The [training evidence checker](../scripts/check_training_stage_evidence.py) validates typed evidence fields, structural stage gates, S3 checkpoint-smoke argv, path forms, allowed placeholders, and synchronization between YAML records and generated Stage Evidence tables. Its prose check detects configured S5-claim phrases in authored prose outside generated tables; it does not interpret general English or shell syntax.
 
 Reviewers assess whether commands can be rerun, listed seeds were applied, result text has the stated meaning, and cited artifacts support the claims. A passing checker result or a grandfathered baseline entry does not establish those facts. Document an unavailable artifact or untracked helper as a replay limitation until its source or generation command is available, and keep historical measurements separate from evidence that authorizes a new run or a broader reproduction claim.
 
