@@ -206,11 +206,13 @@ def _fences(lines: list[str]) -> list[tuple[str, str]]:
 
 
 def _step_table(path: Path, lines: list[str], steps: list[str]) -> dict[str, list[str]]:
-    rows = [
-        split_markdown_row(line)
-        for line in iter_unfenced_lines("\n".join(lines))
+    source_lines = list(iter_unfenced_lines("\n".join(lines)))
+    table_rows = [
+        (index, split_markdown_row(line))
+        for index, line in enumerate(source_lines)
         if line.strip().startswith("|")
     ]
+    rows = [row for _, row in table_rows]
     _require(
         any(tuple(row) == STEP_TABLE_HEADER for row in rows),
         f"{path}: Prerequisites needs the step and resource table",
@@ -219,6 +221,20 @@ def _step_table(path: Path, lines: list[str], steps: list[str]) -> dict[str, lis
     header_index = next(
         index for index, row in enumerate(rows) if tuple(row) == STEP_TABLE_HEADER
     )
+    header_line = table_rows[header_index][0]
+    expected_row_count = len(steps) + 2
+    table_line_numbers = [
+        line_number
+        for line_number, _ in table_rows[
+            header_index : header_index + expected_row_count
+        ]
+    ]
+    _require(
+        table_line_numbers
+        == list(range(header_line, header_line + expected_row_count)),
+        f"{path}: step table rows must be adjacent",
+    )
+
     separator = rows[header_index + 1] if header_index + 1 < len(rows) else []
     _require(
         len(separator) == len(STEP_TABLE_HEADER)

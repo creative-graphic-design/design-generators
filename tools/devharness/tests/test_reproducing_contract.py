@@ -49,7 +49,7 @@ def test_reproducing_contract_accepts_a_linked_script(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "change",
-    "reorder|duplicate|missing|fenced|wrong-package|wrong-name|multiple|missing-script|blocked-script|wrong-kind|malformed-shell|bad-separator|stale-baseline".split(
+    "reorder|duplicate|missing|fenced|wrong-package|wrong-name|multiple|missing-script|blocked-script|wrong-kind|malformed-shell|bad-separator|gap-after-header|gap-between-data-rows|stale-baseline".split(
         "|"
     ),
 )
@@ -88,6 +88,24 @@ def test_reproducing_contract_rejects_bad_scripts(tmp_path: Path, change: str) -
     }
     for old, new in edits.get(change, []):
         text = text.replace(old, new, 1)
+    if change == "gap-after-header":
+        table_lines = text.splitlines()
+        header_index = next(
+            index
+            for index, line in enumerate(table_lines)
+            if line.startswith("| Step |")
+        )
+        table_lines.insert(header_index + 1, "Prose between table rows.")
+        text = "\n".join(table_lines) + "\n"
+    elif change == "gap-between-data-rows":
+        table_lines = text.splitlines()
+        first_row_index = next(
+            index
+            for index, line in enumerate(table_lines)
+            if line.startswith("| Get Assets |")
+        )
+        table_lines.insert(first_row_index + 1, "Prose between table rows.")
+        text = "\n".join(table_lines) + "\n"
     if change == "missing-script":
         script.unlink()
     elif change == "malformed-shell":
