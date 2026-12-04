@@ -3,6 +3,7 @@
 # @brief Generate original BASNet saliency references.
 # @description
 #   Uses one visible CUDA device to generate the three documented SmartText cases.
+#   Set GPU_ID or pass the selected device as the first argument.
 
 set -Eeuo pipefail
 
@@ -14,17 +15,19 @@ cd -- "$script_dir/../../.."
 # @option --help Display usage without loading models or assets.
 # @example
 #   bash models/basnet/reproduce/generate-references.sh 0
+#   GPU_ID=0 bash models/basnet/reproduce/generate-references.sh
 main() {
   if [[ $# -eq 1 && "$1" == --help ]]; then
-    printf 'usage: bash models/basnet/reproduce/generate-references.sh GPU\n'
+    printf 'usage: GPU_ID=GPU bash models/basnet/reproduce/generate-references.sh [GPU]\n'
     return 0
   fi
-  if [[ $# -ne 1 || -z "$1" || "$1" == *,* ]]; then
-    printf 'Supply exactly one CUDA device.\n' >&2
+  local gpu_id="${1:-${GPU_ID-}}"
+  if [[ $# -gt 1 || -z "$gpu_id" || "$gpu_id" == *,* ]]; then
+    printf 'Supply exactly one CUDA device via GPU_ID or the first argument.\n' >&2
     return 2
   fi
 
-  export CUDA_VISIBLE_DEVICES="$1"
+  export CUDA_VISIBLE_DEVICES="$gpu_id"
   uv run --locked --package basnet --extra vendor \
     models/basnet/scripts/generate_reference_outputs.py \
     --vendor-dir vendor/smarttext \

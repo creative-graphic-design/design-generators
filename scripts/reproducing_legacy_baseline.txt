@@ -1,4 +1,3 @@
-models/basnet/REPRODUCING.md
 models/birefnet/REPRODUCING.md
 models/canvas-vae/REPRODUCING.md
 models/cgb-dm/REPRODUCING.md
