@@ -272,14 +272,17 @@ def _assert_step_command(path: Path, script: Path, command_text: str) -> None:
     )
 
     try:
-        tokens = shlex.split(logical_lines[0], comments=True)
+        tokens = shlex.split(logical_lines[0], comments=True, posix=False)
     except ValueError as exc:
         raise AssertionError(f"{path}: malformed shell command") from exc
 
     expected_path = script.relative_to(path.parents[2]).as_posix()
     _require(
-        len(tokens) == 2 and tokens == ["bash", expected_path],
-        f"{path}: expected canonical script command bash {expected_path}",
+        len(tokens) >= 2
+        and tokens[:2] == ["bash", expected_path]
+        and all(re.fullmatch(r'"\$[A-Z_][A-Z0-9_]*"', token) for token in tokens[2:]),
+        f"{path}: expected canonical script command bash {expected_path} "
+        "with optional quoted variable arguments",
     )
 
     _assert_script(script, path.parent.name, path.parents[2])

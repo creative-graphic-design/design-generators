@@ -55,9 +55,19 @@ def test_reproducing_contract_accepts_longer_closing_fence(tmp_path: Path) -> No
     )
 
 
+def test_reproducing_contract_accepts_quoted_variable_argument(
+    tmp_path: Path,
+) -> None:
+    _script(tmp_path, "example")
+    text = _document().replace("get-assets.sh\n```", 'get-assets.sh "$GPU_ID"\n```', 1)
+    reproducing.assert_reproducing_contract(
+        tmp_path / "models" / "example" / "REPRODUCING.md", text, tmp_path
+    )
+
+
 @pytest.mark.parametrize(
     "change",
-    "reorder|duplicate|missing|fenced|wrong-package|wrong-name|multiple|extra-arguments|missing-script|blocked-script|wrong-kind|malformed-shell|bad-separator|gap-after-header|gap-between-data-rows|stale-baseline".split(
+    "reorder|duplicate|missing|fenced|wrong-package|wrong-name|multiple|extra-arguments|bare-variable-argument|single-quoted-variable-argument|literal-value-argument|missing-script|blocked-script|wrong-kind|malformed-shell|bad-separator|gap-after-header|gap-between-data-rows|stale-baseline".split(
         "|"
     ),
 )
@@ -79,6 +89,13 @@ def test_reproducing_contract_rejects_bad_scripts(tmp_path: Path, change: str) -
         "wrong-name": [("get-assets.sh", "check-data.sh")],
         "multiple": [("get-assets.sh\n```", "get-assets.sh && true\n```")],
         "extra-arguments": [("get-assets.sh\n```", "get-assets.sh --unexpected\n```")],
+        "bare-variable-argument": [
+            ("get-assets.sh\n```", "get-assets.sh $GPU_ID\n```")
+        ],
+        "single-quoted-variable-argument": [
+            ("get-assets.sh\n```", "get-assets.sh '$GPU_ID'\n```")
+        ],
+        "literal-value-argument": [("get-assets.sh\n```", "get-assets.sh 42\n```")],
         "reorder": [
             ("## Get Assets", "## TEMP"),
             ("## Check Data", "## Get Assets"),
