@@ -200,6 +200,10 @@ scopes:
         bitwise_equal with cuDNN disabled; `s5-practical-reproduction`; all five matched training pairs
         and all ten original-protocol evaluations completed, with the formal comparison and final verdict
         below. Reconstructed after the runs from the condition records; this is not a pre-launch manifest.
+        The five completed training pairs and ten evaluations are retained as a record but do not support
+        an S5 claim because the reconstructed manifest does not record the package source commit; [issue
+        308](https://github.com/creative-graphic-design/design-generators/issues/308) records the
+        per-condition source-commit requirement.
         Population: CGL label-conditioned package/vendor training seeds and 6,002 TEST layouts per evaluation
         seed; Gate: asserted s5-practical-reproduction result under the cited manifest and condition artifact.'
       manifest: .cache/ralf/training-reproduction/cgl/label/s5/seed-1-run-002/package/checkpoint-evidence/manifest.json
