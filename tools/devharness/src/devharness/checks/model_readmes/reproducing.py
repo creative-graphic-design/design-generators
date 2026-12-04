@@ -20,7 +20,11 @@ STEP_TABLE_HEADER = (
     "Resources and evidence",
     "Outputs",
 )
-_FENCE_BLOCK = re.compile(r"(?ms)^ {0,3}(`{3,}|~{3,})([^\n]*)\n(.*?)^ {0,3}\1[ \t]*$")
+_FENCE_BLOCK = re.compile(
+    r"(?ms)^ {0,3}(?P<fence_char>`|~)(?P<fence_tail>(?P=fence_char){2,})"
+    r"(?P<info>[^\n]*)\n(?P<body>.*?)^ {0,3}(?P=fence_char)(?P=fence_tail)"
+    r"(?P=fence_char)*[ \t]*$"
+)
 
 
 def assert_readme_reproducibility_link(path: Path, text: str) -> None:
@@ -196,10 +200,10 @@ def _h2_sections(text: str) -> list[tuple[str, list[str]]]:
 def _fences(lines: list[str]) -> list[tuple[str, str]]:
     return [
         (
-            match.group(2).strip().split(maxsplit=1)[0].lower()
-            if match.group(2).strip()
+            match.group("info").strip().split(maxsplit=1)[0].lower()
+            if match.group("info").strip()
             else "",
-            match.group(3),
+            match.group("body"),
         )
         for match in _FENCE_BLOCK.finditer("\n".join(lines))
     ]
@@ -271,7 +275,7 @@ def _assert_step_command(path: Path, script: Path, command_text: str) -> None:
 
     expected_path = script.relative_to(path.parents[2]).as_posix()
     _require(
-        len(tokens) >= 2 and tokens[:2] == ["bash", expected_path],
+        len(tokens) == 2 and tokens == ["bash", expected_path],
         f"{path}: expected canonical script command bash {expected_path}",
     )
 

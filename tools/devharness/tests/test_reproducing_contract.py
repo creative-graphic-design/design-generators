@@ -47,9 +47,17 @@ def test_reproducing_contract_accepts_a_linked_script(tmp_path: Path) -> None:
     )
 
 
+def test_reproducing_contract_accepts_longer_closing_fence(tmp_path: Path) -> None:
+    _script(tmp_path, "example")
+    text = _document().replace("\n```\n", "\n````\n", 1)
+    reproducing.assert_reproducing_contract(
+        tmp_path / "models" / "example" / "REPRODUCING.md", text, tmp_path
+    )
+
+
 @pytest.mark.parametrize(
     "change",
-    "reorder|duplicate|missing|fenced|wrong-package|wrong-name|multiple|missing-script|blocked-script|wrong-kind|malformed-shell|bad-separator|gap-after-header|gap-between-data-rows|stale-baseline".split(
+    "reorder|duplicate|missing|fenced|wrong-package|wrong-name|multiple|extra-arguments|missing-script|blocked-script|wrong-kind|malformed-shell|bad-separator|gap-after-header|gap-between-data-rows|stale-baseline".split(
         "|"
     ),
 )
@@ -70,6 +78,7 @@ def test_reproducing_contract_rejects_bad_scripts(tmp_path: Path, change: str) -
         "wrong-package": [(f"models/{slug}/", "models/other/")],
         "wrong-name": [("get-assets.sh", "check-data.sh")],
         "multiple": [("get-assets.sh\n```", "get-assets.sh && true\n```")],
+        "extra-arguments": [("get-assets.sh\n```", "get-assets.sh --unexpected\n```")],
         "reorder": [
             ("## Get Assets", "## TEMP"),
             ("## Check Data", "## Get Assets"),
