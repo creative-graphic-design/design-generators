@@ -247,3 +247,35 @@ def test_shorter_fence_closer_does_not_end_code_block() -> None:
     assert list(markdown.iter_fenced_blocks(text)) == [
         ("text", ["inside", "```", "still inside"])
     ]
+
+
+def test_three_space_fence_opener_hides_headings_inside() -> None:
+    text = "## Before\n   ```text\n## Hidden\n   ```\n## After\n"
+
+    assert [heading for heading, _ in markdown.iter_heading_sections(text)] == [
+        "Before",
+        "After",
+    ]
+
+
+def test_four_space_fence_opener_leaves_headings_visible() -> None:
+    text = "## Before\n    ```text\n## Visible\n"
+
+    assert [heading for heading, _ in markdown.iter_heading_sections(text)] == [
+        "Before",
+        "Visible",
+    ]
+
+
+def test_three_space_fence_closer_reveals_following_heading() -> None:
+    text = "```text\n## Hidden\n   ```\n## Visible\n"
+
+    assert [heading for heading, _ in markdown.iter_heading_sections(text)] == [
+        "Visible",
+    ]
+
+
+def test_four_space_fence_closer_keeps_following_heading_hidden() -> None:
+    text = "```text\n## Hidden\n    ```\n## Still hidden\n"
+
+    assert list(markdown.iter_heading_sections(text)) == []
