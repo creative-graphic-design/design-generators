@@ -5,7 +5,6 @@ models/coarse-to-fine/REPRODUCING.md
 models/collage-diffusion/REPRODUCING.md
 models/dlt/REPRODUCING.md
 models/ds-gan/REPRODUCING.md
-models/flex-dm/REPRODUCING.md
 models/housegan/REPRODUCING.md
 models/lace/REPRODUCING.md
 models/lama/REPRODUCING.md
