@@ -50,7 +50,11 @@ The CPU High-RAM Colab run tested two deterministic synthetic inputs and the 416
 | Synthetic 517 × 381        |           `1.96695328e-6` |          `4.47034836e-7` |           `100%` |                   0 pixels |
 | Natural forest 4160 × 3120 |           `2.26497650e-6` |          `9.83476639e-7` |           `100%` |                  70 pixels |
 
-The returned 8-bit masks differed at 78 pixels across all cases, with a maximum float difference of `0.0039215721`; this diagnostic is separate from the acceptance criteria. Natural-image SHA-256: `fad0d6b48507ac4d6792430a01470b60f926aae1ab8097ae85d8bea55d036819`; checkpoint SHA-256: `ffec20a382b0a1832786438475e8b912a03be727a0e3197e7ab039153fb3bc46`. An independent CPU rerun confirmed that all three cases met the parity criteria.
+The returned 8-bit masks differed at 78 pixels across all cases, with a maximum float difference of `0.0039215721`; this diagnostic is separate from the acceptance criteria. The natural-image checksum is listed below; the checkpoint checksum is recorded in [the package configuration](https://github.com/creative-graphic-design/design-generators/blob/main/models/mvanet/pyproject.toml). All three cases met the parity criteria on an independent CPU rerun.
+
+| Asset                | SHA-256                                                            |
+| -------------------- | ------------------------------------------------------------------ |
+| Natural forest image | `fad0d6b48507ac4d6792430a01470b60f926aae1ab8097ae85d8bea55d036819` |
 
 The three-case run used Python `3.11.18`, PyTorch `2.13.0+cu130`, NumPy `2.4.6`, Pillow `12.3.0`, torchvision `0.28.0+cu130`, and `ttach==0.0.3`; the parity runner sets one PyTorch thread. A controlled repeat of the 1024 × 1024 case on an AMD EPYC 7B12 CPU changed only PyTorch CPU dispatch: AVX2 produced same-tensor and end-to-end maximum errors of `1.6689300537109375e-6` and `3.8743019104003906e-7`, with 8 differing 8-bit pixels; `ATEN_CPU_CAPABILITY=default` produced `1.519918441772461e-6` and `3.5762786865234375e-7`, with 4 differing pixels. Both had exact preprocessing, `100%` binary agreement, and passed. PyTorch used MKL and NumPy used OpenBLAS `0.3.31.188.0`. These results demonstrate that low-`1e-6` error values and 8-bit diagnostic counts can vary with CPU dispatch. Acceptance uses the maximum absolute float-mask error limit of `1e-4` and the binary-agreement minimum of `99.99%`; 8-bit pixel counts are not a criterion.
 
@@ -64,6 +68,6 @@ uv run --package mvanet models/mvanet/scripts/smoke_from_pretrained.py --model-p
 
 ## Scope and provenance
 
-The source repository is pinned at `edecec5db30c1c40d5204c630ec3779a428795ee`. The upstream source code is MIT licensed. The authors published `Model_80.pth`, but the release materials do not state a separate license for the checkpoint. The released checkpoint's training subset is not identified, so no subset-specific claim is made.
+The source repository is pinned to the [MVANet source commit](https://github.com/qianyu-dlut/MVANet/commit/edecec5db30c1c40d5204c630ec3779a428795ee). The upstream source code is MIT licensed. The authors published `Model_80.pth`, but the release materials do not state a separate license for the checkpoint. The released checkpoint's training subset is not identified, so no subset-specific claim is made.
 
 Reference tensors, converted files, and downloaded weights are local generated assets. They are not committed.
