@@ -8,7 +8,6 @@ models/ds-gan/REPRODUCING.md
 models/flex-dm/REPRODUCING.md
 models/housegan/REPRODUCING.md
 models/lace/REPRODUCING.md
-models/lama/REPRODUCING.md
 models/layousyn/REPRODUCING.md
 models/layout-action/REPRODUCING.md
 models/layout-corrector/REPRODUCING.md
