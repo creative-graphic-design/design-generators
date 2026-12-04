@@ -1376,7 +1376,7 @@ def test_s5_signature_changes_when_external_claim_prose_changes(tmp_path: Path) 
     )
 
 
-def test_checkpoint_gate_uses_legacy_signature_only_until_entry_refresh(
+def test_checkpoint_gate_requires_yaml_signature_after_refresh(
     tmp_path: Path,
 ) -> None:
     path = write_typed_training_md(
@@ -1385,16 +1385,16 @@ def test_checkpoint_gate_uses_legacy_signature_only_until_entry_refresh(
         complete_training_evidence_without_checkpoint_smoke("layout-dm"),
     )
     text = path.read_text(encoding="utf-8")
-    legacy_signature = check_training_stage_evidence.s5_legacy_record_signature(text)
     baseline = (
         tmp_path / check_training_stage_evidence.CHECKPOINT_GATE_BASELINE_RELATIVE_PATH
     )
     baseline.parent.mkdir(parents=True, exist_ok=True)
-    baseline.write_text(
-        f"models/layout-dm/TRAINING.md\t{legacy_signature}\n", encoding="utf-8"
-    )
+    baseline.write_text("models/layout-dm/TRAINING.md\tlegacy-hash\n", encoding="utf-8")
 
-    assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == set()
+    assert check_training_stage_evidence.checkpoint_gate_entries(tmp_path) == {
+        "models/layout-dm/TRAINING.md\tS3\t"
+        + check_training_stage_evidence.CHECKPOINT_SMOKE_VIOLATION
+    }
 
     check_training_stage_evidence.refresh_checkpoint_baseline_entry(
         tmp_path, "models/layout-dm/TRAINING.md"
@@ -1403,7 +1403,6 @@ def test_checkpoint_gate_uses_legacy_signature_only_until_entry_refresh(
     yaml_signature = check_training_stage_evidence.s5_yaml_record_signature(
         path, text, tmp_path
     )
-    assert yaml_signature != legacy_signature
     assert baseline.read_text(encoding="utf-8").splitlines() == [
         f"models/layout-dm/TRAINING.md\t{yaml_signature}"
     ]
@@ -1518,6 +1517,38 @@ def test_checkpoint_gate_grandfathering_keeps_the_same_eight_documents() -> None
         )
         == set()
     )
+
+
+def test_checkpoint_gate_baseline_rejects_missing_added_or_duplicate_paths(
+    tmp_path: Path,
+) -> None:
+    canonical_baseline = (
+        check_training_stage_evidence.ROOT
+        / check_training_stage_evidence.CHECKPOINT_GATE_BASELINE_RELATIVE_PATH
+    )
+    baseline = tmp_path / "checkpoint-baseline.txt"
+    original_text = canonical_baseline.read_text(encoding="utf-8")
+    original_lines = original_text.splitlines()
+    entry_lines = [line for line in original_lines if line and not line.startswith("#")]
+    assert len(entry_lines) == 8
+    baseline.write_text(original_text, encoding="utf-8")
+    check_training_stage_evidence.validate_checkpoint_gate_baseline_paths(baseline)
+    assert baseline.read_text(encoding="utf-8") == original_text
+
+    header_lines = [line for line in original_lines if not line or line.startswith("#")]
+    malformed_entries = (
+        entry_lines[1:],
+        [*entry_lines, "models/extra/TRAINING.md\textra-hash"],
+        [*entry_lines, entry_lines[0]],
+    )
+    for entries in malformed_entries:
+        baseline.write_text(
+            "\n".join([*header_lines, *entries]) + "\n", encoding="utf-8"
+        )
+        with pytest.raises(ValueError, match="exactly the approved paths"):
+            check_training_stage_evidence.validate_checkpoint_gate_baseline_paths(
+                baseline
+            )
 
 
 def test_grandfathered_s5_record_keeps_its_existing_missing_checkpoint_evidence(

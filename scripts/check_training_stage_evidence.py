@@ -44,6 +44,18 @@ BASELINE_PATH = ROOT / "scripts" / "training_stage_evidence_baseline.txt"
 CHECKPOINT_GATE_BASELINE_RELATIVE_PATH = (
     Path("scripts") / "training_s5_checkpoint_gate_baseline.txt"
 )
+CHECKPOINT_GATE_BASELINE_PATHS = frozenset(
+    {
+        "models/canvas-vae/TRAINING.md",
+        "models/cgb-dm/TRAINING.md",
+        "models/dlt/TRAINING.md",
+        "models/layout-corrector/TRAINING.md",
+        "models/layout-diffusion/TRAINING.md",
+        "models/layout-dm/TRAINING.md",
+        "models/layout-flow/TRAINING.md",
+        "models/radm/TRAINING.md",
+    }
+)
 TRAINING_GLOB = "models/*/TRAINING.md"
 EVIDENCE_GLOB = "models/*/training-evidence.yaml"
 GENERATED_START = "<!-- training-stage-evidence:generated:start -->"
@@ -926,25 +938,22 @@ def s5_yaml_record_signature(path: Path, text: str, root: Path = ROOT) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def s5_legacy_record_signature(text: str) -> str:
-    """Return the pre-YAML fingerprint used by entries not yet migrated."""
-    stage_rows = []
-    sections = parse_stage_evidence_sections(text)
-    if not sections:
-        sections = parse_legacy_stage_evidence_sections(text)
-
-    for _heading, evidence, _duplicates in sections:
-        row = evidence.get("S5")
-        if row is not None:
-            stage_rows.append((row.command, row.artifact, row.result))
-
-    payload = json.dumps(
-        {"claim_clauses": s5_claim_clauses(text), "stage_rows": stage_rows},
-        ensure_ascii=False,
-        separators=(",", ":"),
-        sort_keys=True,
-    )
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+def validate_checkpoint_gate_baseline_paths(baseline_path: Path) -> None:
+    """Require the checkpoint baseline to retain its approved document paths."""
+    entries = [
+        line
+        for line in baseline_path.read_text(encoding="utf-8").splitlines()
+        if line and not line.startswith("#")
+    ]
+    paths = [entry.partition("\t")[0] for entry in entries]
+    if (
+        len(paths) != len(CHECKPOINT_GATE_BASELINE_PATHS)
+        or len(set(paths)) != len(paths)
+        or set(paths) != CHECKPOINT_GATE_BASELINE_PATHS
+    ):
+        raise ValueError(
+            "checkpoint-gate baseline must contain exactly the approved paths"
+        )
 
 
 def refresh_checkpoint_baseline_entry(root: Path, relative_path: str) -> None:
@@ -1683,6 +1692,9 @@ def checkpoint_filename_matches_pattern(
 def checkpoint_gate_entries(root: Path) -> set[str]:
     """Return new S5 claims without bounded checkpoint evidence."""
     baseline_path = root / CHECKPOINT_GATE_BASELINE_RELATIVE_PATH
+    if root == ROOT:
+        validate_checkpoint_gate_baseline_paths(baseline_path)
+
     grandfathered = (
         read_entry_baseline(baseline_path) if baseline_path.is_file() else set()
     )
@@ -1700,7 +1712,6 @@ def checkpoint_gate_entries(root: Path) -> set[str]:
             if entry.startswith(f"{relative_path}\t")
             and (signature := entry.partition("\t")[2])
         }
-        legacy_signature = s5_legacy_record_signature(text)
         migrated_signature = None
         if evidence_path.is_file():
             try:
@@ -1709,18 +1720,12 @@ def checkpoint_gate_entries(root: Path) -> set[str]:
             except (OSError, ValueError, yaml.YAMLError):
                 pass
 
-        grandfathered_claim = claimed and (
-            legacy_signature in baseline_signatures
-            or migrated_signature in baseline_signatures
-        )
+        grandfathered_claim = claimed and migrated_signature in baseline_signatures
         if evidence_path.is_file() and typed_evidence is None:
             continue
 
         if typed_evidence is not None:
-            if (
-                legacy_signature in baseline_signatures
-                or migrated_signature in baseline_signatures
-            ):
+            if migrated_signature in baseline_signatures:
                 continue
 
             regions, _prose, marker_errors = generated_regions(text)
