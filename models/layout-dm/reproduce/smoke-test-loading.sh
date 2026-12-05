@@ -25,7 +25,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package layout-dm models/layout-dm/scripts/smoke_from_pretrained.py \
+  uv run --package layout-dm models/layout-dm/scripts/smoke_from_pretrained.py \
     --path .cache/layout-dm/converted/layoutdm-rico25 \
     --path .cache/layout-dm/converted/layoutdm-publaynet
 }

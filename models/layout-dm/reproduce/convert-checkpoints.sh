@@ -25,11 +25,11 @@ main() {
     return 2
   fi
 
-  uv run --locked --package layout-dm --extra convert models/layout-dm/scripts/convert_original_checkpoint.py \
+  uv run --package layout-dm --extra convert models/layout-dm/scripts/convert_original_checkpoint.py \
     --dataset rico25 \
     --starter-dir .cache/layout-dm/original/download \
     --output-dir .cache/layout-dm/converted/layoutdm-rico25
-  uv run --locked --package layout-dm --extra convert models/layout-dm/scripts/convert_original_checkpoint.py \
+  uv run --package layout-dm --extra convert models/layout-dm/scripts/convert_original_checkpoint.py \
     --dataset publaynet \
     --starter-dir .cache/layout-dm/original/download \
     --output-dir .cache/layout-dm/converted/layoutdm-publaynet

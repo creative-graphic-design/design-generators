@@ -3,7 +3,7 @@
 # @brief Run LayoutDM vendor parity tests.
 # @description
 #   Compare both dataset fixture sets with the package on one selected CUDA
-#   device. This step requires Colab with a GPU runtime and generated fixtures.
+#   device and generated fixtures. This step requires one CUDA GPU.
 
 set -Eeuo pipefail
 
@@ -26,13 +26,13 @@ main() {
   fi
 
   export CUDA_VISIBLE_DEVICES="$1"
-  if ! uv run --locked --package layout-dm python -c \
+  if ! uv run --package layout-dm python -c \
     'import sys, torch; sys.exit(0 if torch.cuda.is_available() and torch.cuda.device_count() == 1 else 1)'; then
     printf 'The selected CUDA device is unavailable. Check GPU visibility before retrying.\n' >&2
     return 2
   fi
 
-  uv run --locked --package layout-dm pytest models/layout-dm/tests/vendor_parity -m vendor_parity -rs
+  uv run --package layout-dm pytest models/layout-dm/tests/vendor_parity -m vendor_parity -rs
 }
 
 main "$@"

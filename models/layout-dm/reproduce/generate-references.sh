@@ -3,7 +3,7 @@
 # @brief Generate LayoutDM original-code reference fixtures.
 # @description
 #   Run both dataset cases on one selected CUDA device and write local parity
-#   fixtures. This step requires Colab with a GPU runtime.
+#   fixtures on one CUDA GPU. Each documented dataset run uses batch size one.
 
 set -Eeuo pipefail
 
@@ -26,20 +26,20 @@ main() {
   fi
 
   export CUDA_VISIBLE_DEVICES="$1"
-  if ! uv run --locked --package layout-dm python -c \
+  if ! uv run --package layout-dm python -c \
     'import sys, torch; sys.exit(0 if torch.cuda.is_available() and torch.cuda.device_count() == 1 else 1)'; then
     printf 'The selected CUDA device is unavailable. Check GPU visibility before retrying.\n' >&2
     return 2
   fi
 
-  uv run --locked --package layout-dm --extra vendor models/layout-dm/scripts/generate_reference_outputs.py \
+  uv run --package layout-dm --extra vendor models/layout-dm/scripts/generate_reference_outputs.py \
     --dataset rico25 \
     --starter-dir .cache/layout-dm/original/download \
     --output-dir models/layout-dm/tests/vendor_parity/fixtures/rico25 \
     --sampling deterministic \
     --seed 0 \
     --batch-size 1
-  uv run --locked --package layout-dm --extra vendor models/layout-dm/scripts/generate_reference_outputs.py \
+  uv run --package layout-dm --extra vendor models/layout-dm/scripts/generate_reference_outputs.py \
     --dataset publaynet \
     --starter-dir .cache/layout-dm/original/download \
     --output-dir models/layout-dm/tests/vendor_parity/fixtures/publaynet \

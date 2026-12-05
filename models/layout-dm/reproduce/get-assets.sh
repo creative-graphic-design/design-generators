@@ -26,7 +26,7 @@ main() {
   fi
 
   git submodule update --init vendor/layout-dm
-  uv run --locked --package layout-dm models/layout-dm/scripts/download_original.py \
+  uv run --package layout-dm models/layout-dm/scripts/download_original.py \
     --output-dir .cache/layout-dm/original
 }
 
