@@ -25,7 +25,7 @@ main() {
   local script_dir
   script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
   cd -- "$script_dir/../../.."
-  uv run --locked --package layoutprompter \
+  uv run --package layoutprompter \
     models/layoutprompter/scripts/generate_vendor_golden.py \
     --output .cache/layoutprompter/vendor-golden.json
 }
