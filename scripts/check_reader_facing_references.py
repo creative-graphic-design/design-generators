@@ -21,7 +21,8 @@ DIFF_HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 SENTENCE_END_RE = re.compile(
     r"(?i)(?<!\b(?:e\.g|i\.e|etc)\.)(?<!\b(?:vs|cf)\.)(?<!\bapprox\.)(?<=[.!?])\s+|(?<=[。！？])"
 )
-# Other abbreviations followed by capitals can split, hiding long sentences but never failing short ones.
+# An unlisted abbreviation followed by a capitalized word can split a long sentence and let it pass.
+# A sentence starting with a lowercase word joins the previous one and can make the check fail; reword it.
 INLINE_CODE_RE = re.compile(r"`+[^`]*`+")
 URL_RE = re.compile(r"(?:https?://|mailto:)\S*[^\s.!?]", re.IGNORECASE)
 SENTENCE_LIMIT = 200
