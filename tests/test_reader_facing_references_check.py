@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+import subprocess
 import sys
 from types import ModuleType
 
@@ -208,6 +209,66 @@ def test_changed_sentence_length_checks_added_lines_starting_with_double_plus(
 
     assert changed_lines == {1}
     assert [(item.line, item.length) for item in violations] == [(1, len(sentence))]
+
+
+def test_changed_sentence_length_uses_merge_base_for_diverged_branches(
+    tmp_path: Path,
+) -> None:
+    checker = load_checker()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args: str) -> str:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return result.stdout.strip()
+
+    git("init", "-b", "main")
+    git("config", "user.name", "test")
+    git("config", "user.email", "test@example.com")
+    write_doc(repo, "models/ralf/TRAINING.md", "Shared starting sentence.\n")
+    git("add", "models/ralf/TRAINING.md")
+    git("commit", "-m", "initial training document")
+
+    inherited_sentence = (
+        "The newer main sentence includes "
+        + "a repeated comparison context " * 8
+        + "for the regression test."
+    )
+    write_doc(repo, "models/ralf/TRAINING.md", inherited_sentence + "\n")
+    git("commit", "-am", "add long sentence on main")
+    git("switch", "-c", "feature")
+    write_doc(repo, "docs/feature.md", "The PR adds this short sentence.\n")
+    git("add", "docs/feature.md")
+    git("commit", "-m", "add unrelated feature documentation")
+    head = git("rev-parse", "HEAD")
+
+    git("switch", "main")
+    write_doc(repo, "models/ralf/TRAINING.md", "The current main sentence is short.\n")
+    git("commit", "-am", "shorten the sentence on main")
+    base = git("rev-parse", "HEAD")
+
+    two_dot_diff = subprocess.run(
+        ["git", "diff", "--unified=0", base, head, "--", "*.md"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    two_dot_changed_lines = checker.added_markdown_lines(two_dot_diff)
+    assert two_dot_changed_lines["models/ralf/TRAINING.md"] == {1}
+    assert checker.sentence_length_violations_for_document(
+        repo / "models" / "ralf" / "TRAINING.md",
+        git("show", f"{head}:models/ralf/TRAINING.md") + "\n",
+        {1},
+    )
+
+    assert checker.changed_sentence_length_violations(repo, base, head) == []
 
 
 def test_current_check_covers_package_readmes_and_reproduction_guides(

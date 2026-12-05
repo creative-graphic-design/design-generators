@@ -502,7 +502,7 @@ def changed_sentence_length_violations(
     if base is None:
         command.append("--cached")
     elif head is not None:
-        command.extend((base, head))
+        command.append(f"{base}...{head}")
 
     command.extend(("--", "*.md"))
     diff = subprocess.run(

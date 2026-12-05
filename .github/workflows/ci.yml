@@ -81,7 +81,9 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
-        run: python scripts/check_reader_facing_references.py --changed-sentence-length --base "$BASE_SHA" --head "$HEAD_SHA"
+        run: |
+          MERGE_BASE_SHA="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
+          python scripts/check_reader_facing_references.py --changed-sentence-length --base "$MERGE_BASE_SHA" --head "$HEAD_SHA"
 
   changes:
     name: Changes
