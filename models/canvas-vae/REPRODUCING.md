@@ -85,16 +85,16 @@ CPU S0–S3 checks configuration, outputs, losses, gradients, optimizer state, a
 | ----------------- | ------------------------------------------------------------------ |
 | 13-report archive | `4f1cf7c52ac43322e0f3cf249aa2ec32708ceb13044a550adf11a37f1c3eca63` |
 
-S0 reads `count.json` and `vocabulary.json` from the prepared package directory and compares the vendor and package schemas and initialization. The `check_crello_data.sh` command above creates that directory at `.cache/canvas-vae/crello/package-run-1`; after initializing `vendor/canvas-vae`, run S0 from the repository root:
+S0 reads `count.json` and `vocabulary.json` from the original reference directory `.cache/canvas-vae/crello/original-run-1/document`, then compares the vendor and package schemas and initialization. This reference directory is separate from the package data at `.cache/canvas-vae/crello/package-run-1` created by `check_crello_data.sh`; the S0 command uses the original reference path. After initializing `vendor/canvas-vae`, run S0 from the repository root:
 
 ```bash
-CUDA_VISIBLE_DEVICES="" uv run --package canvas-vae --extra convert models/canvas-vae/scripts/compare_crello_training.py s0 --data-dir .cache/canvas-vae/crello/package-run-1 --report-dir .cache/canvas-vae/reference/crello-model
+CUDA_VISIBLE_DEVICES="" uv run --package canvas-vae --extra convert models/canvas-vae/scripts/compare_crello_training.py s0 --data-dir .cache/canvas-vae/crello/original-run-1/document --report-dir .cache/canvas-vae/reference/crello-model
 ```
 
 For the S1–S3 CPU comparison, make the prepared canonical splits available under `package` and publish `manifest.json`, `manifest.sha256`, and `posterior_means.npy` in one fixture directory. Pass that directory's Hugging Face `tree` URL, the posterior-array SHA-256, and the manifest SHA-256 to one command. The runner downloads and verifies the files, checks manifest image IDs against the package split order, derives calibration limits with the formula above, and applies them to canonical test batches. Reports are written before assertions. An optional restricted token file can be supplied with `--fixture-token-file`, or its path can be passed through `CANVAS_VAE_FIXTURE_TOKEN_FILE`; the runner reads and deletes that file after the Hub download.
 
 ```bash
-CUDA_VISIBLE_DEVICES="" uv run --package canvas-vae --extra convert models/canvas-vae/scripts/compare_crello_training.py run --data-dir .cache/canvas-vae/crello/package --fixture-hub-location "$CRELLO_FIXTURE_HUB_LOCATION" --fixture-array-sha256 "$CRELLO_FIXTURE_ARRAY_SHA256" --fixture-manifest-sha256 "$CRELLO_FIXTURE_MANIFEST_SHA256" --report-dir .cache/canvas-vae/reference/crello-model
+CUDA_VISIBLE_DEVICES="" uv run --package canvas-vae --extra convert models/canvas-vae/scripts/compare_crello_training.py run --data-dir .cache/canvas-vae/crello/package-run-1 --fixture-hub-location "$CRELLO_FIXTURE_HUB_LOCATION" --fixture-array-sha256 "$CRELLO_FIXTURE_ARRAY_SHA256" --fixture-manifest-sha256 "$CRELLO_FIXTURE_MANIFEST_SHA256" --report-dir .cache/canvas-vae/reference/crello-model
 ```
 
 The `run` command executes S0–S3 on CPU and evaluates canonical held-out batches only after calibration limits are frozen; it does not run S4 or S5. S4 uses `models/canvas-vae/scripts/compare_crello_s4.py` to iterate the production DataModule and compare the three deterministic loader streams. To rerun individual model phases with an already downloaded fixture, use the marked `vendor_parity` test below; it requires local prepared splits and fixture files.

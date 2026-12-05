@@ -46,7 +46,7 @@ The notebook example omits `num_inference_steps`, so it uses the pipeline defaul
 
 Record the RGB output shapes, RMSE, maximum absolute pixel difference, PSNR, input hashes, software versions, and per-step latent differences from the temporary reference run. If a comparison differs, record the first stage that diverges among compositing, prompt tokens, text embeddings, initial latents, attention scores, scheduler output, per-layer mask blending, and decoding. The independent acceptance run passed all six scene-and-seed conditions. Its Cake Table control used inversion steps `[500, 1000, 1000, 1000, 100]` in layer order; setting all five steps to `1000` changed seed-0 RGB RMSE to `0.120`.
 
-Estimate runtime and compute-unit use before starting. Recorded rates are 0.08 CU/hour for standard CPU and 0.26 CU/hour for high-memory CPU; use high-memory only after measuring a memory shortage. Keep setup, rehearsal, comparison, upload, and teardown within the 1 CU worker limit. Stop and report measured evidence if this limit is at risk. Stop the named session after upload and verify it is no longer running.
+Estimate runtime and memory needs before starting. Choose an available CPU configuration that meets the measured memory requirements. Stop the session after upload and verify it is no longer running.
 
 ## Smoke-Test Base Checkpoint Loading
 
