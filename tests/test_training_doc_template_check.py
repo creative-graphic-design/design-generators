@@ -548,6 +548,7 @@ def test_required_section_must_not_be_empty(tmp_path: Path) -> None:
         "not-yet-run (<tracking ref>)",
         "not-yet-run (#<issue>)",
         "blocked (-)",
+        "pending",
     ],
 )
 def test_status_free_text_and_placeholder_reasons_fail(
@@ -577,6 +578,7 @@ def test_status_free_text_and_placeholder_reasons_fail(
         "not-yet-run (#253)",
         "not-yet-run (<https://github.com/creative-graphic-design/design-generators/issues/253>)",
         "blocked (dataset license is unresolved)",
+        "pending (package source commit is missing from the reconstructed manifest)",
     ],
 )
 def test_allowed_status_enum_values_pass(tmp_path: Path, status: str) -> None:
