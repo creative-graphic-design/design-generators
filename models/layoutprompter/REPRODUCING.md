@@ -31,7 +31,7 @@ bash models/layoutprompter/reproduce/get-assets.sh
 
 ## Check Data
 
-Not applicable: the deterministic WebUI fixture is generated from package-local records and needs no separate data check.
+Not applicable: the deterministic web interface fixture is generated from package-local records and needs no separate data check.
 
 ## Generate References
 
@@ -49,7 +49,7 @@ Generated file:
 
 ## Save Prompt Configuration
 
-Not applicable: the existing loading smoke saves and reloads the prompt configuration in one operation.
+Not applicable: the existing load smoke test saves and reloads the prompt configuration in one operation.
 
 ## Smoke-Test Loading
 
