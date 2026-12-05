@@ -49,14 +49,14 @@ def test_reproduction_scripts_forward_fixed_commands_to_uv(tmp_path: Path) -> No
     )
 
     calls = [json.loads(line) for line in record.read_text().splitlines()]
-    assert len(calls) == 9
+    assert len(calls) == 8
     assert all(call["cwd"] == str(REPOSITORY_ROOT) for call in calls)
     assert calls[0]["argv"][-3:] == [
         "--output-dir",
         ".cache/layout-action/original",
         "--download",
     ]
-    assert calls[8]["argv"][-2:] == [
+    assert calls[7]["argv"][-2:] == [
         "--source-dir",
         str(source_root),
     ]
@@ -86,9 +86,14 @@ def test_reproduction_scripts_forward_fixed_commands_to_uv(tmp_path: Path) -> No
         for call in calls
         if any("smoke_from_pretrained.py" in arg for arg in call["argv"])
     ]
-    assert [call["argv"][-1] for call in smoke_calls] == [
-        ".cache/layout-action/converted/layout-action-rico13",
-        ".cache/layout-action/converted/layout-action-publaynet",
+    assert [call["argv"] for call in smoke_calls] == [
+        [
+            "run",
+            "--package",
+            "layout-action",
+            "models/layout-action/scripts/smoke_from_pretrained.py",
+            ".cache/layout-action/converted/layout-action-rico13",
+        ],
     ]
     parity_call = next(call for call in calls if "vendor_parity" in call["argv"])
     assert parity_call["argv"][-3:] == [

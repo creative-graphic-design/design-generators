@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # @file models/layout-action/reproduce/smoke-test-loading.sh
-# @brief Smoke-test both converted LayoutAction checkpoints.
+# @brief Smoke-test the RICO13 converted LayoutAction checkpoint.
 # @description
-#   Loads each local pipeline and generates one short greedy layout.
+#   Loads the local pipeline and generates one short greedy layout.
 
 set -Eeuo pipefail
 
-# @description Load and sample both declared public checkpoint variants.
+# @description Load and sample the RICO13 checkpoint from the reproduction guide.
 # @noargs
 # @option --help Display usage without loading checkpoints.
 # @example
@@ -24,11 +24,9 @@ main() {
   script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
   cd -- "$script_dir/../../.."
 
-  for checkpoint in layout-action-rico13 layout-action-publaynet; do
-    uv run --package layout-action \
-      models/layout-action/scripts/smoke_from_pretrained.py \
-      ".cache/layout-action/converted/$checkpoint"
-  done
+  uv run --package layout-action \
+    models/layout-action/scripts/smoke_from_pretrained.py \
+    .cache/layout-action/converted/layout-action-rico13
 }
 
 main "$@"
