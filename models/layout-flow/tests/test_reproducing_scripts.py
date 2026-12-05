@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 from pathlib import Path
 from typing import TypedDict
@@ -43,10 +44,8 @@ entry = {
 }
 with path.open('a') as stream:
     stream.write(json.dumps(entry) + '\\n')
-if (
-    entry['name'] == 'uv'
-    and os.getenv('FAIL_FIRST_UV')
-    and not any(call['name'] == 'uv' for call in calls)
+if entry['name'] == 'uv' and os.getenv('FAIL_FIRST_UV') and not any(
+    call['name'] == 'uv' for call in calls
 ):
     raise SystemExit(17)
 """
@@ -71,10 +70,8 @@ def _run(
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "REPRO_LOG": str(log_path),
     }
-    if fail_first_uv:
-        env["FAIL_FIRST_UV"] = "1"
-    if cuda_device is not None:
-        env["CUDA_VISIBLE_DEVICES"] = cuda_device
+    env.update({"FAIL_FIRST_UV": "1"} if fail_first_uv else {})
+    env.update({"CUDA_VISIBLE_DEVICES": cuda_device} if cuda_device is not None else {})
 
     return subprocess.run(
         ["bash", str(SCRIPT_DIR / script), *args],
@@ -87,8 +84,11 @@ def _run(
 
 
 def _calls(record_commands: tuple[Path, Path]) -> list[RecordedCommand]:
-    _, log_path = record_commands
-    return [json.loads(line) for line in log_path.read_text().splitlines()]
+    return [json.loads(line) for line in record_commands[1].read_text().splitlines()]
+
+
+def _assert_args(call: RecordedCommand, expected: str) -> None:
+    assert call["args"] == ["run", "--package", "layout-flow", *shlex.split(expected)]
 
 
 def test_help_exits_before_git_or_uv_for_every_reproduction_script(
@@ -107,6 +107,15 @@ def test_help_exits_before_git_or_uv_for_every_reproduction_script(
         assert result.stdout.startswith("usage:")
         assert not Path(record_commands[1]).exists()
 
+    result = _run(tmp_path, record_commands, "smoke-test-loading.sh")
+    assert result.returncode == 0
+    call = _calls(record_commands)[0]
+    _assert_args(
+        call,
+        "models/layout-flow/scripts/smoke_from_pretrained.py "
+        "--path .cache/layout-flow/converted/publaynet --path .cache/layout-flow/converted/rico25",
+    )
+
 
 def test_get_assets_runs_source_setup_and_checkpoint_download_in_root(
     tmp_path: Path, record_commands: tuple[Path, Path]
@@ -117,12 +126,7 @@ def test_get_assets_runs_source_setup_and_checkpoint_download_in_root(
     calls = _calls(record_commands)
     assert [call["name"] for call in calls] == ["git", "uv"]
     assert calls[0]["args"] == ["submodule", "update", "--init", "vendor/layout-flow"]
-    assert calls[1]["args"] == [
-        "run",
-        "--package",
-        "layout-flow",
-        "models/layout-flow/scripts/download_original.py",
-    ]
+    _assert_args(calls[1], "models/layout-flow/scripts/download_original.py")
     assert all(call["cwd"] == str(ROOT) for call in calls)
 
 
@@ -136,16 +140,11 @@ def test_reference_script_sets_gpu_for_all_reference_datasets(
     assert result.returncode == 0
     call = _calls(record_commands)[0]
     assert call["cuda"] == "GPU-0"
-    assert call["args"] == [
-        "run",
-        "--package",
-        "layout-flow",
-        "--extra",
-        "vendor",
-        "models/layout-flow/scripts/generate_reference_outputs.py",
-        "--dataset",
-        "all",
-    ]
+    _assert_args(
+        call,
+        "--extra vendor "
+        "models/layout-flow/scripts/generate_reference_outputs.py --dataset all",
+    )
 
 
 def test_conversion_keeps_both_releases_and_optional_trained_checkpoint(
@@ -156,12 +155,11 @@ def test_conversion_keeps_both_releases_and_optional_trained_checkpoint(
 
     assert result.returncode == 0
     calls = _calls(record_commands)
-    assert [call["args"][-2:] for call in calls] == [
-        ["--dataset", "publaynet"],
-        ["--dataset", "rico25"],
-        ["--output-dir", ".cache/layout-flow/converted-trained/rico25"],
-    ]
-    assert all("--extra" in call["args"] for call in calls[:2])
+    assert calls[0]["args"][-2:] == ["--dataset", "publaynet"]
+    assert calls[1]["args"][-2:] == ["--dataset", "rico25"]
+    trained_output = ".cache/layout-flow/converted-trained/rico25"
+    assert calls[2]["args"][-2:] == ["--output-dir", trained_output]
+    assert [call["args"][3:5] for call in calls[:2]] == [["--extra", "vendor"]] * 2
     assert "--extra" not in calls[2]["args"]
     assert calls[2]["args"][calls[2]["args"].index("--checkpoint") + 1] == checkpoint
 
@@ -182,6 +180,18 @@ def test_parity_script_stops_when_first_suite_fails(
     assert len(calls) == 1
     assert calls[0]["cuda"] == "0"
     assert "models/layout-flow/tests/vendor_parity" in calls[0]["args"]
+
+    result = _run(tmp_path, record_commands, "run-parity-checks.sh", cuda_device="0")
+    assert result.returncode == 0
+    calls = _calls(record_commands)
+    assert len(calls) == 3
+    _assert_args(
+        calls[2],
+        "--extra training --extra vendor pytest "
+        "models/layout-flow/tests/vendor_parity/test_layout_flow_training_parity.py "
+        "-m 'vendor_parity and training' -rs",
+    )
+    assert calls[2]["parity"] == "1"
 
 
 def test_gpu_scripts_require_one_device_before_running_uv(
