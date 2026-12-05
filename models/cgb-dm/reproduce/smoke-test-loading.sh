@@ -24,7 +24,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package cgb-dm models/cgb-dm/scripts/smoke_from_pretrained.py \
+  uv run --package cgb-dm models/cgb-dm/scripts/smoke_from_pretrained.py \
     --path .cache/cgb-dm/converted/pku
 }
 

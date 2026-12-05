@@ -32,7 +32,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package cgb-dm models/cgb-dm/scripts/convert_training_checkpoint.py \
+  uv run --package cgb-dm models/cgb-dm/scripts/convert_training_checkpoint.py \
     --checkpoint "$CGB_DM_CHECKPOINT" \
     --output-dir .cache/cgb-dm/converted/pku
 }

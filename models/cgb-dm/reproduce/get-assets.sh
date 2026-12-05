@@ -24,7 +24,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package cgb-dm models/cgb-dm/scripts/download_original_assets.py
+  uv run --package cgb-dm models/cgb-dm/scripts/download_original_assets.py
 }
 
 main "$@"

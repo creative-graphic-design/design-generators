@@ -32,7 +32,7 @@ main() {
   export CGB_DM_DATA_ROOT=.cache/cgb-dm/datasets/pku/split
   export CGB_DM_VENDOR_ORDER_MANIFEST=.cache/cgb-dm/reference/pku_posterlayout_train_manifest.json
   export CUDA_VISIBLE_DEVICES="$GPU_ID"
-  uv run --locked --package cgb-dm --extra vendor --with pytz \
+  uv run --package cgb-dm --extra vendor --with pytz \
     pytest models/cgb-dm/tests/vendor_parity -m vendor_parity
 }
 

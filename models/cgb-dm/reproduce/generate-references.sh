@@ -29,7 +29,7 @@ main() {
   fi
 
   export CUDA_VISIBLE_DEVICES="$GPU_ID"
-  uv run --locked --package cgb-dm models/cgb-dm/scripts/generate_reference_outputs.py \
+  uv run --package cgb-dm models/cgb-dm/scripts/generate_reference_outputs.py \
     --dataset pku_posterlayout \
     --data-root .cache/cgb-dm/datasets/pku/split \
     --manifest-output .cache/cgb-dm/reference/pku_posterlayout_train_manifest.json

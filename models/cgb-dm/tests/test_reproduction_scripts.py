@@ -108,14 +108,12 @@ def test_reproduction_scripts_preserve_the_documented_recipe(tmp_path: Path) -> 
     assert calls == [
         [
             "run",
-            "--locked",
             "--package",
             "cgb-dm",
             "models/cgb-dm/scripts/download_original_assets.py",
         ],
         [
             "run",
-            "--locked",
             "--package",
             "cgb-dm",
             "models/cgb-dm/scripts/generate_reference_outputs.py",
@@ -128,7 +126,6 @@ def test_reproduction_scripts_preserve_the_documented_recipe(tmp_path: Path) -> 
         ],
         [
             "run",
-            "--locked",
             "--package",
             "cgb-dm",
             "models/cgb-dm/scripts/convert_training_checkpoint.py",
@@ -139,7 +136,6 @@ def test_reproduction_scripts_preserve_the_documented_recipe(tmp_path: Path) -> 
         ],
         [
             "run",
-            "--locked",
             "--package",
             "cgb-dm",
             "models/cgb-dm/scripts/smoke_from_pretrained.py",
@@ -148,7 +144,6 @@ def test_reproduction_scripts_preserve_the_documented_recipe(tmp_path: Path) -> 
         ],
         [
             "run",
-            "--locked",
             "--package",
             "cgb-dm",
             "--extra",
