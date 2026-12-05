@@ -24,7 +24,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package canvas-vae models/canvas-vae/scripts/smoke_from_pretrained.py --checkpoint .cache/canvas-vae/converted/initial
+  uv run --package canvas-vae models/canvas-vae/scripts/smoke_from_pretrained.py --checkpoint .cache/canvas-vae/converted/initial
 }
 
 main "$@"

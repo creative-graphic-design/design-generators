@@ -3,8 +3,8 @@
 # @file models/canvas-vae/reproduce/check-data.sh
 # @brief Prepare RICO data or verify the Crello data path.
 # @description
-#   RICO is the default workflow. Crello checks need a high-RAM CPU Colab and
-#   the frozen untrained encoder state used by its private fixture.
+#   RICO is the default workflow. Crello checks need a CPU machine with enough
+#   RAM for the archive and prepared records, plus its frozen encoder state.
 
 set -Eeuo pipefail
 
@@ -31,7 +31,7 @@ main() {
   case "$workflow" in
     rico)
       (($# == 0)) || { printf 'RICO accepts no extra arguments.\n' >&2; return 2; }
-      uv run --locked --package canvas-vae models/canvas-vae/scripts/prepare_rico.py
+      uv run --package canvas-vae models/canvas-vae/scripts/prepare_rico.py
       ;;
     crello-data)
       [[ $# -eq 2 && -n "$1" && -n "$2" ]] || { printf 'Crello requires encoder state path and SHA-256.\n' >&2; return 2; }

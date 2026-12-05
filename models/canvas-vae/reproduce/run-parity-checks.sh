@@ -31,15 +31,15 @@ main() {
   fi
   case "$workflow" in
     rico)
-      PARITY_REQUIRE=1 CUDA_VISIBLE_DEVICES="" uv run --locked --package canvas-vae --extra training --extra vendor --with pytest pytest models/canvas-vae/tests/vendor_parity -m "vendor_parity and training" -rs
+      PARITY_REQUIRE=1 CUDA_VISIBLE_DEVICES="" uv run --package canvas-vae --extra training --extra vendor --with pytest pytest models/canvas-vae/tests/vendor_parity -m "vendor_parity and training" -rs
       ;;
     crello-model)
       : "${CRELLO_FIXTURE_HUB_LOCATION:?Set CRELLO_FIXTURE_HUB_LOCATION to the fixture tree URL.}"
       : "${CRELLO_FIXTURE_ARRAY_SHA256:?Set CRELLO_FIXTURE_ARRAY_SHA256 to the fixture array digest.}"
       : "${CRELLO_FIXTURE_MANIFEST_SHA256:?Set CRELLO_FIXTURE_MANIFEST_SHA256 to the fixture manifest digest.}"
-      CUDA_VISIBLE_DEVICES="" uv run --locked --package canvas-vae --extra convert models/canvas-vae/scripts/compare_crello_training.py s0 --data-dir .cache/canvas-vae/crello/original-run-1/document --report-dir .cache/canvas-vae/reference/crello-model
-      CUDA_VISIBLE_DEVICES="" uv run --locked --package canvas-vae --extra convert models/canvas-vae/scripts/compare_crello_training.py run --data-dir .cache/canvas-vae/crello/package-run-1 --fixture-hub-location "$CRELLO_FIXTURE_HUB_LOCATION" --fixture-array-sha256 "$CRELLO_FIXTURE_ARRAY_SHA256" --fixture-manifest-sha256 "$CRELLO_FIXTURE_MANIFEST_SHA256" --report-dir .cache/canvas-vae/reference/crello-model
-      PARITY_REQUIRE=1 CUDA_VISIBLE_DEVICES="" uv run --locked --package canvas-vae --extra training --extra convert --with pytest pytest models/canvas-vae/tests/vendor_parity/test_canvas_vae_crello_training_parity.py -m "vendor_parity and training" -k crello_s0_s3 -rs
+      CUDA_VISIBLE_DEVICES="" uv run --package canvas-vae --extra convert models/canvas-vae/scripts/compare_crello_training.py s0 --data-dir .cache/canvas-vae/crello/original-run-1/document --report-dir .cache/canvas-vae/reference/crello-model
+      CUDA_VISIBLE_DEVICES="" uv run --package canvas-vae --extra convert models/canvas-vae/scripts/compare_crello_training.py run --data-dir .cache/canvas-vae/crello/package-run-1 --fixture-hub-location "$CRELLO_FIXTURE_HUB_LOCATION" --fixture-array-sha256 "$CRELLO_FIXTURE_ARRAY_SHA256" --fixture-manifest-sha256 "$CRELLO_FIXTURE_MANIFEST_SHA256" --report-dir .cache/canvas-vae/reference/crello-model
+      PARITY_REQUIRE=1 CUDA_VISIBLE_DEVICES="" uv run --package canvas-vae --extra training --extra convert --with pytest pytest models/canvas-vae/tests/vendor_parity/test_canvas_vae_crello_training_parity.py -m "vendor_parity and training" -k crello_s0_s3 -rs
       ;;
     *)
       printf 'Workflow must be rico or crello-model.\n' >&2

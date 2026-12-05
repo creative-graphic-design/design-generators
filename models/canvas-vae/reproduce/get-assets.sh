@@ -25,7 +25,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package canvas-vae models/canvas-vae/scripts/download_rico.py
+  uv run --package canvas-vae models/canvas-vae/scripts/download_rico.py
 }
 
 main "$@"

@@ -26,10 +26,10 @@ main() {
   fi
 
   export NVIDIA_TF32_OVERRIDE=0 CUDA_VISIBLE_DEVICES=""
-  uv run --locked --package canvas-vae --extra vendor models/canvas-vae/scripts/generate_vendor_reference.py beam
-  uv run --locked --package canvas-vae --extra vendor models/canvas-vae/scripts/generate_vendor_reference.py trace
-  uv run --locked --package canvas-vae --extra vendor models/canvas-vae/scripts/generate_vendor_reference.py trace --output-dir .cache/canvas-vae/reference/trace-repeat
-  uv run --locked --package canvas-vae --extra vendor models/canvas-vae/scripts/generate_vendor_reference.py stream
+  uv run --package canvas-vae --extra vendor models/canvas-vae/scripts/generate_vendor_reference.py beam
+  uv run --package canvas-vae --extra vendor models/canvas-vae/scripts/generate_vendor_reference.py trace
+  uv run --package canvas-vae --extra vendor models/canvas-vae/scripts/generate_vendor_reference.py trace --output-dir .cache/canvas-vae/reference/trace-repeat
+  uv run --package canvas-vae --extra vendor models/canvas-vae/scripts/generate_vendor_reference.py stream
 }
 
 main "$@"
