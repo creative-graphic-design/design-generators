@@ -19,7 +19,6 @@ def assert_commands_forwarded(
     expected = []
     for script_name, args, commands in cases:
         run_env = env.copy()
-        run_env["CUDA_VISIBLE_DEVICES"] = commands[0][2]
         result = subprocess.run(
             ["bash", str(REPRODUCE / script_name), *args],
             cwd=tmp_path,

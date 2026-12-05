@@ -24,13 +24,13 @@ main() {
     return 2
   fi
 
-  uv run --locked --package layout-diffusion \
+  uv run --package layout-diffusion \
     models/layout-diffusion/scripts/convert_original_checkpoint.py \
     --dataset rico25 \
     --checkpoint-dir .cache/layout-diffusion/original/results/checkpoint/discrete_gaussian_pow2.5_aux_lex_ltrb_200_fine_4e5 \
     --checkpoint-name ema_0.9999_175000.pt \
     --output-dir .cache/layout-diffusion/converted/layout-diffusion-rico25
-  uv run --locked --package layout-diffusion \
+  uv run --package layout-diffusion \
     models/layout-diffusion/scripts/convert_original_checkpoint.py \
     --dataset publaynet \
     --checkpoint-dir .cache/layout-diffusion/original/results/checkpoint/gaussian_refine_pow2.5_aux_lex_ltrb_200_5e5_pub \

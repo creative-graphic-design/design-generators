@@ -24,7 +24,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package layout-diffusion \
+  uv run --package layout-diffusion \
     models/layout-diffusion/scripts/smoke_from_pretrained.py \
     --path .cache/layout-diffusion/converted/layout-diffusion-rico25 \
     --path .cache/layout-diffusion/converted/layout-diffusion-publaynet

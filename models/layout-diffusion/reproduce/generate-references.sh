@@ -10,25 +10,22 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd -- "$script_dir/../../.."
 
 # @description Generate references for both supported datasets.
-# @noargs
+# @arg GPU_ID CUDA device index visible to this process.
 # @option --help Display usage without loading models or accessing assets.
 # @example
-#   bash models/layout-diffusion/reproduce/generate-references.sh
+#   bash models/layout-diffusion/reproduce/generate-references.sh "$GPU_ID"
 main() {
   if [[ "${1:-}" == --help ]]; then
-    printf 'usage: bash models/layout-diffusion/reproduce/generate-references.sh\n'
+    printf 'usage: bash models/layout-diffusion/reproduce/generate-references.sh GPU_ID\n'
     return 0
   fi
-  if [[ $# -ne 0 ]]; then
-    printf 'This command takes no arguments.\n' >&2
+  if [[ $# -ne 1 || -z "$1" || "$1" == *,* ]]; then
+    printf 'Pass one CUDA device index as GPU_ID.\n' >&2
     return 2
   fi
-  if [[ -z "${CUDA_VISIBLE_DEVICES:-}" || "$CUDA_VISIBLE_DEVICES" == *,* ]]; then
-    printf 'Set CUDA_VISIBLE_DEVICES to one CUDA device index.\n' >&2
-    return 2
-  fi
+  export CUDA_VISIBLE_DEVICES="$1"
 
-  uv run --locked --package layout-diffusion --extra vendor \
+  uv run --package layout-diffusion --extra vendor \
     --with spacy --with pyyaml --with sacremoses \
     models/layout-diffusion/scripts/generate_reference_outputs.py \
     --dataset all \

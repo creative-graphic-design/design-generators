@@ -39,13 +39,12 @@ def test_reproduce_scripts_forward_existing_commands_to_fakes(
     cases = (
         (
             "generate-references.sh",
-            [],
+            ["7"],
             [
                 (
                     "uv",
                     [
                         "run",
-                        "--locked",
                         "--package",
                         "layout-diffusion",
                         "--extra",
@@ -62,7 +61,7 @@ def test_reproduce_scripts_forward_existing_commands_to_fakes(
                         "--seed",
                         "101",
                     ],
-                    "2",
+                    "7",
                 ),
             ],
         ),
@@ -74,7 +73,6 @@ def test_reproduce_scripts_forward_existing_commands_to_fakes(
                     "uv",
                     [
                         "run",
-                        "--locked",
                         "--package",
                         "layout-diffusion",
                         "models/layout-diffusion/scripts/convert_original_checkpoint.py",
@@ -93,7 +91,6 @@ def test_reproduce_scripts_forward_existing_commands_to_fakes(
                     "uv",
                     [
                         "run",
-                        "--locked",
                         "--package",
                         "layout-diffusion",
                         "models/layout-diffusion/scripts/convert_original_checkpoint.py",
@@ -118,7 +115,6 @@ def test_reproduce_scripts_forward_existing_commands_to_fakes(
                     "uv",
                     [
                         "run",
-                        "--locked",
                         "--package",
                         "layout-diffusion",
                         "models/layout-diffusion/scripts/smoke_from_pretrained.py",
@@ -133,13 +129,12 @@ def test_reproduce_scripts_forward_existing_commands_to_fakes(
         ),
         (
             "run-parity-checks.sh",
-            [],
+            ["7"],
             [
                 (
                     "uv",
                     [
                         "run",
-                        "--locked",
                         "--package",
                         "layout-diffusion",
                         "pytest",
@@ -147,7 +142,7 @@ def test_reproduce_scripts_forward_existing_commands_to_fakes(
                         "-m",
                         "vendor_parity",
                     ],
-                    "2",
+                    "7",
                 ),
             ],
         ),
