@@ -10,7 +10,7 @@ Prerequisites:
 - Use `uv sync --package coarse-to-fine --extra vendor` once before the first vendor run.
 - Initialize the vendor implementation with `git submodule update --init vendor/ms-layout-generation`.
 - Keep downloaded weights and generated references under `.cache/coarse-to-fine/`; these files are local artifacts and are not committed.
-- Set `GPU_ID` to one CUDA device index or UUID for the vendor reference and parity runs.
+- Set `CUDA_VISIBLE_DEVICES=<gpu-index>` to one CUDA device for the vendor reference/parity run.
 
 1. Download the public checkpoints into `.cache/coarse-to-fine/original`.
 
@@ -22,8 +22,19 @@ uv run --package coarse-to-fine models/coarse-to-fine/scripts/download_original.
 2. Generate vendor reference tensors.
 
 ```bash
-GPU_ID="${GPU_ID:?Set GPU_ID to one CUDA device index or UUID}"
-bash models/coarse-to-fine/reproduce/generate-references.sh "$GPU_ID"
+CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package coarse-to-fine --extra vendor models/coarse-to-fine/scripts/export_reference.py \
+  --dataset rico25 \
+  --checkpoint .cache/coarse-to-fine/original/ckpts/rico/checkpoint.pth.tar \
+  --seed 0 \
+  --batch-size 2 \
+  --output-dir .cache/coarse-to-fine/reference/rico25
+
+CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package coarse-to-fine --extra vendor models/coarse-to-fine/scripts/export_reference.py \
+  --dataset publaynet \
+  --checkpoint .cache/coarse-to-fine/original/ckpts/publaynet/checkpoint.pth.tar \
+  --seed 0 \
+  --batch-size 2 \
+  --output-dir .cache/coarse-to-fine/reference/publaynet
 ```
 
 3. Convert both public checkpoints into [`🤗transformers`](https://huggingface.co/docs/transformers/index) format.
@@ -40,11 +51,13 @@ uv run --package coarse-to-fine models/coarse-to-fine/scripts/convert_checkpoint
   --output-dir .cache/coarse-to-fine/converted/publaynet
 ```
 
-4. Run the pytest vendor parity tests against cached references.
+4. Run vendor parity tests against cached references.
 
 ```bash
-GPU_ID="${GPU_ID:?Set GPU_ID to one CUDA device index or UUID}"
-bash models/coarse-to-fine/reproduce/run-parity-checks.sh "$GPU_ID"
+CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package coarse-to-fine pytest \
+  models/coarse-to-fine/tests/vendor_parity \
+  -m vendor_parity \
+  -q
 ```
 
 Expected result with the fixtures above:
