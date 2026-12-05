@@ -71,15 +71,15 @@ def test_help_does_not_call_uv(tmp_path: Path, script_name: str) -> None:
 
     assert result.returncode == 0
     assert "usage:" in result.stdout
+    if script_name in {"generate-references.sh", "run-parity-checks.sh"}:
+        assert '"$GPU_ID"' in result.stdout
     assert calls == []
 
 
 def test_reference_script_preserves_dataset_sweep_and_selected_device(
     tmp_path: Path,
 ) -> None:
-    result, calls = _run_script(
-        tmp_path, "generate-references.sh", visible_devices="GPU-UUID"
-    )
+    result, calls = _run_script(tmp_path, "generate-references.sh", "GPU-UUID")
 
     assert result.returncode == 0
     assert [call[1] for call in calls] == ["GPU-UUID", "GPU-UUID"]
@@ -135,9 +135,7 @@ def test_checkpoint_and_loading_scripts_cover_both_datasets(tmp_path: Path) -> N
 
 def test_asset_and_parity_scripts_keep_their_package_commands(tmp_path: Path) -> None:
     assets, asset_calls = _run_script(tmp_path, "get-assets.sh")
-    parity, parity_calls = _run_script(
-        tmp_path, "run-parity-checks.sh", visible_devices="GPU-UUID"
-    )
+    parity, parity_calls = _run_script(tmp_path, "run-parity-checks.sh", "GPU-UUID")
 
     assert assets.returncode == parity.returncode == 0
     assert asset_calls[0][2:] == [
@@ -165,8 +163,8 @@ def test_reference_script_stops_when_a_runner_fails(tmp_path: Path) -> None:
     result, calls = _run_script(
         tmp_path,
         "generate-references.sh",
+        "0",
         fail_after=True,
-        visible_devices="0",
     )
 
     assert result.returncode == 17
@@ -176,11 +174,11 @@ def test_reference_script_stops_when_a_runner_fails(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "script_name", ("generate-references.sh", "run-parity-checks.sh")
 )
-def test_gpu_scripts_require_one_selected_device(
+def test_gpu_scripts_require_one_device_argument(
     tmp_path: Path, script_name: str
 ) -> None:
-    result, calls = _run_script(tmp_path, script_name)
+    result, calls = _run_script(tmp_path, script_name, visible_devices="0")
 
     assert result.returncode == 2
-    assert "CUDA_VISIBLE_DEVICES" in result.stderr
+    assert "GPU_ID" in result.stderr
     assert calls == []
