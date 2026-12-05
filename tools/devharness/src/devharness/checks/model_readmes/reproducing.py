@@ -22,6 +22,57 @@ STEP_TABLE_HEADER = (
     "Resources and evidence",
     "Outputs",
 )
+ORIGINAL_REPRODUCING_PATHS = frozenset(
+    {
+        "models/basnet/REPRODUCING.md",
+        "models/birefnet/REPRODUCING.md",
+        "models/canvas-vae/REPRODUCING.md",
+        "models/cgb-dm/REPRODUCING.md",
+        "models/coarse-to-fine/REPRODUCING.md",
+        "models/collage-diffusion/REPRODUCING.md",
+        "models/dlt/REPRODUCING.md",
+        "models/ds-gan/REPRODUCING.md",
+        "models/flex-dm/REPRODUCING.md",
+        "models/housegan/REPRODUCING.md",
+        "models/lace/REPRODUCING.md",
+        "models/lama/REPRODUCING.md",
+        "models/layousyn/REPRODUCING.md",
+        "models/layout-action/REPRODUCING.md",
+        "models/layout-corrector/REPRODUCING.md",
+        "models/layout-detr/REPRODUCING.md",
+        "models/layout-diffusion/REPRODUCING.md",
+        "models/layout-dm/REPRODUCING.md",
+        "models/layout-fid/REPRODUCING.md",
+        "models/layout-flow/REPRODUCING.md",
+        "models/layout-gpt/REPRODUCING.md",
+        "models/layout-vae/REPRODUCING.md",
+        "models/layoutformerpp/REPRODUCING.md",
+        "models/layoutganpp/REPRODUCING.md",
+        "models/layoutprompter/REPRODUCING.md",
+        "models/ltnet/REPRODUCING.md",
+        "models/mvanet/REPRODUCING.md",
+        "models/parse-then-place/REPRODUCING.md",
+        "models/pixel-vae/REPRODUCING.md",
+        "models/posterllama/REPRODUCING.md",
+        "models/posterllava/REPRODUCING.md",
+        "models/postero/REPRODUCING.md",
+        "models/radm/REPRODUCING.md",
+        "models/ralf/REPRODUCING.md",
+        "models/sawna/REPRODUCING.md",
+        "models/smarttext/REPRODUCING.md",
+        "models/structure-diffusion/REPRODUCING.md",
+        "models/tkg-dm/REPRODUCING.md",
+    }
+)
+
+
+def _assert_original_baseline_subset(baseline: set[str]) -> None:
+    added = sorted(baseline - ORIGINAL_REPRODUCING_PATHS)
+    if added:
+        raise AssertionError(
+            "unknown legacy baseline entries; only original paths may remain:\n"
+            + "\n".join(added)
+        )
 
 
 def assert_readme_reproducibility_link(path: Path, text: str) -> None:
@@ -97,6 +148,7 @@ def assert_reproducing_documents(
 ) -> None:
     """Check legacy guides against their baseline and require the new contract otherwise."""
     baseline = read_entry_baseline(baseline_path)
+    _assert_original_baseline_subset(baseline)
     documents = {path.relative_to(repo_root).as_posix(): path for path in paths}
     stale = sorted(baseline - documents.keys())
     if stale:
@@ -391,6 +443,48 @@ def _assert_script(
     _require(
         bool(lines) and lines[0] == "#!/usr/bin/env bash",
         f"{path}: require the Bash shebang",
+    )
+
+    leading_comments: list[str] = []
+    first_command = ""
+    for line in lines[1:]:
+        stripped = line.strip()
+        if not stripped or line.lstrip().startswith("#"):
+            leading_comments.append(line)
+            continue
+
+        first_command = stripped
+        break
+
+    header = "\n".join(leading_comments)
+    expected_file = path.relative_to(repo_root).as_posix()
+    file_tag = re.search(r"(?m)^\s*#\s*@file[ \t]+([^\s]+)\s*$", header)
+    _require(
+        file_tag is not None and file_tag.group(1) == expected_file,
+        f"{path}: leading comments need the canonical @file path {expected_file}",
+    )
+    _require(
+        re.search(r"(?m)^\s*#\s*@brief[ \t]+\S.*$", header) is not None,
+        f"{path}: leading comments need a nonempty @brief",
+    )
+    description = re.search(r"(?m)^[ \t]*#[ \t]*@description(?:[ \t]+(.*))?$", header)
+    if description is None:
+        raise AssertionError(f"{path}: leading comments need @description")
+
+    description_body = description.group(1) or ""
+    for comment in header.splitlines()[header[: description.start()].count("\n") + 1 :]:
+        if re.match(r"^\s*#\s*@", comment):
+            break
+
+        description_body += "\n" + re.sub(r"^\s*#\s?", "", comment)
+
+    _require(
+        bool(description_body.strip()),
+        f"{path}: @description needs nonempty comment text",
+    )
+    _require(
+        first_command == "set -Eeuo pipefail",
+        f"{path}: first command must be set -Eeuo pipefail",
     )
 
     result = subprocess.run(
