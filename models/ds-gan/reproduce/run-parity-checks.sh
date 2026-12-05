@@ -32,7 +32,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package ds-gan --extra training --extra vendor \
+  uv run --package ds-gan --extra training --extra vendor \
     pytest models/ds-gan/tests/vendor_parity -m vendor_parity -rs -q
 }
 

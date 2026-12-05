@@ -26,7 +26,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package ds-gan \
+  uv run --package ds-gan \
     models/ds-gan/scripts/convert_original_checkpoint.py \
     --input-checkpoint .cache/ds-gan/original/DS-GAN-Epoch300.pth \
     --output-dir .cache/ds-gan/converted/ds-gan-pku-posterlayout

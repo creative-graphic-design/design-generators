@@ -32,7 +32,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package ds-gan --extra vendor \
+  uv run --package ds-gan --extra vendor \
     models/ds-gan/scripts/generate_reference_outputs.py \
     --vendor-dir vendor/posterlayout-cvpr2023 \
     --checkpoint .cache/ds-gan/original/DS-GAN-Epoch300.pth \

@@ -26,7 +26,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package ds-gan \
+  uv run --package ds-gan \
     models/ds-gan/scripts/smoke_from_pretrained.py \
     --path .cache/ds-gan/converted/ds-gan-pku-posterlayout
 }

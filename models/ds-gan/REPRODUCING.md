@@ -12,18 +12,18 @@ Workflow order: Get Assets → Check Data → Generate References → Convert Ch
 
 Run each script from the repository root with the `ds-gan` workspace package available through `uv`.
 Initialize the PosterLayout submodule before reference generation with `git submodule update --init vendor/posterlayout-cvpr2023`.
-Set `CUDA_VISIBLE_DEVICES=<gpu-id>` to one selected device index or UUID before reference generation and parity checks.
-Use a CUDA-enabled host such as a Colab GPU runtime for those steps; the scripts do not provision one.
+Set `GPU_ID` to one selected device index or UUID, then prefix reference-generation and parity commands with `CUDA_VISIBLE_DEVICES="${GPU_ID}"`.
+Reference generation and parity require one selected CUDA device. Asset downloads use CPU and network access; checkpoint conversion and smoke inference run on the host CPU. Minimum system RAM and GPU memory requirements have not been measured.
 The scripts use `.cache/ds-gan/` and do not modify the vendor submodule.
 
-| Step                | Availability and required inputs                  | Runtime and extras    | Resources and evidence | Outputs  |
-| ------------------- | ------------------------------------------------- | --------------------- | ---------------------- | -------- |
-| Get Assets          | Runnable                                          | `uv; download`        | CPU/network; no GPU    | cache    |
-| Check Data          | Not applicable: no independent data check exists. | None                  | None                   | none     |
-| Generate References | Runnable                                          | `uv; vendor`          | One CUDA device        | fixture  |
-| Convert Checkpoints | Runnable                                          | `uv; core`            | Host CPU               | pipeline |
-| Smoke-Test Loading  | Runnable                                          | `uv; core`            | CPU inference          | shapes   |
-| Run Parity Checks   | Runnable                                          | `uv; training+vendor` | One CUDA device        | report   |
+| Step                | Availability and required inputs                  | Runtime and extras    | Resources and evidence               | Outputs  |
+| ------------------- | ------------------------------------------------- | --------------------- | ------------------------------------ | -------- |
+| Get Assets          | Runnable                                          | `uv; download`        | CPU/network; no GPU                  | cache    |
+| Check Data          | Not applicable: no independent data check exists. | None                  | None                                 | none     |
+| Generate References | Runnable                                          | `uv; vendor`          | One CUDA device; memory not measured | fixture  |
+| Convert Checkpoints | Runnable                                          | `uv; core`            | Host CPU; memory not measured        | pipeline |
+| Smoke-Test Loading  | Runnable                                          | `uv; core`            | Host CPU; memory not measured        | shapes   |
+| Run Parity Checks   | Runnable                                          | `uv; training+vendor` | One CUDA device; memory not measured | report   |
 
 ## Get Assets
 

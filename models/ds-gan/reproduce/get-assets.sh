@@ -27,7 +27,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package ds-gan --extra download \
+  uv run --package ds-gan --extra download \
     models/ds-gan/scripts/download_original.py \
     --output-dir .cache/ds-gan/original \
     --include-test-data
