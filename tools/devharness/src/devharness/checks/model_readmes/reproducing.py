@@ -213,11 +213,11 @@ def _fences(lines: list[str]) -> list[tuple[str, str]]:
 
 
 def _step_table(path: Path, lines: list[str], steps: list[str]) -> dict[str, list[str]]:
-    source_lines = list(iter_unfenced_lines("\n".join(lines)))
+    source_lines = list(iter_markdown_lines("\n".join(lines)))
     table_rows = [
-        (index, split_markdown_row(line))
+        (index, split_markdown_row(line.text))
         for index, line in enumerate(source_lines)
-        if line.strip().startswith("|")
+        if not line.in_fence and line.text.strip().startswith("|")
     ]
     rows = [row for _, row in table_rows]
     _require(

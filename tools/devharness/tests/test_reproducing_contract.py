@@ -65,6 +65,26 @@ def test_reproducing_contract_accepts_quoted_variable_argument(
     )
 
 
+def test_reproducing_contract_rejects_fence_between_step_rows(
+    tmp_path: Path,
+) -> None:
+    _script(tmp_path, "example")
+    lines = _document().splitlines()
+    first_row_index = next(
+        index for index, line in enumerate(lines) if line.startswith("| Get Assets |")
+    )
+    lines[first_row_index + 1 : first_row_index + 1] = [
+        "```text",
+        "table output",
+        "```",
+    ]
+    text = "\n".join(lines) + "\n"
+    with pytest.raises(AssertionError, match="step table rows must be adjacent"):
+        reproducing.assert_reproducing_contract(
+            tmp_path / "models" / "example" / "REPRODUCING.md", text, tmp_path
+        )
+
+
 @pytest.mark.parametrize(
     "change",
     "reorder|duplicate|missing|fenced|wrong-package|wrong-name|multiple|extra-arguments|bare-variable-argument|single-quoted-variable-argument|literal-value-argument|missing-script|blocked-script|wrong-kind|malformed-shell|bad-separator|gap-after-header|gap-between-data-rows|stale-baseline".split(
