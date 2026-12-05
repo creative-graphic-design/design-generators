@@ -27,7 +27,7 @@ main() {
 
   git submodule update --init vendor/lay-your-scene
   mkdir -p .cache/layousyn
-  snapshot_dir="$(uv run --locked --package layousyn models/layousyn/scripts/download_original.py)"
+  snapshot_dir="$(uv run --package layousyn models/layousyn/scripts/download_original.py)"
 
   if [[ -z "$snapshot_dir" ]]; then
     printf '%s\n' 'The snapshot downloader returned an empty path.' >&2

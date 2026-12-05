@@ -44,7 +44,7 @@ main() {
     return 1
   fi
 
-  CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES" uv run --locked --package layousyn --extra vendor models/layousyn/scripts/save_reference_outputs.py \
+  CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES" uv run --package layousyn --extra vendor models/layousyn/scripts/save_reference_outputs.py \
     --vendor-root vendor/lay-your-scene \
     --ckpt "${snapshot_dir}/grit/model.pt" \
     --ckpt-config "${snapshot_dir}/grit/config.json" \

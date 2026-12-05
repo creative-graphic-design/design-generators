@@ -31,7 +31,7 @@ main() {
     return 2
   fi
 
-  CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES" uv run --locked --package layousyn models/layousyn/scripts/smoke_from_pretrained.py \
+  CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES" uv run --package layousyn models/layousyn/scripts/smoke_from_pretrained.py \
     --path .cache/layousyn/converted \
     --inputs .cache/layousyn/reference/inputs.pt \
     --device cuda

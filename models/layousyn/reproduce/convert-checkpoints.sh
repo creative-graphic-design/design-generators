@@ -38,7 +38,7 @@ main() {
     return 1
   fi
 
-  uv run --locked --package layousyn models/layousyn/scripts/convert_checkpoint.py \
+  uv run --package layousyn models/layousyn/scripts/convert_checkpoint.py \
     --checkpoint-path "${snapshot_dir}/grit/model.pt" \
     --config-path "${snapshot_dir}/grit/config.json" \
     --output-dir .cache/layousyn/converted \

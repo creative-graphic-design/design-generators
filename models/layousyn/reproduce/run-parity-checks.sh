@@ -34,7 +34,7 @@ main() {
   LAYOUSYN_REFERENCE_DIR=.cache/layousyn/reference \
   LAYOUSYN_CONVERTED_DIR=.cache/layousyn/converted \
   CUDA_VISIBLE_DEVICES="$CUDA_VISIBLE_DEVICES" \
-    uv run --locked --package layousyn pytest models/layousyn/tests -m vendor_parity -q
+    uv run --package layousyn pytest models/layousyn/tests -m vendor_parity -q
 }
 
 main "$@"

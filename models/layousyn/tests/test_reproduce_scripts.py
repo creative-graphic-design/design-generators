@@ -82,14 +82,12 @@ def test_asset_and_conversion_steps_share_the_downloaded_snapshot(
     ]
     assert calls[1]["args"] == [
         "run",
-        "--locked",
         "--package",
         "layousyn",
         "models/layousyn/scripts/download_original.py",
     ]
     assert calls[2]["args"] == [
         "run",
-        "--locked",
         "--package",
         "layousyn",
         "models/layousyn/scripts/convert_checkpoint.py",
