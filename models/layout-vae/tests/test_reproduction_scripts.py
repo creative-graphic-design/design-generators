@@ -156,12 +156,10 @@ def test_wrappers_preserve_commands_and_paths(
                 "--package",
                 "layout-vae",
                 "models/layout-vae/scripts/convert_original_checkpoint.py",
-                "--source-root",
-                str(source_root),
                 "--output-dir",
                 ".cache/layout-vae/converted/layout-vae-publaynet",
             ],
-            source_environment,
+            {},
         ),
         (
             "smoke-test-loading.sh",

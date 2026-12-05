@@ -25,14 +25,7 @@ main() {
     return 2
   fi
 
-  local source_root="${LAYOUT_VAE_SOURCE_ROOT:-vendor/layout-generation-baselines/LayoutVAE}"
-  if [[ ! -d "$source_root" ]]; then
-    printf 'Source checkout does not exist: %s\n' "$source_root" >&2
-    return 2
-  fi
-
   uv run --package layout-vae models/layout-vae/scripts/convert_original_checkpoint.py \
-    --source-root "$source_root" \
     --output-dir .cache/layout-vae/converted/layout-vae-publaynet
 }
 
