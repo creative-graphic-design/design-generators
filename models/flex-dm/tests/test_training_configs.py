@@ -1,10 +1,22 @@
+from importlib.util import module_from_spec, spec_from_file_location
+from io import BytesIO
 import subprocess
 import sys
 from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import yaml
 
 CONFIG_DIR = Path(__file__).parents[1] / "configs" / "training"
+DOWNLOAD_SCRIPT = Path(__file__).parents[1] / "scripts" / "download_original_assets.py"
+DATASET_CONFIGS = (
+    "flex_dm_crello.yaml",
+    "flex_dm_crello_imp.yaml",
+    "flex_dm_crello_exp_ft.yaml",
+    "flex_dm_rico.yaml",
+    "flex_dm_rico_imp.yaml",
+    "flex_dm_rico_exp_ft.yaml",
+)
 
 
 def test_training_configs_use_fixed_plain_paths() -> None:
@@ -31,11 +43,64 @@ def test_training_configs_use_fixed_plain_paths() -> None:
         assert model["recipe"] == recipe and model["masking_method"] == masking
         assert model["initializer_checkpoint_path"] == initializer
         assert data["batch_size"] == 256
-        assert data["data_dir"] == f".cache/flex-dm/original/data/{dataset}"
+        assert data["data_dir"] == f".cache/flex-dm/original/data/{dataset}/{dataset}"
         assert (
             trainer["callbacks"][0]["class_path"]
             == "flex_dm.training.callbacks.FlexDmCheckpoint"
         )
+
+
+def test_training_config_data_dirs_match_downloaded_archives(
+    tmp_path: Path, monkeypatch
+) -> None:
+    spec = spec_from_file_location("flex_dm_download_original_assets", DOWNLOAD_SCRIPT)
+    assert spec is not None and spec.loader is not None
+    downloader = module_from_spec(spec)
+    spec.loader.exec_module(downloader)
+
+    archives: dict[str, bytes] = {}
+    for dataset in ("crello", "rico"):
+        archive_data = BytesIO()
+        with ZipFile(archive_data, "w", compression=ZIP_DEFLATED) as archive:
+            archive.writestr(f"{dataset}/vocabulary.json", "{}")
+        archives[dataset] = archive_data.getvalue()
+
+    monkeypatch.setattr(
+        downloader,
+        "ASSETS",
+        {
+            ("data", dataset): (f"fixture:{dataset}", len(archives[dataset]))
+            for dataset in archives
+        },
+    )
+
+    def write_fixture(url: str, filename: str) -> None:
+        dataset = url.removeprefix("fixture:")
+        Path(filename).write_bytes(archives[dataset])
+
+    monkeypatch.setattr(downloader, "urlretrieve", write_fixture)
+    output_dir = tmp_path / "original"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            str(DOWNLOAD_SCRIPT),
+            "--output-dir",
+            str(output_dir),
+            "--dataset",
+            "all",
+            "--assets",
+            "data",
+        ],
+    )
+    downloader.main()
+
+    config_root = Path(".cache") / "flex-dm" / "original"
+    for filename in DATASET_CONFIGS:
+        config = yaml.safe_load((CONFIG_DIR / filename).read_text())
+        configured_data_dir = Path(config["data"]["init_args"]["data_dir"])
+        downloaded_data_dir = output_dir / configured_data_dir.relative_to(config_root)
+        assert (downloaded_data_dir / "vocabulary.json").is_file()
 
 
 def test_explicit_full_run_arguments_override_config_paths() -> None:
