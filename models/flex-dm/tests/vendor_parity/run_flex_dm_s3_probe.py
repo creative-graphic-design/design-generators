@@ -775,6 +775,46 @@ def _make_package(dataset: DatasetName, device: torch.device):
     return module, module.configure_optimizers()
 
 
+def _lockstep_memory_preflight(
+    dataset: DatasetName, device: torch.device
+) -> dict[str, int | str]:
+    rng = capture_rng_state()
+    try:
+        module = FlexDmTrainingModule(
+            str(ROOT / ".cache" / "flex-dm" / "converted" / f"flex-dm-{dataset}"),
+            "imp",
+            "random",
+        )
+        state_bytes = sum(
+            value.numel() * value.element_size()
+            for value in module.model.state_dict().values()
+        )
+        parameter_bytes = sum(
+            parameter.numel() * parameter.element_size()
+            for parameter in module.model.parameters()
+        )
+        del module
+    finally:
+        restore_rng_state(rng)
+
+    if device.type != "cuda":
+        return {"method": "CPU test; device capacity not checked"}
+
+    free_bytes, total_bytes = torch.cuda.mem_get_info(device)
+    required_bytes = 30 * state_bytes + 38 * parameter_bytes + 12 * 1024**3
+    if required_bytes > free_bytes:
+        raise MemoryError(
+            f"19-member lockstep needs an estimated {required_bytes / 1024**3:.1f} "
+            f"GiB, but only {free_bytes / 1024**3:.1f} GiB is free"
+        )
+    return {
+        "method": "30 model-state copies + 38 parameter-state copies + 12 GiB reserve",
+        "required_bytes": required_bytes,
+        "available_bytes": free_bytes,
+        "device_total_bytes": total_bytes,
+    }
+
+
 def _make_noise_members(
     dataset: DatasetName, device: torch.device
 ) -> list[NoiseMember]:
@@ -1484,6 +1524,18 @@ def _finite(*values: float, update: int, phase: str) -> None:
         raise RuntimeError(f"non-finite {phase} metric at update {update}")
 
 
+def _peak_gpu_memory_bytes(device: torch.device, tf) -> int | None:
+    if device.type != "cuda" or not torch.cuda.is_initialized():
+        return None
+    torch.cuda.synchronize(device)
+    free_bytes, total_bytes = torch.cuda.mem_get_info(device)
+    framework_peaks = (
+        torch.cuda.max_memory_reserved(device)
+        + tf.config.experimental.get_memory_info("GPU:0")["peak"]
+    )
+    return max(int(framework_peaks), total_bytes - free_bytes)
+
+
 def _run_natural(
     dataset: DatasetName,
     steps: int,
@@ -1671,7 +1723,9 @@ def _run_lockstep(
     seed: int,
     tf,
     device: torch.device,
+    max_seconds: float | None = None,
 ) -> dict[str, object]:
+    started = time.perf_counter()
     _seed(seed, tf)
     construction_rng = capture_rng_state()
     try:
@@ -1690,6 +1744,14 @@ def _run_lockstep(
     cross_rows = []
     synchronized_rows = []
     noise_rows: list[dict[str, object]] = []
+    update_seconds: list[float] = []
+    path_seconds: dict[str, float] = {
+        "reference": 0.0,
+        "cross_system": 0.0,
+        "synchronized": 0.0,
+        "baseline": 0.0,
+        **{f"noise_member_{member.member_id}": 0.0 for member in members},
+    }
     rng_states = [capture_rng_state()] * (len(members) + 2)
     cross_exceedance = None
     noise_exceeded: set[int] = set()
@@ -1701,13 +1763,19 @@ def _run_lockstep(
     noise_path.touch(exist_ok=False)
     try:
         for update, batch in enumerate(_source_batches(dataspec, steps, seed, tf), 1):
+            if max_seconds is not None and time.perf_counter() - started >= max_seconds:
+                break
+            update_started = time.perf_counter()
+            path_started = time.perf_counter()
             reference_loss, reference = _reference_step(
                 original, batch, current, dropout_masks, tf, device
             )
+            path_seconds["reference"] += time.perf_counter() - path_started
             package_batch = _tensor_dict(batch, device)
             prepared = cast(dict[str, object], current["prepared"])
             prepared["tasks"] = current["tasks"]
             restore_rng_state(rng_states[0])
+            path_started = time.perf_counter()
             cross_loss, cross_result, cross_state, rng_states[0] = _package_update(
                 cross_model,
                 cross_optimizer,
@@ -1717,6 +1785,7 @@ def _run_lockstep(
                 prepared=prepared,
                 dropout_masks=dropout_masks,
             )
+            path_seconds["cross_system"] += time.perf_counter() - path_started
             reference_state = _reference_boundary(original, names, current, device)
             comparison = _step_comparison(
                 reference, cross_result, reference_state, cross_state
@@ -1741,6 +1810,7 @@ def _run_lockstep(
                     optimizer=cross_optimizer,
                 )
             )
+            path_started = time.perf_counter()
             (
                 synchronized_loss,
                 synchronized_result,
@@ -1764,6 +1834,7 @@ def _run_lockstep(
                 tf,
                 device,
             )
+            path_seconds["synchronized"] += time.perf_counter() - path_started
 
             random_trace = reference["random_trace"]
             sampler_state = {
@@ -1781,6 +1852,7 @@ def _run_lockstep(
             if cross_difference > LOSS_LIMIT and cross_exceedance is None:
                 cross_exceedance = update
 
+            path_started = time.perf_counter()
             restore_rng_state(rng_states[1])
             baseline_loss, _, baseline_state, baseline_rng = _package_update(
                 baseline_model,
@@ -1791,10 +1863,12 @@ def _run_lockstep(
                 prepared=prepared,
                 dropout_masks=dropout_masks,
             )
+            path_seconds["baseline"] += time.perf_counter() - path_started
             rng_states[1] = baseline_rng
             cross_rng_equal = _rng_equal(rng_states[0], baseline_rng)
             for member in members:
                 restore_rng_state(rng_states[member.member_id + 1])
+                path_started = time.perf_counter()
                 member_loss, _, member_state, member_rng = _package_update(
                     member.module,
                     member.optimizer,
@@ -1803,6 +1877,9 @@ def _run_lockstep(
                     device=device,
                     prepared=prepared,
                     dropout_masks=dropout_masks,
+                )
+                path_seconds[f"noise_member_{member.member_id}"] += (
+                    time.perf_counter() - path_started
                 )
                 rng_states[member.member_id + 1] = member_rng
                 rng_equal = cross_rng_equal and _rng_equal(baseline_rng, member_rng)
@@ -1899,6 +1976,7 @@ def _run_lockstep(
                 update=update,
                 phase="lockstep",
             )
+            update_seconds.append(time.perf_counter() - update_started)
     finally:
         restore()
 
@@ -1907,6 +1985,26 @@ def _run_lockstep(
         or len(synchronized_rows) != steps
         or len(noise_rows) != steps * len(members)
     ):
+        if max_seconds is not None:
+            return {
+                "updates_per_phase": len(cross_rows),
+                "rule_id": RULE_ID,
+                "member_ids": list(range(1, 20)),
+                "cross_score": None,
+                "noise_scores": None,
+                "tie_count": None,
+                "b": None,
+                "p_value": None,
+                "status": "INCONCLUSIVE",
+                "update_seconds": update_seconds,
+                "records": [
+                    "cross-system.jsonl",
+                    "noise-floor.jsonl",
+                    "synchronized.jsonl",
+                ],
+                "path_seconds": path_seconds,
+                "peak_gpu_memory_bytes": _peak_gpu_memory_bytes(device, tf),
+            }
         raise RuntimeError("a lockstep phase stopped before the requested update count")
     evaluation = _evaluate_saved_lockstep(output)
     cross_s0_s2_pass = all(
@@ -1935,7 +2033,10 @@ def _run_lockstep(
         "b": evaluation.b,
         "p_value": evaluation.p_value,
         "status": evaluation.status,
+        "update_seconds": update_seconds,
         "records": ["cross-system.jsonl", "noise-floor.jsonl", "synchronized.jsonl"],
+        "path_seconds": path_seconds,
+        "peak_gpu_memory_bytes": _peak_gpu_memory_bytes(device, tf),
     }
 
 
@@ -2037,8 +2138,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("preflight", "run"), required=True)
     parser.add_argument("--dataset", choices=DATASETS, required=True)
-    parser.add_argument("--phase", choices=("all", "synchronized"), default="all")
+    parser.add_argument(
+        "--phase", choices=("all", "synchronized", "lockstep"), default="all"
+    )
     parser.add_argument("--steps", type=int, default=300)
+    parser.add_argument(
+        "--max-seconds",
+        type=float,
+        help="stop between lockstep updates and save an INCONCLUSIVE summary",
+    )
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--dry-run", action="store_true")
@@ -2049,18 +2157,27 @@ def main() -> None:
     )
     args = parser.parse_args()
     if args.mode == "preflight":
-        if args.dry_run or args.output_dir is not None or args.allow_short_run:
-            parser.error(
-                "preflight does not accept --dry-run, --output-dir, or --allow-short-run"
-            )
+        if (
+            args.dry_run
+            or args.output_dir is not None
+            or args.allow_short_run
+            or args.max_seconds is not None
+        ):
+            parser.error("preflight does not accept run-only options")
         _preflight(args.dataset)
         return
     if args.output_dir is None:
         parser.error("run mode requires --output-dir")
     if args.allow_short_run and not 1 <= args.steps <= 20:
         parser.error("--allow-short-run requires --steps between 1 and 20")
-    if args.allow_short_run and args.phase != "all":
-        parser.error("--allow-short-run requires --phase all")
+    if args.allow_short_run and args.phase not in {"all", "lockstep"}:
+        parser.error("--allow-short-run requires --phase all or lockstep")
+    if args.max_seconds is not None and (
+        not math.isfinite(args.max_seconds) or args.max_seconds <= 0
+    ):
+        parser.error("--max-seconds must be a finite positive number")
+    if args.max_seconds is not None and args.phase != "lockstep":
+        parser.error("--max-seconds requires --phase lockstep")
     if args.steps < 300 and not args.allow_short_run:
         parser.error("S3 evidence phases require at least 300 updates")
     output = _run_output_path(parser, args.output_dir)
@@ -2074,6 +2191,7 @@ def main() -> None:
                     "dataset": args.dataset,
                     "phase_selector": args.phase,
                     "steps_per_phase": args.steps,
+                    "max_seconds": args.max_seconds,
                     "output_dir": str(output),
                 },
                 sort_keys=True,
@@ -2096,10 +2214,13 @@ def main() -> None:
             "cublas_workspace_config": os.environ["CUBLAS_WORKSPACE_CONFIG"],
         },
         "tensorflow_gpu_memory_growth": "enabled",
-        "gate_eligible": not args.allow_short_run and args.phase != "synchronized",
+        "gate_eligible": not args.allow_short_run
+        and args.phase not in {"synchronized", "lockstep"},
         "short_run": args.allow_short_run,
         "numpy_version": np.__version__,
+        "peak_gpu_memory_bytes": None,
     }
+    device: torch.device | None = None
     try:
         _validate_inputs(args.dataset)
         result["source_commit"] = _source_commit()
@@ -2109,12 +2230,36 @@ def main() -> None:
         tf = _tensorflow()
         _enable_probe_determinism(tf, args.seed)
         device = _assert_gpu_environment(tf)
+        if args.phase != "synchronized":
+            result["memory_preflight"] = _lockstep_memory_preflight(
+                args.dataset, device
+            )
+        if device.type == "cuda":
+            torch.cuda.reset_peak_memory_stats(device)
         _seed(args.seed, tf)
         if args.phase == "synchronized":
             result["synchronized"] = _run_synchronized_only(
                 args.dataset, args.steps, output, args.seed, tf, device
             )
             result["status"] = "DIAGNOSTIC"
+        elif args.phase == "lockstep":
+            lockstep = _run_lockstep(
+                args.dataset,
+                args.steps,
+                output,
+                args.seed,
+                tf,
+                device,
+                args.max_seconds,
+            )
+            result["lockstep"] = lockstep
+            if lockstep["status"] in {"INVALID", "INCONCLUSIVE"}:
+                result.update(passed=False, status=lockstep["status"])
+            elif args.allow_short_run:
+                result.update(passed=False, status="DIAGNOSTIC")
+            else:
+                passed = lockstep["status"] == "PASS"
+                result.update(passed=passed, status=lockstep["status"])
         else:
             natural = _run_natural(
                 args.dataset, args.steps, output, args.seed, tf, device
@@ -2131,6 +2276,8 @@ def main() -> None:
             )
             if lockstep["status"] == "INVALID":
                 result.update(passed=False, status="INVALID")
+            elif lockstep["status"] == "INCONCLUSIVE":
+                result.update(passed=False, status="INCONCLUSIVE")
             elif args.allow_short_run:
                 result.update(passed=False, status="DIAGNOSTIC")
             else:
@@ -2140,15 +2287,22 @@ def main() -> None:
                     lockstep["status"] == "PASS",
                 )
                 result.update(passed=passed, status="PASS" if passed else "FAIL")
+    except torch.cuda.OutOfMemoryError as error:
+        result.update(status="INVALID", error=f"CUDA OOM: {error}")
     except Exception as error:
         result.update(status="INVALID", error=f"{type(error).__name__}: {error}")
     finally:
+        if device is not None:
+            try:
+                result["peak_gpu_memory_bytes"] = _peak_gpu_memory_bytes(device, tf)
+            except RuntimeError:
+                result["peak_gpu_memory_bytes"] = None
         (output / "summary.json").write_text(
             json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
         print(json.dumps(result, sort_keys=True))
 
-    if result["status"] in {"FAIL", "INVALID"}:
+    if result["status"] in {"FAIL", "INVALID", "INCONCLUSIVE"}:
         raise SystemExit(1)
 
 
