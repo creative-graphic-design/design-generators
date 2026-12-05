@@ -30,7 +30,7 @@ main() {
   local output_path=.cache/layout-gpt/vendor-golden.json
   mkdir -p -- "$(dirname -- "$output_path")"
   uv run --package layout-gpt models/layout-gpt/scripts/generate_vendor_golden.py \
-    --output "$output_path" "${vendor_root_args[@]}"
+    --output "$output_path" "${vendor_root_args[@]+"${vendor_root_args[@]}"}"
 }
 
 main "$@"
