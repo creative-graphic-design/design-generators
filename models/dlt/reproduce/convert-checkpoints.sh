@@ -25,7 +25,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package dlt \
+  uv run --package dlt \
     models/dlt/scripts/convert_original_checkpoint.py \
     --dataset publaynet \
     --checkpoint-dir .cache/dlt/original/checkpoint-799 \

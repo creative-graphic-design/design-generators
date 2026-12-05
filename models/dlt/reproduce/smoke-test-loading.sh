@@ -25,7 +25,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package dlt \
+  uv run --package dlt \
     models/dlt/scripts/smoke_from_pretrained.py \
     --path .cache/dlt/converted/publaynet
 }

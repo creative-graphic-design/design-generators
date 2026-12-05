@@ -79,7 +79,6 @@ def test_scripts_preserve_commands_and_environment(tmp_path: Path) -> None:
             (),
             [
                 "run",
-                "--locked",
                 "--package",
                 "dlt",
                 "--extra",
@@ -104,7 +103,6 @@ def test_scripts_preserve_commands_and_environment(tmp_path: Path) -> None:
             (),
             [
                 "run",
-                "--locked",
                 "--package",
                 "dlt",
                 "models/dlt/scripts/convert_original_checkpoint.py",
@@ -123,7 +121,6 @@ def test_scripts_preserve_commands_and_environment(tmp_path: Path) -> None:
             (),
             [
                 "run",
-                "--locked",
                 "--package",
                 "dlt",
                 "models/dlt/scripts/smoke_from_pretrained.py",
@@ -138,7 +135,6 @@ def test_scripts_preserve_commands_and_environment(tmp_path: Path) -> None:
             (),
             [
                 "run",
-                "--locked",
                 "--package",
                 "dlt",
                 "--extra",

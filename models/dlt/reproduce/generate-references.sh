@@ -31,7 +31,7 @@ main() {
   fi
 
   mkdir -p .cache/dlt/reference .cache/dlt/converted
-  uv run --locked --package dlt --extra vendor \
+  uv run --package dlt --extra vendor \
     models/dlt/scripts/generate_vendor_reference.py \
     --config vendor/dlt/dlt/configs/remote/dlt_publaynet_config.py \
     --workdir dlt-publaynet \
