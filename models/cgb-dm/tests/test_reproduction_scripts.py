@@ -52,7 +52,7 @@ def _run_script(
         ),
         (
             "convert-checkpoints.sh",
-            "usage: CGB_DM_CHECKPOINT=<path> bash models/cgb-dm/reproduce/convert-checkpoints.sh",
+            "usage: bash models/cgb-dm/reproduce/convert-checkpoints.sh",
         ),
         (
             "smoke-test-loading.sh",
@@ -75,7 +75,8 @@ def test_reproduction_script_help_does_not_call_uv(
 
 
 def test_reproduction_scripts_preserve_the_documented_recipe(tmp_path: Path) -> None:
-    checkpoint = tmp_path / "checkpoint with spaces.ckpt"
+    checkpoint = REPO_ROOT / ".cache" / "cgb-dm" / "checkpoints" / "example.ckpt"
+    checkpoint.parent.mkdir(parents=True, exist_ok=True)
     checkpoint.write_text("fixture checkpoint", encoding="utf-8")
 
     runs = [
@@ -88,7 +89,9 @@ def test_reproduction_scripts_preserve_the_documented_recipe(tmp_path: Path) -> 
         _run_script(
             "convert-checkpoints.sh",
             tmp_path,
-            environment_overrides={"CGB_DM_CHECKPOINT": str(checkpoint)},
+            environment_overrides={
+                "CGB_DM_CHECKPOINT": str(tmp_path / "missing-override.ckpt")
+            },
         ),
         _run_script("smoke-test-loading.sh", tmp_path),
         _run_script(
@@ -130,7 +133,7 @@ def test_reproduction_scripts_preserve_the_documented_recipe(tmp_path: Path) -> 
             "cgb-dm",
             "models/cgb-dm/scripts/convert_training_checkpoint.py",
             "--checkpoint",
-            str(checkpoint),
+            ".cache/cgb-dm/checkpoints/example.ckpt",
             "--output-dir",
             ".cache/cgb-dm/converted/pku",
         ],
@@ -164,9 +167,8 @@ def test_reproduction_scripts_preserve_the_documented_recipe(tmp_path: Path) -> 
         "CUDA_VISIBLE_DEVICES=1",
     ]
     assert parsed[1][2] == "GPU_ID=2"
-    assert parsed[2][3] == f"CGB_DM_CHECKPOINT={checkpoint}"
     assert parsed[-1][2] == "GPU_ID=1"
-    assert parsed[-1][4:7] == [
+    assert parsed[-1][3:6] == [
         "PARITY_REQUIRE=1",
         "CGB_DM_DATA_ROOT=.cache/cgb-dm/datasets/pku/split",
         "CGB_DM_VENDOR_ORDER_MANIFEST=.cache/cgb-dm/reference/pku_posterlayout_train_manifest.json",
