@@ -3,7 +3,7 @@ name = "devharness"
 version = "0.1.0"
 description = "Repository development and validation tooling."
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["markdown-it-py>=4.2.0,<5.0.0"]
 
 [project.scripts]
 devharness = "devharness.cli:main"
