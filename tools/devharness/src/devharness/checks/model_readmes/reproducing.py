@@ -415,19 +415,17 @@ def _assert_script(
         re.search(r"(?m)^\s*#\s*@brief[ \t]+\S.*$", header) is not None,
         f"{path}: leading comments need a nonempty @brief",
     )
-    description = re.search(r"(?m)^\s*#\s*@description(?:[ \t]+(.*))?$", header)
+    description = re.search(r"(?m)^[ \t]*#[ \t]*@description(?:[ \t]+(.*))?$", header)
     if description is None:
         raise AssertionError(f"{path}: leading comments need @description")
 
     description_body = description.group(1) or ""
-    following_comments = header.splitlines()[
-        header[: description.start()].count("\n") + 1 :
-    ]
-    description_body += "\n" + "\n".join(
-        re.sub(r"^\s*#\s?", "", comment)
-        for comment in following_comments
-        if not re.match(r"^\s*#\s*@", comment)
-    )
+    for comment in header.splitlines()[header[: description.start()].count("\n") + 1 :]:
+        if re.match(r"^\s*#\s*@", comment):
+            break
+
+        description_body += "\n" + re.sub(r"^\s*#\s?", "", comment)
+
     _require(
         bool(description_body.strip()),
         f"{path}: @description needs nonempty comment text",

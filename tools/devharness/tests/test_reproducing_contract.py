@@ -72,6 +72,52 @@ def test_reproducing_contract_accepts_quoted_variable_argument(
     )
 
 
+def test_reproducing_contract_rejects_empty_description_before_annotation(
+    tmp_path: Path,
+) -> None:
+    script = _script(tmp_path, "example")
+    script.write_text(
+        script.read_text().replace(
+            "# @description Verify assets before reproduction.\n",
+            "# @description\n# @arg assets_root Asset directory.\n"
+            "# This later comment is not part of the description.\n",
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(
+        AssertionError, match="@description needs nonempty comment text"
+    ):
+        reproducing.assert_reproducing_contract(
+            tmp_path / "models" / "example" / "REPRODUCING.md",
+            _document(),
+            tmp_path,
+        )
+
+
+def test_reproducing_contract_accepts_multiline_description(tmp_path: Path) -> None:
+    script = _script(tmp_path, "example")
+    script.write_text(
+        script.read_text().replace(
+            "# @brief Check the local assets.\n"
+            "# @description Verify assets before reproduction.\n",
+            "# @brief Check the local assets.\n\n"
+            "# @description\n"
+            "# Verify assets before reproduction.\n"
+            "# Check each required asset before any reproduction step.\n"
+            "# Report missing inputs before starting the workflow.\n"
+            "# @arg assets_root Asset directory.\n",
+        ),
+        encoding="utf-8",
+    )
+
+    reproducing.assert_reproducing_contract(
+        tmp_path / "models" / "example" / "REPRODUCING.md",
+        _document(),
+        tmp_path,
+    )
+
+
 @pytest.mark.parametrize("tag", ["", "console", "text"])
 def test_reproducing_contract_requires_text_for_secondary_fences(
     tag: str, tmp_path: Path
