@@ -486,10 +486,14 @@ def changed_sentence_length_violations(
     root: Path = ROOT,
     base: str | None = None,
     head: str | None = None,
+    current_base: str | None = None,
 ) -> list[SentenceLengthViolation]:
-    """Check added prose sentences in a commit diff or the staged index."""
+    """Check added prose sentences against the current base or staged index."""
     if (base is None) != (head is None):
         raise ValueError("base and head must be supplied together")
+
+    if current_base is not None and base is None:
+        raise ValueError("current_base requires base and head")
 
     command = [
         "git",
@@ -502,7 +506,7 @@ def changed_sentence_length_violations(
     if base is None:
         command.append("--cached")
     elif head is not None:
-        command.append(f"{base}...{head}")
+        command.append(f"{current_base or base}...{head}")
 
     command.extend(("--", "*.md"))
     diff = subprocess.run(
@@ -661,13 +665,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--changed-sentence-length", action="store_true")
     parser.add_argument("--base")
+    parser.add_argument("--current-base")
     parser.add_argument("--head")
     args = parser.parse_args(argv)
     if args.changed_sentence_length:
         if (args.base is None) != (args.head is None):
             parser.error("--base and --head must be supplied together")
 
-        violations = changed_sentence_length_violations(args.root, args.base, args.head)
+        if args.current_base is not None and args.base is None:
+            parser.error("--current-base requires --base and --head")
+
+        violations = changed_sentence_length_violations(
+            args.root, args.base, args.head, args.current_base
+        )
         if not violations:
             return 0
 
@@ -677,7 +687,7 @@ def main(argv: list[str] | None = None) -> int:
 
         return 1
 
-    if args.base is not None or args.head is not None:
+    if args.base is not None or args.current_base is not None or args.head is not None:
         parser.error("--base and --head require --changed-sentence-length")
 
     return check_reader_facing_references(args.root)

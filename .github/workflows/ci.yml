@@ -63,7 +63,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
-          # The checker compares changed files with origin/main.
+          # The checker uses the current target branch to find the PR merge base.
           fetch-depth: 0
 
       - name: Set up Python
@@ -79,11 +79,17 @@ jobs:
 
       - name: Check changed prose sentence lengths
         env:
+          BASE_REF: ${{ github.base_ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: |
-          MERGE_BASE_SHA="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
-          python scripts/check_reader_facing_references.py --changed-sentence-length --base "$MERGE_BASE_SHA" --head "$HEAD_SHA"
+          if [ -n "$BASE_REF" ]; then
+            git fetch origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+            CURRENT_BASE="origin/$BASE_REF"
+          else
+            CURRENT_BASE="$BASE_SHA"
+          fi
+          python scripts/check_reader_facing_references.py --changed-sentence-length --base "$BASE_SHA" --current-base "$CURRENT_BASE" --head "$HEAD_SHA"
 
   changes:
     name: Changes

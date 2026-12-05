@@ -214,7 +214,11 @@ The ten score artifacts and their ledger-recorded SHA-256 values are:
 
 The verdict uses the final n=5 table; the n=3 scope is excluded.
 
-Verdict: pending. Package means fall inside the vendor range for 15/15 metrics. The both-direction range test passes 13/15; the two misses are `unreadability` and `validity`. The five training pairs and ten evaluations remain a record only. The reconstructed manifest omits the package source commit, so these records do not support an S5 claim. This is not a claim of statistical equivalence. Values are rounded to three decimal places (Welch p to three).
+Verdict: pending. Package means fall inside the vendor range for 15/15 metrics. The both-direction range test passes 13/15; the two misses are `unreadability` and `validity`.
+
+The five training pairs and ten evaluations remain a record only. The reconstructed manifest omits the package source commit, so these records do not support an S5 claim.
+
+This is not a claim of statistical equivalence. Values are rounded to three decimal places (Welch p to three).
 
 Status: `pending`.
 

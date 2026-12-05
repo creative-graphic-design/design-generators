@@ -271,6 +271,73 @@ def test_changed_sentence_length_uses_merge_base_for_diverged_branches(
     assert checker.changed_sentence_length_violations(repo, base, head) == []
 
 
+def test_changed_sentence_length_uses_current_base_after_rebase(
+    tmp_path: Path,
+) -> None:
+    checker = load_checker()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args: str) -> str:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return result.stdout.strip()
+
+    git("init", "-b", "main")
+    git("config", "user.name", "test")
+    git("config", "user.email", "test@example.com")
+    write_doc(repo, "models/ralf/TRAINING.md", "Shared starting sentence.\n")
+    git("add", "models/ralf/TRAINING.md")
+    git("commit", "-m", "initial training document")
+    recorded_base = git("rev-parse", "HEAD")
+
+    git("switch", "-c", "feature")
+    write_doc(repo, "docs/feature.md", "The PR adds this short sentence.\n")
+    git("add", "docs/feature.md")
+    git("commit", "-m", "add feature documentation")
+
+    git("switch", "main")
+    inherited_sentence = (
+        "The current main sentence includes "
+        + "a repeated comparison context " * 8
+        + "that the PR does not change."
+    )
+    write_doc(repo, "models/ralf/TRAINING.md", inherited_sentence + "\n")
+    git("commit", "-am", "add long sentence on main")
+    current_base = git("rev-parse", "HEAD")
+
+    git("switch", "feature")
+    git("rebase", "main")
+    head = git("rev-parse", "HEAD")
+
+    stale_base_diff = subprocess.run(
+        ["git", "diff", "--unified=0", f"{recorded_base}...{head}", "--", "*.md"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    stale_base_changed_lines = checker.added_markdown_lines(stale_base_diff)
+    assert stale_base_changed_lines["models/ralf/TRAINING.md"] == {1}
+    assert checker.sentence_length_violations_for_document(
+        repo / "models" / "ralf" / "TRAINING.md",
+        git("show", f"{head}:models/ralf/TRAINING.md") + "\n",
+        {1},
+    )
+
+    assert (
+        checker.changed_sentence_length_violations(
+            repo, recorded_base, head, current_base
+        )
+        == []
+    )
+
+
 def test_current_check_covers_package_readmes_and_reproduction_guides(
     tmp_path: Path,
 ) -> None:
