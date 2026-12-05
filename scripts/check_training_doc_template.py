@@ -42,7 +42,7 @@ TERMINAL_STATUSES = {
     "s5-practical-reproduction",
     "recipe-unstable (documented)",
 }
-NON_TERMINAL_STATUS_RE = re.compile(r"^(not-yet-run|blocked)\s+\((.+)\)$")
+NON_TERMINAL_STATUS_RE = re.compile(r"^(not-yet-run|blocked|pending)\s+\((.+)\)$")
 PLACEHOLDER_RE = re.compile(r"^<.*>$|^(?:tbd|todo|pending|n/a|na|-)$", re.I)
 DATASET_COLUMN_NAMES = ("dataset", "checkpoint")
 MISSING_README_TARGET = "README Supported Checkpoints"
