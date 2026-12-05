@@ -211,6 +211,10 @@ three
     ]
 
 
+def test_split_markdown_row_keeps_an_empty_leading_cell() -> None:
+    assert markdown.split_markdown_row("||A|B") == ["", "A", "B"]
+
+
 def test_unclosed_fence_hides_every_later_heading_and_fence() -> None:
     text = "## Visible\n````text\n## Hidden\n```\n~~~\n## Still hidden\n"
 
@@ -221,6 +225,26 @@ def test_unclosed_fence_hides_every_later_heading_and_fence() -> None:
     ] == [(2, "Visible")]
     assert list(markdown.iter_fenced_blocks(text)) == [
         ("text", ["## Hidden", "```", "~~~", "## Still hidden"])
+    ]
+
+
+def test_markdown_heading_sections_use_commonmark_token_content() -> None:
+    text = "## Heading ###  \nfirst\n\nSetext heading\n---\nsecond\n"
+
+    assert list(markdown.iter_heading_sections_with_level(text)) == [
+        (2, "Heading", ["first", ""]),
+        (2, "Setext heading", ["second"]),
+    ]
+
+
+def test_markdown_line_fence_flags_follow_token_boundaries() -> None:
+    text = "```text\nbody\n```\noutside"
+
+    assert list(markdown.iter_markdown_lines(text)) == [
+        markdown.MarkdownLine("```text", True, fence_opening=True, fence_info="text"),
+        markdown.MarkdownLine("body", True),
+        markdown.MarkdownLine("```", True, fence_closing=True),
+        markdown.MarkdownLine("outside", False),
     ]
 
 

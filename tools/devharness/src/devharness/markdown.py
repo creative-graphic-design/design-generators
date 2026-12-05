@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from io import StringIO
+
+from markdown_it import MarkdownIt
+from markdown_it.token import Token
 
 
 @dataclass(frozen=True)
@@ -19,152 +22,173 @@ class MarkdownLine:
 
 
 def split_markdown_row(line: str) -> list[str]:
-    """Split a simple Markdown table row into stripped cells."""
-    cells: list[str] = []
-    current: list[str] = []
-    escaped = False
-    for char in line.strip().strip("|"):
-        if escaped:
-            current.append(char)
-            escaped = False
-        elif char == "\\":
-            escaped = True
-        elif char == "|":
-            cells.append("".join(current).strip())
-            current = []
-        else:
-            current.append(char)
+    """Extract a Markdown table row's cells from parser tokens."""
+    for cell_count in range(1, line.count("|") + 2):
+        delimiter = "|" + "|".join("---" for _ in range(cell_count)) + "|"
+        rows = _table_rows(f"{line}\n{delimiter}\n")
+        if rows:
+            return rows[0]
 
-    if escaped:
-        current.append("\\")
-
-    cells.append("".join(current).strip())
-    return cells
+    return [line.strip()]
 
 
 def is_table_delimiter(line: str) -> bool:
-    """Return whether a Markdown table row is a delimiter row."""
-    cells = split_markdown_row(line)
-    return bool(cells) and all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells)
+    """Return whether markdown-it-py recognizes a Markdown table delimiter."""
+    for cell_count in range(1, line.count("|") + 2):
+        header = "|" + "|".join("header" for _ in range(cell_count)) + "|"
+        if _table_rows(f"{header}\n{line}\n"):
+            return True
+
+    return False
 
 
 def _iter_markdown_source_lines(text: str) -> Iterable[str]:
-    line_start = 0
-    for ending in re.finditer(r"\r\n|\r|\n", text):
-        yield text[line_start : ending.start()]
-        line_start = ending.end()
+    for line in StringIO(text, newline=None):
+        yield line.removesuffix("\n")
 
-    if line_start < len(text):
-        yield text[line_start:]
+
+def _markdown_parser(*, enable_tables: bool = False) -> MarkdownIt:
+    parser = MarkdownIt("commonmark")
+    if enable_tables:
+        parser.enable("table")
+
+    return parser
+
+
+def _table_rows(text: str) -> list[list[str]]:
+    """Return cell content from table row tokens in a Markdown table."""
+    rows: list[list[str]] = []
+    current_row: list[str] | None = None
+    in_table = False
+
+    for token in _markdown_parser(enable_tables=True).parse(text):
+        if token.type == "table_open":
+            in_table = True
+        elif token.type == "table_close":
+            in_table = False
+        elif in_table and token.type == "tr_open":
+            current_row = []
+        elif in_table and token.type == "inline" and current_row is not None:
+            current_row.append(token.content)
+        elif in_table and token.type == "tr_close" and current_row is not None:
+            rows.append(current_row)
+            current_row = None
+
+    return rows
+
+
+def _fenced_token_details(
+    token: Token, source_lines: list[str]
+) -> tuple[int, int, bool]:
+    """Return a fence token's line range and whether its range includes a closer."""
+    if token.map is None:
+        raise ValueError("fenced block token is missing its source map")
+
+    start, end = token.map
+    content_lines = token.content.count("\n") + int(
+        bool(token.content) and not token.content.endswith("\n")
+    )
+    includes_closer = end - start == content_lines + 2
+    return start, min(end, len(source_lines)), includes_closer
 
 
 def iter_markdown_lines(text: str) -> Iterable[MarkdownLine]:
-    """Yield Markdown lines with fenced blocks recognized by their delimiters."""
-    fence_marker: str | None = None
-    fence_length = 0
+    """Yield source lines with fenced blocks located by CommonMark tokens."""
+    source_lines = list(_iter_markdown_source_lines(text))
+    line_states = [MarkdownLine(line, False) for line in source_lines]
 
-    for line in _iter_markdown_source_lines(text):
-        if fence_marker is None:
-            opening = _fence_opener(line)
-            if opening is None:
-                yield MarkdownLine(line, False)
-                continue
-
-            fence_marker, fence_length, info = opening
-            yield MarkdownLine(line, True, fence_opening=True, fence_info=info)
+    for token in _markdown_parser().parse(text):
+        if token.type != "fence":
             continue
 
-        closing = _is_fence_closer(line, fence_marker, fence_length)
-        yield MarkdownLine(line, True, fence_closing=closing)
-        if closing:
-            fence_marker = None
-            fence_length = 0
+        start, end, includes_closer = _fenced_token_details(token, source_lines)
+        if start >= end:
+            continue
+
+        line_states[start] = MarkdownLine(
+            source_lines[start],
+            True,
+            fence_opening=True,
+            fence_info=token.info,
+        )
+        closing_line = end - 1 if includes_closer else None
+        for line_number in range(start + 1, end):
+            is_closing_line = line_number == closing_line
+            line_states[line_number] = MarkdownLine(
+                source_lines[line_number],
+                True,
+                fence_closing=is_closing_line,
+            )
+
+    yield from line_states
 
 
 def iter_fenced_blocks(text: str) -> Iterable[tuple[str, list[str]]]:
-    """Yield fenced code-block info strings and body lines, including unclosed blocks."""
-    info: str | None = None
-    body: list[str] = []
+    """Yield fenced code-block info strings and source body lines."""
+    source_lines = list(_iter_markdown_source_lines(text))
+    for token in _markdown_parser().parse(text):
+        if token.type != "fence":
+            continue
 
-    for line in iter_markdown_lines(text):
-        if line.fence_opening:
-            info = line.fence_info
-            body = []
-        elif info is not None and line.fence_closing:
-            yield info, body
-            info = None
-            body = []
-        elif info is not None:
-            body.append(line.text)
-
-    if info is not None:
-        yield info, body
+        start, end, includes_closer = _fenced_token_details(token, source_lines)
+        body_end = end - int(includes_closer)
+        yield token.info, source_lines[start + 1 : body_end]
 
 
 def iter_unfenced_lines(text: str) -> Iterable[str]:
-    """Yield Markdown lines outside fenced code blocks."""
-    for line in iter_markdown_lines(text):
-        if not line.in_fence:
-            yield line.text
+    """Yield Markdown source lines outside tokenized fenced code blocks."""
+    source_lines = list(_iter_markdown_source_lines(text))
+    fenced_line_numbers: set[int] = set()
+    for token in _markdown_parser().parse(text):
+        if token.type == "fence":
+            start, end, _ = _fenced_token_details(token, source_lines)
+            fenced_line_numbers.update(range(start, end))
+
+    yield from (
+        line
+        for line_number, line in enumerate(source_lines)
+        if line_number not in fenced_line_numbers
+    )
 
 
 def iter_heading_sections_with_level(
     text: str,
 ) -> Iterable[tuple[int, str, list[str]]]:
-    """Yield Markdown heading level, text, and section lines outside fences."""
-    current_heading: str | None = None
-    current_level: int | None = None
-    current_lines: list[str] = []
+    """Yield heading level, inline content, and non-fenced section lines."""
+    source_lines = list(_iter_markdown_source_lines(text))
+    tokens = _markdown_parser().parse(text)
+    fenced_line_numbers: set[int] = set()
+    headings: list[tuple[int, int, int, str]] = []
 
-    for line in iter_unfenced_lines(text):
-        match = re.match(r"^(#{1,6})\s+(.+?)\s*$", line)
-        if match:
-            if current_heading is not None:
-                assert current_level is not None
-                yield current_level, current_heading, current_lines
-                current_lines = []
-
-            current_level = len(match.group(1))
-            current_heading = match.group(2).strip()
+    for token_index, token in enumerate(tokens):
+        if token.type == "fence":
+            start, end, _ = _fenced_token_details(token, source_lines)
+            fenced_line_numbers.update(range(start, end))
             continue
 
-        if current_heading is not None:
-            current_lines.append(line)
+        if token.type != "heading_open" or token.map is None:
+            continue
 
-    if current_heading is not None:
-        assert current_level is not None
-        yield current_level, current_heading, current_lines
+        inline = tokens[token_index + 1]
+        if inline.type != "inline":
+            raise ValueError("heading token is missing inline content")
 
+        headings.append(
+            (int(token.tag[1:]), token.map[0], token.map[1], inline.content)
+        )
 
-def _fence_opener(line: str) -> tuple[str, int, str] | None:
-    indentation = len(line) - len(line.lstrip(" "))
-    if indentation > 3:
-        return None
-
-    candidate = line[indentation:]
-    if not candidate or candidate[0] not in "`~":
-        return None
-
-    marker = candidate[0]
-    length = len(candidate) - len(candidate.lstrip(marker))
-    if length < 3:
-        return None
-
-    info = candidate[length:]
-    if marker == "`" and "`" in info:
-        return None
-
-    return marker, length, info.strip(" \t")
-
-
-def _is_fence_closer(line: str, marker: str, minimum_length: int) -> bool:
-    indentation = len(line) - len(line.lstrip(" "))
-    if indentation > 3:
-        return False
-
-    candidate = line[indentation:]
-    length = len(candidate) - len(candidate.lstrip(marker))
-    return length >= minimum_length and not candidate[length:].strip(" \t")
+    for heading_index, (level, _, body_start, heading) in enumerate(headings):
+        body_end = (
+            headings[heading_index + 1][1]
+            if heading_index + 1 < len(headings)
+            else len(source_lines)
+        )
+        body_lines = [
+            source_lines[line_number]
+            for line_number in range(body_start, body_end)
+            if line_number not in fenced_line_numbers
+        ]
+        yield level, heading, body_lines
 
 
 def iter_heading_sections(text: str) -> Iterable[tuple[str, list[str]]]:
