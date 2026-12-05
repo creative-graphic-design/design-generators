@@ -1724,8 +1724,19 @@ def _run_lockstep(
     tf,
     device: torch.device,
     max_seconds: float | None = None,
+    summary: dict[str, object] | None = None,
 ) -> dict[str, object]:
     started = time.perf_counter()
+    path_seconds: dict[str, float] = {
+        "reference": 0.0,
+        "cross_system": 0.0,
+        "synchronized": 0.0,
+        "baseline": 0.0,
+        **{f"noise_member_{member_id}": 0.0 for member_id in range(1, 20)},
+    }
+    if summary is not None:
+        summary["path_seconds"] = path_seconds
+
     _seed(seed, tf)
     construction_rng = capture_rng_state()
     try:
@@ -1744,17 +1755,10 @@ def _run_lockstep(
     cross_rows = []
     synchronized_rows = []
     noise_rows: list[dict[str, object]] = []
-    update_seconds: list[float] = []
-    path_seconds: dict[str, float] = {
-        "reference": 0.0,
-        "cross_system": 0.0,
-        "synchronized": 0.0,
-        "baseline": 0.0,
-        **{f"noise_member_{member.member_id}": 0.0 for member in members},
-    }
     rng_states = [capture_rng_state()] * (len(members) + 2)
     cross_exceedance = None
     noise_exceeded: set[int] = set()
+    resource_stopped = False
     cross_path = output / "cross-system.jsonl"
     synchronized_path = output / "synchronized.jsonl"
     noise_path = output / "noise-floor.jsonl"
@@ -1764,8 +1768,8 @@ def _run_lockstep(
     try:
         for update, batch in enumerate(_source_batches(dataspec, steps, seed, tf), 1):
             if max_seconds is not None and time.perf_counter() - started >= max_seconds:
+                resource_stopped = True
                 break
-            update_started = time.perf_counter()
             path_started = time.perf_counter()
             reference_loss, reference = _reference_step(
                 original, batch, current, dropout_masks, tf, device
@@ -1976,7 +1980,6 @@ def _run_lockstep(
                 update=update,
                 phase="lockstep",
             )
-            update_seconds.append(time.perf_counter() - update_started)
     finally:
         restore()
 
@@ -1985,7 +1988,7 @@ def _run_lockstep(
         or len(synchronized_rows) != steps
         or len(noise_rows) != steps * len(members)
     ):
-        if max_seconds is not None:
+        if resource_stopped:
             return {
                 "updates_per_phase": len(cross_rows),
                 "rule_id": RULE_ID,
@@ -1996,7 +1999,6 @@ def _run_lockstep(
                 "b": None,
                 "p_value": None,
                 "status": "INCONCLUSIVE",
-                "update_seconds": update_seconds,
                 "records": [
                     "cross-system.jsonl",
                     "noise-floor.jsonl",
@@ -2033,7 +2035,6 @@ def _run_lockstep(
         "b": evaluation.b,
         "p_value": evaluation.p_value,
         "status": evaluation.status,
-        "update_seconds": update_seconds,
         "records": ["cross-system.jsonl", "noise-floor.jsonl", "synchronized.jsonl"],
         "path_seconds": path_seconds,
         "peak_gpu_memory_bytes": _peak_gpu_memory_bytes(device, tf),
@@ -2139,7 +2140,9 @@ def main() -> None:
     parser.add_argument("--mode", choices=("preflight", "run"), required=True)
     parser.add_argument("--dataset", choices=DATASETS, required=True)
     parser.add_argument(
-        "--phase", choices=("all", "synchronized", "lockstep"), default="all"
+        "--phase",
+        choices=("all", "natural", "synchronized", "lockstep"),
+        default="all",
     )
     parser.add_argument("--steps", type=int, default=300)
     parser.add_argument(
@@ -2170,8 +2173,8 @@ def main() -> None:
         parser.error("run mode requires --output-dir")
     if args.allow_short_run and not 1 <= args.steps <= 20:
         parser.error("--allow-short-run requires --steps between 1 and 20")
-    if args.allow_short_run and args.phase not in {"all", "lockstep"}:
-        parser.error("--allow-short-run requires --phase all or lockstep")
+    if args.allow_short_run and args.phase not in {"all", "natural", "lockstep"}:
+        parser.error("--allow-short-run requires --phase all, natural, or lockstep")
     if args.max_seconds is not None and (
         not math.isfinite(args.max_seconds) or args.max_seconds <= 0
     ):
@@ -2215,7 +2218,7 @@ def main() -> None:
         },
         "tensorflow_gpu_memory_growth": "enabled",
         "gate_eligible": not args.allow_short_run
-        and args.phase not in {"synchronized", "lockstep"},
+        and args.phase not in {"natural", "synchronized", "lockstep"},
         "short_run": args.allow_short_run,
         "numpy_version": np.__version__,
         "peak_gpu_memory_bytes": None,
@@ -2230,7 +2233,7 @@ def main() -> None:
         tf = _tensorflow()
         _enable_probe_determinism(tf, args.seed)
         device = _assert_gpu_environment(tf)
-        if args.phase != "synchronized":
+        if args.phase not in {"natural", "synchronized"}:
             result["memory_preflight"] = _lockstep_memory_preflight(
                 args.dataset, device
             )
@@ -2243,6 +2246,8 @@ def main() -> None:
             )
             result["status"] = "DIAGNOSTIC"
         elif args.phase == "lockstep":
+            lockstep_summary: dict[str, object] = {}
+            result["lockstep"] = lockstep_summary
             lockstep = _run_lockstep(
                 args.dataset,
                 args.steps,
@@ -2251,8 +2256,9 @@ def main() -> None:
                 tf,
                 device,
                 args.max_seconds,
+                summary=lockstep_summary,
             )
-            result["lockstep"] = lockstep
+            lockstep_summary.update(lockstep)
             if lockstep["status"] in {"INVALID", "INCONCLUSIVE"}:
                 result.update(passed=False, status=lockstep["status"])
             elif args.allow_short_run:
@@ -2260,17 +2266,31 @@ def main() -> None:
             else:
                 passed = lockstep["status"] == "PASS"
                 result.update(passed=passed, status=lockstep["status"])
+        elif args.phase == "natural":
+            result["natural"] = _run_natural(
+                args.dataset, args.steps, output, args.seed, tf, device
+            )
+            result["status"] = "DIAGNOSTIC"
         else:
             natural = _run_natural(
                 args.dataset, args.steps, output, args.seed, tf, device
             )
+            lockstep_summary: dict[str, object] = {}
+            result["lockstep"] = lockstep_summary
             lockstep = _run_lockstep(
-                args.dataset, args.steps, output, args.seed, tf, device
+                args.dataset,
+                args.steps,
+                output,
+                args.seed,
+                tf,
+                device,
+                summary=lockstep_summary,
             )
+            lockstep_summary.update(lockstep)
             natural_passed = all(cast(list[bool], natural["s3_pass_each_repeat"]))
             result.update(
                 natural=natural,
-                lockstep=lockstep,
+                lockstep=lockstep_summary,
                 natural_s3_pass=natural_passed,
                 synchronized_diagnostic_required=not natural_passed,
             )

@@ -236,8 +236,6 @@ def test_s3_full_k_tiny_lockstep_saves_reproducible_member_scores(
     }
     assert all(value >= 0 for value in result["path_seconds"].values())
     assert result["peak_gpu_memory_bytes"] is None
-    assert len(result["update_seconds"]) == 300
-    assert all(value >= 0 for value in result["update_seconds"])
     assert len({tuple(draws) for draws in draws_by_update.values()}) == 300
     assert result["noise_scores"] == list(saved.noise_scores)
     assert len({id(optimizer) for _, optimizer in created[-19:]}) == 19
@@ -265,8 +263,14 @@ def test_s3_full_k_tiny_lockstep_saves_reproducible_member_scores(
     )
     assert partial["status"] == "INCONCLUSIVE"
     assert partial["updates_per_phase"] == 0
-    assert partial["update_seconds"] == []
     assert all((partial_output / name).is_file() for name in partial["records"])
+    monkeypatch.setattr(s3_probe, "_source_batches", lambda *_args: iter(()))
+    exhausted_output = tmp_path / "exhausted-source"
+    exhausted_output.mkdir()
+    with pytest.raises(RuntimeError, match="stopped before the requested update count"):
+        s3_probe._run_lockstep(
+            "rico", 3, exhausted_output, 0, object(), torch.device("cpu"), 100
+        )
     rows_path = output / "noise-floor.jsonl"
     rows = [json.loads(line) for line in rows_path.read_text().splitlines()]
     assert not hasattr(s3_probe, "_gate_passed")
@@ -511,7 +515,7 @@ def test_s3_blocking_status_exits_nonzero_after_writing_summary(
     monkeypatch.setattr(
         s3_probe,
         "_run_lockstep",
-        lambda *args: {
+        lambda *args, **kwargs: {
             "status": lockstep_status,
             "synchronized_within_s0_s2": False,
         },
@@ -592,11 +596,12 @@ def test_s3_lockstep_only_writes_oom_and_resource_summaries(
         monkeypatch.setattr(
             s3_probe, "_lockstep_memory_preflight", lambda *_: {"method": "CPU test"}
         )
-        monkeypatch.setattr(
-            s3_probe,
-            "_run_lockstep",
-            lambda *_: (_ for _ in ()).throw(torch.cuda.OutOfMemoryError("test OOM")),
-        )
+
+        def raise_oom(*_args, summary: dict[str, object], **_kwargs):
+            summary["path_seconds"] = {"reference": 0.5}
+            raise torch.cuda.OutOfMemoryError("test OOM")
+
+        monkeypatch.setattr(s3_probe, "_run_lockstep", raise_oom)
         expected_status = "INVALID"
     else:
         monkeypatch.setattr(
@@ -605,7 +610,7 @@ def test_s3_lockstep_only_writes_oom_and_resource_summaries(
         monkeypatch.setattr(
             s3_probe,
             "_run_lockstep",
-            lambda *_: {"status": "INCONCLUSIVE", "updates_per_phase": 1},
+            lambda *_, **__: {"status": "INCONCLUSIVE", "updates_per_phase": 1},
         )
         expected_status = "INCONCLUSIVE"
     monkeypatch.setattr(
@@ -625,10 +630,12 @@ def test_s3_lockstep_only_writes_oom_and_resource_summaries(
         assert "estimated 90 GiB" in summary["error"]
     else:
         assert summary["memory_preflight"] == {"method": "CPU test"}
+    if failure == "oom":
+        assert summary["lockstep"]["path_seconds"]["reference"] == 0.5
     assert capsys.readouterr().out == json.dumps(summary, sort_keys=True) + "\n"
 
 
-@pytest.mark.parametrize("phase", ("all", "synchronized", "lockstep"))
+@pytest.mark.parametrize("phase", ("all", "natural", "synchronized", "lockstep"))
 def test_s3_short_run_is_recorded_as_not_gate_eligible(
     phase, monkeypatch, tmp_path
 ) -> None:
@@ -671,7 +678,7 @@ def test_s3_short_run_is_recorded_as_not_gate_eligible(
         s3_probe, "_run_natural", lambda *_: {"s3_pass_each_repeat": []}
     )
     monkeypatch.setattr(s3_probe, "_run_synchronized_only", lambda *_: {})
-    monkeypatch.setattr(s3_probe, "_run_lockstep", lambda *_: {"status": "PASS"})
+    monkeypatch.setattr(s3_probe, "_run_lockstep", lambda *_, **__: {"status": "PASS"})
     monkeypatch.setattr(
         s3_probe.subprocess,
         "check_output",
@@ -681,10 +688,13 @@ def test_s3_short_run_is_recorded_as_not_gate_eligible(
     s3_probe.main()
 
     summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+    assert summary["phase_selector"] == phase
     assert summary["short_run"] is (phase != "synchronized")
     assert not summary["gate_eligible"]
     assert summary["status"] == "DIAGNOSTIC"
-    if phase != "synchronized":
+    if phase == "natural":
+        assert "natural" in summary and "lockstep" not in summary
+    if phase in {"all", "lockstep"}:
         assert summary["passed"] is False
 
 
@@ -1068,13 +1078,16 @@ def test_s3_lockstep_later_direct_exceedance_is_report_only() -> None:
     assert result["s2_float64_arbitration_by_group"]["raw"]["required"] is False
 
 
-def test_s3_synchronized_phase_selector_is_available_for_dry_run(
-    tmp_path, monkeypatch, capsys
+@pytest.mark.parametrize("phase", ("natural", "synchronized", "lockstep"))
+def test_s3_phase_selector_is_available_for_dry_run(
+    phase, tmp_path, monkeypatch, capsys
 ) -> None:
     pytest.importorskip("traingen_parity")
     from . import run_flex_dm_s3_probe as s3_probe
 
-    output = tmp_path / "synchronized"
+    short_run = phase != "synchronized"
+    steps = 3 if short_run else 300
+    output = tmp_path / phase
     monkeypatch.setenv("PARITY_REQUIRE", "1")
     monkeypatch.setattr(
         sys,
@@ -1086,43 +1099,10 @@ def test_s3_synchronized_phase_selector_is_available_for_dry_run(
             "--dataset",
             "rico",
             "--phase",
-            "synchronized",
+            phase,
             "--steps",
-            "300",
-            "--output-dir",
-            str(output),
-            "--dry-run",
-        ],
-    )
-
-    s3_probe.main()
-
-    assert json.loads(capsys.readouterr().out)["phase_selector"] == "synchronized"
-    assert not output.exists()
-
-
-def test_s3_lockstep_phase_selector_is_available_for_dry_run(
-    tmp_path, monkeypatch, capsys
-) -> None:
-    pytest.importorskip("traingen_parity")
-    from . import run_flex_dm_s3_probe as s3_probe
-
-    output = tmp_path / "lockstep"
-    monkeypatch.setenv("PARITY_REQUIRE", "1")
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            "run_flex_dm_s3_probe.py",
-            "--mode",
-            "run",
-            "--dataset",
-            "rico",
-            "--phase",
-            "lockstep",
-            "--steps",
-            "3",
-            "--allow-short-run",
+            str(steps),
+            *(["--allow-short-run"] if short_run else []),
             "--output-dir",
             str(output),
             "--dry-run",
@@ -1132,7 +1112,7 @@ def test_s3_lockstep_phase_selector_is_available_for_dry_run(
     s3_probe.main()
 
     summary = json.loads(capsys.readouterr().out)
-    assert summary["phase_selector"] == "lockstep"
-    assert summary["steps_per_phase"] == 3
+    assert summary["phase_selector"] == phase
+    assert summary["steps_per_phase"] == steps
     assert summary["max_seconds"] is None
     assert not output.exists()
