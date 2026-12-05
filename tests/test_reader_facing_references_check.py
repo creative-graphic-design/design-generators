@@ -69,6 +69,168 @@ def test_accepts_contextual_markdown_links_and_autolinks(tmp_path: Path) -> None
     assert checker.check_reader_facing_references(tmp_path) == 0
 
 
+def test_rejects_hashes_in_prose_and_ignores_tables_fences_and_urls(
+    tmp_path: Path,
+) -> None:
+    checker = load_checker()
+    sha256 = "a" * 64
+    commit = "b" * 40
+    path = write_doc(
+        tmp_path,
+        "docs/example.md",
+        f"The output is `{sha256}`; [record]({sha256}.json).\n"
+        f"[{sha256}](record.json) names the checked file.\n"
+        f"[{sha256}][record-ref]\n[record-ref]: https://example.test/{sha256}.json\n"
+        "\n"
+        "| file | SHA-256 |\n"
+        "| --- | --- |\n"
+        f"| archive.zip | {sha256} |\n"
+        "\n"
+        "```text\n"
+        f"{sha256}\n"
+        "```\n"
+        f"URL https://example.test/{sha256}\n"
+        f"Source commit `{commit}`.\n"
+        f"Pinned source [commit](https://example.test/commit/{commit}).\n"
+        "| revision | result |\n| --- | --- |\n"
+        f"| {commit} | passed |\n"
+        f"[{commit}]: https://example.test/{commit}.html\n",
+    )
+
+    violations = checker.hash_violations_for_document(path)
+
+    assert [(item.line, item.value) for item in violations] == [
+        (1, sha256),
+        (2, sha256),
+        (3, sha256),
+        (14, commit),
+        (19, commit),
+    ]
+
+
+def test_changed_sentence_lengths_use_codepoints_and_parse_markdown(
+    tmp_path: Path,
+) -> None:
+    checker = load_checker()
+    path = tmp_path / "docs" / "example.md"
+    text = f"""{"A" * 199}.
+{"界" * 200}.
+| item | value |
+| --- | --- |
+| {"D" * 200}. | ignored |
+| {"E" * 100} e.g. Apple {"F" * 100}. | {"G" * 100} i.e. The {"H" * 100}. |
+| .cache/{"P" * 220}.json; .cache/{"Q" * 220}.json | artifact paths |
+```text
+{"C" * 250}
+```
+Long prose can use etc. and e.g. the vs. other i.e. a {"x" * 147}.
+{"A" * 100}. Bar {"B" * 100}. {"A" * 100}. Éclair{"B" * 100}.
+{"語" * 120}。{"字" * 120}！ See https://example.com. {"D" * 199}.
+Foo. <https://x> and {"E" * 191}. Bar. `code` and {"F" * 191}.
+"""
+
+    violations = checker.sentence_length_violations_for_document(
+        path, text, {1, 2, 3, 5, 6, 7, 9, 11, 12, 13, 14}
+    )
+
+    assert [(item.line, item.length) for item in violations] == list(
+        zip((2, 5, 6, 6, 11), (201, 201, 213, 211, 202))
+    )
+
+
+def test_long_sentence_does_not_split_at_supported_abbreviations(
+    tmp_path: Path,
+) -> None:
+    checker = load_checker()
+    path = tmp_path / "docs" / "example.md"
+    sentence = (
+        "A" * 20
+        + " etc. Apple e.g. Apple vs. Other i.e. The cf. System approx. The "
+        + "B" * 125
+        + "."
+    )
+    text = sentence + "\n"
+
+    violations = checker.sentence_length_violations_for_document(path, text, {1})
+
+    assert len(sentence) > 200
+    assert [(item.line, item.length) for item in violations] == [(1, len(sentence))]
+
+
+def test_changed_sentence_length_keeps_escaped_table_pipes_in_cell(
+    tmp_path: Path,
+) -> None:
+    checker = load_checker()
+    path = tmp_path / "docs" / "example.md"
+    sentence = "A" * 108 + r"\|" + "B" * 109 + "."
+    text = "| item | value |\n| --- | --- |\n| " + sentence + " | short |\n"
+
+    violations = checker.sentence_length_violations_for_document(path, text, {3})
+
+    assert len(sentence) == 220
+    assert [(item.line, item.length) for item in violations] == [(3, 220)]
+
+
+def test_added_markdown_lines_tracks_new_side_line_numbers() -> None:
+    checker = load_checker()
+    diff = (
+        "diff --git a/docs/example.md b/docs/example.md\n"
+        "--- a/docs/example.md\n"
+        "+++ b/docs/example.md\n"
+        "@@ -4,2 +4,3 @@\n"
+        " old line\n"
+        "-removed line\n"
+        "+added line\n"
+        "+second added line\n"
+    )
+
+    assert checker.added_markdown_lines(diff) == {"docs/example.md": {5, 6}}
+
+
+def test_changed_sentence_length_checks_added_lines_starting_with_double_plus(
+    tmp_path: Path,
+) -> None:
+    checker = load_checker()
+    path = tmp_path / "docs" / "example.md"
+    sentence = "++" + "A" * 201 + "."
+    diff = (
+        "diff --git a/docs/example.md b/docs/example.md\n"
+        "--- a/docs/example.md\n"
+        "+++ b/docs/example.md\n"
+        "@@ -0,0 +1 @@\n"
+        "+" + sentence + "\n"
+    )
+
+    changed_lines = checker.added_markdown_lines(diff)["docs/example.md"]
+    violations = checker.sentence_length_violations_for_document(
+        path, sentence + "\n", changed_lines
+    )
+
+    assert changed_lines == {1}
+    assert [(item.line, item.length) for item in violations] == [(1, len(sentence))]
+
+
+def test_current_check_covers_package_readmes_and_reproduction_guides(
+    tmp_path: Path,
+) -> None:
+    checker = load_checker()
+    sha256 = "c" * 64
+    write_doc(tmp_path, "models/example/README.md", f"Digest `{sha256}`.\n")
+    write_doc(
+        tmp_path,
+        "models/example/REPRODUCING.md",
+        f"See [record](record-{sha256}.json).\n",
+    )
+
+    violations = checker.current_violations(tmp_path)
+
+    assert [
+        (item.path.relative_to(tmp_path).as_posix(), item.line, item.value)
+        for item in violations
+        if hasattr(item, "value")
+    ] == [("models/example/README.md", 1, sha256)]
+
+
 def test_rejects_escaped_and_undefined_reference_links(tmp_path: Path) -> None:
     checker = load_checker()
     write_doc(

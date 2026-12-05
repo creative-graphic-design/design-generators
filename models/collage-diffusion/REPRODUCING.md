@@ -2,9 +2,9 @@
 
 This guide runs the synthetic CPU contract tests and the private comparison between the authors' notebook behavior and this [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline.
 
-Workflow order: download the upstream example inputs from the model repository's [`source-assets/`](https://huggingface.co/creative-graphic-design/collage-diffusion/tree/main/source-assets) in Colab, run CPU contract tests, run the temporary notebook reference and package comparison, then smoke-test local pipeline loading.
+Workflow order: download the upstream example inputs from the model repository's [`source-assets/`](https://huggingface.co/creative-graphic-design/collage-diffusion/tree/main/source-assets). Run CPU contract tests, the temporary notebook reference, the package comparison, and local pipeline smoke tests.
 
-The authors' notebook is the single behavior reference. Its temporary comparison runner is prepared and run in Colab and is not stored in this repository. The source repository and the notebook-linked image and embedding assets have no declared distribution license. Keep the notebook code and source assets out of this Git repository; the linked assets and their provenance records are archived in the model repository's [`source-assets/`](https://huggingface.co/creative-graphic-design/collage-diffusion/tree/main/source-assets). The notebook names `stabilityai/stable-diffusion-2-1-base`, which now returns HTTP 404. Use `sd2-community/stable-diffusion-2-1-base` at revision `4e63672c03103b6c636b8fb4119ba982469b2955`; the matching weight hashes and component-file SHA-256 manifest are recorded under “Base Checkpoint Provenance and Integrity” in the package README. Both comparison paths must load the same pinned snapshot. Save comparison output only in private Hub storage and keep its path out of this repository.
+The authors' notebook is the behavior reference. Its temporary comparison runner is not stored in this repository. The source repository and linked image and embedding assets have no declared distribution license. Keep the notebook code and source assets out of Git; their provenance records are archived in the model repository's [`source-assets/`](https://huggingface.co/creative-graphic-design/collage-diffusion/tree/main/source-assets). The notebook names `stabilityai/stable-diffusion-2-1-base`, which returns HTTP 404. Use `sd2-community/stable-diffusion-2-1-base` at the [pinned checkpoint revision](https://huggingface.co/sd2-community/stable-diffusion-2-1-base/commit/4e63672c03103b6c636b8fb4119ba982469b2955). Matching weight hashes and the component-file SHA-256 manifest are in the README's “Base Checkpoint Provenance and Integrity” section. Both comparison paths must load the same snapshot. Save outputs only in private Hub storage.
 
 ## Parity-Sensitive Implementation Choices
 
@@ -17,7 +17,7 @@ These details explain behavior that must remain aligned when comparing the packa
 
 ## CPU Workspace Setup
 
-Run these commands in the named Colab CPU session. Use the repository's standard workspace dependency configuration.
+Run these commands from the repository root on a CPU machine. Use the repository's standard workspace dependency configuration.
 
 ```bash
 uv sync --package collage-diffusion
@@ -40,17 +40,17 @@ uv run --package collage-diffusion ty check models/collage-diffusion
 
 ## Compare Against the Notebook
 
-Download the Bento Box, Cake Table, and Toy Box layers and their selected textual-inversion embeddings from the linked [`source-assets/`](https://huggingface.co/creative-graphic-design/collage-diffusion/tree/main/source-assets) directory only into the Colab session. Run the notebook cells directly as the reference and this package separately with the same resized input, prompt, scheduler, seed, and 10 requested steps for seeds `0` and `1`. Use the notebook's `EulerAncestralDiscreteScheduler` for both paths. The measured matrix contains six pairs: Bento Box and Toy Box use strength `0.8` and `noise_blur=20`; Cake Table uses strength `0.75` and `noise_blur=10`; active steps are 8, 8, and 7, respectively.
+Download the Bento Box, Cake Table, and Toy Box layers and their selected textual-inversion embeddings from the linked [`source-assets/`](https://huggingface.co/creative-graphic-design/collage-diffusion/tree/main/source-assets) directory into private storage. Run the notebook cells as the reference and this package separately with the same resized input, prompt, scheduler, seed, and 10 requested steps for seeds `0` and `1`. Use the notebook's `EulerAncestralDiscreteScheduler` for both paths. The measured matrix contains six pairs: Bento Box and Toy Box use strength `0.8` and `noise_blur=20`; Cake Table uses strength `0.75` and `noise_blur=10`; active steps are 8, 8, and 7, respectively.
 
 The notebook example omits `num_inference_steps`, so it uses the pipeline default of 50 steps (40 active at strength `0.8` and 37 at `0.75`). The parity run explicitly requests 10 steps to limit comparison cost (8 or 7 active); both sides of each pair use the same inputs, settings, and seed.
 
 Record the RGB output shapes, RMSE, maximum absolute pixel difference, PSNR, input hashes, software versions, and per-step latent differences from the temporary reference run. If a comparison differs, record the first stage that diverges among compositing, prompt tokens, text embeddings, initial latents, attention scores, scheduler output, per-layer mask blending, and decoding. The independent acceptance run passed all six scene-and-seed conditions. Its Cake Table control used inversion steps `[500, 1000, 1000, 1000, 100]` in layer order; setting all five steps to `1000` changed seed-0 RGB RMSE to `0.120`.
 
-Estimate runtime and CU before starting the comparison. Begin on ordinary Colab CPU at 0.08 CU/hour and use high-RAM CPU at 0.26 CU/hour only after measuring a memory shortage. Keep setup, rehearsal, comparison, upload, and teardown within the 1 CU worker limit. Stop and report measured evidence if this limit is at risk. Stop the named session after upload and verify that it is no longer running.
+Estimate runtime and memory needs before starting. Choose an available CPU configuration that meets the measured memory requirements. Stop the session after upload and verify it is no longer running.
 
 ## Smoke-Test Base Checkpoint Loading
 
-This command downloads the pinned mirror into the Colab session and confirms that the standard `diffusers` loader instantiates the package pipeline. Cross-attention guidance uses scheduler sigma values, so load Euler Ancestral from the same checkpoint and pass it during pipeline loading. It does not publish model weights.
+This command downloads the pinned mirror into the private working directory and confirms that the standard `diffusers` loader instantiates the package pipeline. Cross-attention guidance uses scheduler sigma values, so load Euler Ancestral from the same checkpoint and pass it during pipeline loading. It does not publish model weights.
 
 The synthetic-component test also exercises `diffusers` standard `save_pretrained` and `from_pretrained` methods without downloading a base checkpoint.
 

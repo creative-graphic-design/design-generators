@@ -27,7 +27,7 @@ This package implements TKG-DM to generate foreground assets on a green chroma-k
 
 Choose either public checkpoint: `stable-diffusion-v1-5/stable-diffusion-v1-5` or `stabilityai/stable-diffusion-xl-base-1.0`. Provide a text prompt; the pipeline returns an RGB image with a green chroma-key background. This package fixes positive shifts to latent channels 2 and 3, producing green. The paper describes changing channels and shift directions to target other colors, which this package does not expose. `target_shift` controls how much the positive-value ratio of two initial-noise channels increases; the pipeline uses `0.07` for SD 1.5 and `0.11` for SDXL.
 
-This package contains no TKG-DM weights; it loads the selected public Stable Diffusion checkpoint. An independent rerun of the pinned SDXL comparison with the [author's implementation](https://github.com/ryugo417/TKG-DM) confirmed zero measured image error (PSNR ∞ dB, MAE 0).
+This package contains no TKG-DM weights; it loads the selected public Stable Diffusion checkpoint. The pinned SDXL comparison with the [author's implementation](https://github.com/ryugo417/TKG-DM) has zero measured image error (PSNR ∞ dB, MAE 0).
 
 ## Model Details
 
@@ -174,7 +174,7 @@ See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generator
 
 ## Examples
 
-Both images use the displayed prompt with the negative prompt in the usage example, 50 DDIM steps, guidance scale `7.5`, seed `1234`, and fp16 inference. The SD 1.5 output is 512×512 with `target_shift=0.07`; the SDXL output is 1024×1024 with `target_shift=0.11`. The base model revisions and tested Colab GPU/runtime are recorded in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/tkg-dm/REPRODUCING.md).
+Both images use the displayed prompt with the negative prompt in the usage example, 50 DDIM steps, guidance scale `7.5`, seed `1234`, and fp16 inference. The SD 1.5 output is 512×512 with `target_shift=0.07`; the SDXL output is 1024×1024 with `target_shift=0.11`. The base model revisions and tested GPU/runtime are recorded in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/tkg-dm/REPRODUCING.md).
 
 ### Stable Diffusion 1.5
 
@@ -212,7 +212,7 @@ Noise tensors are compared with `rtol=1e-5` and `atol=1e-6`. SDXL images are con
 
 ### Parity Results
 
-An independent acceptance rerun confirmed these parity results. The acceptance criteria were fixed before running either implementation. Image comparisons use the complete normalized RGB images without cropping.
+The acceptance criteria were fixed before comparison. Image comparisons use the complete normalized RGB images without cropping.
 
 | Check                                 | Cases | Criterion                                                    | Result                                                                                                |
 | ------------------------------------- | ----: | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |

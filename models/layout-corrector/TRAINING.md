@@ -8,7 +8,7 @@ tags:
 
 # Layout-Corrector Training
 
-This record compares the Layout-Corrector package with the original implementation on RICO25 and PubLayNet. S0-S4 pass at evidence commit `74eff797f8101eee6bbc5b0493361c2ee353fb87` using audited runtime freeze SHA-256 `bc89365b87e323f3c6641cd48659b04f3d7711ddb8a2ccab5d6873c2357cdec4`; the 300-update traces match bit for bit, and test predictions, FID, and coverage match for unconditional, c, and cwh. The three-seed full-run comparison for RICO25 and PubLayNet is blocked before full runs; the owner stopped S5 for both datasets. Crello remains not-yet-run.
+This record compares Layout-Corrector with the original implementation on RICO25 and PubLayNet. S0–S4 pass at the [evidence commit](https://github.com/creative-graphic-design/design-generators/commit/74eff797f8101eee6bbc5b0493361c2ee353fb87), using the audited runtime freeze listed below. The 300-update traces match bit for bit. Test predictions, FID, and coverage match for unconditional, c, and cwh. The three-seed full-run comparison is blocked before full runs for RICO25 and PubLayNet; S5 was stopped for both datasets. Crello has not been run.
 
 Run commands from the repository root. Generated data, logs, checkpoints, converted local pipelines, and evaluation artifacts stay under `.cache/layout-corrector/` or an explicitly supplied local audit root.
 
@@ -20,7 +20,7 @@ The package `training` extra provides Lightning, `traingen`, and `traingen-parit
 UV_FROZEN=1 uv sync --package layout-corrector --extra training
 ```
 
-The audited runtime is built for this worktree with `scripts/build_layout_corrector_audit_runtime.sh`. The operator supplies the unchanged source runtime and retained TorchVision wheel as local paths. The script verifies the source freeze and both CUDA wheel SHA-256 values, then installs the editable workspace packages from this checkout.
+The audited runtime is built for this worktree with `scripts/build_layout_corrector_audit_runtime.sh`. The operator supplies the unchanged source runtime and TorchVision wheel as local paths. The script verifies the source freeze and both CUDA wheel SHA-256 values, then installs the editable workspace packages from this checkout.
 
 ```bash
 LAYOUT_CORRECTOR_SOURCE_RUNTIME=<source-runtime> \
@@ -28,7 +28,14 @@ LAYOUT_CORRECTOR_TORCHVISION_WHEEL=<torchvision-wheel> \
   scripts/build_layout_corrector_audit_runtime.sh
 ```
 
-The audited runtime uses Python 3.11.15. PyTorch and TorchVision are pinned by wheel SHA-256 `039b9dcdd6bdbaa10a8a5cd6be22c4cb3e3589a341e5f904cbb571ca28f55bed` and `93f1b5f56b20cd6869bca40943de4fd3ca9ccc56e1b57f47c671de1cdab39cdb`. Its freeze SHA-256 is `bc89365b87e323f3c6641cd48659b04f3d7711ddb8a2ccab5d6873c2357cdec4`.
+The audited runtime uses Python 3.11.15. PyTorch and TorchVision wheel checksums and the runtime freeze checksum are listed below.
+
+| File                           | SHA-256                                                            |
+| ------------------------------ | ------------------------------------------------------------------ |
+| PyTorch 2.8.0+cu128 wheel      | `039b9dcdd6bdbaa10a8a5cd6be22c4cb3e3589a341e5f904cbb571ca28f55bed` |
+| TorchVision 0.23.0+cu128 wheel | `93f1b5f56b20cd6869bca40943de4fd3ca9ccc56e1b57f47c671de1cdab39cdb` |
+| Audited runtime freeze         | `bc89365b87e323f3c6641cd48659b04f3d7711ddb8a2ccab5d6873c2357cdec4` |
+| Builder's pinned source freeze | `3fdc59949e80293c858d8eba525ad4cd46713dd8e4ca31e8c9fab428e46cefdf` |
 
 ## Data
 
@@ -38,7 +45,16 @@ The audited runtime uses Python 3.11.15. PyTorch and TorchVision are pinned by w
 | PubLayNet | [creative-graphic-design/PubLayNet](https://huggingface.co/datasets/creative-graphic-design/PubLayNet)                                                                 | `datasets/publaynet-max25/{train,val,test}.pt`; frozen LayoutDM checkpoint `pretrained_weights/layoutdm_publaynet/0/best_model.pt`                          |
 | Crello    | [cyberagent/crello](https://huggingface.co/datasets/cyberagent/crello)                                                                                                 | not-yet-run ([issue 426](https://github.com/creative-graphic-design/design-generators/issues/426)); no approved starter-kit evaluation assets are available |
 
-The processed split SHA-256 values are RICO25 train `7ae17f4f5ef5061932609e93fb6568c2b0d4bd553d27e72affa550e1686f37b9`, val `6bd5a3d0333cfb4cd97cc3e526eb580ace1959fa7b766bdbe33d9f92b0a926f5`, test `2377d2893db7d0356fd174f943f894ea40e44166f4142827137b2c7d1f217ebc`; PubLayNet train `efb09fd0571be3a4be07afeccdc07bc04f283f0f8b946ef742be3ef17e662d71`, val `5725c2cae89549497c07d4ca8a96fc24a82bb397f146cc66bf3cb0388a648874`, test `392ca5119d1d8c21878f43fb9214cca705a9600e10dfac744a5624a9a48c8e73`.
+The processed split checksums are listed below.
+
+| File                       | SHA-256                                                            |
+| -------------------------- | ------------------------------------------------------------------ |
+| RICO25 train split         | `7ae17f4f5ef5061932609e93fb6568c2b0d4bd553d27e72affa550e1686f37b9` |
+| RICO25 validation split    | `6bd5a3d0333cfb4cd97cc3e526eb580ace1959fa7b766bdbe33d9f92b0a926f5` |
+| RICO25 test split          | `2377d2893db7d0356fd174f943f894ea40e44166f4142827137b2c7d1f217ebc` |
+| PubLayNet train split      | `efb09fd0571be3a4be07afeccdc07bc04f283f0f8b946ef742be3ef17e662d71` |
+| PubLayNet validation split | `5725c2cae89549497c07d4ca8a96fc24a82bb397f146cc66bf3cb0388a648874` |
+| PubLayNet test split       | `392ca5119d1d8c21878f43fb9214cca705a9600e10dfac744a5624a9a48c8e73` |
 
 ## Configs
 
@@ -64,13 +80,13 @@ Natural S3 drives these same shipped configs and overrides only the seed, step b
 
 The accepted recipe uses 50 epochs, batch size 64, 16 data-loader workers, and log interval 50. The package training path is `traingen fit` with `LayoutCorrectorTrainingModule`, `LayoutCorrectorDataModule`, Lightning `Trainer`, the configured epoch `ReduceLROnPlateau` scheduler, and validation. The optimizer is AdamW with learning rate `5.0e-4`, betas `(0.9, 0.98)`, weight decay `0.1`, and gradient clipping by norm at `1.0`. The module registration order matches the original model's `model.parameters()` order.
 
-Blocked for RICO25 and PubLayNet: the original trainer runs CPU scikit-learn KMeans `predict` on every training batch (`vendor/layout-corrector/src/trainer/trainer/helpers/bbox_tokenizer.py:108-109`); RICO25 measured 0.5095 steps/s at 1.57% mean trainer SM with shipped settings and 1.8270 steps/s at 2-12% SM with `OMP_NUM_THREADS=1` and `MKL_NUM_THREADS=1`, so the GPU-bound preflight still failed and the owner stopped the full-run comparison. The two-GPU training-only projection was 308.3 hours. [Cancellation amendment](https://github.com/creative-graphic-design/design-generators/issues/426#issuecomment-6342278281).
+S5 is blocked for RICO25 and PubLayNet because the original trainer runs CPU scikit-learn KMeans `predict` on every training batch (`vendor/layout-corrector/src/trainer/trainer/helpers/bbox_tokenizer.py:108-109`). RICO25 measures 0.5095 steps/s at 1.57% mean trainer SM with shipped settings and 1.8270 steps/s at 2-12% SM with `OMP_NUM_THREADS=1` and `MKL_NUM_THREADS=1`; the GPU-bound preflight fails. The two-GPU training-only projection is 308.3 hours. See the [cancellation amendment](https://github.com/creative-graphic-design/design-generators/issues/426#issuecomment-6342278281).
 
 S0 initialization follows the entry-point order of setting the seed, building diffusion, then building the corrector. CPU tests cover the initialization device and the complete expected parameter-registration name list. S0-S3 use selected CUDA device `<gpu>`, 32-bit arithmetic, `CUBLAS_WORKSPACE_CONFIG=:4096:8`, `torch.use_deterministic_algorithms=False`, and `cudnn.deterministic=False`.
 
 The shared [LayoutDM](https://github.com/creative-graphic-design/design-generators/tree/main/models/layout-dm) sampling behavior used by the evidence includes the original `log(1e-30)` posterior floor and vocabulary-axis softmax and reduction before flattening. These behaviors are the oracle because S4 uses the original evaluation entry point. Regression coverage is in `models/layout-dm/tests/test_conditioning.py`, `models/layout-dm/tests/test_scheduler.py`, and the LayoutDM vendor-parity suite.
 
-The evaluator is `vendor/layout-corrector/bin/corrector_test_eval.py`, which routes to `corrector_test`, followed by `vendor/layout-corrector/bin/calc_metrics.py`. It uses conditions `unconditional`, `c`, and `cwh`, `corrector_t_list=[10,20,30]`, 100 diffusion steps, batch size 512, no Gumbel noise, and evaluation seed 0. The original-code outputs were generated by fresh vendor sweeps from source commit `74eff797f8101eee6bbc5b0493361c2ee353fb87`, each with a recorded Hydra `overrides.yaml`; the package and original evaluation paths were compared under the same settings at evidence commit `74eff797f8101eee6bbc5b0493361c2ee353fb87`. The PubLayNet summary's `vendor_sweep_source_commit` field is an operator-supplied label; its sweep ran at `74eff797f8101eee6bbc5b0493361c2ee353fb87`, as recorded in the vendor launch summary. The evaluator source commit is `ea60d84461c88b3ca4d491cfcd3adcc0c8d0eba8`; the LayoutDM source commit is `873b5eebe4c61862e5c08a10859accf65a168dfd`.
+The evaluator is `vendor/layout-corrector/bin/corrector_test_eval.py`, followed by `vendor/layout-corrector/bin/calc_metrics.py`. It uses `unconditional`, `c`, and `cwh`, `corrector_t_list=[10,20,30]`, 100 diffusion steps, batch size 512, no Gumbel noise, and evaluation seed 0. The original-code comparison uses the [evidence-source revision](https://github.com/creative-graphic-design/design-generators/commit/74eff797f8101eee6bbc5b0493361c2ee353fb87) and Hydra `overrides.yaml` files. The PubLayNet `vendor_sweep_source_commit` is an operator-supplied label, not a source checkout. The evaluator uses the [pinned Layout-Corrector source commit](https://github.com/line/Layout-Corrector/commit/ea60d84461c88b3ca4d491cfcd3adcc0c8d0eba8). The LayoutDM source is pinned to [this revision](https://github.com/CyberAgentAILab/layout-dm/commit/873b5eebe4c61862e5c08a10859accf65a168dfd).
 
 PubLayNet has 11,142 TEST layouts. Its unconditional count is 1,000 because the vendor entry point explicitly sets `num_uncond_samples=1000`; `c` and `cwh` use all 11,142 TEST layouts.
 
@@ -106,7 +122,7 @@ S0 initialization uses seed 123. Natural S1-S3 evidence uses training seed 42975
 
 ## Reproduction Results
 
-S0-S4 pass for RICO25 and PubLayNet at evidence commit `74eff797f8101eee6bbc5b0493361c2ee353fb87` using audited runtime freeze SHA-256 `bc89365b87e323f3c6641cd48659b04f3d7711ddb8a2ccab5d6873c2357cdec4`. The evidence covers the shipped production `traingen fit` path, configured validation and scheduler, 16 loader workers, and the original evaluation entry point. The S3 traces match bit for bit, and the package and original evaluation paths match on TEST predictions, FID, and coverage for unconditional, c, and cwh. S3 uses training seed `42975`, and S4 uses evaluation seed `0`. The metrics below are S4 reference values from released checkpoints. S5 is blocked for RICO25 and PubLayNet before the full-run comparison; Crello remains not-yet-run.
+S0–S4 pass for RICO25 and PubLayNet at the [evidence commit](https://github.com/creative-graphic-design/design-generators/commit/74eff797f8101eee6bbc5b0493361c2ee353fb87), using the audited runtime freeze listed above. Evidence covers production `traingen fit`, configured validation and scheduler, 16 loader workers, and the original evaluation entry point. S3 traces match bit for bit. Package and original paths match on TEST predictions, FID, and coverage for unconditional, c, and cwh. S3 uses training seed `42975`; S4 uses evaluation seed `0`. Metrics below are S4 reference values from released checkpoints. S5 is blocked before full-run comparison for RICO25 and PubLayNet; Crello has not been run.
 
 | Dataset   | System   | Status                                                                                             | Seed scope                                   | Primary metrics                                                                                                                                                   | Loss evidence                                                       | Artifact summary                                                                                                                                         |
 | --------- | -------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -142,7 +158,7 @@ The OOB counts are report-only counts of decoded elements outside the original n
 
 ## Regeneration Metadata
 
-S0-S4 evidence is at source commit `74eff797f8101eee6bbc5b0493361c2ee353fb87` with runtime freeze SHA-256 `bc89365b87e323f3c6641cd48659b04f3d7711ddb8a2ccab5d6873c2357cdec4`. The runtime uses Python 3.11.15; PyTorch and TorchVision are pinned by wheel SHA-256 `039b9dcdd6bdbaa10a8a5cd6be22c4cb3e3589a341e5f904cbb571ca28f55bed` and `93f1b5f56b20cd6869bca40943de4fd3ca9ccc56e1b57f47c671de1cdab39cdb`. The `Install` section gives the committed runtime-build command. The raw freeze hash identifies this checkout's editable paths and changes when rebuilt from another checkout. The builder checks line-for-line freeze equality after replacing source editable paths with this checkout's paths and normalizing TorchVision's local-version label; its pinned source freeze has SHA-256 `3fdc59949e80293c858d8eba525ad4cd46713dd8e4ca31e8c9fab428e46cefdf`.
+S0–S4 evidence uses the [recorded source commit](https://github.com/creative-graphic-design/design-generators/commit/74eff797f8101eee6bbc5b0493361c2ee353fb87), with runtime and source-freeze checksums listed above. The runtime uses Python 3.11.15; PyTorch and TorchVision are pinned by wheel checksums in the same table. The `Install` section gives the runtime-build command. The raw freeze hash identifies this checkout's editable paths and changes when rebuilt from another checkout. The builder checks freeze equality after substituting this checkout's paths for the source editable paths and normalizing TorchVision's local-version label.
 
 | Dataset   | Stage              | Artifact                                                                                  | SHA-256                                                            |
 | --------- | ------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |

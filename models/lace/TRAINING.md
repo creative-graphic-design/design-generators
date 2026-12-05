@@ -18,9 +18,14 @@ Run commands from the repository root. Generated data, logs, checkpoints, runtim
 UV_FROZEN=1 uv sync --package lace --extra training --extra vendor
 ```
 
-The verified CUDA runtime is selected through `LACE_AUDIT_VENV=<your audit venv>` and one selected device through `CUDA_VISIBLE_DEVICES=<gpu>`. The cited audited freeze is `.cache/lace/stage-evidence/314a625da0dffe43ea6d60d91461cf4edb80c88c-s4-fid-refresh/s4-loader-evaluation/runtime/pip-freeze.txt` with SHA-256 `90bace448bc88abf9a1683fd625e83f73d8f19239d2f2f8eec2348a331418332`. It contains editable `lace`, `laygen`, `traingen`, and `traingen-parity` installs, torch `2.8.0+cu128`, and torchvision `0.23.0+cu128`. It also contains editable `ds_gan` and `posgen` from another worktree; they are present in the cited freeze, not imported by LACE.
+Select the verified CUDA runtime with `LACE_AUDIT_VENV=<your audit venv>` and one device with `CUDA_VISIBLE_DEVICES=<gpu>`. The audited freeze uses the [package commit](https://github.com/creative-graphic-design/design-generators/commit/314a625da0dffe43ea6d60d91461cf4edb80c88c) and contains editable `lace`, `laygen`, `traingen`, and `traingen-parity` installs, torch `2.8.0+cu128`, and torchvision `0.23.0+cu128`. It also contains editable `ds_gan` and `posgen`; LACE does not import them.
 
-Recreate the audited runtime with [`rebuild_audit_runtime.sh`](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/scripts/rebuild_audit_runtime.sh). The script reads the cited freeze, writes `recorded-runtime-requirements.txt` from its exact pinned distributions while omitting editable and torch/torchvision wheel lines, and writes `wheel-hash-requirements.txt` from `<wheel-root>` with the recorded torch and torchvision hashes. The frozen distribution input therefore includes `imageio` and the CUDA `nvidia-*` distributions; the hash-checked local-wheel input enforces torch SHA-256 `039b9dcdd6bdbaa10a8a5cd6be22c4cb3e3589a341e5f904cbb571ca28f55bed` and torchvision SHA-256 `93f1b5f56b20cd6869bca40943de4fd3ca9ccc56e1b57f47c671de1cdab39cdb`.
+Recreate the audited runtime with [`rebuild_audit_runtime.sh`](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/scripts/rebuild_audit_runtime.sh). The script reads the cited freeze and writes `recorded-runtime-requirements.txt` from its pinned distributions. It omits editable and torch/torchvision wheel lines. It writes `wheel-hash-requirements.txt` from `<wheel-root>` using the recorded torch and torchvision hashes below. The frozen distributions include `imageio` and CUDA `nvidia-*` packages. The local-wheel input enforces their hashes.
+
+| File                           | SHA-256                                                            |
+| ------------------------------ | ------------------------------------------------------------------ |
+| PyTorch 2.8.0+cu128 wheel      | `039b9dcdd6bdbaa10a8a5cd6be22c4cb3e3589a341e5f904cbb571ca28f55bed` |
+| torchvision 0.23.0+cu128 wheel | `93f1b5f56b20cd6869bca40943de4fd3ca9ccc56e1b57f47c671de1cdab39cdb` |
 
 ```bash
 export LACE_AUDIT_VENV="<your audit venv>"
@@ -41,7 +46,7 @@ UV_NO_CONFIG=1 UV_FROZEN=1 uv pip install --python "$LACE_AUDIT_VENV/bin/python"
 UV_NO_CONFIG=1 UV_FROZEN=1 uv pip freeze --python "$LACE_AUDIT_VENV/bin/python" > .cache/lace/runtime/rebuild-20261009/pip-freeze.txt
 ```
 
-The measured command transcript is [`runtime_rebuild_log.txt`](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/tests/vendor_parity/runtime_rebuild_log.txt). Its generated input hashes are `f8196235d8c4e073449a65055c8e6312b3801835c8212fe4632955f4c7bdff16` for `recorded-runtime-requirements.txt` and `c5b9a53084773e73680305768e71a5593ab819910da70461d080dd2f9ae31afb` for `wheel-hash-requirements.txt`. The resulting freeze is `.cache/lace/runtime/rebuild-20261009/pip-freeze.txt` with SHA-256 `7fc45d8710e05650c7dff7926815f7cfcf2f397e9f3a0e5a195bb1558b35d6e7`; its distribution diff is `.cache/lace/runtime/rebuild-20261009/distribution-diff.txt` with SHA-256 `3b6b454c06319fe4d4d3a6422985fab74afd6871d916d28c254e7c8ef07aebdc` and contains exactly `ds_gan (editable)` and `posgen (editable)` only in the cited freeze, with no rebuilt-only distributions. The rebuilt freeze lacks the `#sha256=` URL fragments on the torch and torchvision lines because hashes were enforced through `wheel-hash-requirements.txt`; the script's canonical distribution diff folds those fragments away. The existing final S0/S1 records are reused without rerunning because their cited freeze is the same `90bace448bc88abf9a1683fd625e83f73d8f19239d2f2f8eec2348a331418332` freeze and the new rebuild differs from it only by those two unused editables.
+The rebuilt freeze differs from the cited runtime only by `ds_gan (editable)` and `posgen (editable)`, with no rebuilt-only distributions. It omits the `#sha256=` URL fragments on torch and torchvision because `wheel-hash-requirements.txt` enforces their wheel hashes; the canonical distribution comparison folds those fragments away. Existing final S0/S1 records use the same cited freeze, so they remain applicable.
 
 ```bash
 export LACE_AUDIT_VENV="<your audit venv>"
@@ -61,9 +66,13 @@ The claimed datasets are [creative-graphic-design/PubLayNet](https://huggingface
 | PubLayNet | `creative-graphic-design/PubLayNet` | `.cache/lace/data/publaynet-max25/processed/{train,val,test}.pt` |
 | RICO25    | `creative-graphic-design/Rico`      | `.cache/lace/data/rico25-max25/processed/{train,val,test}.pt`    |
 
-The approved source and processed-stream amendment is recorded in [issue 423](https://github.com/creative-graphic-design/design-generators/issues/423#issuecomment-6035776247). The machine-written dataset identity proof `.cache/lace/stage-evidence/532b2312f13dfd4d-s4-full/dataset-path-identity.json` has SHA-256 `d6cf7b0f68ac34a47e142a427c2f227ed07ad32d4a0dc429292a8ae198fca2ba` and records equal file, loaded-dataset, and sample-ID hashes for all six split pairs.
+All six split pairs have equal file, loaded-dataset, and sample-ID hashes.
 
-The proof compares the legacy data-root form used at source commit `2c4f37691c9ae663fcf6e000eb977cd688ac8e6a` with the direct processed-root form introduced at source commit `532b2312f13dfd4d9821d623d311aef440b6676f`. It records `file_sha256_equal=true`, `loaded_dataset_equal=true`, and `sample_ids_equal=true` for every split; the loaded-dataset and sample-ID hashes are:
+| File                                                                             | SHA-256                                                            |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `.cache/lace/stage-evidence/532b2312f13dfd4d-s4-full/dataset-path-identity.json` | `d6cf7b0f68ac34a47e142a427c2f227ed07ad32d4a0dc429292a8ae198fca2ba` |
+
+Every split has `file_sha256_equal=true`, `loaded_dataset_equal=true`, and `sample_ids_equal=true`; loaded-dataset and sample-ID hashes are:
 
 | Dataset   | Split | Layouts |  Elements | Loaded-dataset hash                                                | Sample-ID hash                                                     |
 | --------- | ----- | ------: | --------: | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
@@ -73,6 +82,13 @@ The proof compares the legacy data-root form used at source commit `2c4f37691c9a
 | RICO25    | train | 358,510 | 3,954,250 | `57d3b859a9d3136114468e171bfee438ef858476aa17b7bd034804362a4356a1` | `d45131f61c51b836d958f3065d06fd9c8a1490bbb20e000c84fcf3cc6ad72b53` |
 | RICO25    | val   |   2,109 |    23,650 | `406078b1390fb983859e7afae76fe7fcab9f5f4db8113804f6a76b6cbdb56a18` | `a17d601b3f000c1cb94f297704241c0d98c3a9162954da1135db5efc53308b8a` |
 | RICO25    | test  |   4,218 |    47,129 | `b27f2555ac6864629f004f3ccb14bed0feed3dd29f65bb04c7bf65dc7937fdd9` | `b14f37a4dfcc1dd482edb9500aceaefd6472a02dd283f79942752e1f8314c45d` |
+
+The related local LACE package commits have no public commit URLs:
+
+| Local package change            | Commit                                                                                                                                              |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Training norm comparison helper | [LACE norm-comparison package commit](https://github.com/creative-graphic-design/design-generators/commit/2c4f37691c9ae663fcf6e000eb977cd688ac8e6a) |
+| Processed-data path correction  | [LACE data-path package commit](https://github.com/creative-graphic-design/design-generators/commit/532b2312f13dfd4d9821d623d311aef440b6676f)       |
 
 This proof is distinct from the S0 LACE/LayoutDM compatibility comparison: for the five matching splits, serialized files differ while loaded element tuples and record IDs match; RICO25 train is intentionally a tenfold LACE stream and is excluded from that cross-source comparison.
 
@@ -92,13 +108,13 @@ Training configs live under `models/lace/configs/training`.
 The recipe uses batch size 256, learning rate `1e-5`, Adam with betas `(0.9, 0.999)`, epsilon `1e-8`, zero weight decay, gradient clipping at norm 1.0, and EMA `mu=0.9999` updated after `optimizer.step()`. The package configs and shipped vendor loader use `num_workers=4` with pinned memory; package S3 runs use the shipped 4 workers, while the vendor side and S1, S2, and S4 evidence use `num_workers=0` and `pin_memory=False`.
 
 - Scheduler cadence — not applicable: the LACE optimizer has no learning-rate scheduler.
-- AMP scale state — not applicable: AMP is disabled in the recorded recipe.
-- S4/S5 data path: LACE uses its InMemoryDataset stream from the approved PubLayNet and RICO25 sources, stored at `.cache/lace/data/<dataset>-max25/processed/{train,val,test}.pt`. This replaces the planned LayoutDM-style processed stream; the departure is approved for LACE. [The amendment records this approval](https://github.com/creative-graphic-design/design-generators/issues/423#issuecomment-6035776247).
+- AMP scale state — not applicable: AMP is disabled in the recipe.
+- S4/S5 data path: LACE uses its InMemoryDataset stream from PubLayNet and RICO25, stored at `.cache/lace/data/<dataset>-max25/processed/{train,val,test}.pt`.
 - Sampler activation — applicable: both loops execute the vendor timestep-sampling branch over the configured training range.
 - EMA activation — applicable: EMA is registered before the first optimizer step and updated after the optimizer step.
 - Multi-worker loader — applicable: package S3 uses the shipped 4 workers; the vendor side and S1, S2, and S4 use 0 workers and record that deviation.
 
-The pre-evidence fixes are recorded as fixes with regression tests:
+Regression coverage for implementation fixes:
 
 | Fix                                     | Regression test or evidence gate                                                   |
 | --------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -110,7 +126,7 @@ The pre-evidence fixes are recorded as fixes with regression tests:
 
 ## Seed Policy
 
-The step-level and 300-step evidence uses loader seed 42975 and natural training seed 10000 for both systems. Evaluation uses the recorded TEST sampling seed formula `20260000 + test batch index`. These are parity and evaluation scopes, not S5 training-seed evidence.
+The step-level and 300-step checks use loader seed 42975 and natural training seed 10000 for both systems. Evaluation uses TEST sampling seed formula `20260000 + test batch index`. These are parity and evaluation scopes, not S5 training-seed evidence.
 
 ## Validation Stages
 
@@ -158,21 +174,28 @@ The S4 loader gate covers PubLayNet train/val/test populations of 315757/16619/1
 
 The compared evaluation inputs are the captured vendor `real_layout` and the package processor's own encoding of the same `bbox`, `labels`, and `mask`; predictions are then compared on the same decoded layout. The harness records both input artifacts, loaded package state, prediction files, evaluator, FIDNetV3 weights, and feature cache.
 
-The first and second fresh feature-cache extractions were bitwise equal on the same CUDA runtime; the maximum absolute difference between the fresh and superseded caches is PubLayNet `0.0006326884031295776` and RICO25 `0.0002557337284088135`, attributed to the superseded cache's unrecorded device/kernel/runtime environment rather than same-runtime nondeterminism. Vendor and package parity uses the same fresh cache on both sides, so cache choice does not affect the S4 comparison.
+Feature-cache extraction is bitwise equal on the same CUDA runtime. The maximum absolute difference from the reference cache is PubLayNet `0.0006326884031295776` and RICO25 `0.0002557337284088135`; this reflects a different device, kernel, or runtime environment rather than same-runtime nondeterminism. Vendor and package parity uses the same cache on both sides, so cache choice does not affect S4.
 
-The measured source diff from the original S4 execution commit `532b2312f13dfd4d9821d623d311aef440b6676f` to the current head over `models/lace/src` and `lib` is confined to `models/lace/src/lace/training/dataset.py`, `models/lace/src/lace/training/lightning_module.py`, and the trace callback `models/lace/src/lace/training/trace.py`; the evidence/harness commits changed only harness and documentation files. The Lightning hunk moves EMA shadow tensors to the model device at fit start; the dataset hunk removes the legacy-root fallback; the trace hunk adds the opt-in evidence callback and shared tensor-hash and norm summaries. The executed `models/lace/src/lace/pipeline*` and evaluation paths have an empty diff against the original S4 execution commit, so the S4 result stands.
+The Lightning module moves EMA shadow tensors to the model device at fit start. The dataset uses the configured root without a legacy-root fallback, and the trace callback can report tensor hashes and norm summaries. S4 compares the unchanged pipeline and evaluation behavior.
 
-The natural S3 records actually ran `traingen fit` with the shipped config and the deterministic, seed, loader, data-root, step, batch-limit, and output-root overrides shown in their `command.json` files; those records predate the harness-only callback move and therefore have no callback override in the command. The final production-wiring rows ran the same package entry point with `--trainer.callbacks+=lace.training.trace.LaceTrainingTraceCallback`; this changes only callback attachment, not package construction, initialization, or training numerics.
+Natural S3 uses `traingen fit` with the shipped config and deterministic, seed, loader, data-root, step, batch-limit, and output-root overrides. Production-wiring checks attach `lace.training.trace.LaceTrainingTraceCallback` with `--trainer.callbacks+=`; this changes only callback attachment, not package construction, initialization, or training numerics.
 
 ## Regeneration Metadata
 
-The authors' checkpoints are under `.cache/lace/original/model/`; the cited fresh FID evaluator, FIDNetV3 weights, and feature caches are under `.cache/lace/fidroot-refresh-20261008T125333/`; the superseded cache is retained under `.cache/lace/fidroot-superseded/`. The FID evaluator source is LayoutDM commit `873b5eebe4c61862e5c08a10859accf65a168dfd`; its SHA-256 is `5df4cf82a869167d8cb6ab19470e58ecf42a576c0b8ae134c424cbd8505fdced`; the fresh PubLayNet and RICO25 FIDNetV3 weight SHA-256 values are `ff7208304e5c5f673ddd7cd5d73f85a0982df97a70713016f1b034a9c972d6fd` and `3e99f113bdea8f6e4623103bea88aff6217f322eef3deba5a787f3acd19e3296`; the LayoutDM starter archive SHA-256 is `357a0b8cd305793164ae4e9da1033ac1b687bfd46a53716673b32c83280c443b`. The machine-written fresh-cache provenance is `.cache/lace/fidroot-refresh-20261008T125333/provenance.json` with SHA-256 `d3e2ccc630680f0b8455e46ac6fc832a615c0a42b9a58265960e1425784f3842`.
+The fresh FID evaluator, FIDNetV3 weights, and feature caches are identified in the Checksum Reference table. The evaluator uses the [pinned LayoutDM source commit](https://github.com/CyberAgentAILab/layout-dm/commit/873b5eebe4c61862e5c08a10859accf65a168dfd). The table lists hashes for the evaluator, fresh PubLayNet and RICO25 FIDNetV3 weights, starter archive, and cache provenance.
+
+| File                                                          | SHA-256                                                            |
+| ------------------------------------------------------------- | ------------------------------------------------------------------ |
+| LayoutDM FID evaluator source                                 | `5df4cf82a869167d8cb6ab19470e58ecf42a576c0b8ae134c424cbd8505fdced` |
+| Fresh PubLayNet FIDNetV3 weights                              | `ff7208304e5c5f673ddd7cd5d73f85a0982df97a70713016f1b034a9c972d6fd` |
+| Fresh RICO25 FIDNetV3 weights                                 | `3e99f113bdea8f6e4623103bea88aff6217f322eef3deba5a787f3acd19e3296` |
+| LayoutDM starter archive                                      | `357a0b8cd305793164ae4e9da1033ac1b687bfd46a53716673b32c83280c443b` |
+| `.cache/lace/fidroot-refresh-20261008T125333/provenance.json` | `d3e2ccc630680f0b8455e46ac6fc832a615c0a42b9a58265960e1425784f3842` |
 
 ```text
 .cache/lace/data/
 .cache/lace/original/model/
 .cache/lace/fidroot-refresh-20261008T125333/
-.cache/lace/fidroot-superseded/
 .cache/lace/stage-evidence/
 ```
 
@@ -218,7 +241,7 @@ PY
 
 ## Training Commands
 
-The package training entry point is `traingen fit` with the shipped config. The production-wiring harness appends the evidence-only callback with `--trainer.callbacks+=lace.training.trace.LaceTrainingTraceCallback`; this changes only how the callback is attached, not package construction, initialization, or training numerics. Its exact overrides are `--model.init_args.seed_mode deterministic` (a determinism-policy override of the shipped `default`), `--seed_everything 123` (versus shipped `false`), `--model.init_args.seed 10000`, `--data.init_args.loader_seed 42975`, `--data.init_args.processed_data_dir .cache/lace/data/<dataset>-max25/processed`, `--trainer.max_steps 2`, `--trainer.limit_train_batches 2`, and `--trainer.default_root_dir <production-root>`. The logger, checkpoint, scheduler status, and trainer state are recorded in the S3 summary artifacts.
+The package training entry point is `traingen fit` with the shipped config. The production-wiring harness appends the evidence-only callback with `--trainer.callbacks+=lace.training.trace.LaceTrainingTraceCallback`; this changes only how the callback is attached, not package construction, initialization, or training numerics. Its exact overrides are `--model.init_args.seed_mode deterministic` (a determinism-policy override of the shipped `default`), `--seed_everything 123` (versus shipped `false`), `--model.init_args.seed 10000`, `--data.init_args.loader_seed 42975`, `--data.init_args.processed_data_dir .cache/lace/data/<dataset>-max25/processed`, `--trainer.max_steps 2`, `--trainer.limit_train_batches 2`, and `--trainer.default_root_dir <production-root>`.
 
 ```bash
 export LACE_AUDIT_VENV="<your audit venv>"

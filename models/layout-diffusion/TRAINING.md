@@ -90,7 +90,16 @@ Interpretation: structural quality metrics (mIoU, Overlap) are equivalent on bot
 
 ### Authors' Released-Checkpoint Reference
 
-The authors' released-checkpoint reference uses the [Junyi42/layoutdiffusion Hugging Face release](https://huggingface.co/Junyi42/layoutdiffusion) or its [Google Drive mirror](https://drive.google.com/drive/folders/1J3JBky7A0IVtgXiO2H3EhGLjeWiHNVUs?usp=sharing): RICO25 `ema_0.9999_175000.pt` (SHA-256 `c7dfe36ca6d6f796004b22c3fbcf6f6e6339ae515509e21af5fb467f3dcc7ec5`) with adjacent `training_args.json` (SHA-256 `270e190b917d48276af373888eeaba876a4f59a8f8c8e91cc162e92a1f80e8f1`) and PubLayNet `ema_0.9999_400000.pt` (SHA-256 `2bdf8ebecb84b4690a967d086fe6c6642f13b3321afc0ef54fbb044564a74da9`) with adjacent `training_args.json` (SHA-256 `73cf5a10462fcb5c77803d0d1fc818476c576ebe55c8cd3f6c70f0dede5cd59b`), under the pinned [Microsoft LayoutGeneration vendor commit](https://github.com/microsoft/LayoutGeneration/tree/1498ff300710b4fc204aece537582d37ca447fc7). Evaluation protocol for this reference: sample each released EMA checkpoint once with the original `text_sample.py` and `json2metrics.py` stack, using the release `training_args.json`, `--top_p -1.0`, `--constrained ungen`, `--multistep False`, the original test-set sample count (RICO25 3728, PubLayNet 10998), and sampling seed 101 (hard-coded in `vendor/ms-layout-generation/LayoutDiffusion/improved-diffusion/scripts/text_sample.py:45`); the S5 package/original comparison separately aggregates training seeds 102/103/104. Model-specific caveat: the release run names carry `fine` (RICO25) and `refine` (PubLayNet); the adjacent release configurations set `diffusion_steps=200` and `noise_schedule=gaussian_refine_pow2.5`, but use release LR-anneal steps `300000`/`500000` versus the S5 original-side `175000`/`400000`; sampling follows those release configurations with `--multistep False`, using EMA checkpoints and sampling seed 101.
+Use the authors' released checkpoints from the [Junyi42/layoutdiffusion Hugging Face release](https://huggingface.co/Junyi42/layoutdiffusion) or its [Google Drive mirror](https://drive.google.com/drive/folders/1J3JBky7A0IVtgXiO2H3EhGLjeWiHNVUs?usp=sharing). RICO25 uses `ema_0.9999_175000.pt`; PubLayNet uses `ema_0.9999_400000.pt`. Each checkpoint has an adjacent `training_args.json`; SHA-256 values are listed below. The reference uses the pinned [Microsoft LayoutGeneration vendor commit](https://github.com/microsoft/LayoutGeneration/tree/1498ff300710b4fc204aece537582d37ca447fc7). Sample each EMA checkpoint once with the original `text_sample.py` and `json2metrics.py`, using release args, `--top_p -1.0`, `--constrained ungen`, and `--multistep False`. Use the original test sizes: 3,728 RICO25 and 10,998 PubLayNet samples. The sampling seed is 101, hard-coded in `vendor/ms-layout-generation/LayoutDiffusion/improved-diffusion/scripts/text_sample.py:45`. The separate S5 comparison aggregates training seeds 102/103/104. Release run names use `fine` for RICO25 and `refine` for PubLayNet. Both release configurations set `diffusion_steps=200` and `noise_schedule=gaussian_refine_pow2.5`. Release LR-anneal steps are 300,000 and 500,000, compared with 175,000 and 400,000 on the S5 original side. Sampling follows release configurations with `--multistep False`, EMA checkpoints, and seed 101.
+
+| File                             | SHA-256                                                            |
+| -------------------------------- | ------------------------------------------------------------------ |
+| RICO25 `ema_0.9999_175000.pt`    | `c7dfe36ca6d6f796004b22c3fbcf6f6e6339ae515509e21af5fb467f3dcc7ec5` |
+| RICO25 `training_args.json`      | `270e190b917d48276af373888eeaba876a4f59a8f8c8e91cc162e92a1f80e8f1` |
+| PubLayNet `ema_0.9999_400000.pt` | `2bdf8ebecb84b4690a967d086fe6c6642f13b3321afc0ef54fbb044564a74da9` |
+| PubLayNet `training_args.json`   | `73cf5a10462fcb5c77803d0d1fc818476c576ebe55c8cd3f6c70f0dede5cd59b` |
+
+Verify downloaded files with `sha256sum -c` using these table values.
 
 These values are reference only and are excluded from the package/original statistical test.
 
@@ -101,36 +110,29 @@ These values are reference only and are excluded from the package/original stati
 
 Reference interpretation: the released-checkpoint reference is a single authors' checkpoint per dataset and is not part of the package/original training-seed statistical test. It was sampled with `--multistep False` per the original README protocol.
 
-The original GPU training path uses effective uniform timestep sampling. In the original `discrete_diffusion.py` loss update around lines 800-803, `self.Lt_history.to(model.device).scatter_(...)` and `self.Lt_count.to(model.device).scatter_add_(...)` write to temporary CUDA copies when the diffusion module stays on CPU while the model is on CUDA, so `Lt_history` and `Lt_count` never update and importance sampling never activates. The package S5 configs therefore set `time_sampler: uniform` for faithful reproduction. Earlier package PubLayNet S5 attempts that used package-side importance sampling degenerated after the package buffers crossed the activation threshold; those runs are invalid reproduction evidence.
+The original loss update in `discrete_diffusion.py` lines 800-803 writes `Lt_history` and `Lt_count` through `.to(model.device)` temporary CUDA copies when the diffusion module stays on CPU. Those buffers never update, so importance sampling stays inactive. Package S5 configs use `time_sampler: uniform` for faithful reproduction. Package-side importance sampling is invalid for PubLayNet because it degenerates after the activation threshold.
 
 Until S5 is confirmed for a claimed dataset, PRs should remain draft and trained checkpoints should not be published as reproduced. The upstream LayoutDiffusion checkout does not provide a LayoutDiffusion-specific top-level license, so trained checkpoints must not claim an OSS license until upstream confirms the license status.
 
 ## Regeneration Metadata
 
-Evidence locations (local, not committed): training runs under `.cache/layout-diffusion/s5/full-run-final-20260801-144316` (package) and `.cache/layout-diffusion/s5/full-run-20260731-093243` (original); evaluation samples, per-run metrics, and `summary.json` under `.cache/layout-diffusion/s5/eval/`.
-
-```text
-.cache/layout-diffusion/original-data/
-.cache/layout-diffusion/s5/full-run-final-20260801-144316/
-.cache/layout-diffusion/s5/full-run-20260731-093243/
-.cache/layout-diffusion/s5/eval/
-```
+The current artifact paths are listed in the generated Stage Evidence table. No full-run S5 manifest is recorded because this document makes no S5 reproduction claim.
 
 ## S5 Prelaunch Gate
 
 Do not launch S5 until all of these checks pass in the same worktree and with the same processed stream mirror that the S5 configs will use:
 
 1. Regular training config tests confirm `auxiliary_loss_weight: 0.001`, `preconsume_train_batches: 1`, and matching model/data `vocab_file` paths for every processed S5 config. The current CPU suite passes these config guards.
-2. S3 repeated short-step agreement checks pass against the generated original-code fixture, comparing loss trajectory, learning-rate cadence, gradients, updated parameters, and EMA within the documented test tolerances. The LayoutDiffusion training-parity suite records 12 passing S0 tests, 4 passing S1 tests, and 2 passing S3 repeated-step tests using the original `TrainLoop` fixture.
-3. S4 processed-stream order agreement checks pass, confirming the package first trained batch after `preconsume_train_batches: 1` equals the original first trained batch after the pre-loop `next(data)` read. The LayoutDiffusion training-parity suite records 2 passing S4 processed-stream tests, and the released-checkpoint inference-agreement suite records 8 passing tests.
-4. A one-step processed-stream package/original train-metric probe compares the package/original `train_loss`, KL component, auxiliary component, and total loss for RICO25 and PubLayNet before any full S5 launch. The evidence is recorded in `.cache/layout-diffusion/s5/gate-probe-20260801-133008`:
+2. S3 short-step checks compare loss trajectory, learning-rate cadence, gradients, updated parameters, and EMA within the documented test tolerances. The LayoutDiffusion training-parity suite passes 12 S0 tests, 4 S1 tests, and 2 S3 tests using the original `TrainLoop` fixture.
+3. S4 processed-stream order agreement checks that the package first trained batch after `preconsume_train_batches: 1` equals the original first trained batch after the pre-loop `next(data)` read. The LayoutDiffusion training-parity suite passes 2 S4 tests, and the released-checkpoint inference-agreement suite passes 8 tests.
+4. A one-step processed-stream package/original train-metric probe compares `train_loss`, KL, auxiliary, and total loss for RICO25 and PubLayNet before any full S5 launch:
 
    | Dataset   | Package total | Original-implementation total | Total ratio | Package KL  | Original-implementation KL | KL ratio | Package aux | Original-implementation aux | Aux ratio |
    | --------- | ------------- | ----------------------------- | ----------- | ----------- | -------------------------- | -------- | ----------- | --------------------------- | --------- |
    | RICO25    | 87104.96875   | 87100.0                       | 1.000057    | 86919.15625 | 86900.0                    | 1.000220 | 185.81418   | 186.0                       | 0.999001  |
    | PubLayNet | 84603.28125   | 84600.0                       | 1.000039    | 84425.15625 | 84400.0                    | 1.000298 | 178.12349   | 178.0                       | 1.000694  |
 
-Passing this gate authorizes full S5 launch only after the recorded probe numbers have been reviewed and a separate launch order has been given.
+Launch full S5 only after reviewing the probe results and receiving a separate launch order.
 
 ## Training Commands
 

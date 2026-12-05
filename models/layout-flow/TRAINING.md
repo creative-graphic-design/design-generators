@@ -107,7 +107,18 @@ The RICO25 and PubLayNet numbers use training seeds `42975`, `42976`, and `42977
 
 ### Authors' Released-Checkpoint Reference
 
-The authors' released-checkpoint reference uses the [JulianGuerreiro/LayoutFlow Hugging Face release](https://huggingface.co/JulianGuerreiro/LayoutFlow): `checkpoints/checkpoint_RICO_LayoutFlow.ckpt` (SHA-256 `c684dbc71ed20a0fd6b49a7ba794055bcfcd494b81856015189d31152d86bc7c`) and `checkpoints/checkpoint_PubLayNet_LayoutFlow.ckpt` (SHA-256 `af5d5ca96009e2f373c3659760e0297678f9cb994a08239cb316ad6b3386e4ee`), under the pinned [JulianGuerreiro/LayoutFlow vendor commit](https://github.com/JulianGuerreiro/LayoutFlow/tree/8e0b8b697540c32bcfc10f21125c1dd3ce8df287). Evaluation protocol: vendor `src/test.py` with `task=uncond`, `cond_mask=uncond`, `ode_solver=euler`, `model.inference_steps=100`, `calc_miou=True`, `multirun=False`, fixed evaluation seed `42975`, and 2000 generated samples compared with the full test sets (3729 RICO25 and 10998 PubLayNet layouts). Model-specific caveat: “The provided weights are also not the original weights we used in the paper, as we re-trained the model after refactoring.”
+The authors' released-checkpoint reference uses the [JulianGuerreiro/LayoutFlow Hugging Face release](https://huggingface.co/JulianGuerreiro/LayoutFlow): `checkpoints/checkpoint_RICO_LayoutFlow.ckpt` and `checkpoints/checkpoint_PubLayNet_LayoutFlow.ckpt`, under the pinned [JulianGuerreiro/LayoutFlow vendor commit](https://github.com/JulianGuerreiro/LayoutFlow/tree/8e0b8b697540c32bcfc10f21125c1dd3ce8df287). Their SHA-256 values are listed below. Evaluation protocol: vendor `src/test.py` with `task=uncond`, `cond_mask=uncond`, `ode_solver=euler`, `model.inference_steps=100`, `calc_miou=True`, `multirun=False`, fixed evaluation seed `42975`, and 2000 generated samples compared with the full test sets (3729 RICO25 and 10998 PubLayNet layouts). Model-specific caveat: “The provided weights are also not the original weights we used in the paper, as we re-trained the model after refactoring.”
+
+| File                                               | SHA-256                                                            |
+| -------------------------------------------------- | ------------------------------------------------------------------ |
+| `checkpoints/checkpoint_RICO_LayoutFlow.ckpt`      | `c684dbc71ed20a0fd6b49a7ba794055bcfcd494b81856015189d31152d86bc7c` |
+| `checkpoints/checkpoint_PubLayNet_LayoutFlow.ckpt` | `af5d5ca96009e2f373c3659760e0297678f9cb994a08239cb316ad6b3386e4ee` |
+
+Verify the downloaded checkpoint files with:
+
+```bash
+printf '%s  %s\n' 'c684dbc71ed20a0fd6b49a7ba794055bcfcd494b81856015189d31152d86bc7c' 'checkpoints/checkpoint_RICO_LayoutFlow.ckpt' 'af5d5ca96009e2f373c3659760e0297678f9cb994a08239cb316ad6b3386e4ee' 'checkpoints/checkpoint_PubLayNet_LayoutFlow.ckpt' | sha256sum -c
+```
 
 These values are reference only and are excluded from the package/original statistical test.
 
@@ -120,7 +131,7 @@ Reference interpretation: the RICO25 reference FID is 2.2276 versus 6.3907 for t
 
 ## Regeneration Metadata
 
-Evidence is recorded in the [RICO25 issue #149 comment](https://github.com/creative-graphic-design/design-generators/issues/149#issuecomment-5060415006), the [PubLayNet issue #149 comment](https://github.com/creative-graphic-design/design-generators/issues/149#issuecomment-5077346498), `.cache/layout-flow/full-run/eval-rico25-n3/vendor-protocol/summary_mean_std.csv`, and `.cache/layout-flow/full-run/eval-publaynet/training-seed-n3-vendor-protocol/summary_mean_std.csv`.
+The released-checkpoint SHA-256 values are listed above. Training and evaluation results are summarized in the Stage Evidence and Reproduction Results tables.
 
 ## Training Commands
 

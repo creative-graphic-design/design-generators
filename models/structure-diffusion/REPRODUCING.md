@@ -1,10 +1,12 @@
 # Reproducing StructureDiffusion CPU Agreement
 
-This guide runs package tests and compares generated images against a reference image produced on a standard Colab CPU runtime. The test directly compares noun phrases, CLIP token spans, and independently assembled K/V conditioning with the package values. It generates the reference image by running the pinned reference attention processors in a separate base [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline, then compares the final reference and package images; it does not capture or compare per-layer attention outputs. Both paths use `diffusers` for model loading and sampling, so the comparison does not claim parity with the reference checkpoint loader or native sampler implementation.
+This guide runs package tests and compares generated images against a CPU reference. It compares noun phrases, CLIP token spans, independently assembled K/V conditioning, and final images. It builds the reference with pinned attention processors in a separate base [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline. It does not compare per-layer attention outputs. Both paths use `diffusers` for model loading and sampling, so the comparison does not claim parity with the reference checkpoint loader or native sampler.
 
 Run from the repository root. Do not install the model package dependencies on a machine whose free disk space is below 3 GB. Generated images and metric JSON files belong under `.cache/structure_diffusion/` and are not committed.
 
-Workflow order: install the CPU environment, download parser and model assets, run unit and repository checks, compare the package with the reference, then stop the Colab session.
+Workflow order: install the CPU environment, download parser and model assets, run unit and repository checks, and compare package output with the reference.
+
+This guide uses the Colab CLI commands below to create, inspect, and stop a named session.
 
 ## 1. Check out the source revision
 
@@ -34,7 +36,7 @@ export UV_NO_SYNC=1
 .venv/bin/python -c "import stanza; stanza.download('en', processors='tokenize,pos,constituency')"
 ```
 
-The default comparison uses the constituency parser. Scene-graph parser installation is optional for this run. The base checkpoint downloads from `CompVis/stable-diffusion-v1-4` during comparison and remains in the Colab Hugging Face cache.
+The default comparison uses the constituency parser. Scene-graph parser installation is optional. The base checkpoint downloads from `CompVis/stable-diffusion-v1-4` during comparison and remains in the session's Hugging Face cache.
 
 ## 3. Run repository and package checks
 
@@ -66,7 +68,7 @@ UV_NO_SYNC=1 PYTHONPATH=vendor/structured-diffusion-guidance PARITY_REQUIRE=1 SD
 
 Record `elapsed_seconds`, peak memory, and process exit status. Estimate the 512×512 comparison from the rehearsal timing before continuing; proceed only if the full run remains within the 0.5 CU cap. The final run uses the same 10 PNDM steps through the PLMS path in `diffusers` and the same initial latent shape `[1, 4, 64, 64]` for each path.
 
-The independent comparison on commit `786fcf6cfbcfb68b9c9565d8ee275c32cd5a28ac` also measured the 64×64 case. It completed in 126.777 seconds: noun phrases and spans matched exactly, the measured maximum K/V difference was 0.0, and the final images were bit-exact; see the formal results below.
+At 64×64, noun phrases and spans match exactly, the maximum K/V difference is 0.0, and final images are bit-exact; elapsed time is 126.777 seconds. The 512×512 results follow below.
 
 ## 5. Compare at 512×512
 
@@ -76,9 +78,9 @@ Proceed only if the measured time projection remains within the 0.5 CU worker bu
 UV_NO_SYNC=1 PYTHONPATH=vendor/structured-diffusion-guidance PARITY_REQUIRE=1 SDG_COMPARE_RESOLUTION=512 uv run --package structure-diffusion pytest models/structure-diffusion/tests/vendor_parity/test_cpu_image_parity.py -m vendor_parity -vv -s
 ```
 
-The test writes `.cache/structure_diffusion/parity/cpu-512.json` with phrase lists, independently mapped CLIP spans, key/value conditioning differences, initial-latent SHA-256, model-load and per-pipeline generation times, total elapsed time, peak process RSS, and maximum, mean, and root-mean-square absolute pixel differences. It also writes `package-512.png` and `reference-512.png`. Before stopping the Colab session, store result files in private storage, download them again, and verify each SHA-256 digest. Keep credentials out of notebook output and logs; inspect logs for token-shaped strings before uploading. The test requires each maximum absolute key/value conditioning difference to be at most `1e-6` and the mean absolute pixel difference to be below `1e-3`; the formal result had zero measured K/V differences and bit-exact images with equal SHA-256 values.
+The test writes a JSON report with phrase lists, CLIP spans, key/value conditioning differences, initial-latent SHA-256, model-load and generation times, elapsed time, and peak process RSS. The file also records maximum, mean, and root-mean-square absolute pixel differences. The test writes `package-512.png` and `reference-512.png`. Before stopping the session, store result files in private storage, download them again, and verify each SHA-256. Keep credentials out of notebook output and logs; inspect logs for token-shaped strings before upload. The test requires maximum absolute key/value conditioning difference at most `1e-6` and mean absolute pixel difference below `1e-3`. The formal result had zero measured K/V differences and bit-exact images with equal SHA-256 values.
 
-The reviewer independently ran the comparison from commit `786fcf6cfbcfb68b9c9565d8ee275c32cd5a28ac` on a standard CPU with input prompt `A red car and a white sheep`, seed 42, guidance scale 7.5, the same initial CPU latent for both paths, and 10 PNDM steps through the PLMS path in `diffusers`. The vendor demo lowercases its prompt before parsing and alignment. The result details are recorded in the [formal parity comment](https://github.com/creative-graphic-design/design-generators/issues/485#issuecomment-6608854871).
+The CPU comparison uses prompt `A red car and a white sheep`, seed 42, and guidance scale 7.5. Both paths use the same initial CPU latent and 10 PNDM steps through `diffusers`' PLMS path. The vendor demo lowercases prompts before parsing and alignment. Results are in the [formal parity comment](https://github.com/creative-graphic-design/design-generators/issues/485#issuecomment-6608854871).
 
 | Measurement                                        | 64×64                                                              | 512×512                                                            |
 | -------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
@@ -93,7 +95,7 @@ The reviewer independently ran the comparison from commit `786fcf6cfbcfb68b9c956
 
 At each resolution, noun phrases and token spans matched exactly, the measured maximum differences in keys and values were 0.0, and the final reference and package images were bit-exact with matching SHA-256 values. The reference attention processors generate the reference images; the test does not compare per-layer attention outputs. Model loading and sampling use `diffusers` in both paths, so this comparison does not claim parity with the vendor checkpoint loader or sampler.
 
-## 6. Check outputs and stop the Colab session
+## 6. Check outputs and stop the session
 
 After uploading and reading the private Hub artifacts back, stop the named session and verify that it is no longer assigned:
 

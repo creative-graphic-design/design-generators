@@ -6,13 +6,26 @@ import argparse
 from dataclasses import dataclass
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE_RE = re.compile(r"(?<!\w)#\d+\b")
+SHA256_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])", re.IGNORECASE)
+COMMIT_SHA_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])", re.IGNORECASE)
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 HEADING_RE = re.compile(r"^\s*#{1,6}\s+")
 REFERENCE_DEFINITION_RE = re.compile(r"^\s{0,3}\[([^\]\n]+)\]:\s*(?:<[^>\n]+>|\S+)")
+TABLE_DELIMITER_RE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$")
+DIFF_HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+SENTENCE_END_RE = re.compile(
+    r"(?i)(?<!\b(?:e\.g|i\.e|etc)\.)(?<!\b(?:vs|cf)\.)(?<!\bapprox\.)(?<=[.!?])\s+|(?<=[。！？])"
+)
+# An unlisted abbreviation followed by a capitalized word can split a long sentence and let it pass.
+# A sentence starting with a lowercase word joins the previous one and can make the check fail; reword it.
+INLINE_CODE_RE = re.compile(r"`+[^`]*`+")
+URL_RE = re.compile(r"(?:https?://|mailto:)\S*[^\s.!?]", re.IGNORECASE)
+SENTENCE_LIMIT = 200
 TRAILING_PUNCTUATION = ".!?;:,。！？；：、…"
 
 # Include only exact standalone English intro fragments: a prefix match would
@@ -66,10 +79,58 @@ class SlopViolation:
         return f"{relative_path}:{self.line}: {self.category}: {self.marker}{suffix}"
 
 
+@dataclass(frozen=True)
+class HashViolation:
+    """A commit SHA or SHA-256 value in reader-facing Markdown prose."""
+
+    path: Path
+    line: int
+    value: str
+
+    def format(self, root: Path) -> str:
+        """Return a stable human-readable violation line."""
+        relative_path = self.path.relative_to(root).as_posix()
+        return f"{relative_path}:{self.line}: hash value in prose: {self.value}"
+
+
+@dataclass(frozen=True)
+class SentenceLengthViolation:
+    """A changed prose sentence longer than the repository limit."""
+
+    path: Path
+    line: int
+    length: int
+
+    def format(self, root: Path) -> str:
+        """Return a stable human-readable violation line."""
+        relative_path = self.path.relative_to(root).as_posix()
+        return (
+            f"{relative_path}:{self.line}: prose sentence has {self.length} "
+            f"codepoints; limit is {SENTENCE_LIMIT}"
+        )
+
+
 def reader_facing_paths(root: Path = ROOT) -> list[Path]:
     """Return Markdown files covered by the reader-facing documentation rule."""
     paths = sorted((root / "docs").glob("*.md"))
     paths.extend(sorted((root / "models").glob("*/TRAINING.md")))
+    return [path for path in paths if path.is_file()]
+
+
+def hash_reader_facing_paths(root: Path = ROOT) -> list[Path]:
+    """Return package and repository Markdown checked for prose hashes."""
+    paths = [root / "README.md"]
+    paths.extend(
+        path
+        for path in sorted((root / "docs").rglob("*.md"))
+        if not {"api", "plans", "vendor", "generated"}.intersection(
+            path.relative_to(root).parts
+        )
+    )
+    paths.extend(sorted((root / "lib").glob("*/README.md")))
+    for name in ("README.md", "TRAINING.md", "REPRODUCING.md"):
+        paths.extend(sorted((root / "models").glob(f"*/{name}")))
+
     return [path for path in paths if path.is_file()]
 
 
@@ -119,11 +180,14 @@ def reference_definitions(text: str) -> set[str]:
     return definitions
 
 
-def mask_markdown_links(line: str, definitions: set[str] | None = None) -> str:
-    """Replace Markdown link and autolink spans with spaces.
+def mask_markdown_links(
+    line: str,
+    definitions: set[str] | None = None,
+    preserve_labels: bool = False,
+) -> str:
+    """Replace Markdown links with spaces, optionally preserving labels.
 
-    Keeping the line length unchanged lets callers report the original line
-    number and reference while allowing issue numbers in link labels or URLs.
+    Keeping line length unchanged preserves match positions for callers.
     """
     characters = list(line)
     index = 0
@@ -164,7 +228,8 @@ def mask_markdown_links(line: str, definitions: set[str] | None = None) -> str:
                 ):
                     valid_link = True
                 if valid_link:
-                    characters[index:end] = [" "] * (end - index)
+                    start = label_end + 1 if preserve_labels else index
+                    characters[start:end] = [" "] * (end - start)
                     index = end
                     continue
         if line[index] == "<":
@@ -175,6 +240,9 @@ def mask_markdown_links(line: str, definitions: set[str] | None = None) -> str:
                 characters[index : autolink_end + 1] = [" "] * (
                     autolink_end + 1 - index
                 )
+                if preserve_labels:
+                    characters[index] = "<"
+
                 index = autolink_end + 1
                 continue
         index += 1
@@ -246,6 +314,230 @@ def _unfenced_lines(text: str) -> list[tuple[int, str | None]]:
         if not in_fence:
             lines.append((line_number, line))
     return lines
+
+
+def _markdown_table_lines(lines: list[tuple[int, str | None]]) -> set[int]:
+    """Return line numbers belonging to Markdown tables."""
+    table_lines: set[int] = set()
+    for index in range(1, len(lines)):
+        header_number, header = lines[index - 1]
+        delimiter_number, delimiter = lines[index]
+        if (
+            header is None
+            or delimiter is None
+            or "|" not in header
+            or not TABLE_DELIMITER_RE.match(delimiter)
+        ):
+            continue
+
+        table_lines.update((header_number, delimiter_number))
+        for row_number, row in lines[index + 1 :]:
+            if row is None or "|" not in row:
+                break
+
+            table_lines.add(row_number)
+
+    return table_lines
+
+
+def hash_violations_for_document(path: Path) -> list[HashViolation]:
+    """Return commit and SHA-256 values outside tables, fences, and link URLs."""
+    text = path.read_text(encoding="utf-8")
+    definitions = reference_definitions(text)
+    lines = _unfenced_lines(text)
+    table_lines = _markdown_table_lines(lines)
+    violations: list[HashViolation] = []
+    for line_number, line in lines:
+        if line is None or line_number in table_lines:
+            continue
+
+        definition = REFERENCE_DEFINITION_RE.match(line)
+        prose = (
+            line[: definition.end(1) + 1]
+            if definition
+            else mask_markdown_links(line, definitions, preserve_labels=True)
+        )
+        prose = re.sub(
+            r"(?:https?://|mailto:)\S+",
+            lambda match: " " * len(match.group()),
+            prose,
+            flags=re.IGNORECASE,
+        )
+        for pattern in (SHA256_RE, COMMIT_SHA_RE):
+            for match in pattern.finditer(prose):
+                violations.append(HashViolation(path, line_number, match.group()))
+
+    return violations
+
+
+def added_markdown_lines(diff: str) -> dict[str, set[int]]:
+    """Return added line numbers by new-side Markdown path from unified diff."""
+    added: dict[str, set[int]] = {}
+    path: str | None = None
+    line_number: int | None = None
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            path = None
+            line_number = None
+            continue
+
+        if line_number is None and line.startswith("+++ b/"):
+            path = line[6:]
+            continue
+
+        if match := DIFF_HUNK_RE.match(line):
+            line_number = int(match.group(1))
+            continue
+
+        if line.startswith("+"):
+            if path is not None and path.endswith(".md") and line_number is not None:
+                added.setdefault(path, set()).add(line_number)
+                line_number += 1
+        elif line.startswith(" ") and line_number is not None:
+            line_number += 1
+
+    return added
+
+
+def split_unescaped_table_cells(line: str) -> list[str]:
+    """Split a Markdown table row at pipes not escaped by an odd backslash."""
+    cells: list[str] = []
+    start = 0
+    backslashes = 0
+    for index, character in enumerate(line):
+        if character == "\\":
+            backslashes += 1
+            continue
+
+        if character == "|" and backslashes % 2 == 0:
+            cells.append(line[start:index])
+            start = index + 1
+
+        backslashes = 0
+
+    cells.append(line[start:])
+    return cells
+
+
+def sentence_length_violations_for_document(
+    path: Path, text: str, changed_lines: set[int]
+) -> list[SentenceLengthViolation]:
+    """Check changed prose, parsing table cells and excluding code and links."""
+    definitions = reference_definitions(text)
+    lines = _unfenced_lines(text)
+    table_lines = _markdown_table_lines(lines)
+    violations: list[SentenceLengthViolation] = []
+    for line_number, line in lines:
+        if (
+            line is None
+            or line_number not in changed_lines
+            or REFERENCE_DEFINITION_RE.match(line)
+        ):
+            continue
+
+        table_line = line_number in table_lines
+        if table_line and TABLE_DELIMITER_RE.match(line):
+            continue
+
+        prose = mask_markdown_links(line, definitions, preserve_labels=True)
+        prose = INLINE_CODE_RE.sub(lambda _: "`", prose)
+        prose = URL_RE.sub(" ", prose)
+        cells = split_unescaped_table_cells(prose) if table_line else [prose]
+        for cell in cells:
+            references = [item.strip() for item in cell.split(";")]
+            if (
+                table_line
+                and len(references) > 1
+                and all(
+                    "/" in item and not re.search(r"\s", item) for item in references
+                )
+            ):
+                continue
+
+            cell = re.sub(r"\s+", " ", cell)
+            sentences: list[str] = []
+            start = 0
+            for boundary in SENTENCE_END_RE.finditer(cell):
+                if cell[boundary.start() - 1] in ".!?" and not (
+                    boundary.end() < len(cell)
+                    and (
+                        cell[boundary.end()].isupper()
+                        or cell[boundary.end()].isdigit()
+                        or cell[boundary.end()] in "\"'“‘«‹([{<`"
+                    )
+                ):
+                    continue
+
+                sentences.append(cell[start : boundary.start()])
+                start = boundary.end()
+
+            sentences.append(cell[start:])
+            for sentence in sentences:
+                length = len(sentence.strip())
+                if length > SENTENCE_LIMIT:
+                    violations.append(
+                        SentenceLengthViolation(path, line_number, length)
+                    )
+
+    return violations
+
+
+def changed_sentence_length_violations(
+    root: Path = ROOT,
+    base: str | None = None,
+    head: str | None = None,
+) -> list[SentenceLengthViolation]:
+    """Check added prose sentences in a commit diff or the staged index."""
+    if (base is None) != (head is None):
+        raise ValueError("base and head must be supplied together")
+
+    command = [
+        "git",
+        "diff",
+        "--no-ext-diff",
+        "--no-color",
+        "--unified=0",
+        "--no-renames",
+    ]
+    if base is None:
+        command.append("--cached")
+    elif head is not None:
+        command.extend((base, head))
+
+    command.extend(("--", "*.md"))
+    diff = subprocess.run(
+        command,
+        cwd=root,
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    ).stdout
+    paths = {
+        path.relative_to(root).as_posix(): path
+        for path in hash_reader_facing_paths(root)
+    }
+    violations: list[SentenceLengthViolation] = []
+    for relative_path, changed_lines in added_markdown_lines(diff).items():
+        if relative_path not in paths:
+            continue
+
+        content = subprocess.run(
+            ["git", "show", f"{head}:{relative_path}"]
+            if head
+            else ["git", "show", f":{relative_path}"],
+            cwd=root,
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        ).stdout
+        path = paths[relative_path]
+        violations.extend(
+            sentence_length_violations_for_document(path, content, changed_lines)
+        )
+
+    return violations
 
 
 def slop_violations_for_document(path: Path) -> list[SlopViolation]:
@@ -338,17 +630,22 @@ def violations_for_document(path: Path) -> list[ReferenceViolation]:
     return violations
 
 
-def current_violations(root: Path = ROOT) -> list[ReferenceViolation | SlopViolation]:
-    """Return reader-facing reference and slop violations under the root."""
-    violations: list[ReferenceViolation | SlopViolation] = []
+def current_violations(
+    root: Path = ROOT,
+) -> list[ReferenceViolation | SlopViolation | HashViolation]:
+    """Return reference, slop, and hash violations under the root."""
+    violations: list[ReferenceViolation | SlopViolation | HashViolation] = []
     for path in reader_facing_paths(root):
         violations.extend(violations_for_document(path))
         violations.extend(slop_violations_for_document(path))
+    for path in hash_reader_facing_paths(root):
+        violations.extend(hash_violations_for_document(path))
+
     return violations
 
 
 def check_reader_facing_references(root: Path = ROOT) -> int:
-    """Check reader-facing docs for references and curated slop markers."""
+    """Check reader-facing docs for references, slop markers, and hashes."""
     violations = current_violations(root)
     if not violations:
         return 0
@@ -362,7 +659,27 @@ def main(argv: list[str] | None = None) -> int:
     """Run the reader-facing reference checker."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--changed-sentence-length", action="store_true")
+    parser.add_argument("--base")
+    parser.add_argument("--head")
     args = parser.parse_args(argv)
+    if args.changed_sentence_length:
+        if (args.base is None) != (args.head is None):
+            parser.error("--base and --head must be supplied together")
+
+        violations = changed_sentence_length_violations(args.root, args.base, args.head)
+        if not violations:
+            return 0
+
+        print("Changed prose sentence length violations:", file=sys.stderr)
+        for violation in violations:
+            print(f"  {violation.format(args.root)}", file=sys.stderr)
+
+        return 1
+
+    if args.base is not None or args.head is not None:
+        parser.error("--base and --head require --changed-sentence-length")
+
     return check_reader_facing_references(args.root)
 
 

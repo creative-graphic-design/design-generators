@@ -2,7 +2,7 @@
 
 This walkthrough creates original-implementation references, converts the released Crello and RICO checkpoints, compares the package against each reference, and runs the required vendor-parity suite. Run every command from the repository root.
 
-The walkthrough stores downloads, extracted data, references, converted checkpoints, and layer probes under `.cache/flex-dm`. The Crello data archive is 3,661,085,903 bytes before extraction, so check available disk space before downloading it. Choose one free CUDA device with `scripts/pick_free_gpus.sh 1`; set `GPU_ID` to a specific available index before running the commands to select that device explicitly.
+The walkthrough stores downloads, extracted data, references, converted checkpoints, and layer probes under `.cache/flex-dm`. Check available disk space before downloading and extracting the Crello archive. Choose one free CUDA device with `scripts/pick_free_gpus.sh 1`; set `GPU_ID` to a specific available index before running the commands to select that device explicitly.
 
 Workflow order: download assets, generate original-implementation references, convert checkpoints, compare package outputs, run parity tests, and smoke-test local `from_pretrained` loading.
 

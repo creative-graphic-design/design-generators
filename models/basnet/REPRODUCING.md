@@ -19,12 +19,24 @@ uv run --package smarttext --extra download models/smarttext/scripts/download_or
   --download
 
 mkdir -p .cache/basnet/original
-cp .cache/smarttext/original/gdi-basnet.pth .cache/basnet/original/gdi-basnet.pth
+cp .cache/smarttext/original/gdi-basnet.pth \
+  .cache/basnet/original/gdi-basnet.pth
 ```
 
-The verified GDI BASNet checkpoint was downloaded from Google Drive file id
-`1dN_lqywxefd_R4Q93lZck0kEkfKo-wkj`; it is 348512823 bytes with SHA256
-`765035edb07d31207e12be8a692c04dbbff98703ebd33ee5dcc7b75219fe0140`.
+Verify the downloaded GDI BASNet checkpoint with the SHA-256 value below.
+
+| File                                    | SHA-256                                                            |
+| --------------------------------------- | ------------------------------------------------------------------ |
+| `.cache/basnet/original/gdi-basnet.pth` | `765035edb07d31207e12be8a692c04dbbff98703ebd33ee5dcc7b75219fe0140` |
+
+Verify the downloaded checkpoint with:
+
+```bash
+printf '%s  %s\n' \
+  '765035edb07d31207e12be8a692c04dbbff98703ebd33ee5dcc7b75219fe0140' \
+  '.cache/basnet/original/gdi-basnet.pth' \
+  | sha256sum -c
+```
 
 ## Generate References
 

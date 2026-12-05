@@ -134,6 +134,12 @@ repos:
         language: system
         pass_filenames: false
 
+      - id: reader-facing-sentence-length
+        name: changed reader-facing sentence length
+        entry: uv run --locked --package design-generators scripts/check_reader_facing_references.py --changed-sentence-length
+        language: system
+        pass_filenames: false
+
       - id: readme-links
         name: README repository links
         entry: uv run --locked --package design-generators scripts/check_readme_links.py

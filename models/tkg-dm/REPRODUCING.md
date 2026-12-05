@@ -6,7 +6,7 @@ Workflow order: install the package, check out the pinned author reference, down
 
 ## References and implementation differences
 
-The author implementation is [`ryugo417/TKG-DM` at `6dae8837021e4dd2eeea8e53b9ca7c5c8447bd10`](https://github.com/ryugo417/TKG-DM/tree/6dae8837021e4dd2eeea8e53b9ca7c5c8447bd10). It contains an SDXL generation pipeline and shared noise-processing utilities. The repository does not declare a license, so its code is checked out only in a temporary Colab directory as an execution reference.
+The author implementation is [`ryugo417/TKG-DM` at the pinned revision](https://github.com/ryugo417/TKG-DM/tree/6dae8837021e4dd2eeea8e53b9ca7c5c8447bd10). It contains an SDXL generation pipeline and shared noise-processing utilities. The repository does not declare a license; keep its code in a temporary reference checkout and do not redistribute it.
 
 The [Creative Graphic Design fork](https://github.com/creative-graphic-design/TKG-DM/tree/b1494d14b6f659d6b25a925b119a1ef4c6ddc037) is licensed under Apache-2.0. It adds a Stable Diffusion 1.5 pipeline, tests, and notebooks, along with [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline classes. Both fork pipelines discard caller-supplied `latents` before delegating to the `diffusers` implementation of `prepare_latents`; this package preserves them. The author example passes `negative_prompts`; `diffusers` 0.39.0 expects `negative_prompt`, so the parity run adds only that keyword adapter.
 
@@ -14,7 +14,7 @@ The paper specifies `target_shift=0.07` for both model families. The author SDXL
 
 ## Fixed comparison conditions
 
-The conditions and acceptance thresholds are fixed before the comparison run. The author reference and package use the same Colab GPU type, runtime, pinned `diffusers` version, base model revision, prompts, precision, scheduler, seed, and inference settings. The author code has no dependency lockfile, so both implementations use the versions selected by this repository's `uv.lock`.
+The conditions and comparison thresholds are fixed before the run. The author reference and package use the same GPU type, runtime, pinned `diffusers` version, base model revision, prompts, precision, scheduler, seed, and inference settings. The author code has no dependency lockfile, so both implementations use versions selected by this repository's `uv.lock`.
 
 | Setting         | Stable Diffusion 1.5                                                                    | SDXL                                       |
 | --------------- | --------------------------------------------------------------------------------------- | ------------------------------------------ |
@@ -32,11 +32,17 @@ The conditions and acceptance thresholds are fixed before the comparison run. Th
 
 Noise outputs from the same fp16 input latent must satisfy `rtol=1e-5` and `atol=1e-6`. The complete SDXL normalized RGB images must have PSNR of at least 48 dB and MAE no greater than `1/255`. SD 1.5 package inference is repeated with the same seed and settings; the two RGB outputs must be identical. The SDXL image criteria and noise tolerances are not adjusted after results are observed.
 
-The comparison passed on a Colab Tesla T4 using Python 3.13.16, PyTorch 2.13.0+cu130, `diffusers` 0.39.0, and [`🤗transformers`](https://huggingface.co/docs/transformers/index) 5.13.0. The reference was pinned to `6dae8837021e4dd2eeea8e53b9ca7c5c8447bd10`, and both base checkpoints used the revisions listed above. An independent acceptance rerun confirmed a maximum absolute noise error of 0 for both model families, a pixel-identical SDXL image (PSNR ∞ dB, MAE 0), and pixel-identical repeated SD 1.5 outputs. The original run recorded identical 512×512 SD 1.5 RGB images with SHA-256 `4c76d1b6af804a6660f0a5ca2b3d335118b0af497cb361e997c418c5f6becdc3`. The README example PNG SHA-256 values are `54ce56eb88007f66f186e0d7962586e4ace6f4ea9163aee76adc8e0ccd0c7ea7` for SD 1.5 and `1ca97db64162d18cb78c10473c905d38f0f2b9821e8f2ca221973876ca39b4fe` for SDXL.
+The verified runtime uses Python 3.13.16, PyTorch 2.13.0+cu130, `diffusers` 0.39.0, and [`🤗transformers`](https://huggingface.co/docs/transformers/index) 5.13.0. The reference is the [pinned source revision](https://github.com/ryugo417/TKG-DM/tree/6dae8837021e4dd2eeea8e53b9ca7c5c8447bd10) with the base-checkpoint revisions listed above. Maximum absolute noise error is 0 for both model families. SDXL and repeated SD 1.5 outputs are pixel-identical. At 512×512, SD 1.5 RGB outputs match; image SHA-256 values appear below.
 
-## Colab GPU run
+| File                               | SHA-256                                                            |
+| ---------------------------------- | ------------------------------------------------------------------ |
+| Original 512×512 SD 1.5 RGB output | `4c76d1b6af804a6660f0a5ca2b3d335118b0af497cb361e997c418c5f6becdc3` |
+| README example PNG for SD 1.5      | `54ce56eb88007f66f186e0d7962586e4ace6f4ea9163aee76adc8e0ccd0c7ea7` |
+| README example PNG for SDXL        | `1ca97db64162d18cb78c10473c905d38f0f2b9821e8f2ca221973876ca39b4fe` |
 
-Use one selected CUDA device in a named Colab session. The reference checkout and generated outputs remain outside the repository:
+## GPU run
+
+Use one selected CUDA device in a named session. Keep the reference checkout and generated outputs outside the repository:
 
 ```bash
 export CUDA_VISIBLE_DEVICES=<gpu-index>
