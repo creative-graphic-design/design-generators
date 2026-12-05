@@ -34,7 +34,7 @@ main() {
       uv run --locked --package canvas-vae models/canvas-vae/scripts/prepare_rico.py
       ;;
     crello-data)
-      (($# == 2 && -n "$1" && -n "$2")) || { printf 'Crello requires encoder state path and SHA-256.\n' >&2; return 2; }
+      [[ $# -eq 2 && -n "$1" && -n "$2" ]] || { printf 'Crello requires encoder state path and SHA-256.\n' >&2; return 2; }
       CUDA_VISIBLE_DEVICES="" bash models/canvas-vae/scripts/check_crello_data.sh "$1" "$2"
       ;;
     *)
