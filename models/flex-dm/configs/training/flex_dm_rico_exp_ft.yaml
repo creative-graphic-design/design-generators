@@ -20,6 +20,6 @@ model:
 data:
   class_path: flex_dm.training.datamodule.FlexDmDataModule
   init_args:
-    data_dir: .cache/flex-dm/original/data/rico
+    data_dir: .cache/flex-dm/original/data/rico/rico
     dataset_name: rico
     batch_size: 256
