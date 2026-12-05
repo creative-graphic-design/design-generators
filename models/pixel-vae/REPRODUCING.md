@@ -19,6 +19,10 @@ The `vendor` extra supplies TensorFlow CPU 2.15.1. The `parity` extra supplies t
 
 The archive is [crello-dataset-v1.zip](https://storage.googleapis.com/ailab-public/canvas-vae/crello-dataset-v1.zip); its SHA-256 is recorded in the [Crello launch manifest template](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/configs/training/s5_crello_launch_manifest.template.json). Keep the archive and all extracted records private.
 
+| File                    | SHA-256                                                            |
+| ----------------------- | ------------------------------------------------------------------ |
+| `crello-dataset-v1.zip` | `f6cab2d0c4d888f5082e3b19cfa841c6f483cecdfcbc02a30bc87bd3393cf91e` |
+
 ```bash
 mkdir -p .cache/pixel-vae
 curl --fail --location \

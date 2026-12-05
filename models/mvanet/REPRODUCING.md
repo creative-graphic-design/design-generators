@@ -52,9 +52,10 @@ The CPU High-RAM Colab run tested two deterministic synthetic inputs and the 416
 
 The returned 8-bit masks differed at 78 pixels across all cases, with a maximum float difference of `0.0039215721`; this diagnostic is separate from the acceptance criteria. All three CPU comparisons meet the parity criteria.
 
-| Asset                | SHA-256                                                            |
-| -------------------- | ------------------------------------------------------------------ |
-| Natural forest image | `fad0d6b48507ac4d6792430a01470b60f926aae1ab8097ae85d8bea55d036819` |
+| Asset                     | SHA-256                                                            |
+| ------------------------- | ------------------------------------------------------------------ |
+| Natural forest image      | `fad0d6b48507ac4d6792430a01470b60f926aae1ab8097ae85d8bea55d036819` |
+| `Model_80.pth` checkpoint | `ffec20a382b0a1832786438475e8b912a03be727a0e3197e7ab039153fb3bc46` |
 
 The three-case run used Python `3.11.18`, PyTorch `2.13.0+cu130`, NumPy `2.4.6`, Pillow `12.3.0`, torchvision `0.28.0+cu130`, and `ttach==0.0.3`; the parity runner sets one PyTorch thread. A controlled repeat of the 1024 × 1024 case on an AMD EPYC 7B12 CPU changed only PyTorch CPU dispatch: AVX2 produced same-tensor and end-to-end maximum errors of `1.6689300537109375e-6` and `3.8743019104003906e-7`, with 8 differing 8-bit pixels; `ATEN_CPU_CAPABILITY=default` produced `1.519918441772461e-6` and `3.5762786865234375e-7`, with 4 differing pixels. Both had exact preprocessing, `100%` binary agreement, and passed. PyTorch used MKL and NumPy used OpenBLAS `0.3.31.188.0`. These results demonstrate that low-`1e-6` error values and 8-bit diagnostic counts can vary with CPU dispatch. Acceptance uses the maximum absolute float-mask error limit of `1e-4` and the binary-agreement minimum of `99.99%`; 8-bit pixel counts are not a criterion.
 

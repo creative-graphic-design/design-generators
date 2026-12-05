@@ -175,7 +175,7 @@ The maintained lockstep diagnostic is `models/ralf/tests/vendor_parity/probe_s1_
 
 ### CGL label S5 comparison
 
-PKU label S5 is not claimed because its manifest does not identify the package source commit; [issue 308](https://github.com/creative-graphic-design/design-generators/issues/308) states the per-condition source-commit requirement.
+CGL label S5 is not claimed because its manifest does not identify the package source commit; [issue 308](https://github.com/creative-graphic-design/design-generators/issues/308) states the per-condition source-commit requirement.
 
 Validity is the fraction of generated elements whose decoded width times height exceeds `1e-3`. Each system trained five matched seeds for 50 epochs with batch size `32`, and `OMP_NUM_THREADS=4`; each final checkpoint used the original evaluation chain with `cond_type=c`, `test_split=test`, `top_k=5`, temperature `1.0`, inference seeds `0/1/2`, evaluator `--run-on-local`. The parity record fields are runner scheduling constants, not read-back values. The primary table reads the `average.test` values from ten ledger-verified `scores_all.yaml` files. Package mean in vendor range means the package mean is within the vendor seed minimum and maximum; vendor mean in package range is the reverse check. Welch p is the two-sided unequal-variance t-test with five package and five vendor training seeds.
 
@@ -252,7 +252,7 @@ For the both-direction range test, the first group's mean must be within the sec
 
 All five control trainings reach epoch 50/50, and all five original-protocol evaluations pass. The control results define the original-to-original variation used by the range test.
 
-The control analysis uses fifteen ledger-verified score files. Its machine-readable and Markdown outputs are `.cache/ralf/training-reproduction/cgl/label/s5/control-vendor-seeds-6-10/control-analysis.json` and `.cache/ralf/training-reproduction/cgl/label/s5/control-vendor-seeds-6-10/control-analysis.md`; the Markdown digest is listed in the Checksum Reference table.
+The control analysis uses fifteen ledger-verified score files. Its machine-readable and Markdown outputs and the Markdown digest are listed in the Checksum Reference table.
 
 ### Vendor A vs vendor B
 
@@ -428,7 +428,7 @@ The ten score artifacts and their SHA-256 values are:
 | Vendor seed 4            | `.cache/ralf/training-reproduction/cgl/label_size/s5/evals/vendor-seed-4/generated_samples_cwh_name_top_k_temperature_1.0_top_k_5_final_dynamictopk_16/scores_all.yaml`  | `ecf13d8ada0e333b611452a43b624733245fa6a543d41aff399547f394d7bc65` | Recorded; SHA-256 verified. |
 | Vendor seed 5            | `.cache/ralf/training-reproduction/cgl/label_size/s5/evals/vendor-seed-5/generated_samples_cwh_name_top_k_temperature_1.0_top_k_5_final_dynamictopk_16/scores_all.yaml`  | `8b18ca59b61ad67dec556b7b2578fae2852a2b2cdb0181b177ab69cd17770b7c` | Recorded; SHA-256 verified. |
 
-The machine-readable comparison is `.cache/ralf/training-reproduction/cgl/label_size/s5/comparison/comparison.json`; its digest is listed in the Checksum Reference table.
+The machine-readable comparison and its digest are listed in the Checksum Reference table.
 
 The following values were recomputed from the authors' published reference `average.test` mapping. They are reference-only and excluded from package/vendor statistical tests.
 
@@ -540,7 +540,7 @@ The ten score artifacts and their SHA-256 values are:
 | Vendor seed 4            | `.cache/ralf/training-reproduction/cgl/completion/s5/evals/vendor-seed-4/generated_samples_partial_name_top_k_temperature_1.0_top_k_5_final_dynamictopk_16/scores_all.yaml`  | `378160f0b2e83a94d8fbc99e262b387e79370d090bd8c4c1934c87458ff4a4be` | Recorded; SHA-256 verified. |
 | Vendor seed 5            | `.cache/ralf/training-reproduction/cgl/completion/s5/evals/vendor-seed-5/generated_samples_partial_name_top_k_temperature_1.0_top_k_5_final_dynamictopk_16/scores_all.yaml`  | `dc04a2b0e4cb98efa0e4784a2a941d8b00530c32908b0a64c304411f861140f0` | Recorded; SHA-256 verified. |
 
-The machine-readable comparison is `.cache/ralf/training-reproduction/cgl/completion/s5/comparison/comparison.json`; its digest is listed in the Checksum Reference table. The input hashes are the ten score hashes in the ledger above.
+The machine-readable comparison and its digest are listed in the Checksum Reference table. The input hashes are the ten score hashes in the ledger above.
 
 The following values were recomputed from the authors' `average.test` mapping and are reference-only; they are excluded from package/vendor statistics. The authors' `config.yaml` records 70 training epochs, while the current vendor recipe uses 50 epochs.
 
@@ -665,7 +665,7 @@ The ten score artifacts and their SHA-256 values are:
 | Vendor seed 4            | `.cache/ralf/training-reproduction/cgl/refinement/hypothesis/evals/vendor-clean-seed-4/generated_samples_refinement_name_deterministic_refine_mode_uniform_refine_offset_ratio_0.1_refine_lambda_3.0_final_dynamictopk_16/scores_all.yaml`  | `825400723898fff2b4e0a97ac575ce24200c68073347da79e821c87722675456` |
 | Vendor seed 5            | `.cache/ralf/training-reproduction/cgl/refinement/hypothesis/evals/vendor-clean-seed-5/generated_samples_refinement_name_deterministic_refine_mode_uniform_refine_offset_ratio_0.1_refine_lambda_3.0_final_dynamictopk_16/scores_all.yaml`  | `8776ed3f44cbc3ddecae5ada26aa8bfbce5e59db82967ca9dcf85fa3f78346f7` |
 
-The machine-readable comparison is `.cache/ralf/training-reproduction/cgl/refinement/hypothesis/comparison/comparison.json`; its digest is listed in the Checksum Reference table. It records the ten input paths and hashes, both-direction range membership, Welch p-values, and exact `252`-relabeling permutation p-values.
+The machine-readable comparison and its digest are listed in the Checksum Reference table. It records the ten input paths and hashes, both-direction range membership, Welch p-values, and exact `252`-relabeling permutation p-values.
 
 The package refinement path supports full-condition input and returns a prepared batch without mutating its input. Clean-target training changes only the package target side; noisy layout condition kwargs and the CPU noise stream remain unchanged. Regression tests cover exact clean-target/noisy-condition parity and the no-mutation contract.
 
@@ -847,7 +847,7 @@ Score-ledger SHA-256 values:
 | Vendor seed 4            | `.cache/ralf/training-reproduction/pku/unconditional/s5/evals/vendor-seed-4/generated_samples_uncond_name_top_k_temperature_1.0_top_k_5_final_dynamictopk_16/scores_all.yaml`  | `1363c870236d25e016008358d2c8a7c14e4368d10b954cb4b8bcd8f01731bcf8` | Evaluator PASS; ledger-verified. |
 | Vendor seed 5            | `.cache/ralf/training-reproduction/pku/unconditional/s5/evals/vendor-seed-5/generated_samples_uncond_name_top_k_temperature_1.0_top_k_5_final_dynamictopk_16/scores_all.yaml`  | `386e25be31f404e46a0138a550099585edf43651b4cb24370978eb24faf85f26` | Evaluator PASS; ledger-verified. |
 
-The comparison script is `.cache/ralf/training-reproduction/pku/unconditional/s5/analyze_pku_unconditional.py`; its generated comparison JSON and Markdown report are `.cache/ralf/training-reproduction/pku/unconditional/s5/comparison/comparison.json` and `.cache/ralf/training-reproduction/pku/unconditional/s5/comparison/comparison.md`. Their digests are listed in the Checksum Reference table.
+The comparison script, generated comparison JSON, and Markdown report and their digests are listed in the Checksum Reference table.
 
 The authors' `config.yaml` specifies 50 training epochs, matching the PKU CGL budget, so the epoch-difference explanation does not apply. The vendor mean FID is `4.10699840954199354`, above the reference FID `3.4494519337091183`; this gap is not attributable to the package port. The authors' `average.test` values are reference-only and excluded from package/vendor tests.
 
@@ -937,7 +937,7 @@ Score-ledger SHA-256 values:
 | Vendor seed 4            | `.cache/ralf/training-reproduction/pku/label/s5/evals/vendor-seed-4/generated_samples_c_name_top_k_temperature_1.0_top_k_5_final_dynamictopk_16/scores_all.yaml`  | `0b23d19f2da79ebb05c59983fca5832c9a5ac69eb647fd4dc36df4558950fe39` |
 | Vendor seed 5            | `.cache/ralf/training-reproduction/pku/label/s5/evals/vendor-seed-5/generated_samples_c_name_top_k_temperature_1.0_top_k_5_final_dynamictopk_16/scores_all.yaml`  | `2d0079ea1bbf77aad89269b0d688ad021ca25eff4b94468a8f145fe84a5d9c53` |
 
-The comparison script is `.cache/ralf/training-reproduction/pku/label/s5/analyze_pku_label.py`. Its comparison JSON and Markdown report are `.cache/ralf/training-reproduction/pku/label/s5/comparison/comparison.json` and `.cache/ralf/training-reproduction/pku/label/s5/comparison/comparison.md`. Their digests are listed in the Checksum Reference table.
+The comparison script, comparison JSON, Markdown report, and their digests are listed in the Checksum Reference table.
 
 The authors' PKU10 label reference uses a 50-epoch `config.yaml`, matching this campaign. Its values are reference-only and excluded from package/vendor tests.
 
@@ -1125,7 +1125,7 @@ The both-direction range test requires each system mean to lie within the other 
 | `utilization`                   | 0.20606353494625848 / 0.2113257709964722 / 0.20721437366750986 / 0.20629552004455462 / 0.20656308595279613          | 0.20989580561568585 / 0.2108838545349475 / 0.2094128574516031 / 0.20784398211319166 / 0.20640308656966985         | 0.207492457121518258 ± 0.0021857397712055624 [0.20606353494625848, 0.2113257709964722]         | 0.208887917257019592 ± 0.001770547295200035 [0.20640308656966985, 0.2108838545349475]       | yes                          | yes                          |                    0.30086685524754464 |                                                    80/252 (= 20/63) |        0.7015864088809619 |
 | `validity`                      | 1.0 / 1.0 / 1.0 / 1.0 / 1.0                                                                                         | 1.0 / 1.0 / 1.0 / 1.0 / 1.0                                                                                       | 1 ± 0.0 [1, 1]                                                                                 | 1 ± 0.0 [1, 1]                                                                              | yes                          | yes                          |              undefined (zero variance) |                                                     252/252 (= 1/1) | undefined (zero variance) |
 
-The analysis script is `.cache/ralf/training-reproduction/pku/completion/s5/analyze_completion.py`; its machine-readable output is `.cache/ralf/training-reproduction/pku/completion/s5/comparison/comparison.json`. Their digests are listed in the Checksum Reference table.
+The analysis script, machine-readable output, and their digests are listed in the Checksum Reference table.
 
 The authors' published completion values are reference-only and excluded from package/vendor tests.
 
@@ -1337,7 +1337,7 @@ The both-direction range test requires each system mean to lie within the other 
 | `utilization`                   | 0.21401726475831495 / 0.21290192330218208 / 0.210968878113407 / 0.2137056212109216 / 0.20633532447525824          | 0.2071445748976548 / 0.21581230065625637 / 0.20866550932343308 / 0.21138114388618182 / 0.20956514269160473       | 0.211585802372016774 ± 0.0031656724891320075 [0.20633532447525824, 0.21401726475831495]      | 0.21051373429102616 ± 0.0033351987011191256 [0.2071445748976548, 0.21581230065625637]      | yes                          | yes                          |  0.61630210522597806 |                                    154/252; 11/18 |     0.32971080770297345 |
 | `validity`                      | 0.9988644106291166 / 0.9979559391324098 / 0.9987129987129987 / 0.997728821258233 / 0.9989401165871753             | 0.9984101748807631 / 0.9980316450904686 / 0.9983344689227042 / 0.9987129987129988 / 0.9982587629646454           | 0.99844045726398668 ± 0.00055786610423014292 [0.997728821258233, 0.9989401165871753]         | 0.99834961011431602 ± 0.00024764065763945958 [0.9980316450904686, 0.9987129987129988]      | yes                          | yes                          |  0.75154832223256174 |                                    200/252; 50/63 |     0.21049392463364472 |
 
-The analysis script is `.cache/ralf/training-reproduction/pku/relation/s5/analyze_pku_relation.py`; its machine-readable output and generated Markdown are `.cache/ralf/training-reproduction/pku/relation/s5/comparison/comparison.json` and `.cache/ralf/training-reproduction/pku/relation/s5/comparison/comparison.md`. Their digests are listed in the Checksum Reference table.
+The analysis script, machine-readable output, generated Markdown, and their digests are listed in the Checksum Reference table.
 
 The authors' released checkpoint is reference-only because no relation score file is published. Its locally evaluated values follow the campaign protocol and are excluded from package/vendor tests. The analysis command below accepts the authors-source commit value.
 

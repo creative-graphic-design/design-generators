@@ -152,6 +152,7 @@ This package includes a Lightning training module and a `traingen` configuration
 
 | File                                   | SHA-256                                                            |
 | -------------------------------------- | ------------------------------------------------------------------ |
+| `crello-dataset-v1.zip` source archive | `f6cab2d0c4d888f5082e3b19cfa841c6f483cecdfcbc02a30bc87bd3393cf91e` |
 | Epoch-250 `last.ckpt` encoder file     | `dd8ed8e8a85bae96eeba8a2cbf5cfdad7b5e23a5456f856039db63ef279a53f2` |
 | Epoch-249 exported `model.safetensors` | `b7925fe15d057925d2b3c28cebe920aa7bb5b88d9988d29e450610b7ba5c9c22` |
 
