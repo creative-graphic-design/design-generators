@@ -1,26 +1,32 @@
 # Reproducing BASNet Conversion
 
-This page records the local steps for reproducing BASNet conversion and saliency
-agreement checks.
+This guide reproduces BASNet checkpoint conversion and saliency agreement checks.
 
-Workflow order: download or stage assets, generate references, convert
-checkpoints, run parity checks, then smoke-test local loading.
+Run each applicable step from the repository root. The scripts also locate the repository root when called from another directory.
 
-Choose a free GPU and substitute its index for `<gpu-id>` in the CUDA command below.
+## Prerequisites
 
-## Download Assets
+| Step                | Availability and required inputs                                               | Runtime and extras                | Resources and evidence                                                                                                              | Outputs                                                                  |
+| ------------------- | ------------------------------------------------------------------------------ | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Get Assets          | Runnable                                                                       | SmartText with `--extra download` | Ordinary host CPU, network access, and disk for the downloaded assets. The script verifies the staged GDI checkpoint checksum.      | `.cache/smarttext/original/` and `.cache/basnet/original/gdi-basnet.pth` |
+| Check Data          | Not applicable: BASNet has no independent data preparation or validation step. | None                              | None                                                                                                                                | None                                                                     |
+| Generate References | Runnable                                                                       | BASNet with `--extra vendor`      | Requires the GDI checkpoint, SmartText vendor data, and one available CUDA GPU.                                                     | `.cache/basnet/references/saliency.pt` and `meta.json`                   |
+| Convert Checkpoints | Runnable                                                                       | BASNet                            | Requires the staged GDI checkpoint. Use an ordinary host CPU for conversion.                                                        | `.cache/basnet/converted/basnet-gdi/`                                    |
+| Smoke-Test Loading  | Runnable                                                                       | BASNet                            | Requires converted BASNet files. Use an ordinary host CPU for the local model-loading check.                                        | Successful local `from_pretrained` load; no new files.                   |
+| Run Parity Checks   | Runnable                                                                       | BASNet and SmartText              | Requires BASNet and SmartText references and converted checkpoints. CUDA references require the device recorded in BASNet metadata. | Pytest results; no new reference files.                                  |
 
-Place the released BASNet checkpoint outside git before conversion. SmartText
-uses the same GDI checkpoint path for its consumer parity fixture.
+Before Generate References, export `GPU_ID='<gpu-id>'` after replacing the placeholder with one available CUDA device index. The package tests can be run before reproduction as an optional check:
 
 ```bash
-uv run --package smarttext --extra download models/smarttext/scripts/download_original_assets.py \
-  --output-dir .cache/smarttext/original \
-  --download
+uv run --package basnet pytest models/basnet/tests -m "not vendor_parity"
+```
 
-mkdir -p .cache/basnet/original
-cp .cache/smarttext/original/gdi-basnet.pth \
-  .cache/basnet/original/gdi-basnet.pth
+## Get Assets
+
+The SmartText downloader retrieves its SMT and GDI assets. This step copies the GDI checkpoint into BASNet's cache.
+
+```bash
+bash models/basnet/reproduce/get-assets.sh
 ```
 
 Verify the downloaded GDI BASNet checkpoint with the SHA-256 value below.
@@ -29,36 +35,28 @@ Verify the downloaded GDI BASNet checkpoint with the SHA-256 value below.
 | --------------------------------------- | ------------------------------------------------------------------ |
 | `.cache/basnet/original/gdi-basnet.pth` | `765035edb07d31207e12be8a692c04dbbff98703ebd33ee5dcc7b75219fe0140` |
 
-Verify the downloaded checkpoint with:
+The script verifies the staged checkpoint against this value before it exits.
 
-```bash
-printf '%s  %s\n' \
-  '765035edb07d31207e12be8a692c04dbbff98703ebd33ee5dcc7b75219fe0140' \
-  '.cache/basnet/original/gdi-basnet.pth' \
-  | sha256sum -c
-```
+## Check Data
+
+Not applicable: BASNet uses SmartText's staged image data and has no separate data-check operation.
 
 ## Generate References
 
-Generate golden saliency tensors through the reference path and keep the results
-under `.cache/basnet/references`.
+Generate saliency tensors with the original BASNet implementation for three SmartText test images.
 
 ```bash
-CUDA_VISIBLE_DEVICES=<gpu-id> uv run --package basnet --extra vendor \
-  models/basnet/scripts/generate_reference_outputs.py \
-  --vendor-dir vendor/smarttext \
-  --checkpoint .cache/basnet/original/gdi-basnet.pth \
-  --image-dir vendor/smarttext/test_data/SMT \
-  --output-dir .cache/basnet/references \
-  --max-images 3
+bash models/basnet/reproduce/generate-references.sh
 ```
 
-## Convert A Checkpoint
+The script writes `saliency.pt` and `meta.json` under `.cache/basnet/references/`.
+
+## Convert Checkpoints
+
+Convert the staged GDI checkpoint into a local `Transformers` model directory.
 
 ```bash
-uv run --package basnet models/basnet/scripts/convert_original_checkpoint.py \
-  --checkpoint .cache/basnet/original/gdi-basnet.pth \
-  --output-dir .cache/basnet/converted/basnet-gdi
+bash models/basnet/reproduce/convert-checkpoints.sh
 ```
 
 The conversion writes:
@@ -69,47 +67,31 @@ The conversion writes:
 .cache/basnet/converted/basnet-gdi/conversion_report.json
 ```
 
-## Unit Tests
+## Smoke-Test Loading
+
+Load the converted model from its local directory.
 
 ```bash
-uv run --package basnet pytest models/basnet/tests -m "not vendor_parity"
+bash models/basnet/reproduce/smoke-test-loading.sh
 ```
 
-## Vendor Parity
+## Run Parity Checks
 
-Generate reference saliency tensors through the original implementation, then
-store metadata and tensors outside git under `.cache/basnet/references`.
-Compare reference and converted tensors on the same device because cross-device
-CPU/CUDA execution can introduce float32 drift around `6.8e-4` even when the
-same checkpoint and inputs are used.
+The BASNet check compares converted saliency with original-reference tensors on the same device. The SmartText check also requires that package's reference artifacts and converted checkpoint.
 
 ```bash
-PARITY_REQUIRE=1 uv run --package basnet pytest \
-  models/basnet/tests/vendor_parity/test_basnet_parity.py \
-  -m vendor_parity --no-cov
+bash models/basnet/reproduce/run-parity-checks.sh
 ```
 
-Verified parity result for the GDI checkpoint:
+The parity suites require exact tensor agreement with zero relative and absolute tolerance. Cross-device CPU and CUDA execution can introduce float32 drift around `6.8e-4` for the same checkpoint and inputs.
+
+## Results and Limitations
+
+These recorded BASNet results are from an earlier verified run; they do not describe a run performed by this guide.
 
 ```text
 BASNet pytest path: cases=3, numel=196608, max_abs_diff=0.0, mean_abs_diff=0.0, mismatched_atol0=0, pearson_corr=1.0, rtol=0, atol=0.
 BASNet CUDA same-device check: cases=3, numel=196608, max_abs_diff=0.0, mean_abs_diff=0.0, mismatched_atol0=0, pearson_corr=1.0, rtol=0, atol=0.
 ```
 
-The SmartText end-to-end parity path remains the current real-scale consumer
-check:
-
-```bash
-PARITY_REQUIRE=1 uv run --package smarttext pytest \
-  models/smarttext/tests/vendor_parity/test_smarttext_parity.py \
-  -m vendor_parity
-```
-
-## From-Pretrained Smoke Test
-
-Smoke-test local loading after conversion.
-
-```bash
-uv run --package basnet python -c \
-  "from basnet import BASNetModel; BASNetModel.from_pretrained('.cache/basnet/converted/basnet-gdi')"
-```
+The SmartText consumer parity check covers its converted pipeline against separately generated SmartText references. It does not run a SmartText asset or reference-generation workflow.
