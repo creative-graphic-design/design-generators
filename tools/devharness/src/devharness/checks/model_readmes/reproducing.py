@@ -125,7 +125,7 @@ def assert_reproducing_contract(path: Path, text: str, repo_root: Path) -> None:
     """Require ordered section commands and their canonical shell entry points."""
     steps = _steps(path.parent.name)
     expected = ["Prerequisites", *steps, "Results and Limitations"]
-    sections = _h2_sections(text)
+    sections = _h2_sections(text, expected)
     headings = [heading for heading, _ in sections]
     section_map = dict(sections)
     _require(
@@ -187,14 +187,30 @@ def _script_name(step: str) -> str:
     return f"{step.lower().replace(' ', '-')}.sh"
 
 
-def _h2_sections(text: str) -> list[tuple[str, list[str]]]:
+def _h2_sections(text: str, expected: list[str]) -> list[tuple[str, list[str]]]:
     lines = list(iter_markdown_lines(text))
-    headings = [
-        (index, match.group(1))
-        for index, line in enumerate(lines)
-        if not line.in_fence
-        and (match := re.match(r"^##(?!#)[ \t]+(.+?)[ \t]*#*[ \t]*$", line.text))
-    ]
+    headings = []
+    for index, line in enumerate(lines):
+        if (
+            line.in_fence
+            or not line.text.lstrip().startswith("##")
+            or line.text.lstrip().startswith("###")
+        ):
+            continue
+
+        if not line.text.startswith("## "):
+            raise AssertionError(
+                f"unrecognized H2-like section line {line.text!r}; expected `## <section name>`"
+            )
+
+        heading = line.text[3:].rstrip(" ")
+        if heading not in expected:
+            raise AssertionError(
+                f"unrecognized reproduction section {heading!r}; expected one of {expected!r}"
+            )
+
+        headings.append((index, heading))
+
     ends = [index for index, _ in headings[1:]] + [len(lines)]
     return [
         (heading, [line.text for line in lines[index + 1 : end]])

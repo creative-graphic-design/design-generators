@@ -40,10 +40,18 @@ def _script(root: Path, slug: str) -> Path:
     return path
 
 
-def test_reproducing_contract_accepts_a_linked_script(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "section_heading",
+    ["## Get Assets", "## Get Assets\n\n### Details"],
+    ids=["plain-h2", "h3-content"],
+)
+def test_reproducing_contract_accepts_a_linked_script_with_section_headings(
+    section_heading: str, tmp_path: Path
+) -> None:
     _script(tmp_path, "example")
+    text = _document().replace("## Get Assets", section_heading, 1)
     reproducing.assert_reproducing_contract(
-        tmp_path / "models" / "example" / "REPRODUCING.md", _document(), tmp_path
+        tmp_path / "models" / "example" / "REPRODUCING.md", text, tmp_path
     )
 
 
@@ -63,6 +71,18 @@ def test_reproducing_contract_accepts_quoted_variable_argument(
     reproducing.assert_reproducing_contract(
         tmp_path / "models" / "example" / "REPRODUCING.md", text, tmp_path
     )
+
+
+@pytest.mark.parametrize("heading", ["## Prerequisites###", "##Prerequisites", " ##"])
+def test_reproducing_contract_rejects_malformed_h2(
+    heading: str, tmp_path: Path
+) -> None:
+    _script(tmp_path, "example")
+    text = _document().replace("## Prerequisites", heading, 1)
+    with pytest.raises(AssertionError, match="unrecognized"):
+        reproducing.assert_reproducing_contract(
+            tmp_path / "models" / "example" / "REPRODUCING.md", text, tmp_path
+        )
 
 
 def test_reproducing_contract_rejects_fence_between_step_rows(
