@@ -14,11 +14,11 @@ def test_one_ulp_moves_preserve_rng_buffers_and_optimizer_slots() -> None:
     module.register_parameter("weight", nn.Parameter(values.clone()))
     module.register_buffer("buffer", torch.tensor([4.0]))
     optimizer = torch.optim.Adam(module.parameters())
-    optimizer.state[module.weight]["exp_avg"] = torch.tensor([5.0])
-    optimizer.state[module.weight]["exp_avg_sq"] = torch.tensor([6.0])
-    slots = {
-        key: value.clone() for key, value in optimizer.state[module.weight].items()
-    }
+    parameter = next(module.parameters())
+    buffer = next(module.buffers())
+    optimizer.state[parameter]["exp_avg"] = torch.tensor([5.0])
+    optimizer.state[parameter]["exp_avg_sq"] = torch.tensor([6.0])
+    slots = {key: value.clone() for key, value in optimizer.state[parameter].items()}
     torch_state, numpy_state, python_state = (
         torch.random.get_rng_state(),
         np.random.get_state(),
@@ -31,18 +31,14 @@ def test_one_ulp_moves_preserve_rng_buffers_and_optimizer_slots() -> None:
 
     receipt = perturb_float32_parameters_(module, member_id=7)
 
-    assert torch.equal(module.weight, torch.nextafter(values, targets))
-    assert torch.equal(module.buffer, torch.tensor([4.0]))
+    assert torch.equal(parameter, torch.nextafter(values, targets))
+    assert torch.equal(buffer, torch.tensor([4.0]))
     assert all(
-        torch.equal(optimizer.state[module.weight][key], value)
+        torch.equal(optimizer.state[parameter][key], value)
         for key, value in slots.items()
     )
     assert torch.equal(torch.random.get_rng_state(), torch_state)
-    numpy_after = np.random.get_state()
-    assert (
-        np.array_equal(numpy_after[1], numpy_state[1])
-        and numpy_after[2:] == numpy_state[2:]
-    )
+    np.testing.assert_equal(np.random.get_state(), numpy_state)
     assert random.getstate() == python_state
     assert receipt.parameter_names == ("weight",) and receipt.changed_scalar_count == 5
     assert receipt.before_sha256 != receipt.after_sha256

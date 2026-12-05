@@ -61,7 +61,9 @@ def relative_loss_discrepancies(
     return discrepancies
 
 
-def median_discrepancy(discrepancies: Sequence[float]) -> float:
+def median_discrepancy(
+    discrepancies: Sequence[float] | Float[np.ndarray, "updates"],
+) -> float:
     """Return the mean of sorted values 150 and 151 in the 300-update window."""
     values = np.asarray(discrepancies, dtype=np.float64)
     if values.shape != (300,) or not np.isfinite(values).all():
