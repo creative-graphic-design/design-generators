@@ -22,6 +22,57 @@ STEP_TABLE_HEADER = (
     "Resources and evidence",
     "Outputs",
 )
+ORIGINAL_REPRODUCING_PATHS = frozenset(
+    {
+        "models/basnet/REPRODUCING.md",
+        "models/birefnet/REPRODUCING.md",
+        "models/canvas-vae/REPRODUCING.md",
+        "models/cgb-dm/REPRODUCING.md",
+        "models/coarse-to-fine/REPRODUCING.md",
+        "models/collage-diffusion/REPRODUCING.md",
+        "models/dlt/REPRODUCING.md",
+        "models/ds-gan/REPRODUCING.md",
+        "models/flex-dm/REPRODUCING.md",
+        "models/housegan/REPRODUCING.md",
+        "models/lace/REPRODUCING.md",
+        "models/lama/REPRODUCING.md",
+        "models/layousyn/REPRODUCING.md",
+        "models/layout-action/REPRODUCING.md",
+        "models/layout-corrector/REPRODUCING.md",
+        "models/layout-detr/REPRODUCING.md",
+        "models/layout-diffusion/REPRODUCING.md",
+        "models/layout-dm/REPRODUCING.md",
+        "models/layout-fid/REPRODUCING.md",
+        "models/layout-flow/REPRODUCING.md",
+        "models/layout-gpt/REPRODUCING.md",
+        "models/layout-vae/REPRODUCING.md",
+        "models/layoutformerpp/REPRODUCING.md",
+        "models/layoutganpp/REPRODUCING.md",
+        "models/layoutprompter/REPRODUCING.md",
+        "models/ltnet/REPRODUCING.md",
+        "models/mvanet/REPRODUCING.md",
+        "models/parse-then-place/REPRODUCING.md",
+        "models/pixel-vae/REPRODUCING.md",
+        "models/posterllama/REPRODUCING.md",
+        "models/posterllava/REPRODUCING.md",
+        "models/postero/REPRODUCING.md",
+        "models/radm/REPRODUCING.md",
+        "models/ralf/REPRODUCING.md",
+        "models/sawna/REPRODUCING.md",
+        "models/smarttext/REPRODUCING.md",
+        "models/structure-diffusion/REPRODUCING.md",
+        "models/tkg-dm/REPRODUCING.md",
+    }
+)
+
+
+def _assert_original_baseline_subset(baseline: set[str]) -> None:
+    added = sorted(baseline - ORIGINAL_REPRODUCING_PATHS)
+    if added:
+        raise AssertionError(
+            "unknown legacy baseline entries; only original paths may remain:\n"
+            + "\n".join(added)
+        )
 
 
 def assert_readme_reproducibility_link(path: Path, text: str) -> None:
@@ -97,6 +148,7 @@ def assert_reproducing_documents(
 ) -> None:
     """Check legacy guides against their baseline and require the new contract otherwise."""
     baseline = read_entry_baseline(baseline_path)
+    _assert_original_baseline_subset(baseline)
     documents = {path.relative_to(repo_root).as_posix(): path for path in paths}
     stale = sorted(baseline - documents.keys())
     if stale:

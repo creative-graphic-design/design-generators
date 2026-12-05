@@ -228,7 +228,7 @@ def test_reproducing_contract_rejects_bad_scripts(tmp_path: Path, change: str) -
     text = _document(slug)
     if change == "stale-baseline":
         baseline = tmp_path / "baseline.txt"
-        baseline.write_text("models/missing/REPRODUCING.md\n")
+        baseline.write_text("models/basnet/REPRODUCING.md\n")
         with pytest.raises(AssertionError, match="stale legacy entries"):
             reproducing.assert_reproducing_documents([], baseline, tmp_path)
         return
@@ -329,3 +329,18 @@ def test_reproducing_contract_rejects_bad_scripts(tmp_path: Path, change: str) -
         reproducing.assert_reproducing_contract(
             tmp_path / "models" / slug / "REPRODUCING.md", text, tmp_path
         )
+
+
+def test_reproducing_baseline_rejects_added_path(tmp_path: Path) -> None:
+    baseline = tmp_path / "baseline.txt"
+    baseline.write_text("models/new-package/REPRODUCING.md\n")
+
+    with pytest.raises(AssertionError, match="unknown legacy baseline entries"):
+        reproducing.assert_reproducing_documents([], baseline, tmp_path)
+
+
+def test_reproducing_baseline_accepts_removed_original_path() -> None:
+    baseline = set(reproducing.ORIGINAL_REPRODUCING_PATHS)
+    baseline.remove("models/basnet/REPRODUCING.md")
+
+    reproducing._assert_original_baseline_subset(baseline)
