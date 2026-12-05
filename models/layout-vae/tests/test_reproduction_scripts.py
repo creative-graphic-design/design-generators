@@ -95,6 +95,20 @@ def test_help_exits_before_running_commands(
     assert not log_path.exists()
 
 
+@pytest.mark.parametrize("script_name", REPRODUCTION_SCRIPTS)
+def test_scripts_declare_headers_and_strict_mode(script_name: str) -> None:
+    lines = (SCRIPT_DIR / script_name).read_text(encoding="utf-8").splitlines()
+
+    assert lines[0] == "#!/usr/bin/env bash"
+    assert lines[1] == f"# @file models/layout-vae/reproduce/{script_name}"
+    assert lines[2].startswith("# @brief ")
+    assert lines[3] == "# @description"
+    first_command = next(
+        line for line in lines if line.strip() and not line.startswith("#")
+    )
+    assert first_command == "set -Eeuo pipefail"
+
+
 def test_wrappers_preserve_commands_and_paths(
     tmp_path: Path, fake_commands: tuple[Path, Path]
 ) -> None:
@@ -123,7 +137,6 @@ def test_wrappers_preserve_commands_and_paths(
             "uv",
             [
                 "run",
-                "--locked",
                 "--package",
                 "layout-vae",
                 "models/layout-vae/scripts/save_reference_outputs.py",
@@ -140,7 +153,6 @@ def test_wrappers_preserve_commands_and_paths(
             "uv",
             [
                 "run",
-                "--locked",
                 "--package",
                 "layout-vae",
                 "models/layout-vae/scripts/convert_original_checkpoint.py",
@@ -157,7 +169,6 @@ def test_wrappers_preserve_commands_and_paths(
             "uv",
             [
                 "run",
-                "--locked",
                 "--package",
                 "layout-vae",
                 "python",
@@ -172,7 +183,6 @@ def test_wrappers_preserve_commands_and_paths(
             "uv",
             [
                 "run",
-                "--locked",
                 "--package",
                 "layout-vae",
                 "pytest",

@@ -31,7 +31,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package layout-vae models/layout-vae/scripts/convert_original_checkpoint.py \
+  uv run --package layout-vae models/layout-vae/scripts/convert_original_checkpoint.py \
     --source-root "$source_root" \
     --output-dir .cache/layout-vae/converted/layout-vae-publaynet
 }

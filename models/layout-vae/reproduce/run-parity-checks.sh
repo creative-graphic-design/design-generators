@@ -35,7 +35,7 @@ main() {
     LAYOUT_VAE_CONVERTED_DIR=.cache/layout-vae/converted/layout-vae-publaynet \
     LAYOUT_VAE_SOURCE_ROOT="$source_root" \
     PARITY_REQUIRE=1 \
-    uv run --locked --package layout-vae pytest \
+    uv run --package layout-vae pytest \
     models/layout-vae/tests/vendor_parity -m vendor_parity
 }
 

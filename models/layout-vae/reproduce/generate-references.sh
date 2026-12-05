@@ -31,7 +31,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package layout-vae models/layout-vae/scripts/save_reference_outputs.py \
+  uv run --package layout-vae models/layout-vae/scripts/save_reference_outputs.py \
     --source-root "$source_root" \
     --output-dir .cache/layout-vae/reference
 }

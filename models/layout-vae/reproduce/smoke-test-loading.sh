@@ -25,7 +25,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package layout-vae python -c 'from layout_vae import LayoutVAEPipeline; pipe = LayoutVAEPipeline.from_pretrained(".cache/layout-vae/converted/layout-vae-publaynet"); out = pipe(labels=[["text", "figure"]], seed=0); print(out.bbox.shape, out.labels.shape, out.mask.shape)'
+  uv run --package layout-vae python -c 'from layout_vae import LayoutVAEPipeline; pipe = LayoutVAEPipeline.from_pretrained(".cache/layout-vae/converted/layout-vae-publaynet"); out = pipe(labels=[["text", "figure"]], seed=0); print(out.bbox.shape, out.labels.shape, out.mask.shape)'
 }
 
 main "$@"
