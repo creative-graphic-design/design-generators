@@ -31,9 +31,9 @@ main() {
     return 2
   fi
 
-  uv run --locked --package layout-flow --extra vendor pytest \
+  uv run --package layout-flow --extra vendor pytest \
     models/layout-flow/tests/vendor_parity -m vendor_parity -rs
-  PARITY_REQUIRE=1 uv run --locked --package layout-flow --extra training --extra vendor pytest \
+  PARITY_REQUIRE=1 uv run --package layout-flow --extra training --extra vendor pytest \
     models/layout-flow/tests/vendor_parity/test_layout_flow_training_parity.py \
     -m "vendor_parity and training" -rs
 }

@@ -26,7 +26,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package layout-flow \
+  uv run --package layout-flow \
     models/layout-flow/scripts/smoke_from_pretrained.py \
     --path .cache/layout-flow/converted/publaynet \
     --path .cache/layout-flow/converted/rico25

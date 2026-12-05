@@ -27,7 +27,7 @@ main() {
   fi
 
   git submodule update --init vendor/layout-flow
-  uv run --locked --package layout-flow models/layout-flow/scripts/download_original.py
+  uv run --package layout-flow models/layout-flow/scripts/download_original.py
 }
 
 main "$@"

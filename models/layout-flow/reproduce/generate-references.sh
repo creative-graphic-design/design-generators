@@ -31,7 +31,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package layout-flow --extra vendor \
+  uv run --package layout-flow --extra vendor \
     models/layout-flow/scripts/generate_reference_outputs.py --dataset all
 }
 

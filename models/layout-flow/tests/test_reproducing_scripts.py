@@ -119,7 +119,6 @@ def test_get_assets_runs_source_setup_and_checkpoint_download_in_root(
     assert calls[0]["args"] == ["submodule", "update", "--init", "vendor/layout-flow"]
     assert calls[1]["args"] == [
         "run",
-        "--locked",
         "--package",
         "layout-flow",
         "models/layout-flow/scripts/download_original.py",
@@ -139,7 +138,6 @@ def test_reference_script_sets_gpu_for_all_reference_datasets(
     assert call["cuda"] == "GPU-0"
     assert call["args"] == [
         "run",
-        "--locked",
         "--package",
         "layout-flow",
         "--extra",

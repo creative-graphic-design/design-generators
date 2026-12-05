@@ -31,13 +31,13 @@ main() {
     return 2
   fi
 
-  uv run --locked --package layout-flow --extra vendor \
+  uv run --package layout-flow --extra vendor \
     models/layout-flow/scripts/convert_original_checkpoint.py --dataset publaynet
-  uv run --locked --package layout-flow --extra vendor \
+  uv run --package layout-flow --extra vendor \
     models/layout-flow/scripts/convert_original_checkpoint.py --dataset rico25
 
   if [[ $# -eq 1 ]]; then
-    uv run --locked --package layout-flow \
+    uv run --package layout-flow \
       models/layout-flow/scripts/convert_original_checkpoint.py \
       --dataset rico25 \
       --checkpoint "$1" \
