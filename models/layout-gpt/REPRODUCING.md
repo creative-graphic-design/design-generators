@@ -6,16 +6,16 @@ Workflow order: get assets, check data, generate references, save prompt configu
 
 ## Prerequisites
 
-Run the commands from the repository root. Use a CPU Colab runtime with network access for source initialization and package setup. This workflow requires no GPU, learned weights, or provider call.
+Run the commands from the repository root in a CPU environment with network access for source initialization and package setup. This workflow requires no GPU, learned weights, or provider call.
 
-| Step                      | Availability and required inputs | Runtime and extras                   | Resources and evidence                                      | Outputs                                             |
-| ------------------------- | -------------------------------- | ------------------------------------ | ----------------------------------------------------------- | --------------------------------------------------- |
-| Get Assets                | Runnable                         | Git and network access               | CPU Colab; initializes the original source                  | `vendor/layout-gpt` and its prompt and NSR-1K files |
-| Check Data                | Not applicable:                  | —                                    | —                                                           | —                                                   |
-| Generate References       | Runnable                         | `uv` package `layout-gpt`            | CPU Colab; deterministic local generation, no provider call | `.cache/layout-gpt/vendor-golden.json`              |
-| Save Prompt Configuration | Runnable                         | `uv` package `layout-gpt`            | CPU Colab; no model weights                                 | `.cache/layout-gpt/prompt-config`                   |
-| Smoke-Test Loading        | Runnable                         | `uv` package `layout-gpt`            | CPU Colab; reloads local prompt configuration               | Verified layout output                              |
-| Run Parity Checks         | Runnable                         | `uv` package `layout-gpt` and pytest | CPU Colab; regenerates deterministic goldens in process     | Parity test results                                 |
+| Step                      | Availability and required inputs | Runtime and extras                   | Resources and evidence                                | Outputs                                             |
+| ------------------------- | -------------------------------- | ------------------------------------ | ----------------------------------------------------- | --------------------------------------------------- |
+| Get Assets                | Runnable                         | Git and network access               | CPU; initializes the original source                  | `vendor/layout-gpt` and its prompt and NSR-1K files |
+| Check Data                | Not applicable:                  | —                                    | —                                                     | —                                                   |
+| Generate References       | Runnable                         | `uv` package `layout-gpt`            | CPU; deterministic local generation, no provider call | `.cache/layout-gpt/vendor-golden.json`              |
+| Save Prompt Configuration | Runnable                         | `uv` package `layout-gpt`            | CPU; no model weights                                 | `.cache/layout-gpt/prompt-config`                   |
+| Smoke-Test Loading        | Runnable                         | `uv` package `layout-gpt`            | CPU; reloads local prompt configuration               | Verified layout output                              |
+| Run Parity Checks         | Runnable                         | `uv` package `layout-gpt` and pytest | CPU; regenerates deterministic goldens in process     | Parity test results                                 |
 
 ## Get Assets
 
@@ -31,7 +31,7 @@ Not applicable: the original source supplies the prompt data, and this package h
 
 ## Generate References
 
-Generate an inspectable golden artifact. If the source is elsewhere, pass `--vendor-root PATH`; relative paths are resolved from the repository root.
+Generate an inspectable golden artifact. If the source is elsewhere, set `VENDOR_ROOT` to its path and pass `--vendor-root "$VENDOR_ROOT"`; relative paths are resolved from the repository root.
 
 ```bash
 bash models/layout-gpt/reproduce/generate-references.sh

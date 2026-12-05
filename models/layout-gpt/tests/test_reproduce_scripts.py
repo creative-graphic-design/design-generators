@@ -97,8 +97,12 @@ def test_reproduce_script_forwards_original_command(
     fake_bin.mkdir()
     call_log = tmp_path / "call.log"
     fake_command = fake_bin / executable
+    fake_command_body = "#!/usr/bin/env bash\n"
+    if script_name == "generate-references.sh":
+        fake_command_body += '[[ -e "$MKDIR_MARKER" ]] || exit 1\n'
+    fake_command_body += 'printf \'%s\\n\' "$PWD" "$@" > "$CALL_LOG"\n'
     fake_command.write_text(
-        '#!/usr/bin/env bash\nprintf \'%s\\n\' "$PWD" "$@" > "$CALL_LOG"\n',
+        fake_command_body,
         encoding="utf-8",
     )
     fake_command.chmod(0o755)
@@ -107,6 +111,18 @@ def test_reproduce_script_forwards_original_command(
         "CUDA_VISIBLE_DEVICES": "",
         "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}",
     }
+
+    mkdir_log = tmp_path / "mkdir.log"
+    if script_name == "generate-references.sh":
+        fake_mkdir = fake_bin / "mkdir"
+        fake_mkdir.write_text(
+            '#!/usr/bin/env bash\nprintf \'%s\\n\' "$@" > "$MKDIR_LOG"\n'
+            ': > "$MKDIR_MARKER"\n',
+            encoding="utf-8",
+        )
+        fake_mkdir.chmod(0o755)
+        environment["MKDIR_LOG"] = str(mkdir_log)
+        environment["MKDIR_MARKER"] = str(tmp_path / "mkdir.marker")
 
     subprocess.run(
         [
@@ -123,3 +139,9 @@ def test_reproduce_script_forwards_original_command(
         str(ROOT),
         *arguments,
     ]
+    if script_name == "generate-references.sh":
+        assert mkdir_log.read_text(encoding="utf-8").splitlines() == [
+            "-p",
+            "--",
+            ".cache/layout-gpt",
+        ]
