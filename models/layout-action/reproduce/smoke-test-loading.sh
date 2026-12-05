@@ -25,7 +25,7 @@ main() {
   cd -- "$script_dir/../../.."
 
   for checkpoint in layout-action-rico13 layout-action-publaynet; do
-    uv run --locked --package layout-action \
+    uv run --package layout-action \
       models/layout-action/scripts/smoke_from_pretrained.py \
       ".cache/layout-action/converted/$checkpoint"
   done

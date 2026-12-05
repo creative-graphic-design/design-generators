@@ -36,7 +36,7 @@ main() {
   else
     asset_args+=(--download)
   fi
-  uv run --locked --package layout-action --extra download \
+  uv run --package layout-action --extra download \
     models/layout-action/scripts/download_original_assets.py \
     "${asset_args[@]}"
 }

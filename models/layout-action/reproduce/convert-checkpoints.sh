@@ -29,7 +29,7 @@ main() {
     if [[ "$dataset" == rico ]]; then
       output_name=rico13
     fi
-    uv run --locked --package layout-action --extra convert \
+    uv run --package layout-action --extra convert \
       models/layout-action/scripts/convert_original_checkpoint.py \
       --dataset "$dataset" \
       --checkpoint ".cache/layout-action/original/pretrained_model_resources/Ours/$dataset.pth" \

@@ -32,7 +32,7 @@ main() {
   export CUDA_VISIBLE_DEVICES="$gpu_id"
 
   for dataset in rico publaynet; do
-    uv run --locked --package layout-action --extra vendor \
+    uv run --package layout-action --extra vendor \
       models/layout-action/scripts/generate_reference_outputs.py \
       --dataset "$dataset" \
       --asset-dir .cache/layout-action/original \
