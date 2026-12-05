@@ -9,7 +9,6 @@ from reproduce_test_helpers import REPRODUCE, assert_commands_forwarded
 SCRIPT_NAMES = (
     "generate-references.sh",
     "convert-checkpoints.sh",
-    "smoke-test-loading.sh",
     "run-parity-checks.sh",
 )
 
@@ -30,6 +29,54 @@ def test_reproduce_script_help_does_not_call_external_commands(
 
     assert result.returncode == 0
     assert "usage:" in result.stdout
+    assert not record.exists()
+
+
+@pytest.mark.parametrize(
+    "script_name", ("generate-references.sh", "run-parity-checks.sh")
+)
+@pytest.mark.parametrize("args", ([], ["7", "8"], [""], ["7,8"]))
+def test_gpu_reproduce_scripts_reject_invalid_arguments(
+    tmp_path: Path,
+    fake_commands: tuple[dict[str, str], Path],
+    script_name: str,
+    args: list[str],
+) -> None:
+    env, record = fake_commands
+    result = subprocess.run(
+        ["bash", str(REPRODUCE / script_name), *args],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 2
+    assert result.stderr == "Pass one CUDA device index as GPU_ID.\n"
+    assert not record.exists()
+
+
+@pytest.mark.parametrize("script_name", ("convert-checkpoints.sh",))
+@pytest.mark.parametrize("args", (["extra"], [""], ["1,2"]))
+def test_no_argument_reproduce_scripts_reject_arguments(
+    tmp_path: Path,
+    fake_commands: tuple[dict[str, str], Path],
+    script_name: str,
+    args: list[str],
+) -> None:
+    env, record = fake_commands
+    result = subprocess.run(
+        ["bash", str(REPRODUCE / script_name), *args],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 2
+    assert result.stderr == "This command takes no arguments.\n"
     assert not record.exists()
 
 
@@ -101,26 +148,6 @@ def test_reproduce_scripts_forward_existing_commands_to_fakes(
                         "--checkpoint-name",
                         "ema_0.9999_400000.pt",
                         "--output-dir",
-                        ".cache/layout-diffusion/converted/layout-diffusion-publaynet",
-                    ],
-                    "",
-                ),
-            ],
-        ),
-        (
-            "smoke-test-loading.sh",
-            [],
-            [
-                (
-                    "uv",
-                    [
-                        "run",
-                        "--package",
-                        "layout-diffusion",
-                        "models/layout-diffusion/scripts/smoke_from_pretrained.py",
-                        "--path",
-                        ".cache/layout-diffusion/converted/layout-diffusion-rico25",
-                        "--path",
                         ".cache/layout-diffusion/converted/layout-diffusion-publaynet",
                     ],
                     "",
