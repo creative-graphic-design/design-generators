@@ -21,7 +21,7 @@ def test_reproduction_scripts_forward_fixed_commands_to_uv(tmp_path: Path) -> No
             "CUDA_VISIBLE_DEVICES": "",
         }
     )
-    environment.pop("ASSET_SOURCE_DIR", None)
+    environment["ASSET_SOURCE_DIR"] = str(tmp_path / "ignored assets")
 
     for script_name in (
         "get-assets.sh",
@@ -39,12 +39,15 @@ def test_reproduction_scripts_forward_fixed_commands_to_uv(tmp_path: Path) -> No
 
     source_root = tmp_path / "original assets"
     source_root.mkdir()
-    source_environment = environment.copy()
-    source_environment["ASSET_SOURCE_DIR"] = str(source_root)
     subprocess.run(
-        ["bash", str(REPRODUCE_DIR / "get-assets.sh")],
+        [
+            "bash",
+            str(REPRODUCE_DIR / "get-assets.sh"),
+            "--source-dir",
+            str(source_root),
+        ],
         cwd=tmp_path,
-        env=source_environment,
+        env=environment,
         check=True,
     )
 

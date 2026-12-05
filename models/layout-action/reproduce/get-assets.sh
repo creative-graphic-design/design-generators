@@ -6,20 +6,25 @@
 
 set -Eeuo pipefail
 
-# @description Download or stage the original checkpoint files.
-# @noargs
+# @description Download the original checkpoint files or stage them from a directory.
 # @option --help Display usage without downloading or staging assets.
+# @option --source-dir PATH Stage assets from an existing resource directory.
 # @example
 #   bash models/layout-action/reproduce/get-assets.sh
 main() {
   if [[ "${1:-}" == --help ]]; then
-    printf 'usage: bash models/layout-action/reproduce/get-assets.sh\n'
-    printf 'Set ASSET_SOURCE_DIR to stage an existing resource directory.\n'
+    printf 'usage: bash models/layout-action/reproduce/get-assets.sh [--source-dir PATH]\n'
     printf 'Otherwise, network access is required to download the original assets.\n'
     return 0
   fi
-  if [[ $# -ne 0 ]]; then
-    printf 'This script accepts no arguments; use ASSET_SOURCE_DIR to stage assets.\n' >&2
+
+  source_dir=""
+  source_dir_requested=false
+  if [[ $# -eq 2 && "${1:-}" == --source-dir ]]; then
+    source_dir="$2"
+    source_dir_requested=true
+  elif [[ $# -ne 0 ]]; then
+    printf 'usage: bash models/layout-action/reproduce/get-assets.sh [--source-dir PATH]\n' >&2
     return 2
   fi
 
@@ -27,12 +32,12 @@ main() {
   cd -- "$script_dir/../../.."
 
   asset_args=(--output-dir .cache/layout-action/original)
-  if [[ -n "${ASSET_SOURCE_DIR:-}" ]]; then
-    if [[ ! -d "$ASSET_SOURCE_DIR" ]]; then
-      printf 'ASSET_SOURCE_DIR must name an existing directory.\n' >&2
+  if [[ "$source_dir_requested" == true ]]; then
+    if [[ ! -d "$source_dir" ]]; then
+      printf '%s\n' '--source-dir must name an existing directory.' >&2
       return 2
     fi
-    asset_args+=(--source-dir "$ASSET_SOURCE_DIR")
+    asset_args+=(--source-dir "$source_dir")
   else
     asset_args+=(--download)
   fi
