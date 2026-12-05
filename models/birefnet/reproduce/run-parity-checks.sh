@@ -3,7 +3,7 @@
 # @brief Compare converted BiRefNet checkpoints with the pinned source.
 # @description
 #   Runs vendor parity and ordinary package tests on the fixed synthetic inputs.
-#   The CPU comparison uses a High-RAM Colab runtime and the vendor extra.
+#   The CPU comparison requires at least 1.5 GiB of available RAM and the vendor extra.
 
 set -Eeuo pipefail
 
@@ -39,9 +39,9 @@ main() {
   export BIREFNET_INPUTS_DIR="$inputs_dir"
   export BIREFNET_PARITY_OUTPUT="$parity_output"
 
-  uv run --locked --package birefnet --extra vendor --with pytest \
+  uv run --package birefnet --extra vendor --with pytest \
     pytest models/birefnet/tests/vendor_parity -m vendor_parity -q
-  uv run --locked --package birefnet --extra vendor --with pytest \
+  uv run --package birefnet --extra vendor --with pytest \
     pytest models/birefnet/tests -m 'not vendor_parity' -q
 }
 

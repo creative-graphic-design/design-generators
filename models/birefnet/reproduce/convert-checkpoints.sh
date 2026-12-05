@@ -32,7 +32,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package birefnet --extra vendor \
+  uv run --package birefnet --extra vendor \
     models/birefnet/scripts/convert_checkpoints.py \
     --checkpoint all --output-root "$converted_root"
 }

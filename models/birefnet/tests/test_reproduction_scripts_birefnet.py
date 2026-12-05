@@ -33,7 +33,6 @@ COMMANDS = {
             "uv",
             [
                 "run",
-                "--locked",
                 "--package",
                 "birefnet",
                 "models/birefnet/scripts/create_parity_inputs.py",
@@ -47,7 +46,6 @@ COMMANDS = {
             "uv",
             [
                 "run",
-                "--locked",
                 "--package",
                 "birefnet",
                 "--extra",
@@ -65,7 +63,6 @@ COMMANDS = {
             "uv",
             [
                 "run",
-                "--locked",
                 "--package",
                 "birefnet",
                 "models/birefnet/scripts/smoke_all.py",
@@ -79,7 +76,6 @@ COMMANDS = {
             "uv",
             [
                 "run",
-                "--locked",
                 "--package",
                 "birefnet",
                 "--extra",
@@ -97,7 +93,6 @@ COMMANDS = {
             "uv",
             [
                 "run",
-                "--locked",
                 "--package",
                 "birefnet",
                 "--extra",

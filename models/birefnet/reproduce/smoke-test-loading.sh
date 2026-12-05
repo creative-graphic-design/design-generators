@@ -31,7 +31,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package birefnet \
+  uv run --package birefnet \
     models/birefnet/scripts/smoke_all.py --converted-root "$converted_root"
 }
 
