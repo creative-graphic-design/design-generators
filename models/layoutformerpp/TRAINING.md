@@ -8,7 +8,7 @@ tags:
 
 # LayoutFormer++ Training
 
-RICO25 full-run results from the [recorded source commit](https://github.com/creative-graphic-design/design-generators/commit/7EA6A89A0F24283626B31BC8DA2D9150F527B763) meet `s5-practical-reproduction`. Original and package metric ranges intersect for all eight metrics in all six families: 48/48 comparisons across seeds 0–2. This compares ranges, not paired seed numbers. The package applied the seed before model and dataset construction; the original applied it immediately before the first shuffled loader. This timing changes the RNG stream, so same-numbered runs have different data orders. The training computation did not change. Original model initialization is unseeded, so same-numbered seeds do not produce identical initial weights. Current-source staged S0–S4 evidence is void from S0 and must be rerun before another S5 launch. PubLayNet full-run training has not been run. RICO25 evaluation-path parity is inference-only.
+RICO25 full-run results at the [package source commit](https://github.com/creative-graphic-design/design-generators/commit/7EA6A89A0F24283626B31BC8DA2D9150F527B763) meet `s5-practical-reproduction`. Original and package metric ranges intersect for all eight metrics in all six families: 48/48 comparisons across seeds 0–2. This compares ranges, not paired seed numbers. The package source for this comparison applies the seed before model and dataset construction; the original applies it before the first shuffled loader. This changes the RNG stream, so same-numbered seeds have different data orders. Training computation is unchanged. Original model initialization is unseeded, so same-numbered seeds do not produce identical initial weights. Current-source staged S0–S4 status is void from S0 and the ladder must be rerun before another S5 launch. PubLayNet full-run training has not run. RICO25 evaluation-path parity is inference-only.
 
 This report gives researchers and maintainers LayoutFormer++ reproduction results and commands to rerun the evidence checks. RICO25 is the 25-category split of the RICO interface-layout benchmark. Its six task families generate layouts from these conditions: `unconditional` uses no layout condition; `label` takes labels; `label_size` takes labels with matching boxes; `relation` takes labels and relation tuples; `completion` and `refinement` take partial layouts with labels, boxes, and a mask. The [LayoutFormer++ usage guide](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutformerpp/README.md#uses) lists the public input shapes. Each dataset-family pair is one recipe, giving 12 configurations per implementation across RICO25 and PubLayNet.
 
@@ -27,7 +27,7 @@ uv sync --package layoutformerpp --extra training --extra vendor
 
 The vendor extra is needed for original-implementation reference checks. The package training path uses the package-local DataModule and Lightning module.
 
-The audited runtime is recorded in `models/layoutformerpp/scripts/audit_runtime_requirements.txt` and `models/layoutformerpp/scripts/audit_runtime.freeze`; obtain torch-family packages from the cu126 PyTorch index and all other packages from PyPI, using the pinned versions in those files.
+The audited runtime requirements are in `models/layoutformerpp/scripts/audit_runtime_requirements.txt` and `models/layoutformerpp/scripts/audit_runtime.freeze`; obtain torch-family packages from the cu126 PyTorch index and all other packages from PyPI, using the pinned versions in those files.
 
 ## Data
 
@@ -44,25 +44,25 @@ Training configs live under `models/layoutformerpp/configs/training`. The RICO25
 
 ## Scheduler and Recipe Notes
 
-The reference mode is the plain-PyTorch basic training path. The parity harness compares the package scheduler, optimizer defaults, loss inputs, data encoding, task identifiers, and seed-order behavior with the original implementation. The original scheduler reference is constructed from pinned `deepspeed==0.5.10` inside the audited runtime; S0 crosses the warmup boundary and S3 uses that pinned sequence as its reference. The recorded scheduler and loader checks are void for the current source.
+The reference mode is the plain-PyTorch basic training path. The parity harness compares the package scheduler, optimizer defaults, loss inputs, data encoding, task identifiers, and seed-order behavior with the original implementation. The original scheduler reference is constructed from pinned `deepspeed==0.5.10` inside the audited runtime; S0 crosses the warmup boundary and S3 uses that pinned sequence as its reference. The scheduler and loader checks are void for current source.
 
-Current source and the original apply the seed immediately before the first shuffled training loader. RICO25 S5 package runs used the [recorded source commit](https://github.com/creative-graphic-design/design-generators/commit/7EA6A89A0F24283626B31BC8DA2D9150F527B763), which applied the package seed before model and dataset construction.
+Current source and the original apply the seed immediately before the first shuffled training loader. RICO25 S5 package results use the [source commit](https://github.com/creative-graphic-design/design-generators/commit/7EA6A89A0F24283626B31BC8DA2D9150F527B763), which applied the package seed before model and dataset construction.
 
 Sampler rule: not applicable because these recipes do not use a timestep or importance sampler. EMA rule: not applicable because the recipes disable EMA. AMP rule: not applicable because the training configs use `precision: 32-true`. Multi-worker loader rule: not applicable because the package DataModule uses `num_workers=0` for the compared streams. Scheduler cadence is applicable and is covered by the S2 and S3 evidence.
 
-The campaign runner records a normalized runtime freeze: sorted `uv pip freeze` output from the selected interpreter with repository and wheel paths replaced by stable package paths and versions. At launch it compares that listing with `models/layoutformerpp/scripts/audit_runtime.freeze`, runs the CUDA smoke first, and then runs the six recorded staged processes; `models/layoutformerpp/scripts/training_parity_record_plugin.py` writes create-only redacted records.
+The campaign runner normalizes the runtime freeze from sorted `uv pip freeze` output, replacing repository and wheel paths with stable package paths and versions. It compares that listing with `models/layoutformerpp/scripts/audit_runtime.freeze`, runs the CUDA smoke first, then executes the staged checks. `models/layoutformerpp/scripts/training_parity_record_plugin.py` writes create-only redacted records.
 
 ## Seed Policy
 
-The retained RICO25 S5 comparison covers training seeds 0–2 for both systems and evaluation seed 500 on the shared TEST split. The verdict uses unpaired min/max range intersection for each metric; matching seed numbers do not pair initial weights or training-data streams. Evaluation-path parity used each family's training-seed-0 vendor checkpoint on both inference paths with the same resolved evaluator settings, inputs, and evaluation seed.
+The RICO25 S5 comparison covers training seeds 0–2 for both systems and evaluation seed 500 on the shared TEST split. The verdict uses unpaired min/max range intersection for each metric; matching seed numbers do not pair initial weights or training-data streams. Evaluation-path parity compares each family's training-seed-0 vendor checkpoint on both inference paths with the same evaluator settings, inputs, and evaluation seed.
 
 ## Evidence Validity
 
-The lowest affected stage is S0. Current source changes void the staged S0–S4 records, so rerun the ladder from S0 before any new S5 launch. The staged artifacts record the source revision, normalized runtime freeze hash, and artifact hashes.
+The lowest affected stage is S0. Current source changes void S0–S4, so rerun the ladder from S0 before any new S5 launch.
 
 ## Stage Evidence
 
-The S0–S4 records below are historical and void for the current source from S0.
+The S0–S4 results below are void for current source from S0.
 
 The campaign runner supplies `PYTHONPATH`, `PARITY_REQUIRE`, `LAYOUTFORMERPP_AUDIT_VENV`, `LAYOUTFORMERPP_RECORD_DIR`, `LAYOUTFORMERPP_RUN_STAGE`, `LAYOUTFORMERPP_RUN_REPEAT`, `LAYOUTFORMERPP_RUN_STARTED_AT`, `LAYOUTFORMERPP_SOURCE_COMMIT`, `LAYOUTFORMERPP_RUNTIME_FREEZE_SHA256`, `LAYOUTFORMERPP_RUNTIME_FREEZE_RELATIVE`, `LAYOUTFORMERPP_REPORT_DATA_ROOT`, and `LAYOUTFORMERPP_REPORT_REPO_ROOT` to each Stage Evidence command. The launch shell supplies `CUDA_VISIBLE_DEVICES` and `LAYOUTFORMERPP_PARITY_DATA_ROOT=<your data root>`.
 
@@ -77,7 +77,7 @@ The campaign runner supplies `PYTHONPATH`, `PARITY_REQUIRE`, `LAYOUTFORMERPP_AUD
 | S5    | in-progress | `python main.py --dataset rico --tasks <family evaluator task> --test --eval_seed 500 --eval_ckpt_tag s5`                                                                                                                                                                                                          | not required                                                                                                                                                                                              | `models/layoutformerpp/configs/training/rico25_label.yaml` | `.cache/layoutformerpp/s5/posthoc-parity/reconstructed-stage-evidence-20261105/manifest.json`; evaluation-path-parity: `.cache/layoutformerpp/s5/posthoc-parity/recheck-2ulp-20261105T071700Z/manifest.json` | Retained RICO25 S5: training seeds 0–2; ranges intersect for all eight metrics in all six families. Evaluation-path predictions match bitwise for all six; metrics match bitwise for four, and two meet the 2-ULP rule. | not required                                                                                                                | not required                                                       |
 <!-- training-stage-evidence:generated:end -->
 
-The checkpoint smoke ran on 2026-11-05, after the full runs launched from 2026-10-13 through 2026-10-17. It used the six checked-in RICO25 family configs unchanged from those runs. Each config's SHA-256 matches its `config_sha256` value in the campaign launch records. The six per-family smoke entries record no separate source commit. All six one-epoch smokes used two training and two validation batches, exited successfully, and produced a top-k checkpoint named `epoch=0-step=2.ckpt`. The smoke manifest records each config, checkpoint path, SHA-256, and runtime. The S3 row records `rico25_label.yaml`, matching the `config` field in the smoke manifest. The smoke used Python `3.11.15`, Torch `2.12.0+cu126`, and CUDA build `12.6`; its normalized runtime freeze and smoke manifest checksums are listed below.
+The six checked-in RICO25 family configs match their `config_sha256` values in the campaign manifests. All six one-epoch checkpoint smokes passed with two training and two validation batches and produced a top-k checkpoint named `epoch=0-step=2.ckpt`. The S3 row uses `rico25_label.yaml`. The smoke environment used Python `3.11.15`, Torch `2.12.0+cu126`, and CUDA build `12.6`; the normalized runtime freeze and manifest checksums are listed below.
 
 | File                       | SHA-256                                                            |
 | -------------------------- | ------------------------------------------------------------------ |
@@ -116,7 +116,7 @@ RICO25 meets `s5-practical-reproduction` for all six families. Original and pack
 
 ### Comparison Scope
 
-The staged evaluator is the LayoutFormer++ training parity harness. It compares both systems on the train and validation loader paths for the approved processed dataset inputs. Full-run checkpoint selection and evaluation metrics are recorded separately below.
+The staged evaluator is the LayoutFormer++ training parity harness. It compares both systems on the train and validation loader paths for the approved processed dataset inputs. Full-run checkpoint selection and evaluation metrics appear below.
 
 | Dataset                 | System | Evaluator               | Test split           | Checkpoint-selection rule | Sample count                          |
 | ----------------------- | ------ | ----------------------- | -------------------- | ------------------------- | ------------------------------------- |
@@ -135,7 +135,7 @@ The staged evaluator is the LayoutFormer++ training parity harness. It compares 
 
 ### S5 Full-Run Evaluation Scope
 
-The S5 evaluator is the vendor `main.py` entry point. Run `python main.py --dataset rico --tasks <family evaluator task> --test --eval_seed 500 --eval_ckpt_tag s5`; each family's resolved arguments are recorded in its evaluation record. The evaluation records and their hashes are listed in the campaign manifest.
+The S5 evaluator is the vendor `main.py` entry point. Run `python main.py --dataset rico --tasks <family evaluator task> --test --eval_seed 500 --eval_ckpt_tag s5` with each family's resolved arguments from its evaluation record.
 
 | Dataset | System           | Evaluator                                                | Test split  | Checkpoint-selection rule                                                      | Sample count         |
 | ------- | ---------------- | -------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------ | -------------------- |
@@ -143,15 +143,13 @@ The S5 evaluator is the vendor `main.py` entry point. Run `python main.py --data
 
 Evaluation-path parity compares both paths using the same training-seed-0 vendor checkpoint, resolved family settings, evaluation seed 500, and RICO25 TEST inputs. Its manifest records the source revisions, input hashes, and six family artifacts.
 
-The comparison manifest `.cache/layoutformerpp/s5/posthoc-parity/recheck-2ulp-20261105T071700Z/manifest.json` maps the six parity records to their SHA-256 values. Each record stores the runner SHA-256, clean-tree flag, and hashes for the train, validation, and TEST input files. The manifest checksum is listed below.
-
 | File                                                                                  | SHA-256                                                            |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | `.cache/layoutformerpp/s5/posthoc-parity/recheck-2ulp-20261105T071700Z/manifest.json` | `f59a023a30b4d4776929ef2d137f8abc8ae5247cb476e328e461aa734ee17042` |
 
 ### S5 Evaluation-Path Parity
 
-Both paths used the same seed-0 vendor checkpoint, resolved family settings, evaluation seed 500, and all 3,729 RICO25 TEST layouts. The package called public `LayoutFormerPPPipeline.from_pretrained` with published decoding defaults; the runner does not rebuild or pass vendor constraint logic. Original predictions used the [pinned Microsoft evaluator commit](https://github.com/microsoft/LayoutGeneration/commit/1498ff300710b4fc204aece537582d37ca447fc7). Package predictions used the [pipeline source commit](https://github.com/creative-graphic-design/design-generators/commit/704ef10a2c16255538a7a2bf84fe36d3f54256a1). The saved-output comparison used the [runner commit](https://github.com/creative-graphic-design/design-generators/commit/489726b9d1ac748c453d9a5894bdac3e89cec9e6). It reused saved predictions and metrics without rerunning inference or the original evaluator.
+Both paths use the same seed-0 vendor checkpoint, resolved family settings, evaluation seed 500, and all 3,729 RICO25 TEST layouts. The package calls public `LayoutFormerPPPipeline.from_pretrained` with published decoding defaults; the runner does not rebuild or pass vendor constraint logic. Original predictions use the [pinned Microsoft evaluator commit](https://github.com/microsoft/LayoutGeneration/commit/1498ff300710b4fc204aece537582d37ca447fc7), and package predictions use the [pipeline source commit](https://github.com/creative-graphic-design/design-generators/commit/704ef10a2c16255538a7a2bf84fe36d3f54256a1). The comparison runner uses the [saved-output runner commit](https://github.com/creative-graphic-design/design-generators/commit/489726b9d1ac748c453d9a5894bdac3e89cec9e6); it compares saved predictions and metrics without rerunning inference or the original evaluator.
 
 Predictions match bitwise for all six families. Metrics match bitwise for four families. The `label_size` mIoU values `0.49364049868866455` and `0.49364049868866466` differ by `1.1102230246251565e-16`, exactly 2 ULP at 0.49. The `refinement` mIoU values `0.7643045336663307` and `0.7643045336663308` differ by `1.1102230246251565e-16`, 1 ULP at that magnitude. Both pass the 2-ULP rule; every other metric is bitwise equal. An out-of-bounds (OOB) count is the number of predicted boxes outside the original input frame.
 
@@ -230,13 +228,13 @@ The source commit identifies the code used, and the dependency-inventory SHA-256
 | Staged S0–S4 | `DF0B6C24DE6D705CA5C1E30C52D199EEB5DF74DB` | `7D05FC1E0D322BF2C6332B0DAB36A0C039EDAE90AD4507468B107C829047C9FB` |
 | RICO25 S5    | `7EA6A89A0F24283626B31BC8DA2D9150F527B763` | `7D05FC1E0D322BF2C6332B0DAB36A0C039EDAE90AD4507468B107C829047C9FB` |
 
-The campaign manifest records four launch manifests, 36 evaluation records, six parity artifacts, and per-metric comparison cases:
+### RICO25 parity manifest digest
 
 | Artifact                                                                       | Purpose                  | SHA-256 and verification                                                                                                                                                 |
 | ------------------------------------------------------------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `.cache/layoutformerpp/s5/posthoc-parity/reconstructed-20261104/manifest.json` | S5 and parity provenance | `F62956B66DE9E55CE747C7B2F5F95C9B76B983FF0E4811D7C61F18CF736FA9D3`; verify with `sha256sum .cache/layoutformerpp/s5/posthoc-parity/reconstructed-20261104/manifest.json` |
 
-The staged campaign launch manifest and CUDA preflight output are `.cache/layoutformerpp/post-merge/attempt-4/launch_manifest.json` and `.cache/layoutformerpp/post-merge/attempt-4/cuda-smoke.json`. The preflight runs a small matrix multiplication on the selected CUDA device and stops before parity if the CUDA check fails.
+The CUDA preflight runs a small matrix multiplication on the selected CUDA device and stops before parity if the check fails.
 
 The runtime and campaign artifacts are cache-local and ignored; no generated tensors, checkpoints, images, downloaded datasets, or full-run artifacts belong in git.
 
@@ -250,7 +248,7 @@ CUDA_VISIBLE_DEVICES=<device> PARITY_REQUIRE=1 LAYOUTFORMERPP_PARITY_DATA_ROOT=<
 
 Set `LAYOUTFORMERPP_ATTEMPT` to a new name before running the campaign. The runner refuses to overwrite an existing attempt directory.
 
-Before a new S5 training run, complete S0–S4 and evaluation-path parity. The package owner is the maintainer responsible for approving training-compute allocation; the owner decides based on the requested datasets, task families, training seeds, and available GPU budget, then records the scope and allocation decision in [Issue 265](https://github.com/creative-graphic-design/design-generators/issues/265). Run one family and one seed per command, using a new attempt directory for every run.
+Before a new S5 training run, complete S0–S4 and evaluation-path parity. The package owner sets the training-compute scope based on datasets, task families, training seeds, and available GPU budget, then records it in [Issue 265](https://github.com/creative-graphic-design/design-generators/issues/265). Run one family and one seed per command, using a new attempt directory for each run.
 
 ```bash
 FAMILY=label; TRAINING_SEED=0; ATTEMPT=example-s5-attempt; CUDA_VISIBLE_DEVICES=<device> LAYOUTFORMERPP_PARITY_DATA_ROOT=<your data root> uv run --package layoutformerpp --extra training traingen fit --config "models/layoutformerpp/configs/training/rico25_${FAMILY}.yaml" --trainer.devices=1 --seed_everything=false --data.seed="$TRAINING_SEED" --trainer.default_root_dir=".cache/layoutformerpp/s5/current/runs/${ATTEMPT}/package-rico25_${FAMILY}-seed${TRAINING_SEED}"
@@ -268,6 +266,6 @@ Run evaluation-path parity for one family with training-seed 0. The runner loads
 FAMILY=label; PARITY_OUTPUT=.cache/layoutformerpp/s5/posthoc-parity/new-attempt/${FAMILY}; CUDA_VISIBLE_DEVICES=<device> "$LAYOUTFORMERPP_AUDIT_VENV/bin/python" models/layoutformerpp/tests/vendor_parity/run_evaluation_path_parity.py --mode orchestrate --vendor-src vendor/ms-layout-generation/LayoutFormer++/src --data-root "$LAYOUTFORMERPP_PARITY_DATA_ROOT" --family "$FAMILY" --seed 0 --output "$PARITY_OUTPUT" # Run the selected family's comparison.
 ```
 
-These recorded results need no new campaign. A future RICO25 full-run campaign requires complete S0–S4 evidence and evaluation-path parity. Do not launch that stage from this document. The package owner records the separate compute allocation decision in [Issue 265](https://github.com/creative-graphic-design/design-generators/issues/265) before launch.
+RICO25 full-run reproduction is complete for the six families above. Any future RICO25 campaign requires complete S0–S4 evidence and evaluation-path parity; the package owner records its compute scope in [Issue 265](https://github.com/creative-graphic-design/design-generators/issues/265).
 
 Relative callback `dirpath` values resolve under `trainer.default_root_dir`; give each seed a distinct root. Durable resume is opt-in. The launcher sets `CAMPAIGN_ROOT`, `LAYOUTFORMERPP_CHECKPOINT_IDENTITY`, and `LAYOUTFORMERPP_LAUNCH_MANIFEST`. It also sets `LAYOUTFORMERPP_DURABLE_ROOT` and `LAYOUTFORMERPP_DURABLE_TRACK_RELATIVE`. Set the identity's absolute checkpoint path to the callback path resolved from that seed's root. The fit command above needs none of the durable settings.

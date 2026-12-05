@@ -272,7 +272,7 @@ The test directly compares vendor-derived noun phrases and token spans, and comp
 | 64×64 CPU image output against the reference image   |     1 | Exact phrase and token-span match; K/V max difference ≤ `1e-6`; image MAE < `1e-3` | `a red car` / `a white sheep`; spans `[1, 4)` / `[5, 8)`; 1 key / 3 values; K/V max differences `0.0` / `0.0`; pixel max/mean/RMS differences `0.0` / `0.0` / `0.0`; bit-exact, SHA-256 match. |
 | 512×512 CPU image output against the reference image |     1 | Exact phrase and token-span match; K/V max difference ≤ `1e-6`; image MAE < `1e-3` | `a red car` / `a white sheep`; spans `[1, 4)` / `[5, 8)`; 1 key / 3 values; K/V max differences `0.0` / `0.0`; pixel max/mean/RMS differences `0.0` / `0.0` / `0.0`; bit-exact, SHA-256 match. |
 
-The independent comparison used the [reviewed package commit](https://github.com/creative-graphic-design/design-generators/commit/786fcf6cfbcfb68b9c9565d8ee275c32cd5a28ac). Its inputs, initial latents, measurements, and runtimes are in the [formal parity result](https://github.com/creative-graphic-design/design-generators/issues/485#issuecomment-6608854871). Both resolutions were bit-exact: package and reference image SHA-256 values matched.
+Inputs, initial latents, measurements, and runtimes are in the [formal parity result](https://github.com/creative-graphic-design/design-generators/issues/485#issuecomment-6608854871). Both resolutions were bit-exact: package and reference image SHA-256 values matched.
 
 ## Reproducibility
 
@@ -290,7 +290,7 @@ The pipeline retains Stable Diffusion's VAE, CLIP text encoder, U-Net, and sched
 
 ### Compute Infrastructure
 
-The package supports CPU and accelerator execution with `diffusers`. The recorded comparison timings are test-process runtimes on CPU; setup time and GPU performance are not included.
+The package supports CPU and accelerator execution with `diffusers`. Comparison timings measure test-process runtime on CPU and exclude setup time and GPU performance.
 
 #### Software
 

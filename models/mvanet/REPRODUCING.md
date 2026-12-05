@@ -50,7 +50,7 @@ The CPU High-RAM Colab run tested two deterministic synthetic inputs and the 416
 | Synthetic 517 × 381        |           `1.96695328e-6` |          `4.47034836e-7` |           `100%` |                   0 pixels |
 | Natural forest 4160 × 3120 |           `2.26497650e-6` |          `9.83476639e-7` |           `100%` |                  70 pixels |
 
-The returned 8-bit masks differed at 78 pixels across all cases, with a maximum float difference of `0.0039215721`; this diagnostic is separate from the acceptance criteria. The natural-image checksum is listed below; the checkpoint checksum is recorded in [the package configuration](https://github.com/creative-graphic-design/design-generators/blob/main/models/mvanet/pyproject.toml). All three cases met the parity criteria on an independent CPU rerun.
+The returned 8-bit masks differed at 78 pixels across all cases, with a maximum float difference of `0.0039215721`; this diagnostic is separate from the acceptance criteria. All three CPU comparisons meet the parity criteria.
 
 | Asset                | SHA-256                                                            |
 | -------------------- | ------------------------------------------------------------------ |

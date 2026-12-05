@@ -63,6 +63,7 @@ S0-S4 parity uses fixed deterministic seeds inside fixtures for agreement checks
 ## Stage Evidence
 
 <!-- training-stage-evidence:generated:start -->
+
 | Stage | Status      | Command                                                                                                                                                                                                                                                                                                                                                          | Checkpoint Smoke Command | Full-run Config | Artifact                                                                               | Result                                                                                                                                                                                                                                                                                                  | Checkpoint Path | Checkpoint SHA-256 |
 | ----- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | --------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ------------------ |
 | S0    | complete    | `CUDA_VISIBLE_DEVICES=<gpu-index> PARITY_REQUIRE=1 uv run --package layout-diffusion --extra training --extra vendor --with pytest pytest models/layout-diffusion/tests/vendor_parity/test_layout_diffusion_training_parity.py -m "vendor_parity and training" -k s0 -rs`                                                                                        | not required             | not required    | `models/layout-diffusion/tests/vendor_parity/test_layout_diffusion_training_parity.py` | 12 passing S0 tests: parameter-count and state-dict topology with an explicit allowlist, copied-weight forward equality, real-scale schedule buffers for both datasets, optimizer/EMA/sampler static state, effective-uniform sampler regression, and tokenizer/vocab statics.                          | not required    | not required       |
@@ -71,6 +72,7 @@ S0-S4 parity uses fixed deterministic seeds inside fixtures for agreement checks
 | S3    | complete    | `CUDA_VISIBLE_DEVICES=<gpu-index> PARITY_REQUIRE=1 uv run --package layout-diffusion --extra training --extra vendor --with pytest pytest models/layout-diffusion/tests/vendor_parity/test_layout_diffusion_training_parity.py -m "vendor_parity and training" -k s3_repeated -rs`                                                                               | not required             | not required    | `.cache/layout-diffusion/training-parity/<dataset>/s3_s4_reference.pt`                 | The same repeated-step fixture drives multiple batches through the original TrainLoop; a Lightning Trainer.fit cadence test additionally pins scheduler-per-step, EMA-per-step, and checkpoint content.                                                                                                 | not required    | not required       |
 | S4    | complete    | `CUDA_VISIBLE_DEVICES=<gpu-index> PARITY_REQUIRE=1 uv run --package layout-diffusion --extra training --extra vendor --with pytest pytest models/layout-diffusion/tests/vendor_parity/test_layout_diffusion_training_parity.py -m "vendor_parity and training" -k s4_processed -rs`                                                                              | not required             | not required    | `.cache/layout-diffusion/original-data/<stream>`                                       | Processed-stream order parity: the package first trained batch after preconsume_train_batches: 1 equals the original first trained batch after the pre-loop next(data) read, under the injected corpus-order vocab.                                                                                     | not required    | not required       |
 | S5    | in-progress | `CUDA_VISIBLE_DEVICES=<gpu-index> TRANSFORMERS_NO_TORCHVISION=1 uv run --package layout-diffusion --extra training traingen fit --config models/layout-diffusion/configs/training/layout_diffusion_<rico25\|publaynet>.yaml --seed_everything=<seed> --trainer.accelerator=gpu --trainer.devices=1 --trainer.max_epochs=-1 --trainer.max_steps=<175000\|400000>` | not required             | not required    | `.cache/layout-diffusion/s5/eval/summary.json`                                         | Training-seed n=3 statistical comparison under the original evaluation stack; RICO25 statistically equivalent, PubLayNet structural metrics equivalent with small FID/Alignment endpoint residuals (tables below). Training runs live under .cache/layout-diffusion/s5/full-run-final-20260801-144316/. | not required    | not required       |
+
 <!-- training-stage-evidence:generated:end -->
 
 ## Reproduction Results
@@ -110,36 +112,29 @@ These values are reference only and are excluded from the package/original stati
 
 Reference interpretation: the released-checkpoint reference is a single authors' checkpoint per dataset and is not part of the package/original training-seed statistical test. It was sampled with `--multistep False` per the original README protocol.
 
-The original GPU training path uses effective uniform timestep sampling. In the original `discrete_diffusion.py` loss update around lines 800-803, `self.Lt_history.to(model.device).scatter_(...)` and `self.Lt_count.to(model.device).scatter_add_(...)` write to temporary CUDA copies when the diffusion module stays on CPU while the model is on CUDA, so `Lt_history` and `Lt_count` never update and importance sampling never activates. The package S5 configs therefore set `time_sampler: uniform` for faithful reproduction. Earlier package PubLayNet S5 attempts that used package-side importance sampling degenerated after the package buffers crossed the activation threshold; those runs are invalid reproduction evidence.
+The original loss update in `discrete_diffusion.py` lines 800-803 writes `Lt_history` and `Lt_count` through `.to(model.device)` temporary CUDA copies when the diffusion module stays on CPU. Those buffers never update, so importance sampling stays inactive. Package S5 configs use `time_sampler: uniform` for faithful reproduction. Package-side importance sampling is invalid for PubLayNet because it degenerates after the activation threshold.
 
 Until S5 is confirmed for a claimed dataset, PRs should remain draft and trained checkpoints should not be published as reproduced. The upstream LayoutDiffusion checkout does not provide a LayoutDiffusion-specific top-level license, so trained checkpoints must not claim an OSS license until upstream confirms the license status.
 
 ## Regeneration Metadata
 
-Evidence locations (local, not committed): training runs under `.cache/layout-diffusion/s5/full-run-final-20260801-144316` (package) and `.cache/layout-diffusion/s5/full-run-20260731-093243` (original); evaluation samples, per-run metrics, and `summary.json` under `.cache/layout-diffusion/s5/eval/`.
-
-```text
-.cache/layout-diffusion/original-data/
-.cache/layout-diffusion/s5/full-run-final-20260801-144316/
-.cache/layout-diffusion/s5/full-run-20260731-093243/
-.cache/layout-diffusion/s5/eval/
-```
+The current artifact paths are listed in the generated Stage Evidence table. No full-run S5 manifest is recorded because this document makes no S5 reproduction claim.
 
 ## S5 Prelaunch Gate
 
 Do not launch S5 until all of these checks pass in the same worktree and with the same processed stream mirror that the S5 configs will use:
 
 1. Regular training config tests confirm `auxiliary_loss_weight: 0.001`, `preconsume_train_batches: 1`, and matching model/data `vocab_file` paths for every processed S5 config. The current CPU suite passes these config guards.
-2. S3 repeated short-step agreement checks pass against the generated original-code fixture, comparing loss trajectory, learning-rate cadence, gradients, updated parameters, and EMA within the documented test tolerances. The LayoutDiffusion training-parity suite records 12 passing S0 tests, 4 passing S1 tests, and 2 passing S3 repeated-step tests using the original `TrainLoop` fixture.
-3. S4 processed-stream order agreement checks pass, confirming the package first trained batch after `preconsume_train_batches: 1` equals the original first trained batch after the pre-loop `next(data)` read. The LayoutDiffusion training-parity suite records 2 passing S4 processed-stream tests, and the released-checkpoint inference-agreement suite records 8 passing tests.
-4. A one-step processed-stream package/original train-metric probe compares the package/original `train_loss`, KL component, auxiliary component, and total loss for RICO25 and PubLayNet before any full S5 launch. The evidence is recorded in `.cache/layout-diffusion/s5/gate-probe-20260801-133008`:
+2. S3 short-step checks compare loss trajectory, learning-rate cadence, gradients, updated parameters, and EMA within the documented test tolerances. The LayoutDiffusion training-parity suite passes 12 S0 tests, 4 S1 tests, and 2 S3 tests using the original `TrainLoop` fixture.
+3. S4 processed-stream order agreement checks that the package first trained batch after `preconsume_train_batches: 1` equals the original first trained batch after the pre-loop `next(data)` read. The LayoutDiffusion training-parity suite passes 2 S4 tests, and the released-checkpoint inference-agreement suite passes 8 tests.
+4. A one-step processed-stream package/original train-metric probe compares `train_loss`, KL, auxiliary, and total loss for RICO25 and PubLayNet before any full S5 launch:
 
    | Dataset   | Package total | Original-implementation total | Total ratio | Package KL  | Original-implementation KL | KL ratio | Package aux | Original-implementation aux | Aux ratio |
    | --------- | ------------- | ----------------------------- | ----------- | ----------- | -------------------------- | -------- | ----------- | --------------------------- | --------- |
    | RICO25    | 87104.96875   | 87100.0                       | 1.000057    | 86919.15625 | 86900.0                    | 1.000220 | 185.81418   | 186.0                       | 0.999001  |
    | PubLayNet | 84603.28125   | 84600.0                       | 1.000039    | 84425.15625 | 84400.0                    | 1.000298 | 178.12349   | 178.0                       | 1.000694  |
 
-Passing this gate authorizes full S5 launch only after the recorded probe numbers have been reviewed and a separate launch order has been given.
+Launch full S5 only after reviewing the probe results and receiving a separate launch order.
 
 ## Training Commands
 

@@ -138,6 +138,25 @@ Foo. <https://x> and {"E" * 191}. Bar. `code` and {"F" * 191}.
     )
 
 
+def test_long_sentence_does_not_split_at_supported_abbreviations(
+    tmp_path: Path,
+) -> None:
+    checker = load_checker()
+    path = tmp_path / "docs" / "example.md"
+    sentence = (
+        "A" * 20
+        + " etc. Apple e.g. Apple vs. Other i.e. The cf. System approx. The "
+        + "B" * 125
+        + "."
+    )
+    text = sentence + "\n"
+
+    violations = checker.sentence_length_violations_for_document(path, text, {1})
+
+    assert len(sentence) > 200
+    assert [(item.line, item.length) for item in violations] == [(1, len(sentence))]
+
+
 def test_changed_sentence_length_keeps_escaped_table_pipes_in_cell(
     tmp_path: Path,
 ) -> None:
@@ -166,6 +185,29 @@ def test_added_markdown_lines_tracks_new_side_line_numbers() -> None:
     )
 
     assert checker.added_markdown_lines(diff) == {"docs/example.md": {5, 6}}
+
+
+def test_changed_sentence_length_checks_added_lines_starting_with_double_plus(
+    tmp_path: Path,
+) -> None:
+    checker = load_checker()
+    path = tmp_path / "docs" / "example.md"
+    sentence = "++" + "A" * 201 + "."
+    diff = (
+        "diff --git a/docs/example.md b/docs/example.md\n"
+        "--- a/docs/example.md\n"
+        "+++ b/docs/example.md\n"
+        "@@ -0,0 +1 @@\n"
+        "+" + sentence + "\n"
+    )
+
+    changed_lines = checker.added_markdown_lines(diff)["docs/example.md"]
+    violations = checker.sentence_length_violations_for_document(
+        path, sentence + "\n", changed_lines
+    )
+
+    assert changed_lines == {1}
+    assert [(item.line, item.length) for item in violations] == [(1, len(sentence))]
 
 
 def test_current_check_covers_package_readmes_and_reproduction_guides(

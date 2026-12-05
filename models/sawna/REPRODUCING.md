@@ -21,7 +21,7 @@ The verified environment used Python `3.11.17`, PyTorch `2.13.0+cu130`, and a GP
 
 The default output path is `.cache/sawna/parity`. Set `SAWNA_PARITY_OUTPUT_DIR` to a durable run directory before execution. The result directory contains one PNG and one tensor archive per checkpoint, plus `parity-results.json`. The JSON records source and model revisions, dependency versions, GPU, scheduler hashes, generation arguments, and result hashes.
 
-The latest required run used a named GPU session. The no-GPU preflight skipped the GPU-only case in `11.86` seconds; the parity test passed all three checkpoint cases in `114.91` seconds (`1 passed, 1 warning`). The run used an estimated `0.20` compute units. Across the task, `0.46` units were used.
+The parity suite includes one GPU-only case. The no-GPU preflight skips that case; the GPU comparison checks all three pinned checkpoints.
 
 ## Package Tests
 
@@ -34,7 +34,7 @@ uv run --package sawna --locked \
   -m 'not vendor_parity and not integration'
 ```
 
-The recorded SAWNA run passed 19 tests, deselected the asset-backed parity test, and reported 97 percent package coverage. The affected TKG-DM tests passed 19 tests. The suites cover box-mask construction, validation, zero-box behavior, Stable Diffusion and SDXL initial-noise preparation, scheduler scaling, and custom pipeline component selection.
+The package suites cover box-mask construction, validation, zero-box behavior, Stable Diffusion and SDXL initial-noise preparation, scheduler scaling, and custom pipeline component selection.
 
 ## Asset-Backed Acceptance
 
@@ -54,7 +54,7 @@ The test saves its generated examples as `sawna-<checkpoint>-lion-seed1234.png`.
 
 ## Recording Results
 
-The recorded comparison used the [SAWNA source commit](https://github.com/creative-graphic-design/design-generators/commit/fafffc06b78210e9ec902ed9549d7bdefc48774d) and the [EQUES Space revision](https://huggingface.co/spaces/EQUES/Space-Aware_Text-to-Image_Generation/tree/e0a8f843a0b4e62c0650b03d5f335271ecb36d0b).
+The comparison uses the [EQUES Space revision](https://huggingface.co/spaces/EQUES/Space-Aware_Text-to-Image_Generation/tree/e0a8f843a0b4e62c0650b03d5f335271ecb36d0b) and passes bitwise for masked noise and generated pixels on all three pinned checkpoints.
 
 The pinned Space source checksums are listed below.
 
@@ -63,7 +63,7 @@ The pinned Space source checksums are listed below.
 | `app.py` at the pinned Space revision    | `0e162d6e90f288d19731ac67a0cb7c7a77154221c75d71f86495172e205b5ed5` |
 | `tkg_dm.py` at the pinned Space revision | `475c4b7f82e133eb7ff589dd94f08535a88cbe32b3d40ea90e7daafce8a974b7` |
 
-The run used PyTorch `2.13.0+cu130`, `diffusers` `0.39.0`, `transformers` `5.13.0`, and Hugging Face Hub `1.23.0`.
+The comparison environment uses PyTorch `2.13.0+cu130`, `diffusers` `0.39.0`, `transformers` `5.13.0`, and Hugging Face Hub `1.23.0`.
 
 | Checkpoint           | Masked noise | Generated image | Repeatability | Example image SHA-256                                              |
 | -------------------- | ------------ | --------------- | ------------- | ------------------------------------------------------------------ |
@@ -73,4 +73,4 @@ The run used PyTorch `2.13.0+cu130`, `diffusers` `0.39.0`, `transformers` `5.13.
 
 Record revisions, source hashes, package commit, GPU, runtime, elapsed time, compute-unit balance, dependency versions, scheduler hashes, generation settings, and pass and skip counts for future runs.
 
-An independent GPU rerun used commit `bb1e369`. It matched masked noise, generated pixels, and repeated outputs bitwise for all three pinned checkpoints with no skips; it used 0.16 compute units. If a comparison is not bitwise equal, preserve the artifacts and identify the first differing tensor before proposing a tolerance. A tolerance requires a measured numerical cause and written justification before changing the comparison criterion.
+All three pinned checkpoints match bitwise for masked noise, generated pixels, and repeated outputs. If a comparison is not bitwise equal, preserve the artifacts and identify the first differing tensor before proposing a tolerance. A tolerance requires a measured numerical cause and written justification before changing the comparison criterion.

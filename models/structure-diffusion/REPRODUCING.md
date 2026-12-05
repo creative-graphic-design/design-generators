@@ -68,7 +68,7 @@ UV_NO_SYNC=1 PYTHONPATH=vendor/structured-diffusion-guidance PARITY_REQUIRE=1 SD
 
 Record `elapsed_seconds`, peak memory, and process exit status. Estimate the 512×512 comparison from the rehearsal timing before continuing; proceed only if the full run remains within the 0.5 CU cap. The final run uses the same 10 PNDM steps through the PLMS path in `diffusers` and the same initial latent shape `[1, 4, 64, 64]` for each path.
 
-The independent comparison used the [reviewed package commit](https://github.com/creative-graphic-design/design-generators/commit/786fcf6cfbcfb68b9c9565d8ee275c32cd5a28ac) and also measured the 64×64 case. It completed in 126.777 seconds. Noun phrases and spans matched exactly, the maximum K/V difference was 0.0, and final images were bit-exact; see the formal results below.
+At 64×64, noun phrases and spans match exactly, the maximum K/V difference is 0.0, and final images are bit-exact; elapsed time is 126.777 seconds. The 512×512 results follow below.
 
 ## 5. Compare at 512×512
 
@@ -80,7 +80,7 @@ UV_NO_SYNC=1 PYTHONPATH=vendor/structured-diffusion-guidance PARITY_REQUIRE=1 SD
 
 The test writes `.cache/structure_diffusion/parity/cpu-512.json` with phrase lists, CLIP spans, key/value conditioning differences, initial-latent SHA-256, model-load and generation times, elapsed time, and peak process RSS. The file also records maximum, mean, and root-mean-square absolute pixel differences. The test writes `package-512.png` and `reference-512.png`. Before stopping the session, store result files in private storage, download them again, and verify each SHA-256. Keep credentials out of notebook output and logs; inspect logs for token-shaped strings before upload. The test requires maximum absolute key/value conditioning difference at most `1e-6` and mean absolute pixel difference below `1e-3`. The formal result had zero measured K/V differences and bit-exact images with equal SHA-256 values.
 
-The independent comparison used the [reviewed package commit](https://github.com/creative-graphic-design/design-generators/commit/786fcf6cfbcfb68b9c9565d8ee275c32cd5a28ac) on a standard CPU. It used prompt `A red car and a white sheep`, seed 42, and guidance scale 7.5. Both paths used the same initial CPU latent. The run used 10 PNDM steps through `diffusers`' PLMS path. The vendor demo lowercases prompts before parsing and alignment. Results are recorded in the [formal parity comment](https://github.com/creative-graphic-design/design-generators/issues/485#issuecomment-6608854871).
+The CPU comparison uses prompt `A red car and a white sheep`, seed 42, and guidance scale 7.5. Both paths use the same initial CPU latent and 10 PNDM steps through `diffusers`' PLMS path. The vendor demo lowercases prompts before parsing and alignment. Results are in the [formal parity comment](https://github.com/creative-graphic-design/design-generators/issues/485#issuecomment-6608854871).
 
 | Measurement                                        | 64×64                                                              | 512×512                                                            |
 | -------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |

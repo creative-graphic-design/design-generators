@@ -375,7 +375,12 @@ def added_markdown_lines(diff: str) -> dict[str, set[int]]:
     path: str | None = None
     line_number: int | None = None
     for line in diff.splitlines():
-        if line.startswith("+++ b/"):
+        if line.startswith("diff --git "):
+            path = None
+            line_number = None
+            continue
+
+        if line_number is None and line.startswith("+++ b/"):
             path = line[6:]
             continue
 
@@ -383,7 +388,7 @@ def added_markdown_lines(diff: str) -> dict[str, set[int]]:
             line_number = int(match.group(1))
             continue
 
-        if line.startswith("+") and not line.startswith("+++"):
+        if line.startswith("+"):
             if path is not None and path.endswith(".md") and line_number is not None:
                 added.setdefault(path, set()).add(line_number)
                 line_number += 1

@@ -149,11 +149,11 @@ The criterion is bitwise equality for preprocessed tensors and completed images 
 
 ### Parity Results
 
-| Check                       |              Cases | Criterion        | Result                              |
-| --------------------------- | -----------------: | ---------------- | ----------------------------------- |
-| Preprocessing and inference | 3 reference inputs | bitwise equality | Matched in an independent CPU rerun |
+| Check                       |              Cases | Criterion        | Result        |
+| --------------------------- | -----------------: | ---------------- | ------------- |
+| Preprocessing and inference | 3 reference inputs | bitwise equality | Bitwise match |
 
-An independent CPU rerun matched preprocessing tensors and completed images bit for bit in all three cases: two upstream image/mask pairs and one deterministic odd-sized input. This verifies agreement for the recorded CPU setup and inputs.
+The package matches preprocessing tensors and completed images bit for bit for two upstream image/mask pairs and one deterministic odd-sized input on CPU.
 
 ## Reproducibility
 
