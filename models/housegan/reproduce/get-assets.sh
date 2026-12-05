@@ -25,7 +25,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package housegan --extra download \
+  uv run --package housegan --extra download \
     models/housegan/scripts/download_original_assets.py \
       --assets-dir .cache/housegan/original \
       --output-dir .cache/housegan/original

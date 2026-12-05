@@ -2,14 +2,14 @@
 # @file models/housegan/reproduce/run-parity-checks.sh
 # @brief Run required House-GAN vendor-parity tests.
 # @description
-#   Compares saved original-code references with the converted model on Colab.
+#   Compares saved original-code references with the converted model on one CUDA GPU.
 
 set -Eeuo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd -- "$script_dir/../../.."
 
-# @description Set GPU_ID to one available Colab GPU, then run the required parity comparison.
+# @description Set GPU_ID to one available CUDA device, then run the required parity comparison.
 # @noargs
 # @option --help Display usage without starting uv or loading models.
 # @example
@@ -32,7 +32,7 @@ main() {
 
   export CUDA_VISIBLE_DEVICES="$GPU_ID"
   export PARITY_REQUIRE=1
-  uv run --locked --package housegan \
+  uv run --package housegan \
     pytest models/housegan/tests -m vendor_parity
 }
 

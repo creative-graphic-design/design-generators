@@ -25,7 +25,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package housegan \
+  uv run --package housegan \
     models/housegan/scripts/convert_original_checkpoint.py \
       --checkpoint .cache/housegan/original/exp_demo_D_500000.pth \
       --target-set D \

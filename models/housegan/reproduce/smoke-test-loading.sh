@@ -25,7 +25,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package housegan \
+  uv run --package housegan \
     models/housegan/scripts/smoke_from_pretrained.py \
       --checkpoint-dir .cache/housegan/converted/housegan-floorplan-d
 }

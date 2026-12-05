@@ -2,14 +2,14 @@
 # @file models/housegan/reproduce/generate-references.sh
 # @brief Generate fixed House-GAN references.
 # @description
-#   Runs target D rows 0, 6, and 42 with seed 0 on the selected Colab GPU.
+#   Runs target D rows 0, 6, and 42 with seed 0 on one selected CUDA GPU.
 
 set -Eeuo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd -- "$script_dir/../../.."
 
-# @description Set GPU_ID to one available Colab GPU, then generate the fixed reference set.
+# @description Set GPU_ID to one available CUDA device, then generate the fixed reference set.
 # @noargs
 # @option --help Display usage without starting uv or loading models.
 # @example
@@ -31,7 +31,7 @@ main() {
   fi
 
   export CUDA_VISIBLE_DEVICES="$GPU_ID"
-  uv run --locked --package housegan \
+  uv run --package housegan \
     models/housegan/scripts/generate_reference_outputs.py \
       --vendor-dir ./vendor/housegan \
       --assets-dir .cache/housegan/original \
