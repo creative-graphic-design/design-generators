@@ -211,6 +211,10 @@ three
     ]
 
 
+def test_split_markdown_row_keeps_an_empty_leading_cell() -> None:
+    assert markdown.split_markdown_row("||A|B") == ["", "A", "B"]
+
+
 def test_unclosed_fence_hides_every_later_heading_and_fence() -> None:
     text = "## Visible\n````text\n## Hidden\n```\n~~~\n## Still hidden\n"
 

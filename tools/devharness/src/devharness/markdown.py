@@ -22,43 +22,24 @@ class MarkdownLine:
 
 
 def split_markdown_row(line: str) -> list[str]:
-    """Split a simple Markdown table row into stripped cells."""
-    cells: list[str] = []
-    current: list[str] = []
-    escaped = False
-    for char in line.strip().strip("|"):
-        if escaped:
-            current.append(char)
-            escaped = False
-        elif char == "\\":
-            escaped = True
-        elif char == "|":
-            cells.append("".join(current).strip())
-            current = []
-        else:
-            current.append(char)
+    """Extract a Markdown table row's cells from parser tokens."""
+    for cell_count in range(1, line.count("|") + 2):
+        delimiter = "|" + "|".join("---" for _ in range(cell_count)) + "|"
+        rows = _table_rows(f"{line}\n{delimiter}\n")
+        if rows:
+            return rows[0]
 
-    if escaped:
-        current.append("\\")
-
-    cells.append("".join(current).strip())
-    return cells
+    return [line.strip()]
 
 
 def is_table_delimiter(line: str) -> bool:
-    """Return whether a Markdown table row is a delimiter row."""
-    cells = split_markdown_row(line)
-    for cell in cells:
-        if cell.startswith(":"):
-            cell = cell[1:]
+    """Return whether markdown-it-py recognizes a Markdown table delimiter."""
+    for cell_count in range(1, line.count("|") + 2):
+        header = "|" + "|".join("header" for _ in range(cell_count)) + "|"
+        if _table_rows(f"{header}\n{line}\n"):
+            return True
 
-        if cell.endswith(":"):
-            cell = cell[:-1]
-
-        if len(cell) < 3 or set(cell) != {"-"}:
-            return False
-
-    return bool(cells)
+    return False
 
 
 def _iter_markdown_source_lines(text: str) -> Iterable[str]:
@@ -66,8 +47,34 @@ def _iter_markdown_source_lines(text: str) -> Iterable[str]:
         yield line.removesuffix("\n")
 
 
-def _markdown_parser() -> MarkdownIt:
-    return MarkdownIt("commonmark").enable("table")
+def _markdown_parser(*, enable_tables: bool = False) -> MarkdownIt:
+    parser = MarkdownIt("commonmark")
+    if enable_tables:
+        parser.enable("table")
+
+    return parser
+
+
+def _table_rows(text: str) -> list[list[str]]:
+    """Return cell content from table row tokens in a Markdown table."""
+    rows: list[list[str]] = []
+    current_row: list[str] | None = None
+    in_table = False
+
+    for token in _markdown_parser(enable_tables=True).parse(text):
+        if token.type == "table_open":
+            in_table = True
+        elif token.type == "table_close":
+            in_table = False
+        elif in_table and token.type == "tr_open":
+            current_row = []
+        elif in_table and token.type == "inline" and current_row is not None:
+            current_row.append(token.content)
+        elif in_table and token.type == "tr_close" and current_row is not None:
+            rows.append(current_row)
+            current_row = None
+
+    return rows
 
 
 def _fenced_token_details(
