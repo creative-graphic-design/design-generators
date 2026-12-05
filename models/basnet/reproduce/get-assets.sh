@@ -24,7 +24,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package smarttext --extra download \
+  uv run --package smarttext --extra download \
     models/smarttext/scripts/download_original_assets.py \
     --output-dir .cache/smarttext/original \
     --download

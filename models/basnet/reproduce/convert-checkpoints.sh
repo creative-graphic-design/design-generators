@@ -24,7 +24,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package basnet \
+  uv run --package basnet \
     models/basnet/scripts/convert_original_checkpoint.py \
     --checkpoint .cache/basnet/original/gdi-basnet.pth \
     --output-dir .cache/basnet/converted/basnet-gdi

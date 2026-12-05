@@ -24,7 +24,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package basnet python -c \
+  uv run --package basnet python -c \
     "from basnet import BASNetModel; BASNetModel.from_pretrained('.cache/basnet/converted/basnet-gdi')"
 }
 

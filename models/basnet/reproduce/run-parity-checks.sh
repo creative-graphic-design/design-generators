@@ -24,10 +24,10 @@ main() {
     return 2
   fi
 
-  PARITY_REQUIRE=1 uv run --locked --package basnet pytest \
+  PARITY_REQUIRE=1 uv run --package basnet pytest \
     models/basnet/tests/vendor_parity/test_basnet_parity.py \
     -m vendor_parity --no-cov
-  PARITY_REQUIRE=1 uv run --locked --package smarttext pytest \
+  PARITY_REQUIRE=1 uv run --package smarttext pytest \
     models/smarttext/tests/vendor_parity/test_smarttext_parity.py \
     -m vendor_parity
 }

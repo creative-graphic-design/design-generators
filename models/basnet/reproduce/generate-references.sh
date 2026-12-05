@@ -28,7 +28,7 @@ main() {
   fi
 
   export CUDA_VISIBLE_DEVICES="$gpu_id"
-  uv run --locked --package basnet --extra vendor \
+  uv run --package basnet --extra vendor \
     models/basnet/scripts/generate_reference_outputs.py \
     --vendor-dir vendor/smarttext \
     --checkpoint .cache/basnet/original/gdi-basnet.pth \
