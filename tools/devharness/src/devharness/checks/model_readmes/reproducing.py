@@ -23,7 +23,9 @@ STEP_TABLE_HEADER = (
     "Outputs",
 )
 _REASON_ABBREVIATION = re.compile(
-    r"\b[A-Z]{2,}\b|\b(?:etc|vs|approx|dept|fig|ref|vol|pp|cf|inc|no|min|max|misc|incl|excl)\."
+    r"\b[A-Z]{2,}\b"
+    r"|\b(?:etc|vs|approx|dept|fig|ref|vol|pp|cf|inc|no|min|max|misc|incl|excl)\b\.?"
+    r"|\b[A-Za-z]{1,3}/[A-Za-z]{0,3}(?=\W|$)"
 )
 
 
