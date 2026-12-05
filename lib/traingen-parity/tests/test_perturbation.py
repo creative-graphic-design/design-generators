@@ -92,6 +92,27 @@ def test_one_ulp_moves_preserve_rng_buffers_and_optimizer_slots() -> None:
     assert first.sign_sha256 != other.sign_sha256
 
 
+def test_scalar_parameter_and_buffer_are_supported() -> None:
+    module = nn.Module()
+    parameter = nn.Parameter(torch.tensor(1.0))
+    buffer = torch.tensor(4.0)
+    module.register_parameter("scalar", parameter)
+    module.register_buffer("scalar_buffer", buffer)
+
+    receipt = perturb_float32_parameters_(module, member_id=7)
+
+    assert parameter.ndim == buffer.ndim == 0
+    assert parameter != torch.tensor(1.0)
+    assert buffer == torch.tensor(4.0)
+    assert receipt.before_sha256 != receipt.after_sha256
+
+    buffer.add_(1.0)
+    assert (
+        _state_hash(tuple(module.named_parameters()), tuple(module.named_buffers()))
+        != receipt.after_sha256
+    )
+
+
 @pytest.mark.parametrize("values", [[torch.finfo(torch.float32).max], [float("nan")]])
 def test_invalid_parameters_are_rejected(values: list[float]) -> None:
     module = nn.Linear(1, 1, bias=False)

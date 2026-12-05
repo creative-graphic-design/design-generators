@@ -43,7 +43,9 @@ def _state_hash(
                 )
                 + b"\0"
             )
-            digest.update(value.view(torch.uint8).numpy().tobytes(order="C"))
+            digest.update(
+                value.reshape(-1).view(torch.uint8).numpy().tobytes(order="C")
+            )
 
     return digest.hexdigest()
 
