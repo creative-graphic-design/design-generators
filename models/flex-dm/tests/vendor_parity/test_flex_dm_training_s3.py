@@ -115,17 +115,146 @@ def test_s3_source_commit_comes_from_probe_source_tree(monkeypatch, tmp_path) ->
     assert s3_probe._source_commit() == expected
 
 
-@pytest.mark.parametrize(
-    ("cross_step", "noise_step", "expected"),
-    ((None, None, False), (None, 4, True), (4, 4, True), (5, 4, True), (3, 4, False)),
-)
-def test_s3_attribution_requires_noise_floor_at_or_before_cross_system(
-    cross_step: int | None, noise_step: int | None, expected: bool
+@pytest.mark.vendor_parity
+def test_s3_full_k_tiny_lockstep_saves_reproducible_member_scores(
+    monkeypatch, tmp_path
 ) -> None:
     pytest.importorskip("traingen_parity")
-    from .run_flex_dm_s3_probe import _gate_passed
+    from . import run_flex_dm_s3_probe as s3_probe
 
-    assert _gate_passed(cross_step, noise_step) is expected
+    created, draws_by_update = [], {}
+
+    def tiny_package(*_args):
+        model = torch.nn.Linear(1, 1, bias=False)
+        with torch.no_grad():
+            model.weight.fill_(0.5)
+        module = SimpleNamespace(model=model)
+        optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
+        created.append((module, optimizer))
+        return module, optimizer
+
+    def update(module, optimizer, *_args, update, **_kwargs):
+        draws_by_update.setdefault(update, []).append(torch.rand(()).item())
+        optimizer.zero_grad(set_to_none=True)
+        loss = module.model.weight.square().sum()
+        loss.backward()
+        optimizer.step()
+        after = {
+            name: parameter.detach().clone()
+            for name, parameter in module.model.named_parameters()
+        }
+        return (
+            float(loss.item()),
+            {"gradient_norm": 0.0, "learning_rate": 0.001},
+            {"after": after},
+            s3_probe.capture_rng_state(),
+        )
+
+    comparison = dict.fromkeys(
+        (
+            "s2_direct_failures largest_difference_parameter max_parameter_difference "
+            "s1_pass s1_max_rel_to_max s1_worst_tensor s1_comparisons s1_missing "
+            "s1_comparison_keys s2_direct_pass s2_pass s2_direct_rel_l2_max "
+            "s2_float64_arbitration_max_rel s2_float64_arbitration_pass "
+            "s2_float64_arbitration_applied s2_float64_arbitration_required"
+        ).split(),
+        0,
+    )
+    comparison.update(
+        largest_difference_parameter="weight",
+        s1_pass=True,
+        s2_pass=True,
+    )
+    original = SimpleNamespace(model=torch.nn.Linear(1, 1, bias=False))
+    cross_model, cross_optimizer = tiny_package()
+
+    def reference_step(*_args):
+        return float(cross_model.model.weight.square().item()), {
+            "gradient_norm": 0.0,
+            "learning_rate": 0.001,
+            "random_trace": {
+                "tasks_sha256": "tasks",
+                "prepared_sha256": "prepared",
+                "draw_trace": [],
+            },
+        }
+
+    def synchronized_update(_dataset, update, *_args):
+        return (
+            0.5,
+            {},
+            comparison,
+            0.0,
+            {
+                "update": update,
+                "s1_pass": True,
+                "s2_pass": True,
+            },
+        )
+
+    patches = {
+        "_make_package": tiny_package,
+        "_make_pair": lambda *_args: (None, original, cross_model, cross_optimizer, {}),
+        "_seed": lambda *_args: None,
+        "_capture_original": lambda _o, _tf, current, _names: (
+            current.update(prepared={}, tasks=[], before={}) or (lambda: None)
+        ),
+        "_capture_dropout_masks": lambda *_args: [np.array([True])],
+        "_source_batches": lambda _spec, steps, _seed, _tf: (
+            {"x": torch.ones(1)} for _ in range(steps)
+        ),
+        "_tensor_dict": lambda batch, _device: batch,
+        "_reference_step": reference_step,
+        "_reference_boundary": lambda *_args: {},
+        "_step_comparison": lambda *_args: comparison,
+        "_s2_arbitration": lambda *_args, **_kwargs: {},
+        "_synchronized_update": synchronized_update,
+        "_batch_hash": lambda _batch: "batch",
+        "_package_update": update,
+    }
+    for name, replacement in patches.items():
+        monkeypatch.setattr(s3_probe, name, replacement)
+
+    rng_before = s3_probe.capture_rng_state()
+    s3_probe._make_noise_members("rico", torch.device("cpu"))
+    assert s3_probe._rng_equal(rng_before, s3_probe.capture_rng_state())
+    monkeypatch.setattr(s3_probe, "LOSS_LIMIT", -1.0)
+    output = tmp_path / "full-k"
+    output.mkdir()
+    result = s3_probe._run_lockstep(
+        "rico", 300, output, 0, object(), torch.device("cpu")
+    )
+    saved = s3_probe._evaluate_saved_lockstep(output)
+
+    assert result["status"] == saved.status == "PASS"
+    assert len({tuple(draws) for draws in draws_by_update.values()}) == 300
+    assert result["noise_scores"] == list(saved.noise_scores)
+    assert len({id(optimizer) for _, optimizer in created[-19:]}) == 19
+    assert len({module.model.weight.data_ptr() for module, _ in created[-19:]}) == 19
+    rows_path = output / "noise-floor.jsonl"
+    rows = [json.loads(line) for line in rows_path.read_text().splitlines()]
+    assert not hasattr(s3_probe, "_gate_passed")
+    first_rows = [row for row in rows if row["update"] == 1]
+    assert len(first_rows) == 19 and all(
+        row["first_exceedance_over_1e-3"]
+        and row["max_parameter_difference"] >= 0
+        and row["largest_difference_parameter"] == "weight"
+        for row in first_rows
+    )
+
+    for field, value in (
+        ("rng_equal", "false"),
+        ("stream_sha256", None),
+        ("update", 1.0),
+        ("member_id", 1.0),
+        ("member_id", 20),
+        ("loss_baseline", "0.5"),
+        ("loss_member", True),
+    ):
+        malformed = [dict(row) for row in rows]
+        malformed[1][field] = value
+        rows_path.write_text("\n".join(map(json.dumps, malformed)) + "\n")
+        assert s3_probe._evaluate_saved_lockstep(output).status == "INVALID"
 
 
 def test_s3_synchronized_diagnostic_can_resolve_natural_divergence() -> None:
@@ -255,8 +384,12 @@ def test_rico_sort_diagnostic_preserves_fractional_keys(monkeypatch) -> None:
     assert result["prediction_key_tie_groups_package"] == 0
 
 
-def test_s3_failed_gate_verdict_exits_nonzero_after_writing_summary(
-    monkeypatch, tmp_path, capsys
+@pytest.mark.parametrize(
+    ("lockstep_status", "short_run"),
+    (("FAIL", False), ("INVALID", False), ("INVALID", True)),
+)
+def test_s3_blocking_status_exits_nonzero_after_writing_summary(
+    lockstep_status, short_run, monkeypatch, tmp_path, capsys
 ) -> None:
     pytest.importorskip("traingen_parity")
     from . import run_flex_dm_s3_probe as s3_probe
@@ -274,6 +407,7 @@ def test_s3_failed_gate_verdict_exits_nonzero_after_writing_summary(
             "run",
             "--dataset",
             "rico",
+            *(["--steps", "1", "--allow-short-run"] if short_run else []),
             "--output-dir",
             str(output),
         ],
@@ -294,7 +428,7 @@ def test_s3_failed_gate_verdict_exits_nonzero_after_writing_summary(
         s3_probe,
         "_run_lockstep",
         lambda *args: {
-            "noise_floor_attributable": True,
+            "status": lockstep_status,
             "synchronized_within_s0_s2": False,
         },
     )
@@ -310,12 +444,15 @@ def test_s3_failed_gate_verdict_exits_nonzero_after_writing_summary(
     assert exit_info.value.code != 0
     summary_text = (output / "summary.json").read_text(encoding="utf-8")
     summary = json.loads(summary_text)
-    assert summary["gate_eligible"] is True
-    assert summary["passed"] is False
+    assert summary["gate_eligible"] is not short_run
+    assert summary["status"] == lockstep_status and summary["passed"] is False
     assert capsys.readouterr().out == json.dumps(summary, sort_keys=True) + "\n"
 
 
-def test_s3_short_run_is_recorded_as_not_gate_eligible(monkeypatch, tmp_path) -> None:
+@pytest.mark.parametrize("phase", ("all", "synchronized"))
+def test_s3_short_run_is_recorded_as_not_gate_eligible(
+    phase, monkeypatch, tmp_path
+) -> None:
     pytest.importorskip("traingen_parity")
     from . import run_flex_dm_s3_probe as s3_probe
 
@@ -332,9 +469,11 @@ def test_s3_short_run_is_recorded_as_not_gate_eligible(monkeypatch, tmp_path) ->
             "run",
             "--dataset",
             "rico",
+            "--phase",
+            phase,
             "--steps",
-            "1",
-            "--allow-short-run",
+            str(1 if phase == "all" else 300),
+            *(["--allow-short-run"] if phase == "all" else []),
             "--output-dir",
             str(output),
         ],
@@ -347,16 +486,10 @@ def test_s3_short_run_is_recorded_as_not_gate_eligible(monkeypatch, tmp_path) ->
     )
     monkeypatch.setattr(s3_probe, "_seed", lambda seed, tf: None)
     monkeypatch.setattr(
-        s3_probe, "_run_natural", lambda *args: {"s3_pass_each_repeat": [False]}
+        s3_probe, "_run_natural", lambda *_: {"s3_pass_each_repeat": []}
     )
-    monkeypatch.setattr(
-        s3_probe,
-        "_run_lockstep",
-        lambda *args: {
-            "noise_floor_attributable": True,
-            "synchronized_within_s0_s2": False,
-        },
-    )
+    monkeypatch.setattr(s3_probe, "_run_synchronized_only", lambda *_: {})
+    monkeypatch.setattr(s3_probe, "_run_lockstep", lambda *_: {"status": "PASS"})
     monkeypatch.setattr(
         s3_probe.subprocess,
         "check_output",
@@ -366,9 +499,10 @@ def test_s3_short_run_is_recorded_as_not_gate_eligible(monkeypatch, tmp_path) ->
     s3_probe.main()
 
     summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
-    assert summary["short_run"] is True
-    assert summary["gate_eligible"] is False
-    assert summary["passed"] is False
+    assert summary["short_run"] is (phase == "all") and not summary["gate_eligible"]
+    assert summary["status"] == "DIAGNOSTIC"
+    if phase == "all":
+        assert summary["passed"] is False
 
 
 @pytest.mark.vendor_parity

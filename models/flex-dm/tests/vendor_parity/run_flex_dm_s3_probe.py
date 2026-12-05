@@ -13,6 +13,7 @@ import subprocess
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping
+from dataclasses import asdict, dataclass, replace
 from functools import cache
 from pathlib import Path
 from typing import Final, cast
@@ -43,6 +44,16 @@ from traingen_parity.compare import (
     TensorTolerance,
     compare_step_trace,
 )
+from traingen_parity.lockstep import (
+    RULE_ID,
+    SCORE_DEFINITION,
+    EnsembleResult,
+    evaluate_lockstep,
+)
+from traingen_parity.perturbation import (
+    PerturbationReceipt,
+    perturb_float32_parameters_,
+)
 
 ROOT: Final[Path] = Path(__file__).resolve().parents[4]
 DATASETS: Final[tuple[DatasetName, ...]] = ("crello", "rico")
@@ -53,6 +64,14 @@ S2_DIRECT_LIMIT: Final[float] = 3.5e-4
 S2_FLOAT64_LIMIT: Final[float] = 4.1e-3
 S2_ZERO_GRADIENT_LIMIT: Final[float] = 1e-6
 _TF_OP_DETERMINISM_ENABLED: bool = False
+
+
+@dataclass
+class NoiseMember:
+    member_id: int
+    module: FlexDmTrainingModule
+    optimizer: torch.optim.Optimizer
+    receipt: PerturbationReceipt
 
 
 def _paths(dataset: DatasetName) -> dict[str, Path]:
@@ -682,10 +701,6 @@ def _loss_difference(first: float, second: float) -> float:
     return abs(second - first) / max(abs(first), float(torch.finfo(torch.float32).eps))
 
 
-def _gate_passed(cross_step: int | None, noise_step: int | None) -> bool:
-    return noise_step is not None and (cross_step is None or cross_step >= noise_step)
-
-
 def _s3_passed(
     natural_repeats: list[bool], synchronized_passed: bool, lockstep_attributable: bool
 ) -> bool:
@@ -699,6 +714,57 @@ def _write_row(stream, row: Mapping[str, object]) -> None:
     stream.flush()
 
 
+def _evaluate_saved_lockstep(output: Path) -> EnsembleResult:
+    try:
+        cross_rows, noise_rows = [
+            list(map(json.loads, (output / name).read_text().splitlines()))
+            for name in ("cross-system.jsonl", "noise-floor.jsonl")
+        ]
+        if any(
+            type(row["member_id"]) is not int or not 1 <= row["member_id"] <= 19
+            for row in noise_rows
+        ) or any(
+            type(row[key]) not in (int, float)
+            for row in cross_rows + noise_rows
+            for key in row
+            if key.startswith("loss_")
+        ):
+            return EnsembleResult(RULE_ID, SCORE_DEFINITION, (), status="INVALID")
+        traces = [
+            (
+                member_id,
+                [
+                    (row["update"], row["loss_baseline"], row["loss_member"])
+                    for row in noise_rows
+                    if row["member_id"] == member_id
+                ],
+            )
+            for member_id in range(1, 20)
+        ]
+        result = evaluate_lockstep(
+            [
+                (row["update"], row["loss_reference"], row["loss_package"])
+                for row in cross_rows
+            ],
+            traces,
+        )
+        streams = {row["update"]: row["stream_sha256"] for row in cross_rows}
+        invalid = result.status == "INVALID" or any(
+            row["rng_equal"] is not True
+            or len(bytes.fromhex(row["stream_sha256"])) != 32
+            or row["stream_sha256"] != streams.get(row["update"])
+            for row in noise_rows
+        )
+        invalid |= {
+            row["perturbation_receipt"]["member_id"]
+            for row in noise_rows
+            if row["update"] == 1 and "perturbation_receipt" in row
+        } != set(range(1, 20))
+        return replace(result, status="INVALID") if invalid else result
+    except (KeyError, OSError, TypeError, ValueError, json.JSONDecodeError):
+        return EnsembleResult(RULE_ID, SCORE_DEFINITION, (), status="INVALID")
+
+
 def _make_package(dataset: DatasetName, device: torch.device):
     module = FlexDmTrainingModule(
         str(ROOT / ".cache" / "flex-dm" / "converted" / f"flex-dm-{dataset}"),
@@ -707,6 +773,25 @@ def _make_package(dataset: DatasetName, device: torch.device):
     ).to(device)
     module.model.load_state_dict(_source_model_state(dataset), strict=True)
     return module, module.configure_optimizers()
+
+
+def _make_noise_members(
+    dataset: DatasetName, device: torch.device
+) -> list[NoiseMember]:
+    state = capture_rng_state()
+    members: list[NoiseMember] = []
+    try:
+        for member_id in range(1, 20):
+            module, optimizer = _make_package(dataset, device)
+            receipt = perturb_float32_parameters_(module.model, member_id=member_id)
+            members.append(NoiseMember(member_id, module, optimizer, receipt))
+    finally:
+        restore_rng_state(state)
+
+    if len({member.receipt.before_sha256 for member in members}) != 1:
+        raise RuntimeError("noise members must share initial weights")
+
+    return members
 
 
 def _make_pair(dataset: DatasetName, tf, device: torch.device):
@@ -1588,31 +1673,26 @@ def _run_lockstep(
     device: torch.device,
 ) -> dict[str, object]:
     _seed(seed, tf)
-    dataspec, original, cross_model, cross_optimizer, names = _make_pair(
-        dataset, tf, device
-    )
-    synchronized_model, synchronized_optimizer = _make_package(dataset, device)
-    noise_model, noise_optimizer = _make_package(dataset, device)
-    perturbed_model, perturbed_optimizer = _make_package(dataset, device)
-    with torch.no_grad():
-        for parameter in perturbed_model.model.parameters():
-            if parameter.dtype != torch.float32 or not torch.isfinite(parameter).all():
-                raise RuntimeError("noise-floor parameters must be finite float32")
-            parameter.copy_(
-                torch.nextafter(parameter, torch.full_like(parameter, float("inf")))
-            )
+    construction_rng = capture_rng_state()
+    try:
+        dataspec, original, cross_model, cross_optimizer, names = _make_pair(
+            dataset, tf, device
+        )
+        synchronized_model, synchronized_optimizer = _make_package(dataset, device)
+        baseline_model, baseline_optimizer = _make_package(dataset, device)
+        members = _make_noise_members(dataset, device)
+    finally:
+        restore_rng_state(construction_rng)
 
     current: dict[str, object] = {}
     restore = _capture_original(original, tf, current, names)
     dropout_masks = _capture_dropout_masks(original.model, tf)
     cross_rows = []
     synchronized_rows = []
-    noise_rows = []
+    noise_rows: list[dict[str, object]] = []
+    rng_states = [capture_rng_state()] * (len(members) + 2)
     cross_exceedance = None
-    noise_exceedance = None
-    cross_exceedance_parameter = None
-    noise_exceedance_parameter = None
-    started = time.perf_counter()
+    noise_exceeded: set[int] = set()
     cross_path = output / "cross-system.jsonl"
     synchronized_path = output / "synchronized.jsonl"
     noise_path = output / "noise-floor.jsonl"
@@ -1621,15 +1701,14 @@ def _run_lockstep(
     noise_path.touch(exist_ok=False)
     try:
         for update, batch in enumerate(_source_batches(dataspec, steps, seed, tf), 1):
-            _seed(seed + update, tf)
             reference_loss, reference = _reference_step(
                 original, batch, current, dropout_masks, tf, device
             )
             package_batch = _tensor_dict(batch, device)
             prepared = cast(dict[str, object], current["prepared"])
             prepared["tasks"] = current["tasks"]
-            torch.manual_seed(seed + update)
-            cross_loss, cross_result, cross_state, _ = _package_update(
+            restore_rng_state(rng_states[0])
+            cross_loss, cross_result, cross_state, rng_states[0] = _package_update(
                 cross_model,
                 cross_optimizer,
                 package_batch,
@@ -1686,58 +1765,86 @@ def _run_lockstep(
                 device,
             )
 
-            cross_difference = _loss_difference(reference_loss, cross_loss)
-            if cross_difference > LOSS_LIMIT and cross_exceedance is None:
-                cross_exceedance = update
-                cross_exceedance_parameter = comparison["largest_difference_parameter"]
-
-            torch.manual_seed(seed + update)
-            first_loss, first_result, first_state, first_rng = _package_update(
-                noise_model,
-                noise_optimizer,
-                package_batch,
-                update=update - 1,
-                device=device,
-                prepared=prepared,
-                dropout_masks=dropout_masks,
-            )
-            torch.manual_seed(seed + update)
-            second_loss, second_result, second_state, second_rng = _package_update(
-                perturbed_model,
-                perturbed_optimizer,
-                package_batch,
-                update=update - 1,
-                device=device,
-                prepared=prepared,
-                dropout_masks=dropout_masks,
-            )
-            if not _rng_equal(first_rng, second_rng):
-                raise RuntimeError(
-                    f"noise-floor random draws diverged at update {update}"
-                )
-            noise_difference = _loss_difference(first_loss, second_loss)
-            noise_maximum, noise_parameter = _max_difference(
-                first_state["after"], second_state["after"]
-            )
-            if noise_difference > LOSS_LIMIT and noise_exceedance is None:
-                noise_exceedance = update
-                noise_exceedance_parameter = noise_parameter
-
             random_trace = reference["random_trace"]
             sampler_state = {
                 "batch_sha256": _batch_hash(batch),
                 "task_sha256": random_trace["tasks_sha256"],
                 "prepared_sha256": random_trace["prepared_sha256"],
                 "draw_trace": random_trace["draw_trace"],
-                "dropout_masks": len(dropout_masks),
+                "dropout_mask_sha256": [_array_sha256(mask) for mask in dropout_masks],
             }
+            stream_sha256 = hashlib.sha256(
+                json.dumps(sampler_state, sort_keys=True).encode()
+            ).hexdigest()
+
+            cross_difference = _loss_difference(reference_loss, cross_loss)
+            if cross_difference > LOSS_LIMIT and cross_exceedance is None:
+                cross_exceedance = update
+
+            restore_rng_state(rng_states[1])
+            baseline_loss, _, baseline_state, baseline_rng = _package_update(
+                baseline_model,
+                baseline_optimizer,
+                package_batch,
+                update=update - 1,
+                device=device,
+                prepared=prepared,
+                dropout_masks=dropout_masks,
+            )
+            rng_states[1] = baseline_rng
+            cross_rng_equal = _rng_equal(rng_states[0], baseline_rng)
+            for member in members:
+                restore_rng_state(rng_states[member.member_id + 1])
+                member_loss, _, member_state, member_rng = _package_update(
+                    member.module,
+                    member.optimizer,
+                    package_batch,
+                    update=update - 1,
+                    device=device,
+                    prepared=prepared,
+                    dropout_masks=dropout_masks,
+                )
+                rng_states[member.member_id + 1] = member_rng
+                rng_equal = cross_rng_equal and _rng_equal(baseline_rng, member_rng)
+                noise_difference = _loss_difference(baseline_loss, member_loss)
+                first_noise_exceedance = (
+                    noise_difference > LOSS_LIMIT
+                    and member.member_id not in noise_exceeded
+                )
+                if first_noise_exceedance:
+                    noise_exceeded.add(member.member_id)
+                    maximum, parameter = _max_difference(
+                        baseline_state["after"], member_state["after"]
+                    )
+                _finite(
+                    member_loss,
+                    noise_difference,
+                    update=update,
+                    phase=f"noise member {member.member_id}",
+                )
+                row: dict[str, object] = {
+                    "member_id": member.member_id,
+                    "update": update,
+                    "loss_baseline": baseline_loss,
+                    "loss_member": member_loss,
+                    "relative_loss_difference": noise_difference,
+                    "first_exceedance_over_1e-3": first_noise_exceedance,
+                    "stream_sha256": stream_sha256,
+                    "rng_equal": rng_equal,
+                }
+                if first_noise_exceedance:
+                    row["max_parameter_difference"] = maximum
+                    row["largest_difference_parameter"] = parameter
+                if update == 1:
+                    row["perturbation_receipt"] = asdict(member.receipt)
+                noise_rows.append(row)
             cross_rows.append(
                 {
-                    "record": "update",
                     "update": update,
                     "loss_reference": reference_loss,
                     "loss_package": cross_loss,
                     "relative_loss_difference": cross_difference,
+                    "first_exceedance_over_1e-3": cross_exceedance == update,
                     "gradient_norm_reference": reference["gradient_norm"],
                     "gradient_norm_package": cross_result["gradient_norm"],
                     "max_parameter_difference": comparison["max_parameter_difference"],
@@ -1745,6 +1852,7 @@ def _run_lockstep(
                         "largest_difference_parameter"
                     ],
                     "sampler_state": sampler_state,
+                    "stream_sha256": stream_sha256,
                     "learning_rate_reference": reference["learning_rate"],
                     "learning_rate_package": cross_result["learning_rate"],
                     "s1_pass": comparison["s1_pass"],
@@ -1771,27 +1879,13 @@ def _run_lockstep(
                 }
             )
             synchronized_rows.append(synchronized_row)
-            noise_rows.append(
-                {
-                    "record": "update",
-                    "update": update,
-                    "loss_first": first_loss,
-                    "loss_second": second_loss,
-                    "relative_loss_difference": noise_difference,
-                    "gradient_norm_first": first_result["gradient_norm"],
-                    "gradient_norm_second": second_result["gradient_norm"],
-                    "max_parameter_difference": noise_maximum,
-                    "largest_difference_parameter": noise_parameter,
-                    "sampler_state": sampler_state,
-                    "rng_equal": True,
-                }
-            )
             with cross_path.open("a", encoding="utf-8") as trace:
                 _write_row(trace, cross_rows[-1])
             with synchronized_path.open("a", encoding="utf-8") as trace:
                 _write_row(trace, synchronized_rows[-1])
             with noise_path.open("a", encoding="utf-8") as trace:
-                _write_row(trace, noise_rows[-1])
+                for row in noise_rows[-len(members) :]:
+                    _write_row(trace, row)
             _finite(
                 reference_loss,
                 cross_loss,
@@ -1799,14 +1893,9 @@ def _run_lockstep(
                 float(reference["gradient_norm"]),
                 float(cross_result["gradient_norm"]),
                 float(comparison["max_parameter_difference"]),
-                first_loss,
-                second_loss,
-                noise_difference,
-                noise_maximum,
                 synchronized_loss,
                 synchronized_difference,
-                float(first_result["gradient_norm"]),
-                float(second_result["gradient_norm"]),
+                baseline_loss,
                 update=update,
                 phase="lockstep",
             )
@@ -1816,24 +1905,18 @@ def _run_lockstep(
     if (
         len(cross_rows) != steps
         or len(synchronized_rows) != steps
-        or len(noise_rows) != steps
+        or len(noise_rows) != steps * len(members)
     ):
         raise RuntimeError("a lockstep phase stopped before the requested update count")
-    attribution_pass = _gate_passed(cross_exceedance, noise_exceedance)
+    evaluation = _evaluate_saved_lockstep(output)
     cross_s0_s2_pass = all(
         bool(row["s1_pass"]) and bool(row["s2_pass"]) for row in cross_rows
     )
     synchronized_s0_s2_pass = all(
         bool(row["s1_pass"]) and bool(row["s2_pass"]) for row in synchronized_rows
     )
-    elapsed = time.perf_counter() - started
     return {
-        "phase": "lockstep",
         "updates_per_phase": steps,
-        "cross_system_first_exceedance": cross_exceedance,
-        "cross_system_first_exceedance_parameter": cross_exceedance_parameter,
-        "noise_floor_first_exceedance": noise_exceedance,
-        "noise_floor_first_exceedance_parameter": noise_exceedance_parameter,
         "cross_system_s0_s2_all_rows_pass_report_only": cross_s0_s2_pass,
         "synchronized_within_s0_s2": synchronized_s0_s2_pass,
         "synchronized_first_s0_s2_divergence": next(
@@ -1844,9 +1927,14 @@ def _run_lockstep(
             ),
             None,
         ),
-        "noise_floor_attributable": attribution_pass,
-        "elapsed_seconds": elapsed,
-        "updates_per_second_report_only": steps / elapsed,
+        "rule_id": evaluation.rule_id,
+        "member_ids": list(evaluation.member_ids),
+        "cross_score": evaluation.cross_score,
+        "noise_scores": list(evaluation.noise_scores),
+        "tie_count": evaluation.tie_count,
+        "b": evaluation.b,
+        "p_value": evaluation.p_value,
+        "status": evaluation.status,
         "records": ["cross-system.jsonl", "noise-floor.jsonl", "synchronized.jsonl"],
     }
 
@@ -1994,50 +2082,11 @@ def main() -> None:
         return
     if os.environ.get("CUDA_VISIBLE_DEVICES") not in {"0", "1"}:
         parser.error("run mode requires one selected GPU")
-    _validate_inputs(args.dataset)
     output.mkdir(parents=True)
-    tf = _tensorflow()
-    _enable_probe_determinism(tf, args.seed)
-    device = _assert_gpu_environment(tf)
-    _seed(args.seed, tf)
-    if args.phase == "synchronized":
-        synchronized = _run_synchronized_only(
-            args.dataset, args.steps, output, args.seed, tf, device
-        )
-        result = {
-            "dataset": args.dataset,
-            "phase_selector": args.phase,
-            "source_commit": _source_commit(),
-            "vendor_commit": subprocess.check_output(
-                ["git", "-C", "vendor/flex-dm", "rev-parse", "HEAD"], text=True
-            ).strip(),
-            "seed": args.seed,
-            "tf32": "disabled in TensorFlow and PyTorch",
-            "determinism": {
-                "tensorflow_op_determinism": True,
-                "torch_deterministic_algorithms": True,
-                "cublas_workspace_config": os.environ["CUBLAS_WORKSPACE_CONFIG"],
-            },
-            "tensorflow_gpu_memory_growth": "enabled",
-            "synchronized": synchronized,
-            "gate_eligible": False,
-        }
-        (output / "summary.json").write_text(
-            json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-        )
-        print(json.dumps(result, sort_keys=True))
-        return
-    natural = _run_natural(args.dataset, args.steps, output, args.seed, tf, device)
-    lockstep = _run_lockstep(args.dataset, args.steps, output, args.seed, tf, device)
-    natural_passed = all(cast(list[bool], natural["s3_pass_each_repeat"]))
-    lockstep_attributable = bool(lockstep["noise_floor_attributable"])
-    synchronized_passed = bool(lockstep["synchronized_within_s0_s2"])
-    result = {
+    result: dict[str, object] = {
         "dataset": args.dataset,
-        "source_commit": _source_commit(),
-        "vendor_commit": subprocess.check_output(
-            ["git", "-C", "vendor/flex-dm", "rev-parse", "HEAD"], text=True
-        ).strip(),
+        "source_commit": None,
+        "vendor_commit": None,
         "seed": args.seed,
         "phase_selector": args.phase,
         "tf32": "disabled in TensorFlow and PyTorch",
@@ -2047,23 +2096,59 @@ def main() -> None:
             "cublas_workspace_config": os.environ["CUBLAS_WORKSPACE_CONFIG"],
         },
         "tensorflow_gpu_memory_growth": "enabled",
-        "natural": natural,
-        "lockstep": lockstep,
-        "natural_s3_pass": natural_passed,
-        "synchronized_diagnostic_required": not natural_passed,
-        "passed": _s3_passed(
-            cast(list[bool], natural["s3_pass_each_repeat"]),
-            synchronized_passed,
-            lockstep_attributable,
-        ),
-        "gate_eligible": not args.allow_short_run,
+        "gate_eligible": not args.allow_short_run and args.phase != "synchronized",
         "short_run": args.allow_short_run,
+        "numpy_version": np.__version__,
     }
-    (output / "summary.json").write_text(
-        json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
-    print(json.dumps(result, sort_keys=True))
-    if result["gate_eligible"] and result["passed"] is False:
+    try:
+        _validate_inputs(args.dataset)
+        result["source_commit"] = _source_commit()
+        result["vendor_commit"] = subprocess.check_output(
+            ["git", "-C", "vendor/flex-dm", "rev-parse", "HEAD"], text=True
+        ).strip()
+        tf = _tensorflow()
+        _enable_probe_determinism(tf, args.seed)
+        device = _assert_gpu_environment(tf)
+        _seed(args.seed, tf)
+        if args.phase == "synchronized":
+            result["synchronized"] = _run_synchronized_only(
+                args.dataset, args.steps, output, args.seed, tf, device
+            )
+            result["status"] = "DIAGNOSTIC"
+        else:
+            natural = _run_natural(
+                args.dataset, args.steps, output, args.seed, tf, device
+            )
+            lockstep = _run_lockstep(
+                args.dataset, args.steps, output, args.seed, tf, device
+            )
+            natural_passed = all(cast(list[bool], natural["s3_pass_each_repeat"]))
+            result.update(
+                natural=natural,
+                lockstep=lockstep,
+                natural_s3_pass=natural_passed,
+                synchronized_diagnostic_required=not natural_passed,
+            )
+            if lockstep["status"] == "INVALID":
+                result.update(passed=False, status="INVALID")
+            elif args.allow_short_run:
+                result.update(passed=False, status="DIAGNOSTIC")
+            else:
+                passed = _s3_passed(
+                    cast(list[bool], natural["s3_pass_each_repeat"]),
+                    bool(lockstep["synchronized_within_s0_s2"]),
+                    lockstep["status"] == "PASS",
+                )
+                result.update(passed=passed, status="PASS" if passed else "FAIL")
+    except Exception as error:
+        result.update(status="INVALID", error=f"{type(error).__name__}: {error}")
+    finally:
+        (output / "summary.json").write_text(
+            json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        print(json.dumps(result, sort_keys=True))
+
+    if result["status"] in {"FAIL", "INVALID"}:
         raise SystemExit(1)
 
 
