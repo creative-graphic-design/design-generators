@@ -8,7 +8,7 @@ Workflow order: Get Assets, Check Data, Generate References, Convert Checkpoints
 
 ## Prerequisites
 
-Run commands from the repository root. Prepare a Colab GPU runtime with one available CUDA device. Choose one free CUDA device with `scripts/pick_free_gpus.sh 1`; set `GPU_ID` to a specific available index before running the commands to select that device explicitly. Export `CUDA_VISIBLE_DEVICES="$GPU_ID"` and `NVIDIA_TF32_OVERRIDE=0` before setup commands or scripts. Scripts use that device without selecting a fallback.
+Run commands from the repository root on a host with one available CUDA device; no RAM minimum is documented. Choose one free CUDA device with `scripts/pick_free_gpus.sh 1`; set `GPU_ID` to a specific available index before running the commands to select that device explicitly. Export `CUDA_VISIBLE_DEVICES="$GPU_ID"` and `NVIDIA_TF32_OVERRIDE=0` before setup commands or scripts. Scripts use that device without selecting a fallback.
 
 Use the `data` and `vendor-tf` extras with the `dev` dependency group. The `dev` group provides pytest. Run `uv sync --locked --package flex-dm --group dev --extra data --extra vendor-tf` to prepare the environment.
 
@@ -16,14 +16,14 @@ The verified CUDA 13 PyTorch and TensorFlow 2.15.1 setup has an NCCL library con
 
 Each step uses the `flex-dm` package environment and reads or writes under `.cache/flex-dm`. Downloads, extracted data, references, converted checkpoints, and probes stay in that directory. The asset step initializes the original-code submodule and downloads released weights and Crello and RICO data. The original code and data remain local to the checkout.
 
-| Step                | Availability and required inputs                                 | Runtime and extras                                                               | Resources and evidence                         | Outputs                                            |
-| ------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------- |
-| Get Assets          | Runnable                                                         | Repository access; `flex-dm`; `data`, `vendor-tf`, `dev`                         | Colab with network access; one selected GPU    | Original weights, data, and checkpoint inventories |
-| Check Data          | Not applicable: no independent data-check command is documented. | —                                                                                | Data is checked when references are generated. | —                                                  |
-| Generate References | Runnable                                                         | Downloaded weights and data; `flex-dm`; `data`, `vendor-tf`                      | Colab GPU; original TensorFlow references      | Forward cases and TensorFlow layer probes          |
-| Convert Checkpoints | Runnable                                                         | Downloaded weights and data; `flex-dm`; `data`, `vendor-tf`                      | Colab GPU                                      | Crello and RICO `transformers` checkpoints         |
-| Smoke-Test Loading  | Runnable                                                         | Converted checkpoints; `flex-dm`                                                 | Colab GPU                                      | Printed box and label shapes for each checkpoint   |
-| Run Parity Checks   | Runnable                                                         | References, probes, converted checkpoints; `flex-dm`; `data`, `vendor-tf`, `dev` | Colab GPU; all required local evidence         | Probe comparisons and 17 required checks           |
+| Step                | Availability and required inputs                                 | Runtime and extras                                                               | Resources and evidence                                                  | Outputs                                            |
+| ------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------- |
+| Get Assets          | Runnable                                                         | Repository access; `flex-dm`; `data`, `vendor-tf`, `dev`                         | Network access; one selected GPU; disk space checked before Crello data | Original weights, data, and checkpoint inventories |
+| Check Data          | Not applicable: no independent data-check command is documented. | —                                                                                | Data is checked when references are generated.                          | —                                                  |
+| Generate References | Runnable                                                         | Downloaded weights and data; `flex-dm`; `data`, `vendor-tf`                      | One selected GPU; original TensorFlow references                        | Forward cases and TensorFlow layer probes          |
+| Convert Checkpoints | Runnable                                                         | Downloaded weights and data; `flex-dm`; `data`, `vendor-tf`                      | One selected GPU                                                        | Crello and RICO `transformers` checkpoints         |
+| Smoke-Test Loading  | Runnable                                                         | Converted checkpoints; `flex-dm`                                                 | One selected GPU                                                        | Printed box and label shapes for each checkpoint   |
+| Run Parity Checks   | Runnable                                                         | References, probes, converted checkpoints; `flex-dm`; `data`, `vendor-tf`, `dev` | One selected GPU; all required local evidence                           | Probe comparisons and 17 required checks           |
 
 ## Get Assets
 
