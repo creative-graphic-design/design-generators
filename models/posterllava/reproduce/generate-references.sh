@@ -67,9 +67,13 @@ main() {
     command_args+=(--prepare-only)
   fi
 
+  local vendor_python_bin
+  vendor_python_bin="$(cd -- "$(dirname -- "$vendor_python")" && pwd -P)"
+
   export CUDA_VISIBLE_DEVICES="$gpu"
   df -h /root
   git submodule update --init vendor/posterllava
+  export PATH="$vendor_python_bin:$PATH"
   "${command_args[@]}"
 }
 
