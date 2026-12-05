@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -16,6 +17,7 @@ def _run_script(
     tmp_path: Path,
     *arguments: str,
     environment_overrides: dict[str, str] | None = None,
+    script_path: Path | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], Path]:
     log_path = tmp_path / "uv-record.txt"
     environment = os.environ.copy()
@@ -29,7 +31,7 @@ def _run_script(
     if environment_overrides is not None:
         environment.update(environment_overrides)
     result = subprocess.run(
-        ["bash", str(REPRODUCE_DIR / script_name), *arguments],
+        ["bash", str(script_path or REPRODUCE_DIR / script_name), *arguments],
         cwd=tmp_path,
         check=False,
         capture_output=True,
@@ -75,7 +77,21 @@ def test_reproduction_script_help_does_not_call_uv(
 
 
 def test_reproduction_scripts_preserve_the_documented_recipe(tmp_path: Path) -> None:
-    checkpoint = REPO_ROOT / ".cache" / "cgb-dm" / "checkpoints" / "example.ckpt"
+    isolated_repository = tmp_path / "isolated-checkpoint-repository"
+    isolated_reproduce_dir = isolated_repository / "models" / "cgb-dm" / "reproduce"
+    isolated_reproduce_dir.mkdir(parents=True)
+    isolated_wrapper = isolated_reproduce_dir / "convert-checkpoints.sh"
+    shutil.copyfile(REPRODUCE_DIR / "convert-checkpoints.sh", isolated_wrapper)
+
+    checkpoint = (
+        isolated_repository / ".cache" / "cgb-dm" / "checkpoints" / "example.ckpt"
+    )
+    worktree_checkpoint = (
+        REPO_ROOT / ".cache" / "cgb-dm" / "checkpoints" / "example.ckpt"
+    )
+    assert isolated_repository != REPO_ROOT
+    assert checkpoint.is_relative_to(isolated_repository / ".cache")
+    assert not checkpoint.is_relative_to(REPO_ROOT / ".cache")
     checkpoint.parent.mkdir(parents=True, exist_ok=True)
     checkpoint.write_text("fixture checkpoint", encoding="utf-8")
 
@@ -88,9 +104,11 @@ def test_reproduction_scripts_preserve_the_documented_recipe(tmp_path: Path) -> 
         ),
         _run_script(
             "convert-checkpoints.sh",
-            tmp_path,
+            isolated_repository,
+            script_path=isolated_wrapper,
             environment_overrides={
-                "CGB_DM_CHECKPOINT": str(tmp_path / "missing-override.ckpt")
+                "CGB_DM_CHECKPOINT": str(tmp_path / "missing-override.ckpt"),
+                "CGB_DM_UV_LOG": str(tmp_path / "uv-record.txt"),
             },
         ),
         _run_script("smoke-test-loading.sh", tmp_path),
@@ -106,8 +124,19 @@ def test_reproduction_scripts_preserve_the_documented_recipe(tmp_path: Path) -> 
     records = [record for record in records if record.strip()]
     parsed = [record.splitlines() for record in records]
     calls = [row[-1].split("\t")[1:] for row in parsed]
+    converter_call = calls[2]
+    assert converter_call[converter_call.index("--checkpoint") + 1] == (
+        ".cache/cgb-dm/checkpoints/example.ckpt"
+    )
+    assert checkpoint != worktree_checkpoint
 
-    assert all(row[0] == f"cwd={REPO_ROOT}" for row in parsed)
+    assert [row[0] for row in parsed] == [
+        f"cwd={REPO_ROOT}",
+        f"cwd={REPO_ROOT}",
+        f"cwd={isolated_repository}",
+        f"cwd={REPO_ROOT}",
+        f"cwd={REPO_ROOT}",
+    ]
     assert calls == [
         [
             "run",
