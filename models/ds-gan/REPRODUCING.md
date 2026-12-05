@@ -28,7 +28,7 @@ The scripts use `.cache/ds-gan/` and do not modify the vendor submodule.
 ## Get Assets
 
 Download the released checkpoint and ResNet backbones with the public PKU test canvases and saliency maps used by the parity workflow.
-The downloader stores these files under `.cache/ds-gan/original/` and test assets under `Dataset/test/`.
+The downloader stores these files under `.cache/ds-gan/original/` and test assets under `.cache/ds-gan/original/Dataset/test/`.
 
 ```bash
 bash models/ds-gan/reproduce/get-assets.sh
