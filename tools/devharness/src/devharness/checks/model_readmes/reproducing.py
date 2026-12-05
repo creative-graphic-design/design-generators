@@ -7,13 +7,10 @@ import shlex
 import subprocess
 from pathlib import Path
 
+from markdown_it import MarkdownIt
+
 from devharness.baselines import read_entry_baseline
-from devharness.markdown import (
-    iter_fenced_blocks,
-    iter_markdown_lines,
-    iter_unfenced_lines,
-    split_markdown_row,
-)
+from devharness.markdown import iter_fenced_blocks
 
 from .card import section
 from .constants import CODE_ONLY_SLUGS, PROMPT_ONLY_SLUGS
@@ -131,7 +128,7 @@ def assert_reproducing_contract(path: Path, text: str, repo_root: Path) -> None:
     _require(
         headings == expected
         and all(any(line.strip() for line in body) for _, body in sections),
-        f"{path}: H2 headings must be ordered and nonempty",
+        f"{path}: unrecognized or missing H2 section; expected {expected!r}",
     )
 
     table = _step_table(path, section_map["Prerequisites"], steps)
@@ -139,11 +136,12 @@ def assert_reproducing_contract(path: Path, text: str, repo_root: Path) -> None:
         availability = table[step][1]
         body = section_map[step]
         fences = _fences(body)
-        executable = [fence for fence in fences if fence[0] in {"bash", "sh", "shell"}]
+        executable = [fence for fence in fences if fence[0] == "bash"]
         script = path.parent / "reproduce" / _script_name(step)
         if availability == "Runnable":
             _require(
-                len(executable) == 1 and executable[0][0] == "bash",
+                len(executable) == 1
+                and all(fence[0] in {"bash", "text"} for fence in fences),
                 f"{path}: {step} needs one tagged bash command fence",
             )
 
@@ -154,17 +152,12 @@ def assert_reproducing_contract(path: Path, text: str, repo_root: Path) -> None:
                 f"{path}: invalid availability for {step}",
             )
 
-            reasons = [
-                line.strip()
-                for line in iter_unfenced_lines("\n".join(body))
-                if line.strip()
-            ]
+            status = availability.split(":", 1)[0]
+            reason = _reason_paragraph("\n".join(body), status)
             _require(
-                len(reasons) == 1
-                and re.match(r"^(Blocked|Not applicable): .+[.!]$", reasons[0])
-                is not None
-                and availability.split(":", 1)[0] == reasons[0].split(":", 1)[0]
-                and not executable
+                reason is not None
+                and availability.startswith(f"{status}:")
+                and all(fence[0] == "text" for fence in fences)
                 and not script.exists()
                 and not script.is_symlink(),
                 f"{path}: invalid blocked or unavailable step {step}",
@@ -188,33 +181,37 @@ def _script_name(step: str) -> str:
 
 
 def _h2_sections(text: str, expected: list[str]) -> list[tuple[str, list[str]]]:
-    lines = list(iter_markdown_lines(text))
-    headings = []
-    for index, line in enumerate(lines):
-        if (
-            line.in_fence
-            or not line.text.lstrip().startswith("##")
-            or line.text.lstrip().startswith("###")
-        ):
+    lines = text.splitlines()
+    tokens = _markdown_parser().parse(text)
+    headings: list[tuple[str, int, int]] = []
+    for token_index, token in enumerate(tokens):
+        if token.type != "heading_open" or token.tag != "h2":
             continue
 
-        if not line.text.startswith("## "):
+        inline = tokens[token_index + 1]
+        if inline.type != "inline" or token.map is None:
             raise AssertionError(
-                f"unrecognized H2-like section line {line.text!r}; expected `## <section name>`"
+                "H2 section token is missing inline content or source map"
             )
 
-        heading = line.text[3:].rstrip(" ")
+        heading = inline.content
         if heading not in expected:
             raise AssertionError(
                 f"unrecognized reproduction section {heading!r}; expected one of {expected!r}"
             )
 
-        headings.append((index, heading))
+        headings.append((heading, token.map[0], token.map[1]))
 
-    ends = [index for index, _ in headings[1:]] + [len(lines)]
     return [
-        (heading, [line.text for line in lines[index + 1 : end]])
-        for (index, heading), end in zip(headings, ends)
+        (
+            heading,
+            lines[
+                body_start : headings[index + 1][1]
+                if index + 1 < len(headings)
+                else len(lines)
+            ],
+        )
+        for index, (heading, _, body_start) in enumerate(headings)
     ]
 
 
@@ -228,44 +225,85 @@ def _fences(lines: list[str]) -> list[tuple[str, str]]:
     ]
 
 
-def _step_table(path: Path, lines: list[str], steps: list[str]) -> dict[str, list[str]]:
-    source_lines = list(iter_markdown_lines("\n".join(lines)))
-    table_rows = [
-        (index, split_markdown_row(line.text))
-        for index, line in enumerate(source_lines)
-        if not line.in_fence and line.text.strip().startswith("|")
-    ]
-    rows = [row for _, row in table_rows]
-    _require(
-        any(tuple(row) == STEP_TABLE_HEADER for row in rows),
-        f"{path}: Prerequisites needs the step and resource table",
-    )
+def _markdown_parser() -> MarkdownIt:
+    return MarkdownIt("commonmark").enable("table")
 
-    header_index = next(
-        index for index, row in enumerate(rows) if tuple(row) == STEP_TABLE_HEADER
-    )
-    header_line = table_rows[header_index][0]
-    expected_row_count = len(steps) + 2
-    table_line_numbers = [
-        line_number
-        for line_number, _ in table_rows[
-            header_index : header_index + expected_row_count
-        ]
+
+def _reason_paragraph(text: str, status: str) -> str | None:
+    tokens = _markdown_parser().parse(text)
+    if any(
+        token.level == 0
+        and token.type not in {"paragraph_open", "inline", "paragraph_close", "fence"}
+        for token in tokens
+    ):
+        return None
+
+    paragraphs = [
+        tokens[index + 1].content
+        for index, token in enumerate(tokens[:-1])
+        if token.type == "paragraph_open" and tokens[index + 1].type == "inline"
+    ]
+    if len(paragraphs) != 1:
+        return None
+
+    paragraph = paragraphs[0]
+    punctuation = [character for character in paragraph if character in ".!?"]
+    if (
+        not paragraph.startswith(f"{status}: ")
+        or len(punctuation) != 1
+        or paragraph[-1:] not in {".", "!", "?"}
+    ):
+        return None
+
+    return paragraph
+
+
+def _step_table(path: Path, lines: list[str], steps: list[str]) -> dict[str, list[str]]:
+    text = "\n".join(lines)
+    tokens = _markdown_parser().parse(text)
+    tables: list[tuple[list[int], list[list[str]]]] = []
+    index = 0
+    while index < len(tokens):
+        table_token = tokens[index]
+        table_map = table_token.map
+        if table_token.type != "table_open" or table_map is None:
+            index += 1
+            continue
+
+        rows: list[list[str]] = []
+        current: list[str] | None = None
+        index += 1
+        while index < len(tokens) and tokens[index].type != "table_close":
+            token = tokens[index]
+            if token.type == "tr_open":
+                current = []
+            elif token.type == "inline" and current is not None:
+                current.append(token.content)
+            elif token.type == "tr_close" and current is not None:
+                rows.append(current)
+                current = None
+
+            index += 1
+
+        tables.append((table_map, rows))
+        index += 1
+
+    matching = [
+        (table_map, rows)
+        for table_map, rows in tables
+        if rows and tuple(rows[0]) == STEP_TABLE_HEADER
     ]
     _require(
-        table_line_numbers
-        == list(range(header_line, header_line + expected_row_count)),
+        len(matching) == 1,
+        f"{path}: Prerequisites needs one valid step and resource table",
+    )
+    table_map, rows = matching[0]
+    _require(
+        table_map[1] - table_map[0] == len(steps) + 2,
         f"{path}: step table rows must be adjacent",
     )
 
-    separator = rows[header_index + 1] if header_index + 1 < len(rows) else []
-    _require(
-        len(separator) == len(STEP_TABLE_HEADER)
-        and all(re.fullmatch(r":?-+:?", cell) for cell in separator),
-        f"{path}: step table needs a valid Markdown separator row",
-    )
-
-    data = rows[header_index + 2 :]
+    data = rows[1:]
     _require(
         not any(len(row) != 5 or not all(row) for row in data)
         and [row[0] for row in data] == steps,

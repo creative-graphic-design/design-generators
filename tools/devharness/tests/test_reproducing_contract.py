@@ -73,6 +73,54 @@ def test_reproducing_contract_accepts_quoted_variable_argument(
     )
 
 
+@pytest.mark.parametrize("tag", ["", "console", "text"])
+def test_reproducing_contract_requires_text_for_secondary_fences(
+    tag: str, tmp_path: Path
+) -> None:
+    _script(tmp_path, "example")
+    text = _document().replace(
+        "\n## Check Data",
+        f"\n```{tag}\nreference output\n```\n\n## Check Data",
+        1,
+    )
+    path = tmp_path / "models" / "example" / "REPRODUCING.md"
+    if tag == "text":
+        reproducing.assert_reproducing_contract(path, text, tmp_path)
+    else:
+        with pytest.raises(AssertionError, match="tagged bash command fence"):
+            reproducing.assert_reproducing_contract(path, text, tmp_path)
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "Not applicable: This uses e.g. a sample.",
+        "Not applicable: Two sentences. This is another.",
+        "Not applicable: Missing sentence punctuation",
+        "Not applicable: Punctuation is not final. trailing",
+    ],
+)
+def test_reproducing_contract_rejects_invalid_unavailable_reason_paragraphs(
+    reason: str, tmp_path: Path
+) -> None:
+    _script(tmp_path, "example")
+    text = _document().replace("Not applicable: none.", reason)
+    with pytest.raises(AssertionError, match="invalid blocked or unavailable step"):
+        reproducing.assert_reproducing_contract(
+            tmp_path / "models" / "example" / "REPRODUCING.md", text, tmp_path
+        )
+
+
+def test_reproducing_contract_accepts_question_mark_reason_paragraph(
+    tmp_path: Path,
+) -> None:
+    _script(tmp_path, "example")
+    text = _document().replace("Not applicable: none.", "Not applicable: No inputs?")
+    reproducing.assert_reproducing_contract(
+        tmp_path / "models" / "example" / "REPRODUCING.md", text, tmp_path
+    )
+
+
 @pytest.mark.parametrize("heading", ["## Prerequisites###", "##Prerequisites", " ##"])
 def test_reproducing_contract_rejects_malformed_h2(
     heading: str, tmp_path: Path
