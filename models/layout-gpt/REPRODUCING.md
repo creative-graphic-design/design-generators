@@ -8,14 +8,14 @@ Workflow order: get assets, check data, generate references, save prompt configu
 
 Run the commands from the repository root. Use a CPU Colab runtime with network access for source initialization and package setup. This workflow requires no GPU, learned weights, or provider call.
 
-| Step                      | Availability and required inputs                                                                               | Runtime and extras                   | Resources and evidence                                      | Outputs                                             |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------- | --------------------------------------------------- |
-| Get Assets                | Runnable                                                                                                       | Git and network access               | CPU Colab; initializes the original source                  | `vendor/layout-gpt` and its prompt and NSR-1K files |
-| Check Data                | Not applicable: the original source supplies the prompt data, with no separate preparation or validation step. | —                                    | —                                                           | —                                                   |
-| Generate References       | Runnable                                                                                                       | `uv` package `layout-gpt`            | CPU Colab; deterministic local generation, no provider call | `.cache/layout-gpt/vendor-golden.json`              |
-| Save Prompt Configuration | Runnable                                                                                                       | `uv` package `layout-gpt`            | CPU Colab; no model weights                                 | `.cache/layout-gpt/prompt-config`                   |
-| Smoke-Test Loading        | Runnable                                                                                                       | `uv` package `layout-gpt`            | CPU Colab; reloads local prompt configuration               | Verified layout output                              |
-| Run Parity Checks         | Runnable                                                                                                       | `uv` package `layout-gpt` and pytest | CPU Colab; regenerates deterministic goldens in process     | Parity test results                                 |
+| Step                      | Availability and required inputs | Runtime and extras                   | Resources and evidence                                      | Outputs                                             |
+| ------------------------- | -------------------------------- | ------------------------------------ | ----------------------------------------------------------- | --------------------------------------------------- |
+| Get Assets                | Runnable                         | Git and network access               | CPU Colab; initializes the original source                  | `vendor/layout-gpt` and its prompt and NSR-1K files |
+| Check Data                | Not applicable:                  | —                                    | —                                                           | —                                                   |
+| Generate References       | Runnable                         | `uv` package `layout-gpt`            | CPU Colab; deterministic local generation, no provider call | `.cache/layout-gpt/vendor-golden.json`              |
+| Save Prompt Configuration | Runnable                         | `uv` package `layout-gpt`            | CPU Colab; no model weights                                 | `.cache/layout-gpt/prompt-config`                   |
+| Smoke-Test Loading        | Runnable                         | `uv` package `layout-gpt`            | CPU Colab; reloads local prompt configuration               | Verified layout output                              |
+| Run Parity Checks         | Runnable                         | `uv` package `layout-gpt` and pytest | CPU Colab; regenerates deterministic goldens in process     | Parity test results                                 |
 
 ## Get Assets
 
