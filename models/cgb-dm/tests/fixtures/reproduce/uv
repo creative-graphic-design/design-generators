@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+{
+  printf 'cwd=%s\n' "$PWD"
+  printf 'CUDA_VISIBLE_DEVICES=%s\n' "${CUDA_VISIBLE_DEVICES-}"
+  printf 'GPU_ID=%s\n' "${GPU_ID-}"
+  printf 'CGB_DM_CHECKPOINT=%s\n' "${CGB_DM_CHECKPOINT-}"
+  printf 'PARITY_REQUIRE=%s\n' "${PARITY_REQUIRE-}"
+  printf 'CGB_DM_DATA_ROOT=%s\n' "${CGB_DM_DATA_ROOT-}"
+  printf 'CGB_DM_VENDOR_ORDER_MANIFEST=%s\n' "${CGB_DM_VENDOR_ORDER_MANIFEST-}"
+  printf 'argv'
+  printf '\t%s' "$@"
+  printf '\n---\n'
+} >> "${CGB_DM_UV_LOG:?}"
