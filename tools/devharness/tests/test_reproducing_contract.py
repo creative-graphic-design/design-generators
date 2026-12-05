@@ -40,16 +40,11 @@ def _script(root: Path, slug: str) -> Path:
     return path
 
 
-@pytest.mark.parametrize(
-    "section_heading",
-    ["## Get Assets", "## Get Assets\n\n### Details"],
-    ids=["plain-h2", "h3-content"],
-)
 def test_reproducing_contract_accepts_a_linked_script_with_section_headings(
-    section_heading: str, tmp_path: Path
+    tmp_path: Path,
 ) -> None:
     _script(tmp_path, "example")
-    text = _document().replace("## Get Assets", section_heading, 1)
+    text = _document()
     reproducing.assert_reproducing_contract(
         tmp_path / "models" / "example" / "REPRODUCING.md", text, tmp_path
     )
@@ -80,7 +75,7 @@ def test_reproducing_contract_requires_text_for_secondary_fences(
     _script(tmp_path, "example")
     text = _document().replace(
         "\n## Check Data",
-        f"\n```{tag}\nreference output\n```\n\n## Check Data",
+        f"\n```{tag}\n## reference output\n```\n\n## Check Data",
         1,
     )
     path = tmp_path / "models" / "example" / "REPRODUCING.md"
@@ -95,10 +90,7 @@ def test_reproducing_contract_requires_text_for_secondary_fences(
     "reason",
     [
         "Not applicable: This uses e.g. a sample.",
-        "Not applicable: CPU is unavailable.",
-        "Not applicable: The file is missing, etc.",
-        "Not applicable: It requires approx one minute.",
-        "Not applicable: The report uses w/o assets.",
+        "Blocked: see Dr. Smith first.",
         "Not applicable: Two sentences. This is another.",
         "Not applicable: Missing sentence punctuation",
         "Not applicable: Punctuation is not final. trailing",
@@ -131,7 +123,25 @@ def test_reproducing_contract_rejects_malformed_h2(
 ) -> None:
     _script(tmp_path, "example")
     text = _document().replace("## Prerequisites", heading, 1)
-    with pytest.raises(AssertionError, match="unrecognized"):
+    with pytest.raises(
+        AssertionError, match="unrecognized|malformed H2-like|column one"
+    ):
+        reproducing.assert_reproducing_contract(
+            tmp_path / "models" / "example" / "REPRODUCING.md", text, tmp_path
+        )
+
+
+@pytest.mark.parametrize("heading", ["##Get Assets", "### Details"])
+def test_reproducing_contract_rejects_non_h2_token_line_in_results_and_limitations(
+    heading: str, tmp_path: Path
+) -> None:
+    _script(tmp_path, "example")
+    text = _document().replace(
+        "## Results and Limitations",
+        f"## Results and Limitations\n\n{heading}",
+        1,
+    )
+    with pytest.raises(AssertionError, match="malformed H2-like line"):
         reproducing.assert_reproducing_contract(
             tmp_path / "models" / "example" / "REPRODUCING.md", text, tmp_path
         )

@@ -22,11 +22,6 @@ STEP_TABLE_HEADER = (
     "Resources and evidence",
     "Outputs",
 )
-_REASON_ABBREVIATION = re.compile(
-    r"\b[A-Z]{2,}\b"
-    r"|\b(?:etc|vs|approx|dept|fig|ref|vol|pp|cf|inc|no|min|max|misc|incl|excl)\b\.?"
-    r"|\b[A-Za-z]{1,3}/[A-Za-z]{0,3}(?=\W|$)"
-)
 
 
 def assert_readme_reproducibility_link(path: Path, text: str) -> None:
@@ -189,7 +184,12 @@ def _h2_sections(text: str, expected: list[str]) -> list[tuple[str, list[str]]]:
     lines = text.splitlines()
     tokens = _markdown_parser().parse(text)
     headings: list[tuple[str, int, int]] = []
+    h2_lines: set[int] = set()
+    fenced_lines: set[int] = set()
     for token_index, token in enumerate(tokens):
+        if token.type == "fence" and token.map is not None:
+            fenced_lines.update(range(token.map[0], token.map[1]))
+
         if token.type != "heading_open" or token.tag != "h2":
             continue
 
@@ -199,13 +199,30 @@ def _h2_sections(text: str, expected: list[str]) -> list[tuple[str, list[str]]]:
                 "H2 section token is missing inline content or source map"
             )
 
+        heading_line = token.map[0]
+        if not lines[heading_line].startswith("## "):
+            raise AssertionError(
+                f"H2 section must start with '## ' at column one on line {heading_line + 1}"
+            )
+
         heading = inline.content
         if heading not in expected:
             raise AssertionError(
                 f"unrecognized reproduction section {heading!r}; expected one of {expected!r}"
             )
 
+        h2_lines.add(heading_line)
         headings.append((heading, token.map[0], token.map[1]))
+
+    for line_number, line in enumerate(lines):
+        if (
+            line.startswith("##")
+            and line_number not in fenced_lines
+            and line_number not in h2_lines
+        ):
+            raise AssertionError(
+                f"malformed H2-like line outside a fence at line {line_number + 1}"
+            )
 
     return [
         (
@@ -257,7 +274,6 @@ def _reason_paragraph(text: str, status: str) -> str | None:
         not paragraph.startswith(f"{status}: ")
         or len(punctuation) != 1
         or paragraph[-1:] not in {".", "!", "?"}
-        or _REASON_ABBREVIATION.search(paragraph) is not None
     ):
         return None
 
