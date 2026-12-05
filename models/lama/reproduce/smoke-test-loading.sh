@@ -24,7 +24,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package lama models/lama/scripts/smoke_test_hub_artifact.py \
+  uv run --package lama models/lama/scripts/smoke_test_hub_artifact.py \
     --model-path .cache/lama/converted/big-lama
 }
 

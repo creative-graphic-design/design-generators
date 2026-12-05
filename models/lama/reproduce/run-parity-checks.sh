@@ -23,9 +23,9 @@ main() {
     return 2
   fi
 
-  PARITY_REQUIRE=1 uv run --locked --package lama --with pytest-cov pytest --no-cov \
+  PARITY_REQUIRE=1 uv run --package lama --with pytest-cov pytest --no-cov \
     models/lama/tests/vendor_parity -m vendor_parity
-  uv run --locked --package lama --with pytest-cov pytest \
+  uv run --package lama --with pytest-cov pytest \
     models/lama/tests/test_conversion_lama.py \
     models/lama/tests/test_pipeline_lama.py
 }

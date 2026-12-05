@@ -24,7 +24,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package lama models/lama/scripts/convert_checkpoint.py \
+  uv run --package lama models/lama/scripts/convert_checkpoint.py \
     --checkpoint .cache/lama/source/big-lama/models/best.ckpt \
     --output-dir .cache/lama/converted/big-lama \
     --source-revision 05cb2be7f8dbe6ca7c6e78f4fc827a4b2baaa4a9

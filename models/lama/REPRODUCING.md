@@ -19,16 +19,16 @@ Workflow order: Prerequisites, Get Assets, Check Data, Generate References, Conv
 
 Clone the repository, then run commands from its root. Initialize the pinned `vendor/lama` source with `git submodule update --init vendor/lama`, then install the package and reference dependencies with `uv sync --package lama --extra vendor`.
 
-Run reference generation and package comparison on one machine, such as a Colab runtime. For CUDA, select one GPU with `CUDA_VISIBLE_DEVICES`; leave it empty for CPU, and keep the same setting for both steps.
+Run reference generation and package comparison on one machine with either one GPU or a CPU. For CUDA, select one GPU with `CUDA_VISIBLE_DEVICES`; leave it empty for CPU, and keep the same setting for both steps.
 
-| Step                | Availability and required inputs | Runtime and extras                                                                                  | Resources and evidence                                 | Outputs                                                                   |
-| ------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------- |
-| Get Assets          | Runnable                         | Colab Python with `gdown`; internet access.                                                         | Colab runtime with network access; no GPU needed.      | Checkpoint under `.cache/lama/source`; images under `.cache/lama/inputs`. |
-| Check Data          | Not applicable                   | None.                                                                                               | No separate data-check runtime.                        | None.                                                                     |
-| Generate References | Runnable                         | `uv --package lama --extra vendor`; source, checkpoint, images, and `CUDA_VISIBLE_DEVICES`.         | Colab GPU or CPU; choose the device explicitly.        | `.cache/lama/references/reference.pt` and `reference.json`.               |
-| Convert Checkpoints | Runnable                         | `uv --package lama`; extracted checkpoint from Get Assets.                                          | Colab CPU; conversion loads checkpoint tensors on CPU. | `.cache/lama/converted/big-lama` and conversion report.                   |
-| Smoke-Test Loading  | Runnable                         | `uv --package lama`; converted checkpoint.                                                          | Colab CPU; local files only.                           | Eval-mode pipeline load result.                                           |
-| Run Parity Checks   | Runnable                         | `uv --package lama --with pytest-cov`; reference, converted checkpoint, and `CUDA_VISIBLE_DEVICES`. | Same Colab device used for reference generation.       | Exact tensor comparisons and package test results.                        |
+| Step                | Availability and required inputs                            | Runtime and extras                                                                                  | Resources and evidence                                  | Outputs                                                                   |
+| ------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Get Assets          | Runnable                                                    | Python with `gdown`; internet access.                                                               | Network access; no accelerator needed.                  | Checkpoint under `.cache/lama/source`; images under `.cache/lama/inputs`. |
+| Check Data          | Not applicable: image and mask pairs are supplied directly. | None.                                                                                               | No separate data-check runtime.                         | None.                                                                     |
+| Generate References | Runnable                                                    | `uv --package lama --extra vendor`; source, checkpoint, images, and `CUDA_VISIBLE_DEVICES`.         | One selected GPU or CPU; choose the device explicitly.  | `.cache/lama/references/reference.pt` and `reference.json`.               |
+| Convert Checkpoints | Runnable                                                    | `uv --package lama`; extracted checkpoint from Get Assets.                                          | CPU; conversion loads checkpoint tensors on CPU.        | `.cache/lama/converted/big-lama` and conversion report.                   |
+| Smoke-Test Loading  | Runnable                                                    | `uv --package lama`; converted checkpoint.                                                          | CPU; local files only.                                  | Eval-mode pipeline load result.                                           |
+| Run Parity Checks   | Runnable                                                    | `uv --package lama --with pytest-cov`; reference, converted checkpoint, and `CUDA_VISIBLE_DEVICES`. | Same selected GPU or CPU used for reference generation. | Exact tensor comparisons and package test results.                        |
 
 ## Get Assets
 
@@ -86,7 +86,7 @@ The tests require bitwise equality for preprocessing and completed-image tensors
 
 This guide documents the reproduction procedure; it does not claim a new parity run. The result covers the named checkpoint and image/mask cases only.
 
-### Source correspondence
+**Source correspondence.**
 
 The reference follows the [pinned LaMa source](https://github.com/advimman/lama/tree/786f5936b27fb3dacd2b1ad799e4de968ea697e7). Its runner instantiates the configured generator, loads checkpoint tensors, and follows the upstream padding, masked-input, and image-compositing path.
 

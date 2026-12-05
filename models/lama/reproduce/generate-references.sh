@@ -28,7 +28,7 @@ main() {
     device=cpu
   fi
 
-  uv run --locked --package lama --extra vendor models/lama/scripts/generate_reference_outputs.py \
+  uv run --package lama --extra vendor models/lama/scripts/generate_reference_outputs.py \
     --device "$device" \
     --model-dir .cache/lama/source/big-lama \
     --input-dir .cache/lama/inputs/LaMa_test_images \
