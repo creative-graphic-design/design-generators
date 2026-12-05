@@ -22,6 +22,9 @@ STEP_TABLE_HEADER = (
     "Resources and evidence",
     "Outputs",
 )
+_REASON_ABBREVIATION = re.compile(
+    r"\b[A-Z]{2,}\b|\b(?:etc|vs|approx|dept|fig|ref|vol|pp|cf|inc|no|min|max|misc|incl|excl)\."
+)
 
 
 def assert_readme_reproducibility_link(path: Path, text: str) -> None:
@@ -252,6 +255,7 @@ def _reason_paragraph(text: str, status: str) -> str | None:
         not paragraph.startswith(f"{status}: ")
         or len(punctuation) != 1
         or paragraph[-1:] not in {".", "!", "?"}
+        or _REASON_ABBREVIATION.search(paragraph) is not None
     ):
         return None
 

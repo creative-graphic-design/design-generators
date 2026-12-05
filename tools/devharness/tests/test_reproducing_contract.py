@@ -95,6 +95,8 @@ def test_reproducing_contract_requires_text_for_secondary_fences(
     "reason",
     [
         "Not applicable: This uses e.g. a sample.",
+        "Not applicable: CPU is unavailable.",
+        "Not applicable: The file is missing, etc.",
         "Not applicable: Two sentences. This is another.",
         "Not applicable: Missing sentence punctuation",
         "Not applicable: Punctuation is not final. trailing",
