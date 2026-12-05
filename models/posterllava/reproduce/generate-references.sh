@@ -3,8 +3,9 @@
 # @brief Generate PosterLLaVA references with the original implementation.
 # @description
 #   Runs the gated QB-Poster reference recipe with a prepared vendor Python
-#   environment and writes outputs under .cache/posterllava/reference. Use
-#   Colab or another CUDA runtime with the upstream checkpoint and data ready.
+#   environment and writes outputs under .cache/posterllava/reference.
+#   Requires one CUDA GPU and at least 35 GB free on /root before download; the
+#   checkpoint is about 24.9 GiB and the workflow keeps 10 GB free afterward.
 
 set -Eeuo pipefail
 
@@ -24,7 +25,9 @@ main() {
     printf '  GPU: one CUDA device index or UUID.\n'
     printf '  VENDOR_PYTHON: executable from the prepared vendor environment; relative paths use the repository root.\n'
     printf '  --prepare-only: write runner metadata without loading the checkpoint or images.\n'
-    printf '  Runtime: Colab or another CUDA host with the upstream checkpoint and data available.\n'
+    printf '  Runtime: one CUDA GPU with the upstream checkpoint and data available.\n'
+    printf '  Disk: at least 35 GB free on /root before download; keep 10 GB free afterward.\n'
+    printf '  Checkpoint size: about 24.9 GiB.\n'
     return 0
   fi
 
@@ -33,14 +36,12 @@ main() {
     return 2
   fi
 
-  local -a prepare_args=()
+  local -a command_args
   if [[ $# -eq 3 ]]; then
     if [[ "$3" != --prepare-only ]]; then
       printf 'The only optional argument is --prepare-only.\n' >&2
       return 2
     fi
-
-    prepare_args+=(--prepare-only)
   fi
 
   local gpu="$1"
@@ -50,19 +51,26 @@ main() {
     return 2
   fi
 
+  command_args=(
+    "$vendor_python"
+    models/posterllava/scripts/generate_reference_outputs.py
+    --vendor-root ./vendor/posterllava
+    --model-path ./pretrained_model/posterllava_v0
+    --json-file ./vendor/posterllava/data/qbposter/qbposter_val_instruct.json
+    --data-path ./vendor/posterllava/data
+    --output-dir ./.cache/posterllava/reference
+    --device "$gpu"
+    --seed 0
+    --no-do-sample
+  )
+  if [[ $# -eq 3 ]]; then
+    command_args+=(--prepare-only)
+  fi
+
   export CUDA_VISIBLE_DEVICES="$gpu"
   df -h /root
   git submodule update --init vendor/posterllava
-  "$vendor_python" models/posterllava/scripts/generate_reference_outputs.py \
-    --vendor-root ./vendor/posterllava \
-    --model-path ./pretrained_model/posterllava_v0 \
-    --json-file ./vendor/posterllava/data/qbposter/qbposter_val_instruct.json \
-    --data-path ./vendor/posterllava/data \
-    --output-dir ./.cache/posterllava/reference \
-    --device "$gpu" \
-    --seed 0 \
-    --no-do-sample \
-    "${prepare_args[@]}"
+  "${command_args[@]}"
 }
 
 main "$@"

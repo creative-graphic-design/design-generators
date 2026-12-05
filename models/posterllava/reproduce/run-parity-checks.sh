@@ -2,8 +2,8 @@
 # @file models/posterllava/reproduce/run-parity-checks.sh
 # @brief Run PosterLLaVA vendor contract and reference checks.
 # @description
-#   Checks CPU prompt, tokenization, parsing, and image-preprocessing contracts,
-#   then validates available full-generation references.
+#   Runs on CPU and checks prompt, tokenization, parsing, and image-preprocessing
+#   contracts; full parity also requires the vendor source and reference JSON.
 
 set -Eeuo pipefail
 
@@ -27,11 +27,11 @@ main() {
   fi
 
   git submodule update --init vendor/posterllava
-  PARITY_REQUIRE=1 uv run --locked --package posterllava pytest \
+  PARITY_REQUIRE=1 uv run --package posterllava pytest \
     models/posterllava/tests/vendor_parity \
     -m vendor_parity \
     -k cpu_prompt_token_parser_and_padding_contract
-  PARITY_REQUIRE=1 uv run --locked --package posterllava pytest \
+  PARITY_REQUIRE=1 uv run --package posterllava pytest \
     models/posterllava/tests/vendor_parity \
     -m vendor_parity
 }

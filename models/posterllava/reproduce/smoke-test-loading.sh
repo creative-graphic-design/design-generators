@@ -3,7 +3,9 @@
 # @brief Smoke-test PosterLLaVA loading and generation.
 # @description
 #   Loads the upstream PosterLLaVA checkpoint and runs one image-conditioned
-#   generation with the package pipeline. Use Colab or another CUDA runtime.
+#   generation with the package pipeline. Requires one CUDA GPU, an input image,
+#   and the checkpoint (about 24.9 GiB); reference runs need 35 GB free before
+#   download and keep 10 GB free afterward.
 
 set -Eeuo pipefail
 
@@ -21,7 +23,9 @@ main() {
     printf 'usage: bash models/posterllava/reproduce/smoke-test-loading.sh GPU IMAGE\n'
     printf '  GPU: one CUDA device index or UUID; the pipeline uses visible cuda:0.\n'
     printf '  IMAGE: file path, absolute or relative to the repository root.\n'
-    printf '  Runtime: Colab or another CUDA host with the upstream checkpoint available.\n'
+    printf '  Runtime: one CUDA GPU with the upstream checkpoint and input image available.\n'
+    printf '  Checkpoint size: about 24.9 GiB.\n'
+    printf '  Reference workflow disk: 35 GB free before download; keep 10 GB free afterward.\n'
     return 0
   fi
 
@@ -38,7 +42,7 @@ main() {
   fi
 
   export CUDA_VISIBLE_DEVICES="$gpu"
-  uv run --locked --package posterllava \
+  uv run --package posterllava \
     models/posterllava/scripts/smoke_from_pretrained.py \
     --model-id posterllava/posterllava_v0 \
     --image "$image" \
