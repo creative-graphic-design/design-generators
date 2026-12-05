@@ -25,7 +25,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package coarse-to-fine \
+  uv run --package coarse-to-fine \
     models/coarse-to-fine/scripts/download_original.py \
     --output-dir .cache/coarse-to-fine/original
 }

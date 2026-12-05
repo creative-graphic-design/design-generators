@@ -92,7 +92,6 @@ def test_reference_script_preserves_dataset_sweep_and_selected_device(
     ):
         assert call[2:] == [
             "run",
-            "--locked",
             "--package",
             "coarse-to-fine",
             "--extra",
@@ -143,7 +142,6 @@ def test_asset_and_parity_scripts_keep_their_package_commands(tmp_path: Path) ->
     assert assets.returncode == parity.returncode == 0
     assert asset_calls[0][2:] == [
         "run",
-        "--locked",
         "--package",
         "coarse-to-fine",
         "models/coarse-to-fine/scripts/download_original.py",
@@ -153,7 +151,6 @@ def test_asset_and_parity_scripts_keep_their_package_commands(tmp_path: Path) ->
     assert parity_calls[0][0:2] == [str(REPO_ROOT), "GPU-UUID"]
     assert parity_calls[0][2:] == [
         "run",
-        "--locked",
         "--package",
         "coarse-to-fine",
         "pytest",

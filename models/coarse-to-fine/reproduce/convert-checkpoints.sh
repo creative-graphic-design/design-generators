@@ -25,13 +25,13 @@ main() {
     return 2
   fi
 
-  uv run --locked --package coarse-to-fine \
+  uv run --package coarse-to-fine \
     models/coarse-to-fine/scripts/convert_checkpoint.py \
     --checkpoint .cache/coarse-to-fine/original/ckpts/rico/checkpoint.pth.tar \
     --dataset rico25 \
     --output-dir .cache/coarse-to-fine/converted/rico25
 
-  uv run --locked --package coarse-to-fine \
+  uv run --package coarse-to-fine \
     models/coarse-to-fine/scripts/convert_checkpoint.py \
     --checkpoint .cache/coarse-to-fine/original/ckpts/publaynet/checkpoint.pth.tar \
     --dataset publaynet \

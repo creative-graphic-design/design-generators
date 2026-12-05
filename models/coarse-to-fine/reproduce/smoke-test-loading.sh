@@ -25,7 +25,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package coarse-to-fine \
+  uv run --package coarse-to-fine \
     models/coarse-to-fine/scripts/smoke_from_pretrained.py \
     --path .cache/coarse-to-fine/converted/rico25 \
     --path .cache/coarse-to-fine/converted/publaynet

@@ -30,7 +30,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package coarse-to-fine --extra vendor \
+  uv run --package coarse-to-fine --extra vendor \
     models/coarse-to-fine/scripts/export_reference.py \
     --dataset rico25 \
     --checkpoint .cache/coarse-to-fine/original/ckpts/rico/checkpoint.pth.tar \
@@ -38,7 +38,7 @@ main() {
     --batch-size 2 \
     --output-dir .cache/coarse-to-fine/reference/rico25
 
-  uv run --locked --package coarse-to-fine --extra vendor \
+  uv run --package coarse-to-fine --extra vendor \
     models/coarse-to-fine/scripts/export_reference.py \
     --dataset publaynet \
     --checkpoint .cache/coarse-to-fine/original/ckpts/publaynet/checkpoint.pth.tar \

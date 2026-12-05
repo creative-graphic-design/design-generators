@@ -30,7 +30,7 @@ main() {
     return 2
   fi
 
-  uv run --locked --package coarse-to-fine pytest \
+  uv run --package coarse-to-fine pytest \
     models/coarse-to-fine/tests/vendor_parity \
     -m vendor_parity \
     -q
