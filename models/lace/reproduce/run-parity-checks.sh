@@ -13,7 +13,7 @@ cd -- "$script_dir/../../.."
 # @arg $1 string One visible CUDA device index or UUID.
 # @option --help Display usage without running pytest.
 # @example
-#   bash models/lace/reproduce/run-parity-checks.sh 0
+#   bash models/lace/reproduce/run-parity-checks.sh "$GPU_ID"
 main() {
   if [[ "${1:-}" == --help ]]; then
     printf 'usage: bash models/lace/reproduce/run-parity-checks.sh GPU_ID\n'

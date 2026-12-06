@@ -13,7 +13,7 @@ cd -- "$script_dir/../../.."
 # @arg $1 string One visible CUDA device index or UUID.
 # @option --help Display usage without loading checkpoints or sampling.
 # @example
-#   bash models/lace/reproduce/smoke-test-loading.sh 0
+#   bash models/lace/reproduce/smoke-test-loading.sh "$GPU_ID"
 main() {
   if [[ "${1:-}" == --help ]]; then
     printf 'usage: bash models/lace/reproduce/smoke-test-loading.sh GPU_ID\n'
