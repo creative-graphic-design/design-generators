@@ -19,9 +19,9 @@ main() {
     return 2
   fi
 
-  CUDA_VISIBLE_DEVICES= UV_SYSTEM_CERTS=1 UV_PYTHON=3.11 uv run --package layout-fid pytest \
+  uv run --package layout-fid pytest \
     models/layout-fid/tests -m "not vendor_parity"
-  CUDA_VISIBLE_DEVICES= UV_SYSTEM_CERTS=1 UV_PYTHON=3.11 PARITY_REQUIRE=1 \
+  PARITY_REQUIRE=1 \
     uv run --package layout-fid --extra vendor pytest \
     models/layout-fid/tests/vendor_parity \
     -m vendor_parity -rs

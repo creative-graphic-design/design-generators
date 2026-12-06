@@ -19,7 +19,7 @@ main() {
     return 2
   fi
 
-  CUDA_VISIBLE_DEVICES= UV_SYSTEM_CERTS=1 UV_PYTHON=3.11 uv run --package layout-fid \
+  uv run --package layout-fid \
     models/layout-fid/scripts/download_original.py
 }
 

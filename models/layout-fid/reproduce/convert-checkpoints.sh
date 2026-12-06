@@ -19,7 +19,7 @@ main() {
     return 2
   fi
 
-  CUDA_VISIBLE_DEVICES= UV_SYSTEM_CERTS=1 UV_PYTHON=3.11 uv run --package layout-fid --extra vendor \
+  uv run --package layout-fid --extra vendor \
     models/layout-fid/scripts/convert_original_checkpoint.py \
     --source layoutflow \
     --dataset rico25 \
@@ -27,7 +27,7 @@ main() {
     --stats-val vendor/layout-flow/pretrained/FIDNet_musig_val_rico.pt \
     --stats-test vendor/layout-flow/pretrained/FIDNet_musig_test_rico.pt \
     --output-dir .cache/layout-fid/converted/layout-fid-rico25-layoutflow
-  CUDA_VISIBLE_DEVICES= UV_SYSTEM_CERTS=1 UV_PYTHON=3.11 uv run --package layout-fid --extra vendor \
+  uv run --package layout-fid --extra vendor \
     models/layout-fid/scripts/convert_original_checkpoint.py \
     --source layoutflow \
     --dataset publaynet \

@@ -18,8 +18,6 @@ class RecordedCall(TypedDict):
     args: list[str]
     cwd: str
     cuda_visible_devices: str | None
-    uv_system_certs: str | None
-    uv_python: str | None
     parity_require: str | None
 
 
@@ -35,8 +33,6 @@ import json, os, sys
 record = {
     'args': sys.argv[1:], 'cwd': os.getcwd(),
     'cuda_visible_devices': os.getenv('CUDA_VISIBLE_DEVICES'),
-    'uv_system_certs': os.getenv('UV_SYSTEM_CERTS'),
-    'uv_python': os.getenv('UV_PYTHON'),
     'parity_require': os.getenv('PARITY_REQUIRE'),
 }
 with open(os.environ['REPRO_LOG'], 'a') as stream:
@@ -58,6 +54,7 @@ def _run_wrapper(
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "REPRO_LOG": str(log_path),
     }
+    env.pop("CUDA_VISIBLE_DEVICES", None)
     return subprocess.run(
         ["bash", str(REPRODUCE_DIR / script)],
         cwd=tmp_path,
@@ -164,9 +161,7 @@ def test_wrappers_preserve_legacy_arguments_and_repository_root(
     calls = _calls(uv_recorder)
     assert [call["args"] for call in calls] == expected
     assert all(call["cwd"] == str(ROOT) for call in calls)
-    assert all(call["cuda_visible_devices"] == "" for call in calls)
-    assert all(call["uv_system_certs"] == "1" for call in calls)
-    assert all(call["uv_python"] == "3.11" for call in calls)
+    assert all(call["cuda_visible_devices"] is None for call in calls)
     assert [call["parity_require"] for call in calls] == (
         [None, "1"] if script == "run-parity-checks.sh" else [None] * len(calls)
     )

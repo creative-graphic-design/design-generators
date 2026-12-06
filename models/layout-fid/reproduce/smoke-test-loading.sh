@@ -19,10 +19,10 @@ main() {
     return 2
   fi
 
-  CUDA_VISIBLE_DEVICES= UV_SYSTEM_CERTS=1 UV_PYTHON=3.11 uv run --package layout-fid \
+  uv run --package layout-fid \
     models/layout-fid/scripts/smoke_from_pretrained.py \
     --model-id .cache/layout-fid/converted/layout-fid-rico25-layoutflow
-  CUDA_VISIBLE_DEVICES= UV_SYSTEM_CERTS=1 UV_PYTHON=3.11 uv run --package layout-fid \
+  uv run --package layout-fid \
     models/layout-fid/scripts/smoke_from_pretrained.py \
     --model-id .cache/layout-fid/converted/layout-fid-publaynet-layoutflow
 }
