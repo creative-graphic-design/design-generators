@@ -26,11 +26,11 @@ main() {
   fi
 
   export PARITY_REQUIRE=1
-  export MVANET_PARITY_CHECKPOINT=models/mvanet/.cache/Model_80.pth
+  export MVANET_PARITY_CHECKPOINT=.cache/mvanet/Model_80.pth
   export MVANET_PARITY_VENDOR_ROOT=models/mvanet/vendor/MVANet
-  export MVANET_PARITY_MODEL_PATH=models/mvanet/.cache/converted
-  export MVANET_PARITY_NATURAL_IMAGE=models/mvanet/.cache/natural_forest.jpg
-  export MVANET_PARITY_RESULT=models/mvanet/.cache/parity.json
+  export MVANET_PARITY_MODEL_PATH=.cache/mvanet/converted
+  export MVANET_PARITY_NATURAL_IMAGE=.cache/mvanet/natural_forest.jpg
+  export MVANET_PARITY_RESULT=.cache/mvanet/parity.json
   uv run --package mvanet --with pytest --with ttach==0.0.3 \
     pytest models/mvanet/tests/vendor_parity -m vendor_parity -q
 }

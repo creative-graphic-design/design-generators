@@ -27,7 +27,7 @@ main() {
 
   uv run --package mvanet \
     models/mvanet/scripts/smoke_from_pretrained.py \
-    --model-path models/mvanet/.cache/converted
+    --model-path .cache/mvanet/converted
 }
 
 main "$@"

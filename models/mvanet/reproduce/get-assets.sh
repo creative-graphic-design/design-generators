@@ -26,13 +26,13 @@ main() {
   fi
 
   git submodule update --init models/mvanet/vendor/MVANet
-  mkdir -p models/mvanet/.cache
+  mkdir -p .cache/mvanet
   uv run --package mvanet --extra download gdown \
     --id 1_gabQXOF03MfXnf3EWDK1d_8wKiOemOv \
-    -O models/mvanet/.cache/Model_80.pth
+    -O .cache/mvanet/Model_80.pth
   curl -L \
     https://upload.wikimedia.org/wikipedia/commons/a/af/Image_of_a_forest.jpg \
-    -o models/mvanet/.cache/natural_forest.jpg
+    -o .cache/mvanet/natural_forest.jpg
 }
 
 main "$@"

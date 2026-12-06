@@ -28,8 +28,8 @@ main() {
   uv run --package mvanet \
     models/mvanet/scripts/convert_original_checkpoint.py \
     --checkpoint DIS5K \
-    --source-checkpoint models/mvanet/.cache/Model_80.pth \
-    --output-dir models/mvanet/.cache/converted
+    --source-checkpoint .cache/mvanet/Model_80.pth \
+    --output-dir .cache/mvanet/converted
 }
 
 main "$@"

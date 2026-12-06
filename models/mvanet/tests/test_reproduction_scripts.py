@@ -117,15 +117,15 @@ def test_scripts_run_exact_documented_commands_from_repository_root(
     assert all(call[3:CALL_FIELDS] == UNSET_PARITY for call in calls[:-1])
     assert calls[-1][3:CALL_FIELDS] == [
         "1",
-        "models/mvanet/.cache/Model_80.pth",
+        ".cache/mvanet/Model_80.pth",
         "models/mvanet/vendor/MVANet",
-        "models/mvanet/.cache/converted",
-        "models/mvanet/.cache/natural_forest.jpg",
-        "models/mvanet/.cache/parity.json",
+        ".cache/mvanet/converted",
+        ".cache/mvanet/natural_forest.jpg",
+        ".cache/mvanet/parity.json",
     ]
     assert [call[CALL_FIELDS:] for call in calls] == [
         ["submodule", "update", "--init", "models/mvanet/vendor/MVANet"],
-        ["-p", "models/mvanet/.cache"],
+        ["-p", ".cache/mvanet"],
         [
             "run",
             "--package",
@@ -136,13 +136,13 @@ def test_scripts_run_exact_documented_commands_from_repository_root(
             "--id",
             "1_gabQXOF03MfXnf3EWDK1d_8wKiOemOv",
             "-O",
-            "models/mvanet/.cache/Model_80.pth",
+            ".cache/mvanet/Model_80.pth",
         ],
         [
             "-L",
             "https://upload.wikimedia.org/wikipedia/commons/a/af/Image_of_a_forest.jpg",
             "-o",
-            "models/mvanet/.cache/natural_forest.jpg",
+            ".cache/mvanet/natural_forest.jpg",
         ],
         [
             "run",
@@ -152,9 +152,9 @@ def test_scripts_run_exact_documented_commands_from_repository_root(
             "--checkpoint",
             "DIS5K",
             "--source-checkpoint",
-            "models/mvanet/.cache/Model_80.pth",
+            ".cache/mvanet/Model_80.pth",
             "--output-dir",
-            "models/mvanet/.cache/converted",
+            ".cache/mvanet/converted",
         ],
         [
             "run",
@@ -162,7 +162,7 @@ def test_scripts_run_exact_documented_commands_from_repository_root(
             "mvanet",
             "models/mvanet/scripts/smoke_from_pretrained.py",
             "--model-path",
-            "models/mvanet/.cache/converted",
+            ".cache/mvanet/converted",
         ],
         [
             "run",
