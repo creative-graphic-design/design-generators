@@ -1,5 +1,7 @@
 import importlib.util
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -7,6 +9,26 @@ from types import ModuleType, SimpleNamespace
 import pytest
 
 from vendor_parity import evaluation_adapters as adapters
+
+
+@pytest.mark.vendor_parity
+def test_original_vendor_import_path_loads_mfp() -> None:
+    pytest.importorskip("tensorflow")
+    vendor = Path(__file__).resolve().parents[4] / "vendor" / "flex-dm"
+    import_paths = adapters._original_import_paths(vendor)
+    completed = subprocess.run(
+        [sys.executable, "-c", "from mfp.models.mfp import MFP"],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=os.environ
+        | {
+            "CUDA_VISIBLE_DEVICES": "",
+            "PYTHONPATH": os.pathsep.join(import_paths),
+            "PYTHONDONTWRITEBYTECODE": "1",
+        },
+    )
+    assert completed.returncode == 0, completed.stderr
 
 
 def test_adapter_cli_output_and_elem_group(tmp_path, monkeypatch) -> None:
