@@ -1,74 +1,65 @@
-# Reproducing Collage Diffusion Checks
+# Reproducing Collage Diffusion
 
-This guide runs the synthetic CPU contract tests and the private comparison between the authors' notebook behavior and this [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline.
+This walkthrough runs Collage Diffusion's synthetic CPU contract tests and the pinned Stable Diffusion 2.1 loading smoke test. The notebook comparison uses temporary reference code and privately staged example assets.
 
-Workflow order: download the upstream example inputs from the model repository's [`source-assets/`](https://huggingface.co/creative-graphic-design/collage-diffusion/tree/main/source-assets). Run CPU contract tests, the temporary notebook reference, the package comparison, and local pipeline smoke tests.
+Workflow order: get assets, generate references, smoke-test loading, then run parity checks.
 
-The authors' notebook is the behavior reference. Its temporary comparison runner is not stored in this repository. The source repository and linked image and embedding assets have no declared distribution license. Keep the notebook code and source assets out of Git; their provenance records are archived in the model repository's [`source-assets/`](https://huggingface.co/creative-graphic-design/collage-diffusion/tree/main/source-assets). The notebook names `stabilityai/stable-diffusion-2-1-base`, which returns HTTP 404. Use `sd2-community/stable-diffusion-2-1-base` at the [pinned checkpoint revision](https://huggingface.co/sd2-community/stable-diffusion-2-1-base/commit/4e63672c03103b6c636b8fb4119ba982469b2955). Matching weight hashes and the component-file SHA-256 manifest are in the README's “Base Checkpoint Provenance and Integrity” section. Both comparison paths must load the same snapshot. Save outputs only in private Hub storage.
+## Prerequisites
 
-## Parity-Sensitive Implementation Choices
+Run reproduction wrappers from the repository root. They select the collage-diffusion workspace package and its dependencies.
 
-These details explain behavior that must remain aligned when comparing the package with the notebook reference:
+Use the model repository's [source-assets directory](https://huggingface.co/creative-graphic-design/collage-diffusion/tree/main/source-assets) for private notebook comparisons. The source notebook and its linked images and embeddings have no declared distribution license, so keep them and comparison outputs out of Git.
 
-- Layer compositing passes each RGBA image as its own Pillow paste mask. For partially transparent pixels, Pillow applies alpha both as source opacity and as mask opacity, so the effective alpha is squared. The visible-mask and noise-map paths preserve that behavior.
-- The reference inserts a textual-inversion token before its layer description. When textual inversion is enabled for any layer, it widens every matched token span one position to the left and leaves the end unchanged. A layer without its own embedding can therefore include the preceding word, such as `a`; this edge case is retained for comparison.
-- Attention masks are converted to float64 and resized to each query grid with bilinear interpolation, `align_corners=False`, and `antialias=False`. This matches the reference environment's torchvision 0.15.1 tensor-resize behavior: all four Toy Box masks matched exactly at 64×64, while antialiasing introduced a maximum mask difference of 0.5504.
-- The source-strength map is quantized to uint8 before nearest-neighbor resizing to the latent grid. Attention guidance requires scheduler `sigmas`; preservation uses the timestep-dependent threshold and neighborhood dilation.
+| Step                | Availability and required inputs                                                                 | Runtime and extras                            | Resources and evidence                                                      | Outputs                                 |
+| ------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------- |
+| Get Assets          | Runnable                                                                                         | uv; collage-diffusion; source-assets          | Ordinary host CPU; downloads the archived source-assets directory           | .cache/collage-diffusion/source-assets/ |
+| Check Data          | Not applicable: Collage Diffusion uses example image layers and has no dataset preparation step. | None                                          | No dataset evidence                                                         | None                                    |
+| Generate References | Blocked: the temporary notebook comparison runner is not stored in this repository.              | Notebook and private example assets           | Reference code and assets are unavailable here                              | None                                    |
+| Smoke-Test Loading  | Runnable                                                                                         | uv; collage-diffusion; pinned checkpoint      | Ordinary host CPU; loads the pinned snapshot with Euler Ancestral scheduler | Printed pipeline class                  |
+| Run Parity Checks   | Runnable                                                                                         | uv; collage-diffusion; workspace dependencies | Ordinary host CPU; synthetic CPU contract tests                             | Pytest result                           |
 
-## CPU Workspace Setup
+## Get Assets
 
-Run these commands from the repository root on a CPU machine. Use the repository's standard workspace dependency configuration.
-
-```bash
-uv sync --package collage-diffusion
-```
-
-## Run Synthetic Tests
-
-The tests use tiny generated images and fake pipeline components. They do not download the Stable Diffusion checkpoint or notebook assets.
+Download the model repository's source-assets directory into the package-local cache. Keep source assets out of Git.
 
 ```bash
-uv run --package collage-diffusion pytest models/collage-diffusion/tests -m "not vendor_parity and not integration" --cov=collage_diffusion --cov-report=term-missing
+bash models/collage-diffusion/reproduce/get-assets.sh
 ```
 
-## Run Repository Checks
+## Check Data
+
+Not applicable: the examples use image layers and embeddings rather than a dataset.
+
+## Generate References
+
+Blocked: the temporary notebook comparison runner is not stored in this repository.
+
+## Smoke-Test Loading
+
+Load the pinned mirror with from_pretrained and Euler Ancestral so the scheduler provides sigma values required by cross-attention guidance. The notebook names the original base model, which returns HTTP 404. Use the linked pinned mirror so both comparison paths load the same snapshot.
 
 ```bash
-SKIP=uv-lock uv run --package design-generators --group dev pre-commit run --all-files
-uv run --package collage-diffusion ty check models/collage-diffusion
+bash models/collage-diffusion/reproduce/smoke-test-loading.sh
 ```
 
-## Compare Against the Notebook
+## Run Parity Checks
 
-Download the Bento Box, Cake Table, and Toy Box layers and their selected textual-inversion embeddings from the linked [`source-assets/`](https://huggingface.co/creative-graphic-design/collage-diffusion/tree/main/source-assets) directory into private storage. Run the notebook cells as the reference and this package separately with the same resized input, prompt, scheduler, seed, and 10 requested steps for seeds `0` and `1`. Use the notebook's `EulerAncestralDiscreteScheduler` for both paths. The measured matrix contains six pairs: Bento Box and Toy Box use strength `0.8` and `noise_blur=20`; Cake Table uses strength `0.75` and `noise_blur=10`; active steps are 8, 8, and 7, respectively.
-
-The notebook example omits `num_inference_steps`, so it uses the pipeline default of 50 steps (40 active at strength `0.8` and 37 at `0.75`). The parity run explicitly requests 10 steps to limit comparison cost (8 or 7 active); both sides of each pair use the same inputs, settings, and seed.
-
-Record the RGB output shapes, RMSE, maximum absolute pixel difference, PSNR, input hashes, software versions, and per-step latent differences from the temporary reference run. If a comparison differs, record the first stage that diverges among compositing, prompt tokens, text embeddings, initial latents, attention scores, scheduler output, per-layer mask blending, and decoding. The independent acceptance run passed all six scene-and-seed conditions. Its Cake Table control used inversion steps `[500, 1000, 1000, 1000, 100]` in layer order; setting all five steps to `1000` changed seed-0 RGB RMSE to `0.120`.
-
-Estimate runtime and memory needs before starting. Choose an available CPU configuration that meets the measured memory requirements. Stop the session after upload and verify it is no longer running.
-
-## Smoke-Test Base Checkpoint Loading
-
-This command downloads the pinned mirror into the private working directory and confirms that the standard `diffusers` loader instantiates the package pipeline. Cross-attention guidance uses scheduler sigma values, so load Euler Ancestral from the same checkpoint and pass it during pipeline loading. It does not publish model weights.
-
-The synthetic-component test also exercises `diffusers` standard `save_pretrained` and `from_pretrained` methods without downloading a base checkpoint.
+Run the synthetic CPU contract suite. It does not download the Stable Diffusion checkpoint or notebook assets, and it does not run the private notebook comparison.
 
 ```bash
-uv run --package collage-diffusion python -c '
-from diffusers import EulerAncestralDiscreteScheduler
-from collage_diffusion import CollageDiffusionPipeline
-
-base = "sd2-community/stable-diffusion-2-1-base"
-revision = "4e63672c03103b6c636b8fb4119ba982469b2955"
-scheduler = EulerAncestralDiscreteScheduler.from_pretrained(
-    base, subfolder="scheduler", revision=revision
-)
-pipe = CollageDiffusionPipeline.from_pretrained(
-    base, revision=revision, scheduler=scheduler
-)
-print(type(pipe).__name__)
-'
+bash models/collage-diffusion/reproduce/run-parity-checks.sh
 ```
 
-The comparison images, latents, metrics, and private Hub location are not committed to the repository or written into this guide.
+## Results and Limitations
+
+The recorded independent comparison passed all six scene-and-seed conditions. Bento Box and Toy Box used strength 0.8 and noise_blur 20; Cake Table used strength 0.75 and noise_blur 10. Each scene used seeds 0 and 1 with 10 requested steps, giving 8 or 7 active steps. The Cake Table control used inversion steps [500, 1000, 1000, 1000, 100] in layer order. Setting all five steps to 1000 changed seed-0 RGB RMSE to 0.120.
+
+The notebook's example omits num_inference_steps and therefore uses 50 steps by default. The independent comparison requested 10 steps on both paths to limit runtime. Both paths used the same resized input, prompt, scheduler, settings, and seed.
+
+The comparison recorded RGB output shapes, RMSE, maximum absolute pixel difference, PSNR, input hashes, software versions, and per-step latent differences. On divergence, it recorded the first differing stage among compositing, prompt tokens, text embeddings, initial latents, attention scores, scheduler output, per-layer mask blending, and decoding. Comparison outputs were saved only in private Hub storage.
+
+The reference behavior preserves Pillow's RGBA paste-mask semantics, which apply alpha both as source opacity and mask opacity. With textual inversion, token spans widen one position to the left while their end remains unchanged. Attention masks use float64 bilinear resizing with align_corners=False and antialias=False. Source strength is quantized to uint8 before nearest-neighbor latent-grid resizing. Attention guidance requires scheduler sigmas. Preservation uses a timestep-dependent threshold and neighborhood dilation.
+
+The pinned base checkpoint is [sd2-community/stable-diffusion-2-1-base](https://huggingface.co/sd2-community/stable-diffusion-2-1-base/commit/4e63672c03103b6c636b8fb4119ba982469b2955). Matching weight hashes and the component-file SHA-256 manifest are recorded in the README's [Base Checkpoint Provenance and Integrity section](https://github.com/creative-graphic-design/design-generators/blob/main/models/collage-diffusion/README.md). Both comparison paths must use the same snapshot.
+
+The comparison images, latents, metrics, input assets, and private Hub location are not committed or written here. The package has no converted Collage Diffusion checkpoint; the loading smoke test uses the pinned Stable Diffusion base model.
