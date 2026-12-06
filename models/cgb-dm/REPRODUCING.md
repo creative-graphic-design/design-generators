@@ -1,45 +1,76 @@
 # Reproducing CGB-DM Checks
 
-The staged parity workflow defined in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/cgb-dm/TRAINING.md) does not download the 13 GB dataset during tests.
+This guide reruns CGB-DM's PKU source-order and package/reference checks, then converts and loads an existing PKU training checkpoint. It does not run full training or generated-metric evaluation; those procedures and results are in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/cgb-dm/TRAINING.md).
 
-Workflow order: download assets, generate references, run parity checks, convert checkpoints, then smoke-test local loading.
+| Dataset          | Required data                                                    | Checkpoint                               | Covered actions                                                 |
+| ---------------- | ---------------------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------- |
+| PKU PosterLayout | Original CGB-DM asset tree at `.cache/cgb-dm/datasets/pku/split` | `.cache/cgb-dm/checkpoints/example.ckpt` | Source-order manifest, conversion, loading smoke, staged parity |
 
-Choose a free GPU and substitute its index for `<gpu-id>` in the CUDA commands below.
+Workflow order: get assets, check data, generate references, convert checkpoints, smoke-test loading, then run parity checks.
 
-### 1. Download Original Assets
+## Prerequisites
 
-```bash
-uv run --package cgb-dm models/cgb-dm/scripts/download_original_assets.py
-```
+Use one GPU for reference generation and parity checks. Set `GPU_ID` to that device's index before those steps. Keep generated files and downloaded assets under `.cache/cgb-dm/`.
 
-### 2. Generate Golden Reference Metadata
+| Step                | Availability and required inputs | Runtime and extras                      | Resources and evidence                                                              | Outputs                                                                 |
+| ------------------- | -------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Get Assets          | Runnable                         | `cgb-dm`                                | CPU; manually stage data; helper does not download                                  | `.cache/cgb-dm/original-assets/datasets/`                               |
+| Check Data          | Not applicable:                  | none                                    | Data availability is checked by the reference and parity commands                   | No separate report                                                      |
+| Generate References | Runnable                         | `cgb-dm`                                | GPU; requires `GPU_ID`                                                              | Metadata and PKU source-order manifest under `.cache/cgb-dm/reference/` |
+| Convert Checkpoints | Runnable                         | `cgb-dm`                                | Package runtime; requires `.cache/cgb-dm/checkpoints/example.ckpt`; no GPU argument | `.cache/cgb-dm/converted/pku/`                                          |
+| Smoke-Test Loading  | Runnable                         | `cgb-dm`                                | Package runtime; requires the converted PKU pipeline; one synthetic inference call  | Printed bounding-box shape                                              |
+| Run Parity Checks   | Runnable                         | `cgb-dm` with `vendor` extra and `pytz` | GPU; requires `GPU_ID`, data tree, manifest and vendor submodule                    | Pytest pass, skip or failure report                                     |
 
-```bash
-CUDA_VISIBLE_DEVICES=<gpu-id> uv run --package cgb-dm models/cgb-dm/scripts/generate_reference_outputs.py \
-  --dataset pku_posterlayout \
-  --data-root .cache/cgb-dm/datasets/pku/split \
-  --manifest-output .cache/cgb-dm/reference/pku_posterlayout_train_manifest.json
-```
+The original asset helper prints `.cache/cgb-dm/original-assets/datasets/` as its placement directory. Place the PKU split at `.cache/cgb-dm/datasets/pku/split` for reference generation and parity checks. The helper does not fetch or extract assets.
 
-### 3. Run Vendor Parity Tests
+No public generator checkpoint URL is available. Supply a locally obtained or trained checkpoint at conversion time. No dataset download, checkpoint download or asset extraction is started by these scripts.
 
-```bash
-PARITY_REQUIRE=1 \
-CGB_DM_DATA_ROOT=.cache/cgb-dm/datasets/pku/split \
-CGB_DM_VENDOR_ORDER_MANIFEST=.cache/cgb-dm/reference/pku_posterlayout_train_manifest.json \
-CUDA_VISIBLE_DEVICES=<gpu-id> \
-uv run --package cgb-dm --extra vendor --with pytz \
-  pytest models/cgb-dm/tests/vendor_parity -m vendor_parity
-```
+Install the `cgb-dm` package environment before running the commands. Install the `vendor` extra and `pytz` only for parity checks. The original implementation must be present in `vendor/layout-dit`.
 
-### 4. Convert Checkpoints And Smoke Test from_pretrained
+## Get Assets
 
 ```bash
-uv run --package cgb-dm models/cgb-dm/scripts/convert_training_checkpoint.py --checkpoint .cache/cgb-dm/checkpoints/example.ckpt --output-dir .cache/cgb-dm/converted/pku
-uv run --package cgb-dm models/cgb-dm/scripts/smoke_from_pretrained.py --path .cache/cgb-dm/converted/pku
+bash models/cgb-dm/reproduce/get-assets.sh
 ```
 
-Full PKU and CGL S5 generated-metric results are recorded in
-[TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/cgb-dm/TRAINING.md).
-That guide includes the full-training checkpoints and the standalone S5
-evaluation commands for reloading package and reference checkpoints.
+## Check Data
+
+Not applicable: this workflow has no independent data-check command.
+
+## Generate References
+
+This command writes reference metadata and a PKU training source-order manifest. It does not generate model inference outputs.
+
+```bash
+bash models/cgb-dm/reproduce/generate-references.sh
+```
+
+## Convert Checkpoints
+
+Place the existing PKU training checkpoint at `.cache/cgb-dm/checkpoints/example.ckpt`. The wrapper reads this repository-relative path.
+
+```bash
+bash models/cgb-dm/reproduce/convert-checkpoints.sh
+```
+
+## Smoke-Test Loading
+
+The smoke test loads the converted PKU pipeline and prints the shape from one synthetic call.
+
+```bash
+bash models/cgb-dm/reproduce/smoke-test-loading.sh
+```
+
+## Run Parity Checks
+
+The gated suite compares staged package behavior with the original implementation. It requires the data tree, generated manifest and vendor submodule listed above.
+
+```bash
+bash models/cgb-dm/reproduce/run-parity-checks.sh
+```
+
+## Results and Limitations
+
+The manifest records source-order metadata; it is not a generated model reference. The parity suite executes the original implementation during comparison.
+
+Recorded staged checks and full-run generated-metric results are in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/cgb-dm/TRAINING.md). This walkthrough does not claim a new run or a new result.
