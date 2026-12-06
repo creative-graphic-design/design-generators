@@ -24,7 +24,6 @@ main() {
     return 2
   fi
 
-  export CUDA_VISIBLE_DEVICES=""
   uv run --package pixel-vae --extra vendor \
     models/pixel-vae/scripts/audit_crello_png_dimensions.py \
     --archive .cache/pixel-vae/crello-dataset-v1.zip

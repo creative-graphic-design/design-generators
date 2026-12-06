@@ -24,7 +24,6 @@ main() {
     return 2
   fi
 
-  export CUDA_VISIBLE_DEVICES=""
   command=(
     uv run --package pixel-vae --extra vendor
     models/pixel-vae/scripts/convert_original_checkpoint.py

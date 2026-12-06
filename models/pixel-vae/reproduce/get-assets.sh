@@ -24,7 +24,6 @@ main() {
     return 2
   fi
 
-  export CUDA_VISIBLE_DEVICES=""
   mkdir -p .cache/pixel-vae
   curl --fail --location \
     https://storage.googleapis.com/ailab-public/canvas-vae/crello-dataset-v1.zip \

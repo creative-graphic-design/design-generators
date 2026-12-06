@@ -24,7 +24,6 @@ main() {
     return 2
   fi
 
-  export CUDA_VISIBLE_DEVICES=""
   uv run --package pixel-vae --with pytest --with pytest-cov pytest \
     models/pixel-vae/tests -m "not vendor_parity and not integration" \
     --cov=pixel_vae --cov-report=term-missing --cov-fail-under=90

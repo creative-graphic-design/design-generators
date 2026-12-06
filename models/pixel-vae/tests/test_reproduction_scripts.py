@@ -61,7 +61,7 @@ def fake_repo(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
     env = os.environ.copy()
     env["PATH"] = f"{fake_bin}{os.pathsep}{env['PATH']}"
     env["PIXELVAE_PARITY_DIR"] = ".cache/pixel-vae/parity/run-test-sha"
-    env.pop("CUDA_VISIBLE_DEVICES", None)
+    env["CUDA_VISIBLE_DEVICES"] = "caller-device-selection"
     return repo, log_path, env
 
 
@@ -99,7 +99,7 @@ def run_wrapper(
         ("run-parity-checks.sh", ["git", "bash"]),
     ],
 )
-def test_cpu_wrappers_run_expected_commands_with_cuda_hidden(
+def test_wrappers_preserve_caller_cuda_visibility(
     fake_repo: tuple[Path, Path, dict[str, str]],
     name: str,
     expected_commands: list[str],
@@ -113,7 +113,7 @@ def test_cpu_wrappers_run_expected_commands_with_cuda_hidden(
     assert result.returncode == 0, result.stderr
     calls = read_calls(log_path)
     assert [call["name"] for call in calls] == expected_commands
-    assert all(call["cuda"] == "" for call in calls)
+    assert all(call["cuda"] == "caller-device-selection" for call in calls)
     assert all(call["cwd"] == str(repo) for call in calls)
     if name == "prepare-reproduction.sh":
         assert calls[0]["args"] == [

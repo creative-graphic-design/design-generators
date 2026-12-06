@@ -24,7 +24,6 @@ main() {
     return 2
   fi
 
-  export CUDA_VISIBLE_DEVICES=""
   git submodule update --init vendor/canvas-vae
   uv sync --package pixel-vae --extra vendor --extra parity
 }

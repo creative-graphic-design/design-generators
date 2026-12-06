@@ -26,7 +26,6 @@ main() {
     return 2
   fi
 
-  export CUDA_VISIBLE_DEVICES=""
   if [[ -z "${PIXELVAE_PARITY_DIR:-}" ]]; then
     commit_sha="$(git rev-parse HEAD)"
     export PIXELVAE_PARITY_DIR=".cache/pixel-vae/parity/run-$commit_sha"
