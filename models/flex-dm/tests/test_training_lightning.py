@@ -28,13 +28,13 @@ def test_datamodule_creates_splits_and_lazy_loaders(monkeypatch, tmp_path) -> No
 
     monkeypatch.setattr(datamodule_module, "FlexDmTfrecordDataset", TinyDataset)
     data = datamodule_module.FlexDmDataModule(
-        data_dir=str(tmp_path / "data" / "crello"),
+        data_dir=str(tmp_path / "data" / "crello" / "crello"),
         dataset_name="crello",
         batch_size=2,
         shuffle_train=False,
     )
     data.setup()
-    assert data.data_dir == tmp_path / "data" / "crello"
+    assert data.data_dir == tmp_path / "data" / "crello" / "crello"
     assert set(data.datasets) == {"train", "val", "test"}
     assert next(iter(data.train_dataloader()))["value"].tolist() == [0, 1]
     assert next(iter(data.val_dataloader()))["value"].tolist() == [0, 1]

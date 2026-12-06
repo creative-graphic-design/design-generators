@@ -7,18 +7,16 @@ from pathlib import Path
 
 def resolve_original_data_dir(asset_root: Path, dataset_name: str) -> Path:
     """Return the directory containing the extracted original dataset files."""
-    dataset_root = asset_root / "data" / dataset_name
-    candidates = (dataset_root / dataset_name, dataset_root)
-    for candidate in candidates:
-        if (
-            (candidate / "count.json").is_file()
-            and (candidate / "vocabulary.json").is_file()
-            and next(candidate.glob("*.tfrecord"), None) is not None
-        ):
-            return candidate.resolve()
+    data_dir = asset_root / "data" / dataset_name / dataset_name
+    if (
+        (data_dir / "count.json").is_file()
+        and (data_dir / "vocabulary.json").is_file()
+        and next(data_dir.glob("*.tfrecord"), None) is not None
+    ):
+        return data_dir.resolve()
 
     raise FileNotFoundError(
-        "could not find original Flex-DM dataset files in either "
-        f"{candidates[0]} or {candidates[1]}; expected count.json, "
+        f"could not find original Flex-DM dataset files under {data_dir}; "
+        "expected count.json, "
         "vocabulary.json, and at least one TFRecord shard"
     )

@@ -17,10 +17,8 @@ def test_evaluation_assets_are_isolated_by_resolved_source(
     monkeypatch.chdir(tmp_path)
     asset_dirs = [tmp_path / name for name in ("first", "second")]
     source_dirs: list[Path] = []
-    for asset_dir, nested in zip(asset_dirs, (False, True), strict=True):
-        source_dir = asset_dir / "data" / "crello"
-        if nested:
-            source_dir /= "crello"
+    for asset_dir in asset_dirs:
+        source_dir = asset_dir / "data" / "crello" / "crello"
         source_dir.mkdir(parents=True)
         source_dirs.append(source_dir)
         for name in ("test-000.tfrecord", "count.json", "vocabulary.json"):
@@ -34,13 +32,15 @@ def test_evaluation_assets_are_isolated_by_resolved_source(
     )
 
 
-def test_original_data_dir_error_names_both_layouts(tmp_path: Path) -> None:
+def test_original_data_dir_error_names_expected_path_and_files(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError) as error:
         resolve_original_data_dir(tmp_path, "crello")
 
-    message = str(error.value)
-    assert str(tmp_path / "data" / "crello" / "crello") in message
-    assert str(tmp_path / "data" / "crello") in message
+    assert str(error.value) == (
+        "could not find original Flex-DM dataset files under "
+        f"{tmp_path / 'data' / 'crello' / 'crello'}; expected count.json, "
+        "vocabulary.json, and at least one TFRecord shard"
+    )
 
 
 def test_score_batch_uses_reference_cosine_norm_floor() -> None:
