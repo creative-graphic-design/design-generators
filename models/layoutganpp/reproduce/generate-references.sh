@@ -3,7 +3,7 @@
 # @file models/layoutganpp/reproduce/generate-references.sh
 # @brief Generate vendor-reference fixtures for all released datasets.
 # @description Run the original generator for Rico, PubLayNet, and Magazine.
-# @arg $GPU_ID string GPU index exposed as CUDA device 0 to the wrapped commands.
+# @arg $1 GPU_ID CUDA device index for this run.
 # @example bash models/layoutganpp/reproduce/generate-references.sh "$GPU_ID"
 
 set -Eeuo pipefail

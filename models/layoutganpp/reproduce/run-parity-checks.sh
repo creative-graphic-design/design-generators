@@ -3,7 +3,7 @@
 # @file models/layoutganpp/reproduce/run-parity-checks.sh
 # @brief Run the LayoutGAN++ vendor-parity tests.
 # @description Compare package outputs against the recorded vendor fixtures.
-# @arg $GPU_ID string GPU index exposed as CUDA device 0 to the wrapped command.
+# @arg $1 GPU_ID CUDA device index for this run.
 # @example bash models/layoutganpp/reproduce/run-parity-checks.sh "$GPU_ID"
 
 set -Eeuo pipefail
