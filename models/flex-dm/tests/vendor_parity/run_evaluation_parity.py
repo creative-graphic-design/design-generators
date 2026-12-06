@@ -90,7 +90,8 @@ def _continuous_field_specs(
     dataset_name: str,
     input_columns: Mapping[str, Mapping[str, object]] | None = None,
 ) -> dict[str, _ContinuousFieldSpec]:
-    path = Path(__file__).resolve().parents[4] / "vendor/flex-dm/src/mfp/mfp/data"
+    parts = "vendor", "flex-dm", "src", "mfp", "mfp", "data"
+    path = Path(__file__).resolve().parents[4].joinpath(*parts)
     columns = yaml.safe_load(
         (path / f"{dataset_name}-spec.yml").read_text(encoding="utf-8")
     )["columns"]

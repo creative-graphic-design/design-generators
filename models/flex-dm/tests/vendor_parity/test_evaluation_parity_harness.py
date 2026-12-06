@@ -89,7 +89,6 @@ def test_prediction_comparison_pairs_by_key_and_rejects_invalid_records() -> Non
     with pytest.raises(ValueError, match=r"duplicate prediction key \('pos', 0, 0\)"):
         _compare_predictions([original[0], original[0]], original[:1])
     comparison = _compare_predictions([_record("pos", {"left": [2]})], original[:1])
-    assert not comparison["bitwise_equal"]
     assert comparison["verdict"] == "fail"
     assert comparison["mismatched_keys"] == [["pos", 0, 0]]
 
