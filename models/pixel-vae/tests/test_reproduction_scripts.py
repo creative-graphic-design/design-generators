@@ -10,6 +10,9 @@ import pytest
 
 REPO_ROOT = Path(__file__).parents[3]
 REPRODUCE_SCRIPTS = REPO_ROOT / "models" / "pixel-vae" / "reproduce"
+PREREQUISITE_SCRIPT = (
+    REPO_ROOT / "models" / "pixel-vae" / "scripts" / "prepare-reproduction.sh"
+)
 CRELLO_SHA256 = "f6cab2d0c4d888f5082e3b19cfa841c6f483cecdfcbc02a30bc87bd3393cf91e"
 CRELLO_BYTES = "2989732284"
 
@@ -23,6 +26,9 @@ def fake_repo(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
     reproduce = repo / "models" / "pixel-vae" / "reproduce"
     reproduce.parent.mkdir(parents=True)
     shutil.copytree(REPRODUCE_SCRIPTS, reproduce)
+    scripts = repo / "models" / "pixel-vae" / "scripts"
+    scripts.mkdir()
+    shutil.copy2(PREREQUISITE_SCRIPT, scripts / PREREQUISITE_SCRIPT.name)
     log_path = tmp_path / "calls.jsonl"
     log_path.touch()
 
@@ -68,7 +74,10 @@ def read_calls(log_path: Path) -> list[dict[str, object]]:
 def run_wrapper(
     repo: Path, env: dict[str, str], name: str, *args: str
 ) -> subprocess.CompletedProcess[str]:
-    script = repo / "models" / "pixel-vae" / "reproduce" / name
+    if name == "prepare-reproduction.sh":
+        script = repo / "models" / "pixel-vae" / "scripts" / name
+    else:
+        script = repo / "models" / "pixel-vae" / "reproduce" / name
     return subprocess.run(
         ["/bin/bash", str(script), *args],
         cwd=repo,
@@ -82,6 +91,7 @@ def run_wrapper(
 @pytest.mark.parametrize(
     ("name", "expected_commands"),
     [
+        ("prepare-reproduction.sh", ["git", "uv"]),
         ("get-assets.sh", ["curl", "stat", "sha256sum"]),
         ("check-data.sh", ["uv"]),
         ("convert-checkpoints.sh", ["uv"]),
@@ -105,6 +115,22 @@ def test_cpu_wrappers_run_expected_commands_with_cuda_hidden(
     assert [call["name"] for call in calls] == expected_commands
     assert all(call["cuda"] == "" for call in calls)
     assert all(call["cwd"] == str(repo) for call in calls)
+    if name == "prepare-reproduction.sh":
+        assert calls[0]["args"] == [
+            "submodule",
+            "update",
+            "--init",
+            "vendor/canvas-vae",
+        ]
+        assert calls[1]["args"] == [
+            "sync",
+            "--package",
+            "pixel-vae",
+            "--extra",
+            "vendor",
+            "--extra",
+            "parity",
+        ]
     if name == "run-parity-checks.sh":
         assert calls[0]["args"] == ["rev-parse", "HEAD"]
         assert (
@@ -116,6 +142,7 @@ def test_cpu_wrappers_run_expected_commands_with_cuda_hidden(
 @pytest.mark.parametrize(
     "name",
     [
+        "prepare-reproduction.sh",
         "get-assets.sh",
         "check-data.sh",
         "convert-checkpoints.sh",
@@ -137,6 +164,7 @@ def test_help_exits_before_external_commands(
 @pytest.mark.parametrize(
     ("name", "args"),
     [
+        ("prepare-reproduction.sh", ("extra",)),
         ("get-assets.sh", ("extra",)),
         ("check-data.sh", ("extra",)),
         ("convert-checkpoints.sh", ("",)),
