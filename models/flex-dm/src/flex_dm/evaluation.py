@@ -26,6 +26,7 @@ from .modeling_flex_dm import (
 )
 
 REFERENCE_COSINE_SQUARED_NORM_EPSILON: Final[float] = 1e-12
+JsonValue = bool | float | int | str | None | list["JsonValue"] | dict[str, "JsonValue"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +108,31 @@ def seed_evaluation(seed: int = 0) -> None:
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
+
+
+def _capture_prediction_outputs(
+    logits: Mapping[str, Shaped[Tensor, "..."]],
+    labels: Mapping[str, Shaped[Tensor, "..."]],
+    masks: Mapping[str, Bool[Tensor, "..."]],
+    input_columns: Mapping[str, FlexDmColumnSpec],
+) -> dict[str, JsonValue]:
+    output_values: dict[str, JsonValue] = {}
+    for key, tensor in logits.items():
+        categorical = input_columns[key]["type"] == "categorical"
+        prediction = tensor.argmax(dim=-1) if categorical else tensor
+        target = labels[key]
+        if categorical and target.ndim == prediction.ndim + 1 and target.shape[-1] == 1:
+            target = target.squeeze(-1)
+
+        mask = masks[key]
+        while mask.ndim < prediction.ndim:
+            mask = mask.unsqueeze(-1)
+
+        output_values[key] = cast(
+            JsonValue, torch.where(mask, prediction, target).detach().cpu().tolist()
+        )
+
+    return output_values
 
 
 def score_batch(
@@ -339,22 +365,14 @@ def main() -> None:
         labels: Mapping[str, Shaped[Tensor, "..."]],
         masks: Mapping[str, Bool[Tensor, "..."]],
     ) -> None:
-        output_values = {}
-        for key, tensor in logits.items():
-            categorical = model.config.input_columns[key]["type"] == "categorical"
-            mask = masks[key] if categorical else masks[key].unsqueeze(-1)
-            prediction = tensor.argmax(dim=-1) if categorical else tensor
-            target = labels[key].squeeze(-1) if categorical else labels[key]
-            output_values[key] = (
-                torch.where(mask, prediction, target).detach().cpu().tolist()
-            )
-
         predictions.append(
             {
                 "task": task_name,
                 "batch": batch_index,
                 "lengths": labels["length"].reshape(-1).tolist(),
-                "outputs": output_values,
+                "outputs": _capture_prediction_outputs(
+                    logits, labels, masks, model.config.input_columns
+                ),
             }
         )
 

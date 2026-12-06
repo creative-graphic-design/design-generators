@@ -144,10 +144,16 @@ def package_main() -> None:
             command.extend((option, str(value)))
         completed = subprocess.run(
             command,
-            check=True,
+            check=False,
             capture_output=True,
             text=True,
         )
+        if completed.returncode:
+            raise RuntimeError(
+                "flex-dm-evaluate failed with exit code "
+                f"{completed.returncode}:\n{completed.stderr.rstrip()}"
+            )
+
         batches = json.loads(prediction_path.read_text(encoding="utf-8"))
     metrics = cast(Mapping[str, object], json.loads(completed.stdout))
     predictions = [

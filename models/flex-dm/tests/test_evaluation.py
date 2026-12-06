@@ -5,8 +5,14 @@ from pathlib import Path
 import pytest
 import torch
 
-from flex_dm.evaluation import _stage_evaluation_assets, evaluate_batches, score_batch
+from flex_dm.evaluation import (
+    _capture_prediction_outputs,
+    _stage_evaluation_assets,
+    evaluate_batches,
+    score_batch,
+)
 from flex_dm.data import resolve_original_data_dir
+from flex_dm.data_specs import build_column_specs
 from flex_dm.modeling_flex_dm import FlexDmForMaskedDocumentModeling
 from flex_dm.testing import tiny_config
 
@@ -55,6 +61,56 @@ def test_score_batch_uses_reference_cosine_norm_floor() -> None:
     score = score_batch(labels, predictions, masks, {"embedding": column})
 
     assert score["embedding"].score == pytest.approx(0.55)
+
+
+def test_prediction_capture_broadcasts_mask_over_each_field_shape() -> None:
+    config = tiny_config()
+    assert config.input_columns["color"]["shape"] == (3,)
+    mask = torch.eye(10, dtype=torch.bool)
+    left_logits = torch.zeros((10, 10, 3))
+    left_logits[..., 0] = 1.0
+    color_logits = torch.zeros((10, 10, 3, 2))
+    color_logits[..., 1] = 1.0
+    embedding_logits = torch.ones((10, 10, 4))
+    logits = {
+        "left": left_logits,
+        "color": color_logits,
+        "image_embedding": embedding_logits,
+    }
+    labels = {
+        "left": torch.ones((10, 10, 1), dtype=torch.long),
+        "color": torch.full((10, 10, 3), 2, dtype=torch.long),
+        "image_embedding": torch.full((10, 10, 4), 9.0),
+    }
+    masks = {key: mask for key in logits}
+
+    with pytest.raises(
+        RuntimeError,
+        match=(
+            r"size of tensor a \(10\) must match the size of tensor b \(3\) "
+            r"at non-singleton dimension 2"
+        ),
+    ):
+        torch.where(mask, color_logits.argmax(dim=-1), labels["color"])
+
+    outputs = _capture_prediction_outputs(logits, labels, masks, config.input_columns)
+
+    assert outputs["left"][0] == [0, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+    assert outputs["color"][0][0] == [1, 1, 1]
+    assert outputs["color"][0][1] == [2, 2, 2]
+    assert outputs["image_embedding"][0][0] == [1.0, 1.0, 1.0, 1.0]
+    assert outputs["image_embedding"][0][1] == [9.0, 9.0, 9.0, 9.0]
+
+    rico_columns = build_column_specs(dataset_name="rico", vocabulary={})
+    assert rico_columns["type"]["shape"] == (1,)
+    rico_outputs = _capture_prediction_outputs(
+        {"type": torch.tensor([[[[0.0, 1.0, 0.0]], [[0.0, 0.0, 1.0]]]])},
+        {"type": torch.tensor([[[2], [2]]])},
+        {"type": torch.tensor([[True, False]])},
+        rico_columns,
+    )
+
+    assert rico_outputs["type"] == [[[1], [2]]]
 
 
 def test_evaluate_batches_aligns_keys_with_unequal_batch_and_sequence_sizes() -> None:

@@ -20,7 +20,7 @@ def test_adapter_cli_output_and_elem_group(tmp_path, monkeypatch) -> None:
         calls.append(command)
         if command[0] == "flex-dm-evaluate":
             Path(command[-1]).write_text(json.dumps([batch]))
-        return SimpleNamespace(stdout='{"elem":{"left":1.0}}')
+        return SimpleNamespace(returncode=0, stderr="", stdout='{"elem":{"left":1.0}}')
 
     monkeypatch.setattr(adapters.subprocess, "run", run)
     common = [
@@ -41,6 +41,35 @@ def test_adapter_cli_output_and_elem_group(tmp_path, monkeypatch) -> None:
     sys.argv.extend(("--reference-python", "/existing/tensorflow/bin/python"))
     adapters.original_main()
     assert calls[1][0] == "/existing/tensorflow/bin/python"
+
+
+def test_package_adapter_includes_child_stderr_on_failure(
+    tmp_path, monkeypatch
+) -> None:
+    weights = tmp_path / "weights"
+    (weights / "package").mkdir(parents=True)
+    output = tmp_path / "result.json"
+    monkeypatch.setattr(
+        adapters.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=1, stderr="Traceback: vector field mask mismatch", stdout=""
+        ),
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "package_evaluation_adapter.py",
+            f"--weights={weights}",
+            f"--inputs={tmp_path}",
+            '--settings={"dataset_name":"crello","task_mode":"elem","seed":0}',
+            f"--output={output}",
+        ],
+    )
+
+    with pytest.raises(RuntimeError, match="Traceback: vector field mask mismatch"):
+        adapters.package_main()
 
 
 @pytest.mark.vendor_parity
