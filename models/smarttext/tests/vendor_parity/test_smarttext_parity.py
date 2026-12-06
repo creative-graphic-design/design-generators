@@ -62,13 +62,17 @@ def test_converted_pipeline_matches_vendor_reference_artifacts():
         skip_or_fail_vendor_parity(
             f"SmartText reference artifacts missing: {missing}",
             missing_paths=[reference_dir / name for name in missing],
-            regeneration_hint="run models/smarttext/scripts/generate_reference_outputs.py",
+            regeneration_hint=(
+                'run bash models/smarttext/reproduce/generate-references.sh "$GPU_ID"'
+            ),
         )
     if not checkpoint_dir.exists():
         skip_or_fail_vendor_parity(
             f"Converted SmartText checkpoint missing: {checkpoint_dir}",
             missing_paths=[checkpoint_dir],
-            regeneration_hint="run models/smarttext/scripts/convert_original_checkpoint.py",
+            regeneration_hint=(
+                "run bash models/smarttext/reproduce/convert-checkpoints.sh"
+            ),
         )
 
     meta = json.loads((reference_dir / "meta.json").read_text(encoding="utf-8"))
