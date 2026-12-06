@@ -14,6 +14,7 @@ import torch
 from flex_dm import FlexDmForMaskedDocumentModeling
 from flex_dm.training import masking
 from flex_dm.conversion import conversion_report, map_tensor_by_rule
+from flex_dm.data import resolve_original_data_dir
 from flex_dm.data_specs import attribute_groups_for_dataset, build_column_specs
 from flex_dm.tf_checkpoint import load_tf_checkpoint_variables
 
@@ -621,9 +622,7 @@ def test_s0_training_masking_replays_original_random_draws(monkeypatch) -> None:
         assert seed == 0
         task_names = original.task_names
         attribute_groups = get_attribute_groups(original.input_columns.keys())
-        data_root = original_asset_root() / "data" / dataset
-        if (data_root / dataset).is_dir():
-            data_root /= dataset
+        data_root = resolve_original_data_dir(original_asset_root(), dataset)
         vocabulary = json.loads((data_root / "vocabulary.json").read_text())
         package_columns = build_column_specs(
             dataset_name=dataset, vocabulary=vocabulary

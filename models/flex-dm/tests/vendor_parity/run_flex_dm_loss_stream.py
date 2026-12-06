@@ -11,6 +11,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+from flex_dm.data import resolve_original_data_dir
+
 _ROOT = Path(__file__).resolve().parents[4]
 _ID_KEY = "__loss_stream_sample_id"
 _FINGERPRINT_KEY = "__loss_stream_fingerprint"
@@ -245,9 +247,7 @@ def _run_original(args, expected: list[int], output_dir: Path, checkpoint: Path)
     from loss_envelope import assert_batch_ids
 
     asset_dir = Path(args.asset_dir)
-    data_dir = asset_dir / "data" / args.dataset
-    if (data_dir / args.dataset).is_dir():
-        data_dir /= args.dataset
+    data_dir = resolve_original_data_dir(asset_dir, args.dataset)
     fingerprints, _sample_ids = _fingerprint_map(tf, data_dir, args.dataset, "train")
 
     raw_tfrecord_dataset = tf.data.TFRecordDataset
@@ -505,9 +505,7 @@ def _run_package(args, expected: list[int], output_dir: Path, model_path: Path):
             / "training"
             / f"flex_dm_{args.dataset}.yaml"
         )
-        data_dir = Path(args.asset_dir) / "data" / args.dataset
-        if (data_dir / args.dataset).is_dir():
-            data_dir /= args.dataset
+        data_dir = resolve_original_data_dir(Path(args.asset_dir), args.dataset)
         tf32_values = {
             "torch_cuda_matmul_allow_tf32": torch.backends.cuda.matmul.allow_tf32,
             "torch_cudnn_allow_tf32": torch.backends.cudnn.allow_tf32,

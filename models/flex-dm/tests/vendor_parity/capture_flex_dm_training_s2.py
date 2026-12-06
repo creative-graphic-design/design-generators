@@ -11,6 +11,8 @@ import sys
 
 import numpy as np
 
+from flex_dm.data import resolve_original_data_dir
+
 _REPO_ROOT = Path(__file__).resolve().parents[4]
 _VENDOR_ROOT = _REPO_ROOT / "vendor" / "flex-dm"
 
@@ -59,9 +61,7 @@ def capture(dataset: str, output_path: Path) -> None:
     if args["batch_size"] != 256 or args["seed"] != 0:
         raise RuntimeError("S2 requires the released batch size 256 and seed 0")
 
-    data_root = asset_root / "data" / dataset
-    if (data_root / dataset).is_dir():
-        data_root /= dataset
+    data_root = resolve_original_data_dir(asset_root, dataset)
     dataspec = DataSpec(dataset, str(data_root), batch_size=256)
     shards = sorted(tf.io.gfile.glob(os.path.join(dataspec._path, "train-*.tfrecord")))
     if not shards:

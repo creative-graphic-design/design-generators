@@ -10,6 +10,8 @@ import sys
 import numpy as np
 from jaxtyping import Shaped
 
+from flex_dm.data import resolve_original_data_dir
+
 
 FlexDmProbeValue = (
     str
@@ -51,12 +53,6 @@ def _variant_root(asset_dir: Path, dataset: str, variant: str) -> Path:
     return direct if direct.exists() else nested
 
 
-def _data_root(asset_dir: Path, dataset: str) -> Path:
-    direct = asset_dir / "data" / dataset
-    nested = asset_dir / "data" / dataset / dataset
-    return nested if nested.exists() else direct
-
-
 def export_vendor(args: argparse.Namespace) -> None:
     """Export TensorFlow vendor internals for one dataset/task."""
     from traingen_parity.tensorflow_compat import install_keras_preprocessing_compat
@@ -81,7 +77,9 @@ def export_vendor(args: argparse.Namespace) -> None:
     variant_root = _variant_root(args.asset_dir, args.dataset, args.variant)
     train_args = json.loads((variant_root / "args.json").read_text())
     dataspec = DataSpec(
-        args.dataset, str(_data_root(args.asset_dir, args.dataset)), batch_size=1
+        args.dataset,
+        str(resolve_original_data_dir(args.asset_dir, args.dataset)),
+        batch_size=1,
     )
     input_columns = dataspec.make_input_columns()
     example = iter(dataspec.make_dataset("test", shuffle=False)).get_next()

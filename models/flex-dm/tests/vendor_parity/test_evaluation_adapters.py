@@ -1,7 +1,10 @@
+import importlib.util
 import json
 import sys
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
+
+import pytest
 
 from vendor_parity import evaluation_adapters as adapters
 
@@ -38,3 +41,78 @@ def test_adapter_cli_output_and_elem_group(tmp_path, monkeypatch) -> None:
     sys.argv.extend(("--reference-python", "/existing/tensorflow/bin/python"))
     adapters.original_main()
     assert calls[1][0] == "/existing/tensorflow/bin/python"
+
+
+@pytest.mark.vendor_parity
+def test_original_worker_uses_nested_downloaded_dataset(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
+
+    class StopWorker(Exception):
+        pass
+
+    class EvaluationLoader:
+        def create_module(self, spec):
+            return None
+
+        def exec_module(self, module):
+            def main() -> None:
+                job_dir = Path(sys.argv[sys.argv.index("--job-dir") + 1])
+                run_args = json.loads((job_dir / "args.json").read_text())
+                resolved_data_dirs.append(Path(run_args["data_dir"]))
+                raise StopWorker
+
+            module.main = main
+            module.evaluate = lambda *args: {}
+
+    asset_root = tmp_path / "assets"
+    data_dir = asset_root / "data" / "crello" / "crello"
+    data_dir.mkdir(parents=True)
+    for filename in ("count.json", "vocabulary.json", "test-000.tfrecord"):
+        (data_dir / filename).touch()
+    original_dir = tmp_path / "weights" / "original"
+    (original_dir / "checkpoints").mkdir(parents=True)
+    (original_dir / "args.json").write_text('{"dataset_name":"crello"}')
+    output = tmp_path / "output.json"
+    resolved_data_dirs = []
+
+    mfp = ModuleType("mfp")
+    mfp.__path__ = []
+    mfp_models = ModuleType("mfp.models")
+    mfp_models.__path__ = []
+    mfp_model = ModuleType("mfp.models.mfp")
+
+    class MFP:
+        @staticmethod
+        def call(*args, **kwargs):
+            return {}
+
+    mfp_model.MFP = MFP
+    monkeypatch.setitem(sys.modules, "mfp", mfp)
+    monkeypatch.setitem(sys.modules, "mfp.models", mfp_models)
+    monkeypatch.setitem(sys.modules, "mfp.models.mfp", mfp_model)
+    monkeypatch.setattr(
+        importlib.util,
+        "spec_from_file_location",
+        lambda name, path: importlib.util.spec_from_loader(name, EvaluationLoader()),
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "original_evaluation_adapter.py",
+            "--weights",
+            str(tmp_path / "weights"),
+            "--inputs",
+            str(asset_root),
+            "--settings",
+            '{"dataset_name":"crello","task_mode":"elem","seed":0}',
+            "--output",
+            str(output),
+        ],
+    )
+
+    with pytest.raises(StopWorker):
+        adapters._original_worker_main()
+
+    assert resolved_data_dirs == [data_dir]

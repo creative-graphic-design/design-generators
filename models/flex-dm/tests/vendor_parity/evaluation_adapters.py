@@ -8,6 +8,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import cast
 
+from flex_dm.data import resolve_original_data_dir
+
 JsonValue = bool | float | int | str | None | list["JsonValue"] | dict[str, "JsonValue"]
 
 
@@ -195,7 +197,7 @@ def _original_worker_main() -> None:
     run_args = json.loads((original_dir / "args.json").read_text(encoding="utf-8"))
     if run_args.get("dataset_name") != settings["dataset_name"]:
         raise ValueError("original weights dataset does not match evaluation settings")
-    data_dir = args.inputs / "data" / str(settings["dataset_name"])
+    data_dir = resolve_original_data_dir(args.inputs, str(settings["dataset_name"]))
     root = Path(__file__).resolve().parents[4]
     vendor = root / "vendor" / "flex-dm"
     sys.path[:0] = [str(vendor / "src"), str(vendor)]

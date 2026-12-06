@@ -15,6 +15,8 @@ from typing import Protocol
 import numpy as np
 from jaxtyping import Shaped
 
+from flex_dm.data import resolve_original_data_dir
+
 
 FlexDmScriptValue = (
     str
@@ -88,13 +90,6 @@ def resolve_variant_root(asset_dir: Path, dataset: str, variant: str) -> Path:
     direct = asset_dir / "weights" / dataset / variant
     nested = asset_dir / "weights" / dataset / dataset / variant
     return direct if direct.exists() else nested
-
-
-def resolve_data_root(asset_dir: Path, dataset: str) -> Path:
-    """Return the extracted vendor TFRecord directory."""
-    direct = asset_dir / "data" / dataset
-    nested = asset_dir / "data" / dataset / dataset
-    return nested if nested.exists() else direct
 
 
 def checkpoint_sha256(checkpoint_prefix: Path) -> str:
@@ -390,7 +385,7 @@ def main() -> None:
         tf.config.experimental.enable_tensor_float_32_execution(False)
     tf.random.set_seed(args.seed)
     variant_root = resolve_variant_root(args.asset_dir, args.dataset, args.variant)
-    data_root = resolve_data_root(args.asset_dir, args.dataset)
+    data_root = resolve_original_data_dir(args.asset_dir, args.dataset)
     train_args = json.loads((variant_root / "args.json").read_text())
     dataspec = DataSpec(args.dataset, str(data_root), batch_size=args.batch_size)
     input_columns = dataspec.make_input_columns()

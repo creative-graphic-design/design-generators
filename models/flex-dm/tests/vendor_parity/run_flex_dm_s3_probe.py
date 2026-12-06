@@ -22,6 +22,7 @@ import numpy as np
 import torch
 
 from flex_dm.conversion import map_tensor_by_rule
+from flex_dm.data import resolve_original_data_dir
 from flex_dm.training.lightning_module import FlexDmTrainingModule
 from .test_flex_dm_training_s1 import (
     _capture_dropout_masks,
@@ -75,9 +76,7 @@ class NoiseMember:
 
 
 def _paths(dataset: DatasetName) -> dict[str, Path]:
-    data = original_asset_root() / "data" / dataset
-    if (data / dataset).is_dir():
-        data /= dataset
+    data = resolve_original_data_dir(original_asset_root(), dataset)
     return {
         "args": original_variant_root(dataset) / "args.json",
         "checkpoint": original_variant_root(dataset) / "checkpoints" / "best.ckpt",

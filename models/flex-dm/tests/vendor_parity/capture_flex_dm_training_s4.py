@@ -13,6 +13,8 @@ import sys
 import time
 from types import ModuleType
 
+from flex_dm.data import resolve_original_data_dir
+
 _ROOT = Path(__file__).resolve().parents[4]
 _ID_KEY = "__s4_fingerprint"
 _VENDOR = "f2bcc9f8b8958d4072f11f259bc61242bfe99d7c"
@@ -282,9 +284,7 @@ def _worker(args: argparse.Namespace) -> None:
     package_module_paths = _package_module_paths(Path(str(provenance["git_top_level"])))
 
     asset_dir = Path(args.asset_dir)
-    data_dir = asset_dir / "data" / args.dataset
-    if (data_dir / args.dataset).is_dir():
-        data_dir /= args.dataset
+    data_dir = resolve_original_data_dir(asset_dir, args.dataset)
     original_config = original_args(args.dataset)
     method = str(original_config["masking_method"])
     fingerprints = {

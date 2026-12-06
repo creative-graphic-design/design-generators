@@ -14,7 +14,9 @@ import numpy as np
 import torch
 from jaxtyping import Bool, Shaped
 from torch import Tensor
+
 from .configuration_flex_dm import FlexDmColumnSpec
+from .data import resolve_original_data_dir
 from .masking import apply_token, filter_padding, get_initial_masks, get_seq_mask
 from .modeling_flex_dm import (
     FlexDmForMaskedDocumentModeling,
@@ -269,7 +271,7 @@ def evaluate_batches(
 
 
 def _stage_evaluation_assets(asset_dir: Path, dataset_name: str) -> Path:
-    source_dir = (asset_dir / "data" / dataset_name).resolve()
+    source_dir = resolve_original_data_dir(asset_dir, dataset_name)
     cache_key = hashlib.sha256(str(source_dir).encode("utf-8")).hexdigest()
     indexed_data_dir = Path(".cache") / "flex-dm" / "evaluation-data" / cache_key
     indexed_data_dir.mkdir(parents=True, exist_ok=True)
