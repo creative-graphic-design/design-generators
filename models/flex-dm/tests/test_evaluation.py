@@ -1,5 +1,6 @@
 """CPU tests for per-key Flex-DM evaluation scores."""
 
+import math
 from pathlib import Path
 
 import pytest
@@ -137,4 +138,6 @@ def test_evaluate_batches_aligns_keys_with_unequal_batch_and_sequence_sizes() ->
     assert set(all_features) == {"pos", "attr", "img", "txt"}
     assert all_features["pos"]["left"].denominator == 6
     assert "image_embedding" in all_features["img"]
+    assert all_features["img"]["text_embedding"].denominator == 0
+    assert math.isnan(all_features["img"]["text_embedding"].score)
     assert "elem" in elements

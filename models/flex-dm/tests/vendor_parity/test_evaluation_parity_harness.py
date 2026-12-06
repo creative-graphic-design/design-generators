@@ -13,6 +13,7 @@ from vendor_parity.run_evaluation_parity import (
     build_artifact,
     sha256_path,
 )
+from flex_dm.evaluation import decode_metric_json, encode_metric_json
 
 
 def test_directory_hash_preserves_file_boundaries(tmp_path: Path) -> None:
@@ -81,6 +82,62 @@ def test_two_ulp_protocol_boundary_passes() -> None:
     # docs/training-reproduction.md:58 defines the 2-ULP pass formula.
     reference = {"pos": {"left": 1.0}}
     assert _compare_metrics(reference, {"pos": {"left": 1.0 - 2**-51}})[1]
+
+
+@pytest.mark.parametrize("value", (math.nan, math.inf, -math.inf))
+def test_matching_undefined_metrics_pass_and_are_marked(value: float) -> None:
+    comparisons, passed = _compare_metrics(
+        {"pos": {"left": value}}, {"pos": {"left": value}}
+    )
+
+    assert passed
+    assert comparisons["pos.left"]["undefined"] is math.isnan(value)
+    assert comparisons["pos.left"]["non_finite"] is True
+    assert comparisons["pos.left"]["verdict"] == "pass"
+
+
+@pytest.mark.parametrize(
+    ("package_value", "original_value"),
+    (
+        (math.nan, 1.0),
+        (math.nan, math.inf),
+        (math.inf, -math.inf),
+    ),
+)
+def test_undefined_metric_mismatch_fails(
+    package_value: float, original_value: float
+) -> None:
+    comparisons, passed = _compare_metrics(
+        {"pos": {"left": package_value}}, {"pos": {"left": original_value}}
+    )
+
+    assert not passed
+    assert comparisons["pos.left"]["undefined"] is (
+        math.isnan(package_value) or math.isnan(original_value)
+    )
+    assert comparisons["pos.left"]["verdict"] == "fail"
+
+
+def test_non_finite_prediction_error_names_field(tmp_path: Path) -> None:
+    from vendor_parity.run_evaluation_parity import _write_predictions
+
+    with pytest.raises(ValueError, match=r"predictions\[0\].left\[0\].*finite"):
+        _write_predictions(
+            tmp_path / "predictions.json",
+            [{"left": [math.nan]}],
+        )
+
+
+def test_metric_json_encoding_is_valid_and_lossless_for_non_finite_values() -> None:
+    metrics = {"task": {"nan": math.nan, "positive": math.inf, "negative": -math.inf}}
+
+    encoded = encode_metric_json(metrics)
+    serialized = json.dumps(encoded, allow_nan=False)
+    decoded = decode_metric_json(json.loads(serialized))
+
+    assert math.isnan(decoded["task"]["nan"])
+    assert decoded["task"]["positive"] == math.inf
+    assert decoded["task"]["negative"] == -math.inf
 
 
 @pytest.mark.parametrize("field", ("prediction_count", "out_of_bounds_count"))
