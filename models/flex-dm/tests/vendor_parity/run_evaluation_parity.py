@@ -128,6 +128,69 @@ def _write_predictions(path: Path, predictions: object) -> str:
     return sha256_path(path)
 
 
+def _prediction_map(
+    predictions: list[object], name: str
+) -> dict[tuple[str, int, int], Mapping[str, object]]:
+    records: dict[tuple[str, int, int], Mapping[str, object]] = {}
+    for record in predictions:
+        if not isinstance(record, Mapping):
+            raise ValueError(f"{name} prediction record must be a mapping")
+
+        task, batch, row, outputs = (
+            record.get("task"),
+            record.get("batch"),
+            record.get("row"),
+            record.get("predictions"),
+        )
+        if (
+            not isinstance(task, str)
+            or isinstance(batch, bool)
+            or not isinstance(batch, int)
+            or isinstance(row, bool)
+            or not isinstance(row, int)
+            or not isinstance(outputs, Mapping)
+        ):
+            raise ValueError(f"{name} prediction record has an invalid key or value")
+
+        key = (task, batch, row)
+        if key in records:
+            raise ValueError(f"{name} has duplicate prediction key {key}")
+
+        records[key] = outputs
+
+    return records
+
+
+def _compare_predictions(
+    package: list[object], original: list[object]
+) -> dict[str, object]:
+    package_records = _prediction_map(package, "package")
+    original_records = _prediction_map(original, "original")
+    missing = sorted(original_records.keys() - package_records.keys())
+    extra = sorted(package_records.keys() - original_records.keys())
+    if missing:
+        raise ValueError(f"package is missing prediction key {missing[0]}")
+
+    if extra:
+        raise ValueError(f"package has extra prediction key {extra[0]}")
+
+    mismatched = [
+        key
+        for key, outputs in original_records.items()
+        if json.dumps(outputs, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        != json.dumps(
+            package_records[key], sort_keys=True, separators=(",", ":"), allow_nan=False
+        )
+    ]
+    return {
+        "pairing_rule": "task,batch,row_within_batch",
+        "paired_record_count": len(package_records),
+        "mismatched_keys": [list(key) for key in mismatched],
+        "bitwise_equal": not mismatched,
+        "verdict": "pass" if not mismatched else "fail",
+    }
+
+
 def _validate_system(result: Mapping[str, object], name: str) -> None:
     predictions = result.get("predictions")
     if not isinstance(predictions, list):
@@ -177,7 +240,11 @@ def build_artifact(
     metric_comparisons, metrics_pass = _compare_metrics(
         package["metrics"], original["metrics"]
     )
-    predictions_equal = prediction_hashes["package"] == prediction_hashes["original"]
+    prediction_comparison = _compare_predictions(
+        cast(list[object], package["predictions"]),
+        cast(list[object], original["predictions"]),
+    )
+    predictions_equal = prediction_comparison["bitwise_equal"]
     return {
         "schema_version": 1,
         "weights": weights.name,
@@ -205,8 +272,7 @@ def build_artifact(
         },
         "comparisons": {
             "predictions": {
-                "bitwise_equal": predictions_equal,
-                "verdict": "pass" if predictions_equal else "fail",
+                **prediction_comparison,
             },
             "metrics": metric_comparisons,
             "counts": {
@@ -262,10 +328,10 @@ def main() -> int:
     settings = json.loads(args.settings)
     if (
         not isinstance(settings, dict)
-        or settings.get("task_mode") not in {"elem", "all_feat"}
+        or settings.get("task_mode") not in {"elem", "pos", "all_feat"}
         or settings.get("seed") != 0
     ):
-        parser.error("settings must use task_mode elem/all_feat and seed 0")
+        parser.error("settings must use task_mode elem/pos/all_feat and seed 0")
 
     values = {
         "weights": str(args.weights.resolve()),

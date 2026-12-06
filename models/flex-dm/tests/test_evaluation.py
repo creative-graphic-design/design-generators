@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 import torch
 
+from flex_dm import evaluation
 from flex_dm.evaluation import (
     _capture_prediction_outputs,
     _stage_evaluation_assets,
@@ -141,3 +142,41 @@ def test_evaluate_batches_aligns_keys_with_unequal_batch_and_sequence_sizes() ->
     assert all_features["img"]["text_embedding"].denominator == 0
     assert math.isnan(all_features["img"]["text_embedding"].score)
     assert "elem" in elements
+
+
+def test_rico_positions_sort_only_in_standalone_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = tiny_config()
+    config.dataset_name = "rico"
+    config.attribute_groups = {"pos": ("left", "top", "width", "height")}
+    model = FlexDmForMaskedDocumentModeling(config)
+    batch = {
+        key: torch.zeros(
+            (2, 3, int(column["shape"][-1])),
+            dtype=torch.float32 if column["type"] == "numerical" else torch.long,
+        )
+        for key, column in config.input_columns.items()
+    }
+    batch["length"] = torch.tensor([[1], [1]])
+    batch["left"][:, :, 0] = torch.tensor([[0, 1, 2], [1, 2, 0]])
+    score_inputs = []
+
+    def record_score(labels, predictions, masks, input_columns):
+        score_inputs.append(labels["left"][:, :, 0].tolist())
+        return {}
+
+    monkeypatch.setattr(evaluation, "score_batch", record_score)
+    monkeypatch.setattr(
+        evaluation,
+        "_sort_indices",
+        lambda values, columns, lengths, *, from_logits: torch.tensor(
+            [[1, 0, 2], [1, 0, 2]]
+        ),
+    )
+
+    evaluate_batches(model, lambda: [batch], task_mode="all_feat")
+    assert score_inputs.pop() == [[0, 1, 2], [1, 2, 0]]
+
+    evaluate_batches(model, lambda: [batch], task_mode="pos")
+    assert score_inputs.pop() == [[1, 0, 2], [2, 1, 0]]

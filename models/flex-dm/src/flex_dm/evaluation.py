@@ -126,6 +126,9 @@ def _evaluation_tasks(
     if task_mode == "elem":
         return (("elem", None),)
 
+    if task_mode == "pos":
+        return (("pos", attribute_groups["pos"]),)
+
     if task_mode != "all_feat":
         raise ValueError(f"unsupported Flex-DM evaluation task mode: {task_mode}")
 
@@ -328,8 +331,8 @@ def evaluate_batches(
                     labels_for_score = labels
                     logits_for_score = output.logits
 
-                    # The reference compares RICO position sets after canonical ordering.
-                    if model.config.dataset_name == "rico" and task_name == "pos":
+                    # The reference sorts standalone position evaluation (eval.py:104-108).
+                    if model.config.dataset_name == "rico" and task_mode == "pos":
                         label_order = _sort_indices(
                             labels,
                             model.config.input_columns,
@@ -412,7 +415,9 @@ def main() -> None:
     )
     parser.add_argument("--asset-dir", type=Path, default=asset_dir)
     parser.add_argument("--dataset-name", choices=("crello", "rico"), required=True)
-    parser.add_argument("--task-mode", choices=("elem", "all_feat"), required=True)
+    parser.add_argument(
+        "--task-mode", choices=("elem", "pos", "all_feat"), required=True
+    )
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--prediction-output", type=Path)

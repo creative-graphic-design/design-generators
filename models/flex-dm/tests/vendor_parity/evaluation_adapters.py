@@ -23,7 +23,7 @@ def _read_settings(value: str) -> dict[str, object]:
     if (
         not isinstance(settings, dict)
         or settings.get("dataset_name") not in {"crello", "rico"}
-        or settings.get("task_mode") not in {"elem", "all_feat"}
+        or settings.get("task_mode") not in {"elem", "pos", "all_feat"}
         or settings.get("seed") != 0
         or settings.get("seed") is False
         or settings.get("device", "cpu") not in {"cpu", "cuda"}
@@ -86,7 +86,9 @@ def _records_from_batch(
                 item[0] if isinstance(item, list) and len(item) == 1 else item
                 for item in items
             ]
-        records.append({"task": task, "batch": batch, "predictions": predictions})
+        records.append(
+            {"task": task, "batch": batch, "row": row, "predictions": predictions}
+        )
     return records
 
 

@@ -8,6 +8,7 @@ import pytest
 
 from vendor_parity.run_evaluation_parity import (
     _compare_metrics,
+    _compare_predictions,
     _run_adapter,
     _validate_system,
     build_artifact,
@@ -33,7 +34,14 @@ def test_artifact_records_hashes_commits_predictions_and_metric_verdicts(
     weights.write_bytes(b"weights")
     inputs.write_bytes(b"inputs")
     package = {
-        "predictions": [{"left": 1.0}],
+        "predictions": [
+            {
+                "task": "pos",
+                "batch": 0,
+                "row": 0,
+                "predictions": {"left": [1.0]},
+            }
+        ],
         "prediction_count": 1,
         "out_of_bounds_count": 0,
         "prediction_frame": "original_input",
@@ -65,6 +73,45 @@ def test_artifact_records_hashes_commits_predictions_and_metric_verdicts(
     }
     assert artifact["comparisons"]["metrics"]["pos.left"]["verdict"] == "pass"
     assert artifact["systems"]["package"]["prediction_count"] == 1
+    assert artifact["comparisons"]["predictions"]["pairing_rule"] == (
+        "task,batch,row_within_batch"
+    )
+
+
+def test_prediction_comparison_pairs_reordered_records_by_explicit_key() -> None:
+    original = [
+        {"task": "pos", "batch": 0, "row": row, "predictions": {"left": [row]}}
+        for row in range(2)
+    ]
+
+    comparison = _compare_predictions(list(reversed(original)), original)
+
+    assert comparison["bitwise_equal"] is True
+    assert comparison["paired_record_count"] == 2
+
+
+def test_prediction_comparison_rejects_missing_and_duplicate_keys() -> None:
+    original = [
+        {"task": "pos", "batch": 0, "row": row, "predictions": {"left": [row]}}
+        for row in range(2)
+    ]
+
+    with pytest.raises(ValueError, match=r"missing prediction key \('pos', 0, 1\)"):
+        _compare_predictions(original[:1], original)
+
+    with pytest.raises(ValueError, match=r"duplicate prediction key \('pos', 0, 0\)"):
+        _compare_predictions([original[0], original[0]], original[:1])
+
+
+def test_prediction_comparison_rejects_changed_values() -> None:
+    original = [{"task": "pos", "batch": 0, "row": 0, "predictions": {"left": [1]}}]
+    changed = [{"task": "pos", "batch": 0, "row": 0, "predictions": {"left": [2]}}]
+
+    comparison = _compare_predictions(changed, original)
+
+    assert comparison["bitwise_equal"] is False
+    assert comparison["mismatched_keys"] == [["pos", 0, 0]]
+    assert comparison["verdict"] == "fail"
 
 
 def test_metric_comparison_obeys_two_ulp_and_rejects_empty() -> None:
