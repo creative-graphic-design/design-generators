@@ -125,6 +125,64 @@ def _reference_group(
     return ("elem", None) if group is None else group
 
 
+def _original_import_paths(vendor: Path) -> list[str]:
+    return [str(vendor / "src" / "mfp"), str(vendor)]
+
+
+def _verify_restored_weights(model, checkpoint_path: Path) -> int:
+    import numpy as np
+    import tensorflow as tf
+
+    from tensorflow.core.protobuf import trackable_object_graph_pb2
+
+    root = tf.train.Checkpoint(**model._trackable_children())
+    reader = tf.train.load_checkpoint(str(checkpoint_path))
+    graph = trackable_object_graph_pb2.TrackableObjectGraph()
+    graph.ParseFromString(reader.get_tensor("_CHECKPOINTABLE_OBJECT_GRAPH"))
+    checkpoint_keys: dict[str, str] = {}
+
+    def collect(trackable, node_id: int) -> None:
+        saved_children = {
+            edge.local_name: edge.node_id for edge in graph.nodes[node_id].children
+        }
+        for name, child in trackable._trackable_children().items():
+            if name not in saved_children:
+                continue
+
+            child_id = saved_children[name]
+            if isinstance(child, tf.Variable):
+                key = next(
+                    (
+                        attribute.checkpoint_key
+                        for attribute in graph.nodes[child_id].attributes
+                        if attribute.name == "VARIABLE_VALUE"
+                    ),
+                    None,
+                )
+                if key is not None:
+                    checkpoint_keys[child.name] = key
+            else:
+                collect(child, child_id)
+
+    collect(root, 0)
+    model_weights = list(model.weights)
+    weights = {weight.name: weight for weight in model_weights}
+    if (
+        len(weights) != len(model_weights)
+        or set(weights) != set(checkpoint_keys)
+        or len(set(checkpoint_keys.values())) != len(weights)
+    ):
+        raise RuntimeError("the released checkpoint did not restore every model weight")
+
+    for name, weight in weights.items():
+        if not np.array_equal(weight.numpy(), reader.get_tensor(checkpoint_keys[name])):
+            raise RuntimeError(
+                f"released checkpoint weight differs after restore: {name}"
+            )
+
+    return len(weights)
+
+
 def package_main() -> None:
     parser = _arguments(__doc__ or "Package evaluation adapter")
     args = parser.parse_args()
@@ -144,10 +202,16 @@ def package_main() -> None:
             command.extend((option, str(value)))
         completed = subprocess.run(
             command,
-            check=True,
+            check=False,
             capture_output=True,
             text=True,
         )
+        if completed.returncode:
+            raise RuntimeError(
+                "flex-dm-evaluate failed with exit code "
+                f"{completed.returncode}:\n{completed.stderr.rstrip()}"
+            )
+
         batches = json.loads(prediction_path.read_text(encoding="utf-8"))
     metrics = cast(Mapping[str, object], json.loads(completed.stdout))
     predictions = [
@@ -200,7 +264,7 @@ def _original_worker_main() -> None:
     data_dir = resolve_original_data_dir(args.inputs, str(settings["dataset_name"]))
     root = Path(__file__).resolve().parents[4]
     vendor = root / "vendor" / "flex-dm"
-    sys.path[:0] = [str(vendor / "src"), str(vendor)]
+    sys.path[:0] = _original_import_paths(vendor)
 
     import importlib.util
     from mfp.models.mfp import MFP
@@ -211,10 +275,26 @@ def _original_worker_main() -> None:
     reference_eval = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(reference_eval)
     original_call = MFP.call
+    state = {"batch": 0, "restored": False}
+
+    def compile_for_inference(model, *compile_args, **compile_kwargs):
+        del model, compile_args, compile_kwargs
+
+    def restore_released_checkpoint(model, filepath, *load_args, **load_kwargs):
+        del load_args, load_kwargs
+        import tensorflow as tf
+
+        checkpoint = tf.train.Checkpoint(**model._trackable_children())
+        status = checkpoint.restore(str(filepath))
+        status.assert_nontrivial_match()
+        status.expect_partial()
+        state["checkpoint_path"] = Path(filepath)
+        state["restore_status"] = status
+        return status
+
     original_evaluate = reference_eval.evaluate
     captured: list[dict[str, object]] = []
     metrics: dict[str, object] = {}
-    state = {"batch": 0}
 
     def capture_evaluate(eval_args, model, data, input_columns, group):
         group = _reference_group(group)
@@ -227,6 +307,14 @@ def _original_worker_main() -> None:
     def capture_call(model, inputs, training=False, demo_args=None):
         output = original_call(model, inputs, training=training, demo_args=demo_args)
         if demo_args is not None:
+            if not state["restored"]:
+                restored = _verify_restored_weights(model, state["checkpoint_path"])
+                state["restored"] = True
+                print(
+                    f"restored all {restored} original checkpoint weights",
+                    flush=True,
+                )
+
             outputs = {
                 key: output[key]
                 for key, column in model.input_columns.items()
@@ -246,9 +334,12 @@ def _original_worker_main() -> None:
                 )
             )
             state["batch"] += 1
+            print(f"completed original evaluation batch {state['batch']}", flush=True)
         return output
 
     MFP.call = capture_call
+    MFP.compile = compile_for_inference
+    MFP.load_weights = restore_released_checkpoint
     reference_eval.evaluate = capture_evaluate
     with tempfile.TemporaryDirectory(dir=args.output.parent) as temporary:
         job = Path(temporary)
