@@ -32,6 +32,7 @@ PARTIAL_CONVERSION = (
     "--checkpoint .cache/layout-detr/original/checkpoints/layoutdetr_ad_banner.pkl "
     "--output-dir .cache/layout-detr/converted/layout-detr-ad-banner --allow-partial"
 )
+STRICT_CONVERTED_DIR = ".cache/layout-detr/converted/layout-detr-ad-banner-strict"
 RecordedCommand = dict[str, str | list[str] | None]
 
 
@@ -110,7 +111,7 @@ def test_reproduction_scripts_preserve_legacy_commands(tmp_path: Path) -> None:
             "--extra download models/layout-detr/scripts/download_original_assets.py --output-dir .cache/layout-detr/original --include all",
         ),
         ("generate-references.sh", (), "GPU-0", REFERENCE_COMMAND),
-        ("convert-checkpoints.sh", (), "", STRICT_CONVERSION),
+        ("convert-checkpoints.sh", (), "0", STRICT_CONVERSION),
         ("convert-checkpoints.sh", ("partial",), "", PARTIAL_CONVERSION),
         (
             "smoke-test-loading.sh",
@@ -141,23 +142,19 @@ def test_reproduction_scripts_preserve_legacy_commands(tmp_path: Path) -> None:
                 == ".cache/layout-detr/original/checkpoints/layoutdetr_ad_banner.pkl"
             )
             assert record["reference"] == ".cache/layout-detr/reference/lumber2"
-            assert (
-                record["converted"]
-                == ".cache/layout-detr/converted/layout-detr-ad-banner-strict"
-            )
+            assert record["converted"] == STRICT_CONVERTED_DIR
         else:
             assert record["parity"] is None
 
 
-def test_parity_wrapper_rejects_missing_or_multiple_cuda_devices(
-    tmp_path: Path,
-) -> None:
-    for cuda in ("", "0,1"):
-        result, record = _run(tmp_path, "run-parity-checks.sh", cuda=cuda)
+def test_gpu_wrappers_require_one_device(tmp_path: Path) -> None:
+    for script in ("convert-checkpoints.sh", "run-parity-checks.sh"):
+        for cuda in ("", "0,1"):
+            result, record = _run(tmp_path, script, cuda=cuda)
 
-        assert result.returncode == 2
-        assert "CUDA_VISIBLE_DEVICES" in result.stderr
-        assert record is None
+            assert result.returncode == 2
+            assert "CUDA_VISIBLE_DEVICES" in result.stderr
+            assert record is None
 
 
 def test_reference_wrapper_stops_when_uv_fails(tmp_path: Path) -> None:

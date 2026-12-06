@@ -2,7 +2,7 @@
 # @file models/layout-detr/reproduce/convert-checkpoints.sh
 # @brief Convert the original LayoutDETR checkpoint.
 # @description
-#   Strict conversion is the acceptance path; partial conversion is diagnostic only.
+#   Strict conversion requires one CUDA device; partial conversion is diagnostic only.
 
 set -Eeuo pipefail
 
@@ -22,6 +22,10 @@ main() {
 
   case "${1:-strict}" in
     strict)
+      if [[ ! "${CUDA_VISIBLE_DEVICES:-}" =~ ^[^,[:space:]]+$ ]]; then
+        printf 'Set CUDA_VISIBLE_DEVICES to exactly one CUDA device index or UUID.\n' >&2
+        return 2
+      fi
       uv run --package layout-detr --extra vendor \
         models/layout-detr/scripts/convert_original_checkpoint.py \
         --vendor-root vendor/layout-detr \
