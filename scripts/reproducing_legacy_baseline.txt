@@ -20,7 +20,6 @@ models/layout-gpt/REPRODUCING.md
 models/layout-vae/REPRODUCING.md
 models/layoutformerpp/REPRODUCING.md
 models/layoutganpp/REPRODUCING.md
-models/layoutprompter/REPRODUCING.md
 models/ltnet/REPRODUCING.md
 models/mvanet/REPRODUCING.md
 models/parse-then-place/REPRODUCING.md
