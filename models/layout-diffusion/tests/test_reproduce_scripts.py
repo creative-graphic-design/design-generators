@@ -7,8 +7,10 @@ from reproduce_test_helpers import REPRODUCE, assert_commands_forwarded
 
 
 SCRIPT_NAMES = (
+    "get-assets.sh",
     "generate-references.sh",
     "convert-checkpoints.sh",
+    "smoke-test-loading.sh",
     "run-parity-checks.sh",
 )
 
@@ -57,7 +59,10 @@ def test_gpu_reproduce_scripts_reject_invalid_arguments(
     assert not record.exists()
 
 
-@pytest.mark.parametrize("script_name", ("convert-checkpoints.sh",))
+@pytest.mark.parametrize(
+    "script_name",
+    ("get-assets.sh", "convert-checkpoints.sh", "smoke-test-loading.sh"),
+)
 @pytest.mark.parametrize("args", (["extra"], [""], ["1,2"]))
 def test_no_argument_reproduce_scripts_reject_arguments(
     tmp_path: Path,
@@ -84,6 +89,26 @@ def test_reproduce_scripts_forward_existing_commands_to_fakes(
     tmp_path: Path, fake_commands: tuple[dict[str, str], Path]
 ) -> None:
     cases = (
+        (
+            "get-assets.sh",
+            [],
+            [
+                (
+                    "uv",
+                    [
+                        "run",
+                        "--package",
+                        "layout-diffusion",
+                        "--extra",
+                        "download",
+                        "models/layout-diffusion/scripts/download_original.py",
+                        "--output-dir",
+                        ".cache/layout-diffusion/original",
+                    ],
+                    "",
+                ),
+            ],
+        ),
         (
             "generate-references.sh",
             ["7"],
@@ -148,6 +173,26 @@ def test_reproduce_scripts_forward_existing_commands_to_fakes(
                         "--checkpoint-name",
                         "ema_0.9999_400000.pt",
                         "--output-dir",
+                        ".cache/layout-diffusion/converted/layout-diffusion-publaynet",
+                    ],
+                    "",
+                ),
+            ],
+        ),
+        (
+            "smoke-test-loading.sh",
+            [],
+            [
+                (
+                    "uv",
+                    [
+                        "run",
+                        "--package",
+                        "layout-diffusion",
+                        "models/layout-diffusion/scripts/smoke_from_pretrained.py",
+                        "--path",
+                        ".cache/layout-diffusion/converted/layout-diffusion-rico25",
+                        "--path",
                         ".cache/layout-diffusion/converted/layout-diffusion-publaynet",
                     ],
                     "",
