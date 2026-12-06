@@ -20,7 +20,9 @@ main() {
     return 0
   fi
 
-  if [[ $# -ne 0 || -z "${CUDA_VISIBLE_DEVICES:-}" || "$CUDA_VISIBLE_DEVICES" == *,* ]]; then
+  [[ $# -eq 0 ]] || { printf 'Unexpected arguments: %s\n' "$*" >&2; return 2; }
+
+  if [[ ! "${CUDA_VISIBLE_DEVICES:-}" =~ ^[^,[:space:]]+$ ]]; then
     printf 'Set CUDA_VISIBLE_DEVICES to exactly one CUDA device index or UUID.\n' >&2
     return 2
   fi

@@ -33,6 +33,13 @@ PARTIAL_CONVERSION = (
     "--output-dir .cache/layout-detr/converted/layout-detr-ad-banner --allow-partial"
 )
 STRICT_CONVERTED_DIR = ".cache/layout-detr/converted/layout-detr-ad-banner-strict"
+ASSET_COMMAND = "--extra download models/layout-detr/scripts/download_original_assets.py --output-dir .cache/layout-detr/original"
+ASSET_SCOPES = (
+    ((), "--include model"),
+    (("up-detr",), "--include model --include up-detr"),
+    (("all",), "--include all"),
+)
+PARITY_COMMAND = "--extra vendor pytest models/layout-detr/tests/vendor_parity -m vendor_parity --no-cov"
 RecordedCommand = dict[str, str | list[str] | None]
 
 
@@ -92,25 +99,11 @@ def _run(
 
 def test_reproduction_scripts_preserve_legacy_commands(tmp_path: Path) -> None:
     cases = [
-        (
-            "get-assets.sh",
-            (),
-            "",
-            "--extra download models/layout-detr/scripts/download_original_assets.py --output-dir .cache/layout-detr/original --include model",
-        ),
-        (
-            "get-assets.sh",
-            ("up-detr",),
-            "",
-            "--extra download models/layout-detr/scripts/download_original_assets.py --output-dir .cache/layout-detr/original --include model --include up-detr",
-        ),
-        (
-            "get-assets.sh",
-            ("all",),
-            "",
-            "--extra download models/layout-detr/scripts/download_original_assets.py --output-dir .cache/layout-detr/original --include all",
-        ),
-        ("generate-references.sh", (), "GPU-0", REFERENCE_COMMAND),
+        *[
+            ("get-assets.sh", arguments, "", f"{ASSET_COMMAND} {include_args}")
+            for arguments, include_args in ASSET_SCOPES
+        ],
+        ("generate-references.sh", (), "0", REFERENCE_COMMAND),
         ("convert-checkpoints.sh", (), "0", STRICT_CONVERSION),
         ("convert-checkpoints.sh", ("partial",), "", PARTIAL_CONVERSION),
         (
@@ -119,12 +112,7 @@ def test_reproduction_scripts_preserve_legacy_commands(tmp_path: Path) -> None:
             "",
             "models/layout-detr/scripts/smoke_from_pretrained.py --model-dir .cache/layout-detr/converted/layout-detr-ad-banner-strict",
         ),
-        (
-            "run-parity-checks.sh",
-            (),
-            "1",
-            "--extra vendor pytest models/layout-detr/tests/vendor_parity -m vendor_parity --no-cov",
-        ),
+        ("run-parity-checks.sh", (), "1", PARITY_COMMAND),
     ]
     for script, arguments, cuda, command in cases:
         result, record = _run(tmp_path, script, *arguments, cuda=cuda)
@@ -148,13 +136,23 @@ def test_reproduction_scripts_preserve_legacy_commands(tmp_path: Path) -> None:
 
 
 def test_gpu_wrappers_require_one_device(tmp_path: Path) -> None:
-    for script in ("convert-checkpoints.sh", "run-parity-checks.sh"):
-        for cuda in ("", "0,1"):
+    for script in (
+        "convert-checkpoints.sh",
+        "generate-references.sh",
+        "run-parity-checks.sh",
+    ):
+        for cuda in ("", "0,1", "0 1"):
             result, record = _run(tmp_path, script, cuda=cuda)
 
             assert result.returncode == 2
             assert "CUDA_VISIBLE_DEVICES" in result.stderr
             assert record is None
+
+    for script in ("generate-references.sh", "run-parity-checks.sh"):
+        result, record = _run(tmp_path, script, "--unknown", cuda="0")
+        assert result.returncode == 2
+        assert "Unexpected arguments" in result.stderr
+        assert record is None
 
 
 def test_reference_wrapper_stops_when_uv_fails(tmp_path: Path) -> None:
