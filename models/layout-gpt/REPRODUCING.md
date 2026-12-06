@@ -1,49 +1,66 @@
 # Reproducing LayoutGPT Parity
 
-This guide reproduces the original-implementation agreement checks for the LayoutGPT package.
+This guide runs LayoutGPT's deterministic prompt and parser checks against the original implementation; it does not claim provider-backed generation quality. The supported input is the NSR-1K counting data in the original source.
 
-Workflow order: prepare prompt assets, generate references, run parity checks, save prompt configuration, then smoke-test local loading.
+Workflow order: get assets, check data, generate references, save prompt configuration, smoke-test loading, then run parity checks.
 
-These steps reproduce the deterministic parity checks. The generated JSON is an inspectable artifact written to `.cache/layout-gpt/vendor-golden.json`; the parity test also regenerates its golden data in-process so the test cannot accidentally pass by reading a stale file. The scripts look for `vendor/layout-gpt` inside this repository; pass `--vendor-root` if your checkout is elsewhere.
+## Prerequisites
 
-### 1. Prepare Prompt Assets
+Run the commands from the repository root in a CPU environment with network access for source initialization and package setup. This workflow requires no GPU, learned weights, or provider call.
 
-LayoutGPT itself has no learned weights to download. Initialize the original prompt and NSR-1K data source before generating references.
+| Step                      | Availability and required inputs | Runtime and extras                   | Resources and evidence                                | Outputs                                             |
+| ------------------------- | -------------------------------- | ------------------------------------ | ----------------------------------------------------- | --------------------------------------------------- |
+| Get Assets                | Runnable                         | Git and network access               | CPU; initializes the original source                  | `vendor/layout-gpt` and its prompt and NSR-1K files |
+| Check Data                | Not applicable:                  | —                                    | —                                                     | —                                                   |
+| Generate References       | Runnable                         | `uv` package `layout-gpt`            | CPU; deterministic local generation, no provider call | `.cache/layout-gpt/vendor-golden.json`              |
+| Save Prompt Configuration | Runnable                         | `uv` package `layout-gpt`            | CPU; no model weights                                 | `.cache/layout-gpt/prompt-config`                   |
+| Smoke-Test Loading        | Runnable                         | `uv` package `layout-gpt`            | CPU; reloads local prompt configuration               | Verified layout output                              |
+| Run Parity Checks         | Runnable                         | `uv` package `layout-gpt` and pytest | CPU; regenerates deterministic goldens in process     | Parity test results                                 |
 
-```bash
-git submodule update --init vendor/layout-gpt
-```
+## Get Assets
 
-### 2. Regenerate Vendor Golden Data
-
-This writes an inspectable reference artifact.
-
-```bash
-uv run --package layout-gpt models/layout-gpt/scripts/generate_vendor_golden.py \
-  --output .cache/layout-gpt/vendor-golden.json
-```
-
-### 3. Run Parity Tests
+Initialize the original prompt and NSR-1K source used by the deterministic checks.
 
 ```bash
-uv run --package layout-gpt pytest models/layout-gpt/tests/vendor_parity -m vendor_parity
+bash models/layout-gpt/reproduce/get-assets.sh
 ```
 
-### 4. Persist Prompt Configuration
+## Check Data
 
-There is no learned-weight conversion step for LayoutGPT. `save_pretrained`
-stores the prompt and parser configuration that the agent reloads at runtime.
+Not applicable: the original source supplies the prompt data, and this package has no independent data-preparation check.
+
+## Generate References
+
+Generate an inspectable golden artifact. If the source is elsewhere, set `VENDOR_ROOT` to its path and pass `--vendor-root "$VENDOR_ROOT"`; relative paths are resolved from the repository root.
 
 ```bash
-uv run --package layout-gpt models/layout-gpt/scripts/save_prompt_config.py \
-  --path .cache/layout-gpt/prompt-config
+bash models/layout-gpt/reproduce/generate-references.sh
 ```
 
-### 5. Run Loading Smoke
+## Save Prompt Configuration
 
-This smoke verifies `save_pretrained` to `from_pretrained` reload and output conversion.
+Save the prompt and parser configuration used by the agent at runtime.
 
 ```bash
-uv run --package layout-gpt models/layout-gpt/scripts/smoke_from_pretrained.py \
-  --path .cache/layout-gpt/prompt-config
+bash models/layout-gpt/reproduce/save-prompt-configuration.sh
 ```
+
+## Smoke-Test Loading
+
+Reload the saved configuration and check conversion of a parsed result to the package layout output.
+
+```bash
+bash models/layout-gpt/reproduce/smoke-test-loading.sh
+```
+
+## Run Parity Checks
+
+The test regenerates its golden data in process, so it cannot pass by reading a stale generated artifact.
+
+```bash
+bash models/layout-gpt/reproduce/run-parity-checks.sh
+```
+
+## Results and Limitations
+
+No reproduction run is claimed here. The generated JSON is an inspectable artifact; parity checks cover deterministic prompt, selection, and parser behavior without calling a provider.
