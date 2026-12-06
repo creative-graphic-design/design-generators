@@ -1,56 +1,72 @@
-# Reproducing LayoutVAE
+# Reproducing LayoutVAE Agreement Checks
 
-Workflow order: prepare local assets, generate original-module reference goldens, run parity, convert checkpoints, and run a `from_pretrained` smoke test.
+This guide helps contributors reproduce LayoutVAE's released-checkpoint conversion and parity checks from a fresh checkout. It generates fixed-input outputs from the original modules, converts the count and box checkpoints, loads the package pipeline, and compares the converted modules with the original. Passing the required suite covers the documented fixed-input comparisons, not the stochastic end-to-end path.
 
-## Setup
+Workflow order: Get Assets, Generate References, Convert Checkpoints, Smoke-Test Loading, then Run Parity Checks.
+
+## Prerequisites
+
+Run commands from the repository root. Before running the other workflow steps, use Get Assets below to download and initialize the required `vendor/layout-generation-baselines` submodule, which provides the original LayoutVAE modules and released checkpoints. The section scripts use repository-default paths and take no workflow arguments. Prepare the package environment with `uv sync --package layout-vae --extra vendor`; the `vendor` extra provides the original-code dependencies.
 
 ```bash
 uv sync --package layout-vae --extra vendor
 ```
 
-## Download
+| Step                | Availability and required inputs                                              | Runtime and extras                 | Resources and evidence                                      | Outputs                                                                                                  |
+| ------------------- | ----------------------------------------------------------------------------- | ---------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Get Assets          | Runnable                                                                      | Git; no package extra              | Submodule access; no GPU required                           | `vendor/layout-generation-baselines/LayoutVAE` and its released checkpoints                              |
+| Check Data          | Not applicable: no independent dataset preparation or validation step exists. | None                               | No data audit or GPU resource                               | None                                                                                                     |
+| Generate References | Runnable                                                                      | `uv`; `layout-vae`; `vendor` extra | CPU; original-module outputs with fixed inputs              | `.cache/layout-vae/reference/fixture.pt`, `fixed_forward.pt`, and `metadata.json`                        |
+| Convert Checkpoints | Runnable                                                                      | `uv`; `layout-vae`; `vendor` extra | CPU; converts both released checkpoints                     | `.cache/layout-vae/converted/layout-vae-publaynet` with config, weights, preprocessor config, and README |
+| Smoke-Test Loading  | Runnable                                                                      | `uv`; `layout-vae`; `vendor` extra | CPU; one fixed labeled layout                               | Printed `bbox`, `labels`, and `mask` shapes                                                              |
+| Run Parity Checks   | Runnable                                                                      | `uv`; `layout-vae`; `vendor` extra | CPU; reference, converted artifacts, and original submodule | 74-tensor conversion and fixed-input forward checks                                                      |
 
-The LayoutVAE files are supplied by the repository submodule. Initialize it before running the conversion workflow. If this worktree has an empty submodule checkout, point `--source-root` and `LAYOUT_VAE_SOURCE_ROOT` at a read-only initialized checkout, such as `vendor/layout-generation-baselines/LayoutVAE` inside another prepared clone or `<path-to-initialized-checkout>/vendor/layout-generation-baselines/LayoutVAE`.
+## Get Assets
 
-```bash
-git submodule update --init vendor/layout-generation-baselines
-```
-
-## Reference
-
-Generate reference goldens under `.cache/layout-vae/reference`. The script loads the released `countvae.h5` and `bboxvae.h5` modules through the original source shim, fixes count latents, count Poisson samples, box latents, and box output noise, then writes the original-module forward outputs to `fixed_forward.pt`.
-
-```bash
-uv run --package layout-vae models/layout-vae/scripts/save_reference_outputs.py \
-  --source-root vendor/layout-generation-baselines/LayoutVAE \
-  --output-dir .cache/layout-vae/reference
-```
-
-## Parity
-
-Run the gated parity test with required assets enabled.
+Initialize the original source submodule before running the remaining steps. The script downloads the original modules and released `TrainedModel/countvae.h5` and `TrainedModel/bboxvae.h5` checkpoints into `vendor/layout-generation-baselines/LayoutVAE`.
 
 ```bash
-LAYOUT_VAE_REFERENCE_DIR=.cache/layout-vae/reference \
-LAYOUT_VAE_CONVERTED_DIR=.cache/layout-vae/converted/layout-vae-publaynet \
-LAYOUT_VAE_SOURCE_ROOT=vendor/layout-generation-baselines/LayoutVAE \
-PARITY_REQUIRE=1 \
-uv run --package layout-vae pytest models/layout-vae/tests/vendor_parity -m vendor_parity
+bash models/layout-vae/reproduce/get-assets.sh
 ```
 
-The parity suite verifies state-dict conversion for 74 tensors and fixed-latent forward agreement against the original modules. The observed fixed-latent maximum absolute difference is `0.0` for count outputs and `5.364418e-7` for box outputs, below the `1e-6` tolerance. The larger seeded raw-box drift observed on the stochastic end-to-end path is therefore attributed to RNG consumption order across the PyTorch distribution calls, not to the converted weights or deterministic tensor path.
+## Check Data
 
-## Convert
+Not applicable: this workflow does not prepare or validate a separate dataset.
 
-Convert the released checkpoint files into standard `config.json`, `model.safetensors`, `preprocessor_config.json`, and `README.md` artifacts.
+## Generate References
+
+Generate original-module reference goldens under `.cache/layout-vae/reference`. The script loads `countvae.h5` and `bboxvae.h5` through the original source shim. It fixes the `text`/`figure` and `title`/`list` label sets, count latents and Poisson samples, box latents, and box output noise. It writes `fixture.pt`, `fixed_forward.pt`, and `metadata.json`.
 
 ```bash
-uv run --package layout-vae models/layout-vae/scripts/convert_original_checkpoint.py \
-  --output-dir .cache/layout-vae/converted/layout-vae-publaynet
+bash models/layout-vae/reproduce/generate-references.sh
 ```
 
-## from_pretrained Smoke
+## Convert Checkpoints
+
+Convert the released count and box checkpoints into standard `config.json`, `model.safetensors`, `preprocessor_config.json`, and `README.md` artifacts under `.cache/layout-vae/converted/layout-vae-publaynet`.
 
 ```bash
-uv run --package layout-vae python -c 'from layout_vae import LayoutVAEPipeline; pipe = LayoutVAEPipeline.from_pretrained(".cache/layout-vae/converted/layout-vae-publaynet"); out = pipe(labels=[["text", "figure"]], seed=0); print(out.bbox.shape, out.labels.shape, out.mask.shape)'
+bash models/layout-vae/reproduce/convert-checkpoints.sh
 ```
+
+## Smoke-Test Loading
+
+Load the converted pipeline from `.cache/layout-vae/converted/layout-vae-publaynet`, generate one layout for `text` and `figure` labels with seed `0`, and print the `bbox`, `labels`, and `mask` output shapes.
+
+```bash
+bash models/layout-vae/reproduce/smoke-test-loading.sh
+```
+
+## Run Parity Checks
+
+Run the gated vendor-parity suite after generating the original-module references and converting the released checkpoints. The script sets `PARITY_REQUIRE=1` and points pytest at `.cache/layout-vae/reference`, `.cache/layout-vae/converted/layout-vae-publaynet`, and the initialized source submodule.
+
+```bash
+bash models/layout-vae/reproduce/run-parity-checks.sh
+```
+
+The suite checks conversion for 74 tensors and fixed-latent forward agreement against the original modules. The recorded maximum differences are `0.0` for count outputs and `5.364418e-7` for box outputs, within the `1e-6` tolerance. The larger seeded raw-box drift on stochastic end-to-end generation is attributed to RNG consumption order across PyTorch distribution calls; the fixed-input path agrees with the original modules.
+
+## Results and Limitations
+
+These checks cover the saved fixed-input references and converted checkpoint; they do not establish agreement for stochastic end-to-end generation. This guide documents the reproduction procedure and recorded results, not a new run.
