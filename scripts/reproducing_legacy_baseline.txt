@@ -6,7 +6,6 @@ models/collage-diffusion/REPRODUCING.md
 models/ds-gan/REPRODUCING.md
 models/housegan/REPRODUCING.md
 models/lace/REPRODUCING.md
-models/layousyn/REPRODUCING.md
 models/layout-action/REPRODUCING.md
 models/layout-corrector/REPRODUCING.md
 models/layout-detr/REPRODUCING.md

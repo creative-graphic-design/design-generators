@@ -6,7 +6,7 @@ Workflow order: get assets, check data, generate references, convert checkpoints
 
 ## Prerequisites
 
-Run commands from the repository root. Set `CUDA_VISIBLE_DEVICES` to one selected device before the GPU steps. Generate References, Smoke-Test Loading, and Run Parity Checks require one visible CUDA device. Get Assets requires network access. No separate data audit is part of this workflow.
+Run commands from the repository root. Each section script runs its package commands with `uv run --package layousyn`. Set `CUDA_VISIBLE_DEVICES` to one selected device before the GPU steps. Generate References, Smoke-Test Loading, and Run Parity Checks require one visible CUDA device. Get Assets requires network access. No separate data audit is part of this workflow.
 
 | Step                | Availability and required inputs                                              | Runtime and extras                                                                  | Resources and evidence                                                         | Outputs                                                                       |
 | ------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
@@ -47,7 +47,7 @@ bash models/layousyn/reproduce/convert-checkpoints.sh
 
 ## Smoke-Test Loading
 
-Load the converted pipeline and run one inference step with embeddings from the generated reference inputs.
+Load the converted pipeline with `from_pretrained` and run one inference step with embeddings from the generated reference inputs.
 
 ```bash
 bash models/layousyn/reproduce/smoke-test-loading.sh
@@ -61,7 +61,7 @@ torch.Size([1, 60, 4]) {0: 'person', 1: 'bench'}
 
 ## Run Parity Checks
 
-Run the marked tests against the generated references and converted checkpoint. The recorded GPU run passed all four checks.
+Run the marked `pytest -m vendor_parity` checks against the generated references and converted checkpoint. The recorded GPU run passed all four checks.
 
 ```bash
 bash models/layousyn/reproduce/run-parity-checks.sh
