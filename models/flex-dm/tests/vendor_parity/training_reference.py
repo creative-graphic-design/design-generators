@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import Literal, cast
 
+from flex_dm.data import resolve_original_data_dir
 from laygen.common.testing import skip_or_fail_vendor_parity
 
 DatasetName = Literal["crello", "rico"]
@@ -87,13 +88,12 @@ def build_original(
     from mfp.models.mfp import MFP
 
     args = original_args(dataset)
-    data_root = original_asset_root() / "data" / dataset
-    if (data_root / dataset).is_dir():
-        data_root /= dataset
-    if not data_root.is_dir():
+    try:
+        data_root = resolve_original_data_dir(original_asset_root(), dataset)
+    except FileNotFoundError as error:
         skip_or_fail_vendor_parity(
             "missing original Flex-DM preprocessed data",
-            missing_paths=[data_root],
+            missing_paths=[str(error)],
             regeneration_hint="set FLEX_DM_ORIGINAL_ASSET_DIR to the extracted original assets",
         )
 

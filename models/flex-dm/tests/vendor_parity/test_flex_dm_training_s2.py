@@ -13,6 +13,8 @@ import numpy as np
 import pytest
 import torch
 
+from flex_dm.data import resolve_original_data_dir
+
 
 _DIRECT_LIMIT = 3.5e-4
 _FLOAT64_LIMIT = 4.1e-3
@@ -247,9 +249,7 @@ def test_s2_flex_dm_trainer_step_matches_reference(dataset: str) -> None:
     assert metadata["clipnorm"] == pytest.approx(1.0)
     assert metadata["global_clipnorm"] is None
 
-    original_data_dir = Path(asset_dir) / "data" / dataset
-    if (original_data_dir / dataset).is_dir():
-        original_data_dir /= dataset
+    original_data_dir = resolve_original_data_dir(Path(asset_dir), dataset)
     data = FlexDmDataModule(
         data_dir=str(original_data_dir),
         dataset_name=dataset,

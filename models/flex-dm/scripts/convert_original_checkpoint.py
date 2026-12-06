@@ -12,6 +12,7 @@ from jaxtyping import Shaped
 
 from flex_dm import FlexDmForMaskedDocumentModeling, FlexDmProcessor
 from flex_dm.conversion import conversion_report, map_tensor_by_rule
+from flex_dm.data import resolve_original_data_dir
 from flex_dm.tf_checkpoint import load_tf_checkpoint_variables
 
 
@@ -38,9 +39,7 @@ def resolve_variant_root(asset_dir: Path, dataset: str, variant: str) -> Path:
 
 def resolve_vocabulary_path(asset_dir: Path, dataset: str) -> Path:
     """Return the extracted vendor vocabulary path."""
-    direct = asset_dir / "data" / dataset / "vocabulary.json"
-    nested = asset_dir / "data" / dataset / dataset / "vocabulary.json"
-    return direct if direct.exists() else nested
+    return resolve_original_data_dir(asset_dir, dataset) / "vocabulary.json"
 
 
 def checkpoint_sha256(checkpoint_prefix: Path) -> str:

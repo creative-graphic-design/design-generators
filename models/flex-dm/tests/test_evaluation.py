@@ -6,6 +6,7 @@ import pytest
 import torch
 
 from flex_dm.evaluation import _stage_evaluation_assets, evaluate_batches, score_batch
+from flex_dm.data import resolve_original_data_dir
 from flex_dm.modeling_flex_dm import FlexDmForMaskedDocumentModeling
 from flex_dm.testing import tiny_config
 
@@ -15,18 +16,31 @@ def test_evaluation_assets_are_isolated_by_resolved_source(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     asset_dirs = [tmp_path / name for name in ("first", "second")]
-    for asset_dir in asset_dirs:
+    source_dirs: list[Path] = []
+    for asset_dir, nested in zip(asset_dirs, (False, True), strict=True):
         source_dir = asset_dir / "data" / "crello"
+        if nested:
+            source_dir /= "crello"
         source_dir.mkdir(parents=True)
+        source_dirs.append(source_dir)
         for name in ("test-000.tfrecord", "count.json", "vocabulary.json"):
             (source_dir / name).touch()
     staged_dirs = [_stage_evaluation_assets(path, "crello") for path in asset_dirs]
 
     assert all(
         (staged / "test-000.tfrecord").resolve()
-        == (asset / "data" / "crello" / "test-000.tfrecord").resolve()
-        for asset, staged in zip(asset_dirs, staged_dirs, strict=True)
+        == (source / "test-000.tfrecord").resolve()
+        for source, staged in zip(source_dirs, staged_dirs, strict=True)
     )
+
+
+def test_original_data_dir_error_names_both_layouts(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError) as error:
+        resolve_original_data_dir(tmp_path, "crello")
+
+    message = str(error.value)
+    assert str(tmp_path / "data" / "crello" / "crello") in message
+    assert str(tmp_path / "data" / "crello") in message
 
 
 def test_score_batch_uses_reference_cosine_norm_floor() -> None:
