@@ -20,6 +20,7 @@ SCRIPT_NAMES: Final[list[str]] = [
     "smoke-test-loading.sh",
     "run-parity-checks.sh",
 ]
+GPU_DEVICE_SCRIPT_NAMES: Final = {"generate-references.sh", "run-parity-checks.sh"}
 
 
 @pytest.fixture
@@ -109,10 +110,12 @@ def test_wrappers_forward_the_original_commands_and_arguments(
         "CUDA_VISIBLE_DEVICES": "4",
     }
     for script_name in SCRIPT_NAMES:
+        args = ["4"] if script_name in GPU_DEVICE_SCRIPT_NAMES else []
+        env = dict(environment, CUDA_VISIBLE_DEVICES="99") if args else environment
         subprocess.run(
-            ["bash", str(reproduce_dir / script_name)],
+            ["bash", str(reproduce_dir / script_name), *args],
             cwd=tmp_path,
-            env=environment,
+            env=env,
             check=True,
         )
 
@@ -237,3 +240,22 @@ def test_wrappers_forward_the_original_commands_and_arguments(
     actual = [(record["command"], record["args"], record["cwd"]) for record in records]
     assert actual == expected
     assert all(record["cuda_visible_devices"] == "4" for record in records)
+
+
+def test_gpu_device_wrappers_help_and_reject_invalid_arguments(
+    reproduction_checkout: tuple[Path, Path, Path],
+) -> None:
+    root, binary_dir, _ = reproduction_checkout
+    environment = {"PATH": f"{binary_dir}{os.pathsep}{os.environ['PATH']}"}
+    for script_name in GPU_DEVICE_SCRIPT_NAMES:
+        script = root / "models" / "ltnet" / "reproduce" / script_name
+        usage = f'Usage: bash models/ltnet/reproduce/{script_name} "$GPU_ID"\n'
+        for arguments in (["--help"], [], [""], ["0,1"], ["0", "1"]):
+            result = subprocess.run(
+                ["bash", str(script), *arguments],
+                env=environment,
+                capture_output=True,
+                text=True,
+            )
+            assert result.returncode == (0 if arguments == ["--help"] else 2)
+            assert result.stdout == (usage if arguments == ["--help"] else "")
