@@ -13,7 +13,14 @@ import sys
 import tempfile
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, cast
+
+from flex_dm.evaluation import (
+    JsonValue,
+    decode_metric_json,
+    encode_metric_json,
+    validate_finite_prediction_values,
+)
 
 
 class _Digest(Protocol):
@@ -47,11 +54,18 @@ def _metric_values(value: Mapping[str, object], prefix: str = "") -> dict[str, f
         name = f"{prefix}.{key}" if prefix else key
         if isinstance(item, Mapping):
             flattened.update(_metric_values(item, name))
-        elif isinstance(item, (int, float)) and math.isfinite(float(item)):
+        elif isinstance(item, (int, float)) and not isinstance(item, bool):
             flattened[name] = float(item)
         else:
-            raise ValueError(f"metric {name} must be a finite number")
+            raise ValueError(f"metric {name} must be a number")
     return flattened
+
+
+def _same_non_finite_class(left: float, right: float) -> bool:
+    if math.isnan(left):
+        return math.isnan(right)
+
+    return left == right
 
 
 def _compare_metrics(
@@ -66,18 +80,37 @@ def _compare_metrics(
     passed = True
     for key, package_value in package_values.items():
         original_value = original_values[key]
-        difference = abs(package_value - original_value)
-        bound = 2 * math.ulp(max(abs(package_value), abs(original_value)))
-        bitwise_equal = struct.pack("!d", package_value) == struct.pack(
-            "!d", original_value
-        )
-        metric_passed = bitwise_equal or difference <= bound
+        package_finite = math.isfinite(package_value)
+        original_finite = math.isfinite(original_value)
+        undefined = math.isnan(package_value) or math.isnan(original_value)
+        non_finite = not package_finite or not original_finite
+
+        if package_finite and original_finite:
+            raw_difference = abs(package_value - original_value)
+            difference = raw_difference if math.isfinite(raw_difference) else None
+            bound = 2 * math.ulp(max(abs(package_value), abs(original_value)))
+            bitwise_equal = struct.pack("!d", package_value) == struct.pack(
+                "!d", original_value
+            )
+            metric_passed = bitwise_equal or raw_difference <= bound
+        else:
+            difference = None
+            bound = None
+            bitwise_equal = False
+            metric_passed = (
+                not package_finite
+                and not original_finite
+                and _same_non_finite_class(package_value, original_value)
+            )
+
         comparisons[key] = {
-            "package": package_value,
-            "original": original_value,
+            "package": encode_metric_json(package_value),
+            "original": encode_metric_json(original_value),
             "absolute_difference": difference,
             "two_ulp_bound": bound,
             "bitwise_equal": bitwise_equal,
+            "undefined": undefined,
+            "non_finite": non_finite,
             "verdict": "pass" if metric_passed else "fail",
         }
         passed &= metric_passed
@@ -86,6 +119,7 @@ def _compare_metrics(
 
 
 def _write_predictions(path: Path, predictions: object) -> str:
+    validate_finite_prediction_values(cast(JsonValue, predictions))
     path.write_text(
         json.dumps(predictions, sort_keys=True, separators=(",", ":"), allow_nan=False)
         + "\n",
@@ -152,7 +186,7 @@ def build_artifact(
         "source_commits": {"package": package_commit, "original": original_commit},
         "systems": {
             name: {
-                "metrics": result["metrics"],
+                "metrics": encode_metric_json(cast(JsonValue, result["metrics"])),
                 "prediction_count": result["prediction_count"],
                 "out_of_bounds_count": result["out_of_bounds_count"],
                 "prediction_frame": result["prediction_frame"],
@@ -204,7 +238,12 @@ def _run_adapter(
         raise RuntimeError(
             f"adapter exited {completed.returncode}: {completed.stderr.strip()}"
         )
-    return json.loads(output.read_text(encoding="utf-8"))
+    result = json.loads(output.read_text(encoding="utf-8"))
+    if not isinstance(result, dict) or not isinstance(result.get("metrics"), dict):
+        raise ValueError("adapter output must include a metric mapping")
+
+    result["metrics"] = decode_metric_json(cast(JsonValue, result["metrics"]))
+    return result
 
 
 def main() -> int:
@@ -252,7 +291,9 @@ def main() -> int:
         artifact_dir=args.artifact.parent,
         prediction_prefix=args.artifact.stem,
     )
-    args.artifact.write_text(json.dumps(artifact, indent=2, sort_keys=True) + "\n")
+    args.artifact.write_text(
+        json.dumps(artifact, indent=2, sort_keys=True, allow_nan=False) + "\n"
+    )
     if artifact["comparisons"]["verdict"] == "fail":
         print(f"evaluation parity failed; see {args.artifact}", file=sys.stderr)
         return 1

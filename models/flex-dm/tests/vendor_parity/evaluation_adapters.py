@@ -9,6 +9,11 @@ from pathlib import Path
 from typing import cast
 
 from flex_dm.data import resolve_original_data_dir
+from flex_dm.evaluation import (
+    decode_metric_json,
+    encode_metric_json,
+    validate_finite_prediction_values,
+)
 
 JsonValue = bool | float | int | str | None | list["JsonValue"] | dict[str, "JsonValue"]
 
@@ -108,6 +113,15 @@ def _build_result(
         "prediction_frame": "original_input",
         "metrics": dict(metrics),
     }
+
+
+def _write_result(path: Path, result: dict[str, object]) -> None:
+    validate_finite_prediction_values(cast(JsonValue, result["predictions"]))
+    encoded_result = dict(result)
+    encoded_result["metrics"] = encode_metric_json(cast(JsonValue, result["metrics"]))
+    path.write_text(
+        json.dumps(encoded_result, allow_nan=False) + "\n", encoding="utf-8"
+    )
 
 
 def _arguments(description: str) -> argparse.ArgumentParser:
@@ -213,7 +227,9 @@ def package_main() -> None:
             )
 
         batches = json.loads(prediction_path.read_text(encoding="utf-8"))
-    metrics = cast(Mapping[str, object], json.loads(completed.stdout))
+    metrics = cast(
+        Mapping[str, object], decode_metric_json(json.loads(completed.stdout))
+    )
     predictions = [
         record
         for batch in batches
@@ -225,7 +241,7 @@ def package_main() -> None:
         )
     ]
     result = _build_result(predictions, metrics)
-    args.output.write_text(json.dumps(result, allow_nan=False) + "\n", encoding="utf-8")
+    _write_result(args.output, result)
 
 
 def original_main() -> None:
@@ -357,7 +373,7 @@ def _original_worker_main() -> None:
         ]
         reference_eval.main()
     result = _build_result(captured, metrics)
-    args.output.write_text(json.dumps(result, allow_nan=False) + "\n", encoding="utf-8")
+    _write_result(args.output, result)
 
 
 if __name__ == "__main__":

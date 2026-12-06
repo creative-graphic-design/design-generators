@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import math
 import os
 import subprocess
 import sys
@@ -63,6 +64,55 @@ def test_adapter_cli_output_and_elem_group(tmp_path, monkeypatch) -> None:
     sys.argv.extend(("--reference-python", "/existing/tensorflow/bin/python"))
     adapters.original_main()
     assert calls[1][0] == "/existing/tensorflow/bin/python"
+
+
+def test_package_adapter_reads_and_writes_tagged_undefined_metric(
+    tmp_path, monkeypatch
+) -> None:
+    weights = tmp_path / "weights"
+    (weights / "package").mkdir(parents=True)
+    output = tmp_path / "result.json"
+
+    def run(command, **kwargs):
+        if command[0] == "flex-dm-evaluate":
+            Path(command[-1]).write_text("[]")
+
+        return SimpleNamespace(
+            returncode=0,
+            stderr="",
+            stdout='{"elem":{"left":{"$flex_dm_float":"nan"}}}',
+        )
+
+    monkeypatch.setattr(adapters.subprocess, "run", run)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "package_evaluation_adapter.py",
+            f"--weights={weights}",
+            f"--inputs={tmp_path}",
+            '--settings={"dataset_name":"crello","task_mode":"elem","seed":0}',
+            f"--output={output}",
+        ],
+    )
+
+    adapters.package_main()
+
+    result = json.loads(output.read_text(encoding="utf-8"))
+    assert math.isnan(adapters.decode_metric_json(result["metrics"])["elem"]["left"])
+    assert result["metrics"] == {"elem": {"left": {"$flex_dm_float": "nan"}}}
+
+
+def test_adapter_result_json_rejects_non_finite_prediction_field(tmp_path) -> None:
+    result = adapters._build_result(
+        [{"task": "elem", "predictions": {"left": [math.nan]}}],
+        {"elem": {"left": math.nan}},
+    )
+
+    with pytest.raises(
+        ValueError, match=r"predictions\[0\].predictions.left\[0\].*finite"
+    ):
+        adapters._write_result(tmp_path / "result.json", result)
 
 
 def test_package_adapter_includes_child_stderr_on_failure(

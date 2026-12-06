@@ -7,6 +7,7 @@ import math
 import random
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from numbers import Integral, Real
 from pathlib import Path
 from typing import Final, cast
 
@@ -27,6 +28,82 @@ from .modeling_flex_dm import (
 
 REFERENCE_COSINE_SQUARED_NORM_EPSILON: Final[float] = 1e-12
 JsonValue = bool | float | int | str | None | list["JsonValue"] | dict[str, "JsonValue"]
+_METRIC_FLOAT_TAG = "$flex_dm_float"
+
+
+def encode_metric_json(value: JsonValue) -> JsonValue:
+    """Tag NaN and infinities as ``{"$flex_dm_float": "nan"}`` variants.
+
+    The other tag values are ``"+inf"`` and ``"-inf"``.
+    """
+    if isinstance(value, dict):
+        return {str(key): encode_metric_json(item) for key, item in value.items()}
+
+    if isinstance(value, (list, tuple)):
+        return [encode_metric_json(item) for item in value]
+
+    if isinstance(value, bool) or not isinstance(value, Real):
+        raise ValueError("metrics must contain only numbers")
+
+    number = float(value)
+    if math.isnan(number):
+        return {_METRIC_FLOAT_TAG: "nan"}
+
+    if math.isinf(number):
+        return {_METRIC_FLOAT_TAG: "+inf" if number > 0 else "-inf"}
+
+    return int(value) if isinstance(value, Integral) else number
+
+
+def decode_metric_json(value: JsonValue) -> JsonValue:
+    """Decode metric numbers tagged by :func:`encode_metric_json`."""
+    if isinstance(value, dict):
+        if set(value) == {_METRIC_FLOAT_TAG}:
+            tag = next(iter(value.values()))
+            if tag == "nan":
+                return math.nan
+
+            if tag == "+inf":
+                return math.inf
+
+            if tag == "-inf":
+                return -math.inf
+
+            raise ValueError(f"unknown tagged metric number: {tag!r}")
+
+        return {str(key): decode_metric_json(item) for key, item in value.items()}
+
+    if isinstance(value, list):
+        return [decode_metric_json(item) for item in value]
+
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError("non-finite metrics must use tagged JSON encoding")
+
+    return value
+
+
+def validate_finite_prediction_values(
+    value: JsonValue, path: str = "predictions"
+) -> None:
+    """Reject non-finite prediction numbers and identify their output field."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            validate_finite_prediction_values(item, f"{path}.{key}")
+
+        return
+
+    if isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            validate_finite_prediction_values(item, f"{path}[{index}]")
+
+        return
+
+    if (
+        isinstance(value, Real)
+        and not isinstance(value, Integral)
+        and not math.isfinite(float(value))
+    ):
+        raise ValueError(f"prediction field {path} must be finite")
 
 
 @dataclass(frozen=True, slots=True)
@@ -285,10 +362,10 @@ def evaluate_batches(
                         total[0] += score.numerator
                         total[1] += score.denominator
 
+                # The reference emits scores for task keys with no targets.
                 task_metrics[task_name] = {
                     key: FlexDmEvaluationScore(total[0], total[1])
                     for key, total in totals.items()
-                    if total[1] > 0.0
                 }
     finally:
         model.train(was_training)
@@ -389,9 +466,10 @@ def main() -> None:
         for task, values in metrics.items()
     }
     if args.prediction_output:
+        validate_finite_prediction_values(predictions)
         args.prediction_output.write_text(
             json.dumps(predictions, sort_keys=True, allow_nan=False) + "\n",
             encoding="utf-8",
         )
 
-    print(json.dumps(scores, sort_keys=True))
+    print(json.dumps(encode_metric_json(scores), sort_keys=True, allow_nan=False))
