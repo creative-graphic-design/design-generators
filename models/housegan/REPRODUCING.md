@@ -1,56 +1,66 @@
 # Reproducing House-GAN
 
-This walkthrough reproduces House-GAN agreement checks against the original implementation using local Dropbox assets, fixed seeds, and generated external parity artifacts.
+This walkthrough checks agreement between the converted House-GAN package and its original implementation for target set D and dataset rows 0, 6, and 42. It uses the locally staged original checkpoint and fixed seed 0; the parity test checks exact tensor equality for generator masks and decoded layouts.
 
-Workflow order: download assets, generate references, run parity checks, convert checkpoints, then smoke-test local loading.
+Workflow order: stage assets, record the asset manifest, generate original-code references, convert the checkpoint, smoke-test loading, then run parity checks.
 
-Choose a free GPU and substitute its index for `<gpu-id>` in the CUDA commands below.
+## Prerequisites
 
-## 1. Validate Original Assets
+Run the commands from the repository root with the `housegan` workspace package available. Manually obtain the original Dropbox assets and place them under `.cache/housegan/original`; the asset script records files but does not download them. Initialize `vendor/housegan` before generating references. Reference generation and parity checks require one available CUDA GPU; set `GPU_ID` to that device's index in the shell, then pass `"$GPU_ID"` to each GPU step. No minimum GPU memory is documented. Asset recording, checkpoint conversion, and loading smoke checks use an ordinary host CPU. Keep generated references and converted files under `.cache/housegan`; these local artifacts are not committed.
 
-```bash
-uv run --package housegan --extra download \
-  models/housegan/scripts/download_original_assets.py \
-    --assets-dir .cache/housegan/original \
-    --output-dir .cache/housegan/original
-```
+| Step                | Availability and required inputs  | Runtime and extras                                                                 | Resources and evidence                                                    | Outputs                                                                 |
+| ------------------- | --------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Get Assets          | Runnable                          | `uv --extra download`; stage Dropbox assets under `.cache/housegan/original` first | Ordinary host CPU; records staged files without fetching them             | `.cache/housegan/original/asset_manifest.json`                          |
+| Check Data          | Not applicable: explanation below | None                                                                               | See explanation below                                                     | None                                                                    |
+| Generate References | Runnable                          | `uv`; `GPU_ID`; vendor dependencies; stage source, dataset, and checkpoint locally | One CUDA GPU; target D rows 0, 6, and 42 use seed 0                       | `.cache/housegan/parity/housegan-floorplan-d/`                          |
+| Convert Checkpoints | Runnable                          | `uv`; stage the original checkpoint locally                                        | Ordinary host CPU; converts target D at step 500000                       | `.cache/housegan/converted/housegan-floorplan-d/`                       |
+| Smoke-Test Loading  | Runnable                          | `uv`; converted checkpoint available                                               | Ordinary host CPU; loads the checkpoint and generates one relation sample | Printed bounding-box and label shapes                                   |
+| Run Parity Checks   | Runnable                          | `uv`; `GPU_ID`; `PARITY_REQUIRE=1`; reference and converted files available        | One CUDA GPU; compares masks and decoded layouts exactly                  | Pytest pass or a failure naming missing artifacts or mismatched outputs |
 
-## 2. Generate Vendor References
+## Get Assets
 
-```bash
-CUDA_VISIBLE_DEVICES=<gpu-id> uv run --package housegan \
-  models/housegan/scripts/generate_reference_outputs.py \
-    --vendor-dir ./vendor/housegan \
-    --assets-dir .cache/housegan/original \
-    --checkpoint .cache/housegan/original/exp_demo_D_500000.pth \
-    --target-set D \
-    --indices 0 6 42 \
-    --seed 0 \
-    --output-dir .cache/housegan/parity/housegan-floorplan-d
-```
-
-## 3. Run Vendor-Parity Tests
+This command writes an inventory for files already staged in the cache directory; it does not fetch the Dropbox assets.
 
 ```bash
-CUDA_VISIBLE_DEVICES=<gpu-id> PARITY_REQUIRE=1 uv run --package housegan \
-  pytest models/housegan/tests -m vendor_parity
+bash models/housegan/reproduce/get-assets.sh
 ```
 
-## 4. Convert Checkpoints
+## Check Data
+
+Not applicable: House-GAN has no independent data-check command; the reference runner selects and loads the requested rows.
+
+## Generate References
+
+The wrapper runs the original generator on target D rows 0, 6, and 42 with seed 0. It writes graph inputs, latents, masks, decoded layouts, and run metadata to the listed parity directory.
 
 ```bash
-uv run --package housegan \
-  models/housegan/scripts/convert_original_checkpoint.py \
-    --checkpoint .cache/housegan/original/exp_demo_D_500000.pth \
-    --target-set D \
-    --checkpoint-step 500000 \
-    --output-dir .cache/housegan/converted/housegan-floorplan-d
+bash models/housegan/reproduce/generate-references.sh "$GPU_ID"
 ```
 
-## 5. Smoke Test `from_pretrained`
+## Convert Checkpoints
+
+The wrapper converts `exp_demo_D_500000.pth` for target set D and checkpoint step 500000.
 
 ```bash
-uv run --package housegan \
-  models/housegan/scripts/smoke_from_pretrained.py \
-    --checkpoint-dir .cache/housegan/converted/housegan-floorplan-d
+bash models/housegan/reproduce/convert-checkpoints.sh
 ```
+
+## Smoke-Test Loading
+
+The smoke test loads the converted checkpoint locally and generates one relation-conditioned sample with seed 0. It prints the resulting bounding-box and label shapes.
+
+```bash
+bash models/housegan/reproduce/smoke-test-loading.sh
+```
+
+## Run Parity Checks
+
+The required parity test compares generator masks and decoded layouts with the saved original-code references using exact equality. `PARITY_REQUIRE=1` makes missing reference or converted files fail instead of skip.
+
+```bash
+bash models/housegan/reproduce/run-parity-checks.sh "$GPU_ID"
+```
+
+## Results and Limitations
+
+This walkthrough change does not claim a new House-GAN reproduction result. Results are produced locally when the documented steps run with the required source and assets.
