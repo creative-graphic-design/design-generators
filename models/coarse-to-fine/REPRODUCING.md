@@ -1,82 +1,79 @@
-# Reproducing Coarse-to-Fine Parity
+# Reproducing Coarse-to-Fine Agreement
 
-This guide reproduces the original-implementation agreement checks for the Coarse-to-Fine package.
+This guide reproduces RICO25 and PubLayNet Coarse-to-Fine agreement checks; reference tensors go to `.cache/coarse-to-fine/reference/rico25` and `.cache/coarse-to-fine/reference/publaynet`.
 
-Workflow order: download assets, generate references, convert checkpoints, run parity checks, then smoke-test local loading.
+Workflow order: Get Assets → Check Data → Generate References → Convert Checkpoints → Smoke-Test Loading → Run Parity Checks.
 
-Prerequisites:
+## Prerequisites
 
-- Run commands from the repository root.
-- Use `uv sync --package coarse-to-fine --extra vendor` once before the first vendor run.
-- Initialize the vendor implementation with `git submodule update --init vendor/ms-layout-generation`.
-- Keep downloaded weights and generated references under `.cache/coarse-to-fine/`; these files are local artifacts and are not committed.
-- Set `CUDA_VISIBLE_DEVICES=<gpu-index>` to one CUDA device for the vendor reference/parity run.
+Run commands from the repository root. Prepare the package environment once with `uv sync --package coarse-to-fine --extra vendor` and initialize the original implementation with `git submodule update --init vendor/ms-layout-generation` before the first vendor run.
 
-1. Download the public checkpoints into `.cache/coarse-to-fine/original`.
+Set `GPU_ID` to one CUDA device index or UUID. The reference and parity scripts apply it as `CUDA_VISIBLE_DEVICES`. Keep downloaded weights, references, and converted checkpoints under `.cache/coarse-to-fine/`; these local artifacts are not committed.
 
-```bash
-uv run --package coarse-to-fine models/coarse-to-fine/scripts/download_original.py \
-  --output-dir .cache/coarse-to-fine/original
-```
+| Step                | Availability and required inputs                  | Runtime and extras     | Resources and evidence               | Outputs                                    |
+| ------------------- | ------------------------------------------------- | ---------------------- | ------------------------------------ | ------------------------------------------ |
+| Get Assets          | Runnable                                          | `uv`                   | CPU and network; no GPU              | Original RICO25 and PubLayNet checkpoints  |
+| Check Data          | Not applicable: no independent data check exists. | None                   | None                                 | None                                       |
+| Generate References | Runnable                                          | `uv; vendor`           | One CUDA device; memory not measured | RICO25 and PubLayNet reference tensors     |
+| Convert Checkpoints | Runnable                                          | `uv`                   | Host CPU; memory not measured        | Converted RICO25 and PubLayNet checkpoints |
+| Smoke-Test Loading  | Runnable                                          | `uv`                   | Host CPU; memory not measured        | Local loading and inference shapes         |
+| Run Parity Checks   | Runnable                                          | `uv; vendor installed` | One CUDA device; memory not measured | Vendor parity test report                  |
 
-2. Generate vendor reference tensors.
-
-```bash
-CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package coarse-to-fine --extra vendor models/coarse-to-fine/scripts/export_reference.py \
-  --dataset rico25 \
-  --checkpoint .cache/coarse-to-fine/original/ckpts/rico/checkpoint.pth.tar \
-  --seed 0 \
-  --batch-size 2 \
-  --output-dir .cache/coarse-to-fine/reference/rico25
-
-CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package coarse-to-fine --extra vendor models/coarse-to-fine/scripts/export_reference.py \
-  --dataset publaynet \
-  --checkpoint .cache/coarse-to-fine/original/ckpts/publaynet/checkpoint.pth.tar \
-  --seed 0 \
-  --batch-size 2 \
-  --output-dir .cache/coarse-to-fine/reference/publaynet
-```
-
-3. Convert both public checkpoints into [`🤗transformers`](https://huggingface.co/docs/transformers/index) format.
+## Get Assets
 
 ```bash
-uv run --package coarse-to-fine models/coarse-to-fine/scripts/convert_checkpoint.py \
-  --checkpoint .cache/coarse-to-fine/original/ckpts/rico/checkpoint.pth.tar \
-  --dataset rico25 \
-  --output-dir .cache/coarse-to-fine/converted/rico25
-
-uv run --package coarse-to-fine models/coarse-to-fine/scripts/convert_checkpoint.py \
-  --checkpoint .cache/coarse-to-fine/original/ckpts/publaynet/checkpoint.pth.tar \
-  --dataset publaynet \
-  --output-dir .cache/coarse-to-fine/converted/publaynet
+bash models/coarse-to-fine/reproduce/get-assets.sh
 ```
 
-4. Run vendor parity tests against cached references.
+The downloader stores both public checkpoints under `.cache/coarse-to-fine/original/`, including the RICO checkpoint at `.cache/coarse-to-fine/original/ckpts/rico/checkpoint.pth.tar` and the PubLayNet checkpoint at `.cache/coarse-to-fine/original/ckpts/publaynet/checkpoint.pth.tar`.
+
+## Check Data
+
+Not applicable: the existing workflow has no independent data check.
+
+## Generate References
+
+Generate original-implementation reference tensors for both datasets with seed `0` and batch size `2`. The script writes them to `.cache/coarse-to-fine/reference/rico25` and `.cache/coarse-to-fine/reference/publaynet`.
 
 ```bash
-CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package coarse-to-fine pytest \
-  models/coarse-to-fine/tests/vendor_parity \
-  -m vendor_parity \
-  -q
+bash models/coarse-to-fine/reproduce/generate-references.sh "$GPU_ID"
 ```
 
-Expected result with the fixtures above:
+## Convert Checkpoints
 
-```text
-4 passed
-```
-
-5. Smoke-test local `from_pretrained`.
+Convert both public checkpoints into [`🤗transformers`](https://huggingface.co/docs/transformers/index)-style artifacts under `.cache/coarse-to-fine/converted/rico25` and `.cache/coarse-to-fine/converted/publaynet`.
 
 ```bash
-uv run --package coarse-to-fine models/coarse-to-fine/scripts/smoke_from_pretrained.py \
-  --path .cache/coarse-to-fine/converted/rico25 \
-  --path .cache/coarse-to-fine/converted/publaynet
+bash models/coarse-to-fine/reproduce/convert-checkpoints.sh
 ```
 
-Expected output:
+## Smoke-Test Loading
+
+Load both converted checkpoints through `from_pretrained` and generate one layout from each.
+
+```bash
+bash models/coarse-to-fine/reproduce/smoke-test-loading.sh
+```
+
+The expected output shapes are:
 
 ```text
 rico25 torch.Size([1, 20, 4]) torch.Size([1, 20])
 publaynet torch.Size([1, 20, 4]) torch.Size([1, 20])
+```
+
+## Run Parity Checks
+
+Run the vendor parity tests against the cached references for both datasets; both original checkpoints and generated references must be available.
+
+```bash
+bash models/coarse-to-fine/reproduce/run-parity-checks.sh "$GPU_ID"
+```
+
+## Results and Limitations
+
+The workflow does not cover training or evaluation beyond the RICO25 and PubLayNet agreement checks. When both datasets' assets and references are available, the expected parity output is:
+
+```text
+4 passed
 ```
