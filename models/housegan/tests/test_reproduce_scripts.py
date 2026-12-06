@@ -83,9 +83,9 @@ def test_gpu_wrappers_select_device_and_run_from_repository_root(
 ) -> None:
     bin_dir, capture = fake_uv
     result = subprocess.run(
-        ["bash", str(REPRODUCE_DIR / script_name)],
+        ["bash", str(REPRODUCE_DIR / script_name), "3"],
         cwd=tmp_path,
-        env=_environment(bin_dir, capture, GPU_ID="3"),
+        env=_environment(bin_dir, capture),
         capture_output=True,
         text=True,
         check=False,
@@ -102,23 +102,34 @@ def test_gpu_wrappers_select_device_and_run_from_repository_root(
 
 
 @pytest.mark.parametrize(
-    "script_name", ["generate-references.sh", "run-parity-checks.sh"]
+    ("script_name", "arguments"),
+    [
+        (script_name, arguments)
+        for script_name in ["generate-references.sh", "run-parity-checks.sh"]
+        for arguments in [[], [""], ["0,1"]]
+    ],
+    ids=[
+        f"{script_name}-{case}"
+        for script_name in ["generate-references.sh", "run-parity-checks.sh"]
+        for case in ["missing", "empty", "multiple"]
+    ],
 )
-def test_gpu_wrappers_require_a_selected_device_before_uv(
+def test_gpu_wrappers_reject_invalid_device_arguments_before_uv(
     tmp_path: Path,
     fake_uv: tuple[Path, Path],
     script_name: str,
+    arguments: list[str],
 ) -> None:
     bin_dir, capture = fake_uv
     result = subprocess.run(
-        ["bash", str(REPRODUCE_DIR / script_name)],
+        ["bash", str(REPRODUCE_DIR / script_name), *arguments],
         cwd=tmp_path,
-        env=_environment(bin_dir, capture),
+        env=_environment(bin_dir, capture, GPU_ID="3"),
         capture_output=True,
         text=True,
         check=False,
     )
 
     assert result.returncode == 2
-    assert "Set GPU_ID" in result.stderr
+    assert "Pass one CUDA device index" in result.stderr
     assert not capture.with_suffix(".args").exists()

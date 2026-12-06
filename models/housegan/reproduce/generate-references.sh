@@ -9,28 +9,24 @@ set -Eeuo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd -- "$script_dir/../../.."
 
-# @description Set GPU_ID to one available CUDA device, then generate the fixed reference set.
-# @noargs
+# @description Generate the fixed reference set on one selected CUDA device.
+# @arg $1 GPU_ID CUDA device index for this run.
 # @option --help Display usage without starting uv or loading models.
 # @example
-#   bash models/housegan/reproduce/generate-references.sh
+#   bash models/housegan/reproduce/generate-references.sh "$GPU_ID"
 main() {
   if [[ $# -eq 1 && "$1" == --help ]]; then
-    printf '%s\n' 'usage: GPU_ID=0 bash models/housegan/reproduce/generate-references.sh'
+    printf '%s\n' 'usage: bash models/housegan/reproduce/generate-references.sh "$GPU_ID"'
     return 0
   fi
 
-  if [[ $# -ne 0 ]]; then
-    printf '%s\n' 'This script accepts no arguments; use --help for usage.' >&2
+  if [[ $# -ne 1 || -z "$1" || "$1" == *,* ]]; then
+    printf '%s\n' 'Pass one CUDA device index.' >&2
     return 2
   fi
 
-  if [[ -z "${GPU_ID:-}" || "$GPU_ID" == *,* ]]; then
-    printf '%s\n' 'Set GPU_ID to one available CUDA device before running.' >&2
-    return 2
-  fi
-
-  export CUDA_VISIBLE_DEVICES="$GPU_ID"
+  local gpu_id="$1"
+  export CUDA_VISIBLE_DEVICES="$gpu_id"
   uv run --package housegan \
     models/housegan/scripts/generate_reference_outputs.py \
       --vendor-dir ./vendor/housegan \

@@ -6,7 +6,7 @@ Workflow order: stage assets, record the asset manifest, generate original-code 
 
 ## Prerequisites
 
-Run the commands from the repository root with the `housegan` workspace package available. Manually obtain the original Dropbox assets and place them under `.cache/housegan/original`; the asset script records files but does not download them. Initialize `vendor/housegan` before generating references. Reference generation and parity checks require one available CUDA GPU; set `GPU_ID` to that device's index in the shell before those steps. No minimum GPU memory is documented. Asset recording, checkpoint conversion, and loading smoke checks use an ordinary host CPU. Keep generated references and converted files under `.cache/housegan`; these local artifacts are not committed.
+Run the commands from the repository root with the `housegan` workspace package available. Manually obtain the original Dropbox assets and place them under `.cache/housegan/original`; the asset script records files but does not download them. Initialize `vendor/housegan` before generating references. Reference generation and parity checks require one available CUDA GPU; set `GPU_ID` to that device's index in the shell, then pass `"$GPU_ID"` to each GPU step. No minimum GPU memory is documented. Asset recording, checkpoint conversion, and loading smoke checks use an ordinary host CPU. Keep generated references and converted files under `.cache/housegan`; these local artifacts are not committed.
 
 | Step                | Availability and required inputs  | Runtime and extras                                                                 | Resources and evidence                                                    | Outputs                                                                 |
 | ------------------- | --------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
@@ -34,7 +34,7 @@ Not applicable: House-GAN has no independent data-check command; the reference r
 The wrapper runs the original generator on target D rows 0, 6, and 42 with seed 0. It writes graph inputs, latents, masks, decoded layouts, and run metadata to the listed parity directory.
 
 ```bash
-bash models/housegan/reproduce/generate-references.sh
+bash models/housegan/reproduce/generate-references.sh "$GPU_ID"
 ```
 
 ## Convert Checkpoints
@@ -58,7 +58,7 @@ bash models/housegan/reproduce/smoke-test-loading.sh
 The required parity test compares generator masks and decoded layouts with the saved original-code references using exact equality. `PARITY_REQUIRE=1` makes missing reference or converted files fail instead of skip.
 
 ```bash
-bash models/housegan/reproduce/run-parity-checks.sh
+bash models/housegan/reproduce/run-parity-checks.sh "$GPU_ID"
 ```
 
 ## Results and Limitations
