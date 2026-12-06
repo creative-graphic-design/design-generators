@@ -27,8 +27,8 @@ def test_layoutganpp_bbox_parity(dataset: str):
             "Const-layout parity fixtures and converted weights are local-only",
             missing_paths=[fixture, converted_dir],
             regeneration_hint=(
-                "run models/layoutganpp/scripts/generate_reference_outputs.py and "
-                "models/layoutganpp/scripts/convert_original_checkpoint.py"
+                "run the Generate References and Convert Checkpoints steps in "
+                "models/layoutganpp/REPRODUCING.md"
             ),
         )
     data = torch.load(fixture, map_location="cpu")

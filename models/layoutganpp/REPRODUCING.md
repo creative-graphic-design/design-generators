@@ -2,78 +2,65 @@
 
 This guide reproduces the original-implementation agreement checks for the LayoutGAN++ package.
 
-Workflow order: download assets, generate references, convert checkpoints, run parity checks, then smoke-test local loading.
+Workflow order: get assets, check data, generate references, convert checkpoints, smoke-test loading, then run parity checks.
 
-Prerequisites: run these commands from the repository root. Initialize the original implementation with `git submodule update --init vendor/const-layout` before generating vendor references. The command examples keep all local artifacts under `.cache/layoutganpp/` and never modify `vendor/const-layout`.
+## Prerequisites
 
-Step 1 downloads the original released checkpoints. Generated files are `.cache/layoutganpp/original/layoutganpp_{rico,publaynet,magazine}.pth.tar`.
+Run the commands from the repository root. Initialize the original implementation with `git submodule update --init vendor/const-layout` before generating references. The wrappers write downloaded checkpoints, generated fixtures, and converted checkpoints under `.cache/layoutganpp/` and do not modify `vendor/const-layout`. Install the `download` extra for Get Assets, and the `training` and `vendor` extras for Run Parity Checks. Set `CUDA_VISIBLE_DEVICES` to the GPU index for Generate References and Run Parity Checks.
 
-```bash
-uv run --package layoutganpp models/layoutganpp/scripts/download_original_weights.py \
-  --output-dir .cache/layoutganpp/original \
-  --dataset all
-```
+| Step                | Availability and required inputs                                                                                    | Runtime and extras                                                                                                                                                | Resources and evidence                                                            | Outputs                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Get Assets          | Runnable                                                                                                            | `layoutganpp` with `download` extra                                                                                                                               | CPU; network access to the original checkpoint host                               | `.cache/layoutganpp/original/layoutganpp_{rico,publaynet,magazine}.pth.tar` |
+| Check Data          | Not applicable: LayoutGAN++ uses released checkpoints and synthetic label batches, so no local dataset is required. | none                                                                                                                                                              | No data-check command                                                             | No separate report                                                          |
+| Generate References | Runnable                                                                                                            | `layoutganpp`; downloaded checkpoints; initialized `vendor/const-layout` submodule                                                                                | GPU selected through `CUDA_VISIBLE_DEVICES`; three golden fixtures                | `.cache/layoutganpp/fixtures/<dataset>/reference_seed0.pt`                  |
+| Convert Checkpoints | Runnable                                                                                                            | `layoutganpp`; downloaded checkpoints                                                                                                                             | CPU; converted model directories                                                  | `.cache/layoutganpp/converted/layoutganpp-{rico,publaynet,magazine}/`       |
+| Smoke-Test Loading  | Runnable                                                                                                            | `layoutganpp`; all three converted directories                                                                                                                    | CPU or available accelerator; one conditioned sample per directory                | Bounding-box shape for each dataset                                         |
+| Run Parity Checks   | Runnable                                                                                                            | `layoutganpp` with `training` and `vendor` extras; generated fixtures, converted directories, initialized vendor submodule, and Magazine data for training parity | GPU selected through `CUDA_VISIBLE_DEVICES`; pytest pass, skip, or failure report | Bbox parity results and available training-parity checks                    |
 
-Step 2 generates golden vendor fixtures with the const-layout code. The generated files are `.cache/layoutganpp/fixtures/<dataset>/reference_seed0.pt`. Set `CUDA_VISIBLE_DEVICES=<gpu-index>` to the GPU you want to use.
+## Get Assets
 
-```bash
-CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layoutganpp models/layoutganpp/scripts/generate_reference.py \
-  --vendor-dir vendor/const-layout \
-  --checkpoint .cache/layoutganpp/original/layoutganpp_rico.pth.tar \
-  --output .cache/layoutganpp/fixtures/rico/reference_seed0.pt \
-  --seed 0 \
-  --batch-size 3
-
-CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layoutganpp models/layoutganpp/scripts/generate_reference.py \
-  --vendor-dir vendor/const-layout \
-  --checkpoint .cache/layoutganpp/original/layoutganpp_publaynet.pth.tar \
-  --output .cache/layoutganpp/fixtures/publaynet/reference_seed0.pt \
-  --seed 0 \
-  --batch-size 3
-
-CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layoutganpp models/layoutganpp/scripts/generate_reference.py \
-  --vendor-dir vendor/const-layout \
-  --checkpoint .cache/layoutganpp/original/layoutganpp_magazine.pth.tar \
-  --output .cache/layoutganpp/fixtures/magazine/reference_seed0.pt \
-  --seed 0 \
-  --batch-size 3
-```
-
-Step 3 converts each original checkpoint into a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-style directory. Each output directory contains model weights, config, processor files, and a generated `README.md` model card.
+The wrapper downloads the original checkpoints for Rico, PubLayNet, and Magazine.
 
 ```bash
-uv run --package layoutganpp models/layoutganpp/scripts/convert_original_checkpoint.py \
-  --input-checkpoint .cache/layoutganpp/original/layoutganpp_rico.pth.tar \
-  --output-dir .cache/layoutganpp/converted/layoutganpp-rico
-
-uv run --package layoutganpp models/layoutganpp/scripts/convert_original_checkpoint.py \
-  --input-checkpoint .cache/layoutganpp/original/layoutganpp_publaynet.pth.tar \
-  --output-dir .cache/layoutganpp/converted/layoutganpp-publaynet
-
-uv run --package layoutganpp models/layoutganpp/scripts/convert_original_checkpoint.py \
-  --input-checkpoint .cache/layoutganpp/original/layoutganpp_magazine.pth.tar \
-  --output-dir .cache/layoutganpp/converted/layoutganpp-magazine
+bash models/layoutganpp/reproduce/get-assets.sh
 ```
 
-Step 4 runs the vendor parity tests against the generated references and converted checkpoints.
+## Check Data
+
+Not applicable: this workflow uses original checkpoints and synthetic labels; it does not require a local dataset.
+
+## Generate References
+
+The wrapper generates one deterministic fixture for each released dataset with seed 0 and batch size 3. Set `CUDA_VISIBLE_DEVICES` before running the wrapper to select the GPU.
 
 ```bash
-CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layoutganpp pytest models/layoutganpp/tests/vendor_parity -m vendor_parity -q
+bash models/layoutganpp/reproduce/generate-references.sh
 ```
 
-Expected parity results:
+## Convert Checkpoints
 
-```text
-rico: shape=(3, 9, 4); torch.testing.assert_close(atol=1e-6, rtol=1e-5)
-publaynet: shape=(3, 9, 4); torch.testing.assert_close(atol=1e-6, rtol=1e-5)
-magazine: shape=(3, 33, 4); torch.testing.assert_close(atol=1e-6, rtol=1e-5)
-```
-
-Step 5 runs a `from_pretrained` smoke check for each converted checkpoint. The expected bbox shapes are `(1, 2, 4)`.
+The wrapper converts the Rico, PubLayNet, and Magazine checkpoints into local model directories with weights, configuration, processor files, and model cards.
 
 ```bash
-uv run --package layoutganpp models/layoutganpp/scripts/smoke_from_pretrained.py \
-  --path .cache/layoutganpp/converted/layoutganpp-rico \
-  --path .cache/layoutganpp/converted/layoutganpp-publaynet \
-  --path .cache/layoutganpp/converted/layoutganpp-magazine
+bash models/layoutganpp/reproduce/convert-checkpoints.sh
 ```
+
+## Smoke-Test Loading
+
+The wrapper loads each converted checkpoint with `from_pretrained`, runs one conditioned sample, and prints its bounding-box shape. Each shape is `(1, 2, 4)`.
+
+```bash
+bash models/layoutganpp/reproduce/smoke-test-loading.sh
+```
+
+## Run Parity Checks
+
+The wrapper runs the vendor-parity test suite. The generated fixture comparisons expect RICO and PubLayNet bbox shapes `(3, 9, 4)` and Magazine bbox shape `(3, 33, 4)`, with `torch.testing.assert_close(atol=1e-6, rtol=1e-5)`. Training-parity tests skip when their local Magazine data is unavailable.
+
+```bash
+bash models/layoutganpp/reproduce/run-parity-checks.sh
+```
+
+## Results and Limitations
+
+These commands reproduce the documented checkpoint conversion, local-loading, and package/vendor comparison workflow. They do not claim a new run or measured result; existing LayoutGAN++ training results are documented in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutganpp/TRAINING.md).
