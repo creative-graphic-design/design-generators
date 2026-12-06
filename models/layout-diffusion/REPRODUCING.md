@@ -1,72 +1,66 @@
-# Reproducing LayoutDiffusion Parity
+# Reproducing LayoutDiffusion
 
-This guide reproduces the original-implementation agreement checks for the LayoutDiffusion package.
+This guide shows how a contributor can regenerate original-code references, convert the RICO25 and PubLayNet checkpoints, smoke-test local loading, and run vendor-parity checks from a fresh checkout.
 
-Workflow order: download assets, generate references, run parity checks, convert checkpoints or save prompt configuration, then smoke-test local loading.
+Workflow order: download original checkpoints, generate references, convert both checkpoints, smoke-test local loading, then run parity checks.
 
-These commands reproduce the original-implementation agreement checks against the vendored LayoutDiffusion code, fixed seed 101, and converted local checkpoints. The download script uses the `Junyi42/layoutdiffusion` Hub mirror for original checkpoint files because the Microsoft LayoutGeneration tree does not ship those weights.
+## Prerequisites
 
-Run the commands from the repository root. Initialize the vendor implementation
-with `git submodule update --init vendor/ms-layout-generation`. The commands
-use `CUDA_VISIBLE_DEVICES=<gpu-index>`; replace `<gpu-index>` with one CUDA
-device visible on your machine.
+Run the commands from the repository root. Initialize the original implementation before generating references with `git submodule update --init vendor/ms-layout-generation`. Replace `$GPU_ID` in the reference and parity commands with one CUDA device index visible on your machine. The reference command uses seed 101 and covers both datasets. The original checkpoint files come from the `Junyi42/layoutdiffusion` Hub mirror because the Microsoft LayoutGeneration tree does not ship those weights.
 
-### 1. Prepare Vendor Code And Weights
+| Step                | Availability and required inputs                          | Runtime and extras                                                            | Resources and evidence                                | Outputs                                                                     |
+| ------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------- |
+| Get Assets          | Runnable                                                  | `layout-diffusion` package with `download` extra                              | Network access to the checkpoint mirror               | `.cache/layout-diffusion/original/results/checkpoint/`                      |
+| Check Data          | Not applicable: no standalone dataset validation command. | Not applicable                                                                | Not applicable                                        | Not applicable                                                              |
+| Generate References | Runnable                                                  | `layout-diffusion` package with `vendor` extra; spaCy, PyYAML, and sacremoses | CUDA device index from `$GPU_ID`; seed 101            | `.cache/layout-diffusion/references/{rico25,publaynet}/vendor_reference.pt` |
+| Convert Checkpoints | Runnable                                                  | `layout-diffusion` package                                                    | Downloaded RICO25 and PubLayNet EMA checkpoints       | `.cache/layout-diffusion/converted/layout-diffusion-{rico25,publaynet}/`    |
+| Smoke-Test Loading  | Runnable                                                  | `layout-diffusion` package                                                    | Both converted checkpoints                            | Prints bbox, labels, and mask shapes after one denoising step with seed 101 |
+| Run Parity Checks   | Runnable                                                  | `layout-diffusion` package                                                    | CUDA device index from `$GPU_ID`; vendor-parity tests | Pytest results for the package's vendor-parity tests                        |
 
-```bash
-git submodule update --init vendor/ms-layout-generation
+## Get Assets
 
-uv run --package layout-diffusion --extra download \
-  models/layout-diffusion/scripts/download_original.py \
-  --output-dir .cache/layout-diffusion/original
-```
-
-This writes checkpoints under `.cache/layout-diffusion/original/results/checkpoint/`.
-
-### 2. Generate Reference Tensors
+This downloads the original checkpoints used by reference generation and conversion.
 
 ```bash
-CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-diffusion --extra vendor \
-  --with spacy --with pyyaml --with sacremoses \
-  models/layout-diffusion/scripts/generate_reference_outputs.py \
-  --dataset all \
-  --seed 101
+bash models/layout-diffusion/reproduce/get-assets.sh
 ```
 
-The vendor path uses extra runtime dependencies from the original code, including
-spaCy tokenization and YAML config loading.
+## Check Data
 
-### 3. Convert Checkpoints
+Not applicable: this workflow has no standalone dataset validation command.
+
+## Generate References
+
+This runs the original implementation for both supported datasets with seed 101. The wrapper installs the original code's spaCy, YAML, and sacremoses runtime dependencies. Replace `$GPU_ID` with one visible CUDA device index, such as `0`.
 
 ```bash
-uv run --package layout-diffusion \
-  models/layout-diffusion/scripts/convert_original_checkpoint.py \
-  --dataset rico25 \
-  --checkpoint-dir .cache/layout-diffusion/original/results/checkpoint/discrete_gaussian_pow2.5_aux_lex_ltrb_200_fine_4e5 \
-  --checkpoint-name ema_0.9999_175000.pt \
-  --output-dir .cache/layout-diffusion/converted/layout-diffusion-rico25
+bash models/layout-diffusion/reproduce/generate-references.sh "$GPU_ID"
 ```
+
+## Convert Checkpoints
+
+This converts the documented RICO25 and PubLayNet EMA checkpoints into local pipelines.
 
 ```bash
-uv run --package layout-diffusion \
-  models/layout-diffusion/scripts/convert_original_checkpoint.py \
-  --dataset publaynet \
-  --checkpoint-dir .cache/layout-diffusion/original/results/checkpoint/gaussian_refine_pow2.5_aux_lex_ltrb_200_5e5_pub \
-  --checkpoint-name ema_0.9999_400000.pt \
-  --output-dir .cache/layout-diffusion/converted/layout-diffusion-publaynet
+bash models/layout-diffusion/reproduce/convert-checkpoints.sh
 ```
 
-### 4. Run Parity Tests
+## Smoke-Test Loading
+
+This loads both converted pipelines and runs one denoising step with seed 101.
 
 ```bash
-CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-diffusion pytest \
-  models/layout-diffusion/tests -m vendor_parity
+bash models/layout-diffusion/reproduce/smoke-test-loading.sh
 ```
 
-### 5. Smoke-Test Local Loading
+## Run Parity Checks
+
+This runs the existing package vendor-parity tests for both datasets. Replace `$GPU_ID` with one visible CUDA device index, such as `0`.
 
 ```bash
-uv run --package layout-diffusion models/layout-diffusion/scripts/smoke_from_pretrained.py \
-  --path .cache/layout-diffusion/converted/layout-diffusion-rico25 \
-  --path .cache/layout-diffusion/converted/layout-diffusion-publaynet
+bash models/layout-diffusion/reproduce/run-parity-checks.sh "$GPU_ID"
 ```
+
+## Results and Limitations
+
+The workflow generates original-code references, converts both checkpoints, checks local loading, and runs the package's vendor-parity tests. This guide documents the commands and does not claim a new parity result.
