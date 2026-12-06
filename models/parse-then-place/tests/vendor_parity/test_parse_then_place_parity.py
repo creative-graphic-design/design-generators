@@ -32,7 +32,7 @@ def test_vendor_reference_metadata_exists() -> None:
         skip_or_fail_vendor_parity(
             "Generate references before running vendor parity",
             missing_paths=[metadata],
-            regeneration_hint="run models/parse-then-place/scripts/generate_reference_outputs.py",
+            regeneration_hint='run bash models/parse-then-place/reproduce/generate-references.sh "$GPU_ID"',
         )
     assert metadata.read_text(encoding="utf-8")
 
@@ -60,7 +60,7 @@ def test_stage2_reference_matches_converted_place() -> None:
         skip_or_fail_vendor_parity(
             "Generate stage2 references before running vendor parity",
             missing_paths=[metadata_path, reference_path],
-            regeneration_hint="run models/parse-then-place/scripts/generate_reference_outputs.py",
+            regeneration_hint='run bash models/parse-then-place/reproduce/generate-references.sh "$GPU_ID"',
         )
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     reference = json.loads(reference_path.read_text(encoding="utf-8"))
