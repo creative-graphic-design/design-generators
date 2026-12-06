@@ -2,7 +2,7 @@
 # @file models/layout-detr/reproduce/generate-references.sh
 # @brief Generate the original LayoutDETR reference tensors.
 # @description
-#   Runs the documented Lumber 2 case on the one CUDA device selected in CUDA_VISIBLE_DEVICES.
+#   Runs the documented Lumber 2 case on the selected CUDA device.
 
 set -Eeuo pipefail
 
@@ -10,24 +10,27 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd -- "$script_dir/../../.."
 
 # @description Generate the fixed original-code reference case.
-# @noargs
+# @arg $1 GPU_ID CUDA device index or UUID for this run.
 # @option --help Display usage without loading models or assets.
 # @example
-#   CUDA_VISIBLE_DEVICES=0 bash models/layout-detr/reproduce/generate-references.sh
+#   bash models/layout-detr/reproduce/generate-references.sh "$GPU_ID"
 main() {
   if [[ $# -eq 1 && "$1" == --help ]]; then
-    printf 'usage: CUDA_VISIBLE_DEVICES=GPU bash models/layout-detr/reproduce/generate-references.sh\n'
+    printf 'usage: bash models/layout-detr/reproduce/generate-references.sh "$GPU_ID"\n'
     return 0
   fi
 
-  [[ $# -eq 0 ]] || { printf 'Unexpected arguments: %s\n' "$*" >&2; return 2; }
-
-  if [[ ! "${CUDA_VISIBLE_DEVICES:-}" =~ ^[^,[:space:]]+$ ]]; then
-    printf 'Set CUDA_VISIBLE_DEVICES to exactly one CUDA device index or UUID.\n' >&2
+  if [[ $# -gt 1 ]]; then
+    printf 'Unexpected arguments: %s\n' "$*" >&2
     return 2
   fi
 
-  uv run --package layout-detr --extra vendor \
+  if [[ $# -ne 1 || -z "$1" || "$1" == *,* || "$1" =~ [[:space:]] ]]; then
+    printf 'GPU_ID must be exactly one non-empty CUDA device index or UUID without commas or whitespace.\n' >&2
+    return 2
+  fi
+
+  CUDA_VISIBLE_DEVICES="$1" uv run --package layout-detr --extra vendor \
     models/layout-detr/scripts/generate_reference_outputs.py \
     --vendor-root vendor/layout-detr \
     --checkpoint .cache/layout-detr/original/checkpoints/layoutdetr_ad_banner.pkl \

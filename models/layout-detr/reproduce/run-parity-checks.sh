@@ -10,24 +10,28 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd -- "$script_dir/../../.."
 
 # @description Compare strict converted outputs with the saved vendor reference.
-# @noargs
+# @arg $1 GPU_ID CUDA device index or UUID for this run.
 # @option --help Display usage without running parity tests.
 # @example
-#   CUDA_VISIBLE_DEVICES=0 bash models/layout-detr/reproduce/run-parity-checks.sh
+#   bash models/layout-detr/reproduce/run-parity-checks.sh "$GPU_ID"
 main() {
   if [[ $# -eq 1 && "$1" == --help ]]; then
-    printf 'usage: CUDA_VISIBLE_DEVICES=GPU bash models/layout-detr/reproduce/run-parity-checks.sh\n'
+    printf 'usage: bash models/layout-detr/reproduce/run-parity-checks.sh "$GPU_ID"\n'
     return 0
   fi
 
-  [[ $# -eq 0 ]] || { printf 'Unexpected arguments: %s\n' "$*" >&2; return 2; }
-
-  if [[ ! "${CUDA_VISIBLE_DEVICES:-}" =~ ^[^,[:space:]]+$ ]]; then
-    printf 'Set CUDA_VISIBLE_DEVICES to exactly one CUDA device index or UUID.\n' >&2
+  if [[ $# -gt 1 ]]; then
+    printf 'Unexpected arguments: %s\n' "$*" >&2
     return 2
   fi
 
-  PARITY_REQUIRE=1 \
+  if [[ $# -ne 1 || -z "$1" || "$1" == *,* || "$1" =~ [[:space:]] ]]; then
+    printf 'GPU_ID must be exactly one non-empty CUDA device index or UUID without commas or whitespace.\n' >&2
+    return 2
+  fi
+
+  CUDA_VISIBLE_DEVICES="$1" \
+    PARITY_REQUIRE=1 \
     LAYOUT_DETR_VENDOR_ROOT=vendor/layout-detr \
     LAYOUT_DETR_CHECKPOINT=.cache/layout-detr/original/checkpoints/layoutdetr_ad_banner.pkl \
     LAYOUT_DETR_REFERENCE_DIR=.cache/layout-detr/reference/lumber2 \

@@ -103,16 +103,16 @@ def test_reproduction_scripts_preserve_legacy_commands(tmp_path: Path) -> None:
             ("get-assets.sh", arguments, "", f"{ASSET_COMMAND} {include_args}")
             for arguments, include_args in ASSET_SCOPES
         ],
-        ("generate-references.sh", (), "0", REFERENCE_COMMAND),
-        ("convert-checkpoints.sh", (), "0", STRICT_CONVERSION),
-        ("convert-checkpoints.sh", ("partial",), "", PARTIAL_CONVERSION),
+        ("generate-references.sh", ("0",), "7", REFERENCE_COMMAND),
+        ("convert-checkpoints.sh", ("0",), "7", STRICT_CONVERSION),
+        ("convert-checkpoints.sh", ("--partial",), "", PARTIAL_CONVERSION),
         (
             "smoke-test-loading.sh",
             (),
             "",
             "models/layout-detr/scripts/smoke_from_pretrained.py --model-dir .cache/layout-detr/converted/layout-detr-ad-banner-strict",
         ),
-        ("run-parity-checks.sh", (), "1", PARITY_COMMAND),
+        ("run-parity-checks.sh", ("1",), "7", PARITY_COMMAND),
     ]
     for script, arguments, cuda, command in cases:
         result, record = _run(tmp_path, script, *arguments, cuda=cuda)
@@ -121,7 +121,16 @@ def test_reproduction_scripts_preserve_legacy_commands(tmp_path: Path) -> None:
         assert record is not None
         assert record["argv"] == shlex.split(f"{PACKAGE_RUN} {command}")
         assert record["cwd"] == str(ROOT)
-        assert record["cuda"] == cuda
+        expected_cuda = cuda
+        if (
+            arguments
+            and arguments[0] != "--partial"
+            and script.endswith(
+                ("-references.sh", "-checkpoints.sh", "-parity-checks.sh")
+            )
+        ):
+            expected_cuda = arguments[0]
+        assert record["cuda"] == expected_cuda
         if script == "run-parity-checks.sh":
             assert record["parity"] == "1"
             assert record["vendor"] == "vendor/layout-detr"
@@ -141,22 +150,21 @@ def test_gpu_wrappers_require_one_device(tmp_path: Path) -> None:
         "generate-references.sh",
         "run-parity-checks.sh",
     ):
-        for cuda in ("", "0,1", "0 1"):
-            result, record = _run(tmp_path, script, cuda=cuda)
+        for arguments in ((), ("",), ("0,1",), ("0 1",), ("0", "--unknown")):
+            result, record = _run(tmp_path, script, *arguments, cuda="7")
 
             assert result.returncode == 2
-            assert "CUDA_VISIBLE_DEVICES" in result.stderr
+            assert "GPU_ID" in result.stderr or "Unexpected arguments" in result.stderr
             assert record is None
 
-    for script in ("generate-references.sh", "run-parity-checks.sh"):
-        result, record = _run(tmp_path, script, "--unknown", cuda="0")
-        assert result.returncode == 2
-        assert "Unexpected arguments" in result.stderr
-        assert record is None
+    result, record = _run(tmp_path, "convert-checkpoints.sh", "--partial", "0", cuda="")
+    assert result.returncode == 2
+    assert "Unexpected arguments" in result.stderr
+    assert record is None
 
 
 def test_reference_wrapper_stops_when_uv_fails(tmp_path: Path) -> None:
-    result, record = _run(tmp_path, "generate-references.sh", cuda="0", uv_exit=23)
+    result, record = _run(tmp_path, "generate-references.sh", "0", uv_exit=23)
 
     assert result.returncode == 23
     assert record is not None
@@ -180,5 +188,7 @@ def test_help_exits_before_uv_for_every_reproduction_script(tmp_path: Path) -> N
         )
 
         assert result.returncode == 0
-        assert result.stdout.startswith("usage:")
+        assert result.stdout.startswith(
+            f"usage: bash models/layout-detr/reproduce/{script.name}"
+        )
         assert not record_path.exists()
