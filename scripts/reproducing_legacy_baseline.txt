@@ -2,7 +2,6 @@ models/birefnet/REPRODUCING.md
 models/canvas-vae/REPRODUCING.md
 models/collage-diffusion/REPRODUCING.md
 models/lace/REPRODUCING.md
-models/layout-action/REPRODUCING.md
 models/layout-corrector/REPRODUCING.md
 models/layout-detr/REPRODUCING.md
 models/layout-dm/REPRODUCING.md
