@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import os
 import shlex
+import subprocess
 from pathlib import Path
 
 import pytest
 
 MODEL_DIR = Path(__file__).resolve().parents[1]
+REPO_ROOT = MODEL_DIR.parents[1]
+CACHE_DIR = REPO_ROOT / ".cache"
 
 
 EXPECTED_COMMANDS = {
@@ -146,6 +150,8 @@ def _commands(script: Path) -> list[list[str]]:
     pending = ""
     for line in script.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
+        if not pending and not stripped.startswith("uv run "):
+            continue
         if not stripped or stripped.startswith("#") or stripped == "set -Eeuo pipefail":
             continue
         continuation = stripped.endswith("\\")
@@ -202,13 +208,14 @@ def test_reproduction_guide_calls_each_runnable_wrapper():
         "Smoke-Test Loading": "smoke-test-loading.sh",
         "Run Parity Checks": "run-parity-checks.sh",
     }.items():
+        gpu_arg = ' "$GPU_ID"' if script.startswith(("generate", "run-parity")) else ""
         bash_fences = [
             "\n".join(body)
             for language, body in _fenced_blocks(sections[section])
             if language == "bash"
         ]
 
-        assert bash_fences == [f"bash models/layoutganpp/reproduce/{script}"]
+        assert bash_fences == [f"bash models/layoutganpp/reproduce/{script}{gpu_arg}"]
 
     check_data = "\n".join(sections["Check Data"])
     assert "Not applicable:" in check_data
@@ -233,3 +240,29 @@ def _fenced_blocks(lines: list[str]) -> list[tuple[str, list[str]]]:
 
     assert opening is None
     return blocks
+
+
+def test_gpu_wrappers_validate_arguments_and_forward_the_selected_device():
+    capture = CACHE_DIR / "layoutganpp" / "reproduction-script-tests" / "devices"
+    capture.parent.mkdir(parents=True, exist_ok=True)
+    environment = os.environ | {
+        "GPU_CAPTURE": str(capture),
+        "BASH_FUNC_uv%%": '() { set -euo pipefail; printf "%s\\n" "$CUDA_VISIBLE_DEVICES" >> "$GPU_CAPTURE"; }',
+    }
+    cases = ((), ("",), ("0,1",), ("0", "1"), ("--help",), ("7",))
+    for script_name, calls in {
+        "generate-references.sh": 3,
+        "run-parity-checks.sh": 1,
+    }.items():
+        for arguments in cases:
+            capture.write_text("")
+            command = [
+                "bash",
+                "models/layoutganpp/reproduce/" + script_name,
+                *arguments,
+            ]
+            result = subprocess.run(command, cwd=REPO_ROOT, env=environment)
+            assert result.returncode == (0 if arguments in {("--help",), ("7",)} else 2)
+            assert capture.read_text().splitlines() == (
+                ["7"] * calls if arguments == ("7",) else []
+            )
