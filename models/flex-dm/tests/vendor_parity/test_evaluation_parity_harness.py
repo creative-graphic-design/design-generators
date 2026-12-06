@@ -9,12 +9,19 @@ import pytest
 from vendor_parity.run_evaluation_parity import (
     _compare_metrics,
     _compare_predictions,
+    _continuous_metric_bounds,
     _run_adapter,
     _validate_system,
     build_artifact,
     sha256_path,
 )
 from flex_dm.evaluation import decode_metric_json, encode_metric_json
+
+
+def _record(
+    task: str, predictions: dict[str, object], row: int = 0
+) -> dict[str, object]:
+    return {"task": task, "batch": 0, "row": row, "predictions": predictions}
 
 
 def test_directory_hash_preserves_file_boundaries(tmp_path: Path) -> None:
@@ -34,14 +41,7 @@ def test_artifact_records_hashes_commits_predictions_and_metric_verdicts(
     weights.write_bytes(b"weights")
     inputs.write_bytes(b"inputs")
     package = {
-        "predictions": [
-            {
-                "task": "pos",
-                "batch": 0,
-                "row": 0,
-                "predictions": {"left": [1.0]},
-            }
-        ],
+        "predictions": [_record("pos", {"left": [1.0]})],
         "prediction_count": 1,
         "out_of_bounds_count": 0,
         "prediction_frame": "original_input",
@@ -50,7 +50,7 @@ def test_artifact_records_hashes_commits_predictions_and_metric_verdicts(
     artifact = build_artifact(
         weights,
         inputs,
-        {"task_mode": "all_feat", "seed": 0},
+        {"dataset_name": "rico", "task_mode": "all_feat", "seed": 0},
         "package-commit",
         "original-commit",
         package,
@@ -78,40 +78,71 @@ def test_artifact_records_hashes_commits_predictions_and_metric_verdicts(
     )
 
 
-def test_prediction_comparison_pairs_reordered_records_by_explicit_key() -> None:
-    original = [
-        {"task": "pos", "batch": 0, "row": row, "predictions": {"left": [row]}}
-        for row in range(2)
-    ]
-
+def test_prediction_comparison_pairs_by_key_and_rejects_invalid_records() -> None:
+    original = [_record("pos", {"left": [row]}, row) for row in range(2)]
     comparison = _compare_predictions(list(reversed(original)), original)
-
-    assert comparison["bitwise_equal"] is True
-    assert comparison["paired_record_count"] == 2
-
-
-def test_prediction_comparison_rejects_missing_and_duplicate_keys() -> None:
-    original = [
-        {"task": "pos", "batch": 0, "row": row, "predictions": {"left": [row]}}
-        for row in range(2)
-    ]
-
+    assert comparison["bitwise_equal"]
     with pytest.raises(ValueError, match=r"missing prediction key \('pos', 0, 1\)"):
         _compare_predictions(original[:1], original)
-
+    with pytest.raises(ValueError, match=r"extra prediction key \('pos', 0, 1\)"):
+        _compare_predictions(original, original[:1])
     with pytest.raises(ValueError, match=r"duplicate prediction key \('pos', 0, 0\)"):
         _compare_predictions([original[0], original[0]], original[:1])
-
-
-def test_prediction_comparison_rejects_changed_values() -> None:
-    original = [{"task": "pos", "batch": 0, "row": 0, "predictions": {"left": [1]}}]
-    changed = [{"task": "pos", "batch": 0, "row": 0, "predictions": {"left": [2]}}]
-
-    comparison = _compare_predictions(changed, original)
-
-    assert comparison["bitwise_equal"] is False
-    assert comparison["mismatched_keys"] == [["pos", 0, 0]]
+    comparison = _compare_predictions([_record("pos", {"left": [2]})], original[:1])
+    assert not comparison["bitwise_equal"]
     assert comparison["verdict"] == "fail"
+    assert comparison["mismatched_keys"] == [["pos", 0, 0]]
+
+
+def test_continuous_prediction_tolerance_and_bitwise_fields() -> None:
+    original = [_record("img", {"image_embedding": [[0.0, 1.0]], "type": [1]})]
+    spec = {
+        "image_embedding": {
+            "width": 2,
+            "condition_key": "type",
+            "allowed_condition_ids": (1,),
+        }
+    }
+    for difference, verdict in ((1.1e-5, "pass"), (1.1001e-5, "fail")):
+        candidate = [
+            _record("img", {"image_embedding": [[difference, 1.0]], "type": [1]})
+        ]
+        comparison = _compare_predictions(candidate, original, spec)
+        assert comparison["verdict"] == verdict
+        assert comparison["fields"]["image_embedding"]["mode"] == "tolerance"
+        assert (
+            comparison["fields"]["image_embedding"]["maximum_absolute_difference"]
+            == difference
+        )
+        assert comparison["fields"]["type"]["mode"] == "bitwise"
+    candidate = [_record("img", {"image_embedding": [[1.1e-5, 1.0]], "type": [2]})]
+    assert _compare_predictions(candidate, original, spec)["verdict"] == "fail"
+
+
+@pytest.mark.parametrize(("difference", "passed"), ((5.4e-6, True), (5.6e-6, False)))
+def test_continuous_metric_uses_original_vector_bound(
+    difference: float, passed: bool
+) -> None:
+    record = _record("img", {"image_embedding": [[2.0], [100.0]], "type": [1, 2]})
+    field_spec = {
+        "image_embedding": {
+            "width": 1,
+            "condition_key": "type",
+            "allowed_condition_ids": (1,),
+        }
+    }
+    bounds = _continuous_metric_bounds([record], "crello", field_spec)
+    assert bounds["img.image_embedding"] == pytest.approx(5.5e-6)
+    comparisons, metric_passed = _compare_metrics(
+        {"img": {"image_embedding": 0.5 + difference}},
+        {"img": {"image_embedding": 0.5}},
+        bounds,
+    )
+    assert metric_passed is passed
+    assert comparisons["img.image_embedding"]["mode"] == "tolerance"
+    assert comparisons["img.image_embedding"][
+        "maximum_absolute_difference"
+    ] == pytest.approx(difference)
 
 
 def test_metric_comparison_obeys_two_ulp_and_rejects_empty() -> None:
@@ -231,7 +262,7 @@ def test_metric_mismatch_makes_harness_exit_nonzero(tmp_path: Path) -> None:
         "--inputs",
         str(inputs),
         "--settings",
-        '{"task_mode":"all_feat","seed":0}',
+        '{"dataset_name":"rico","task_mode":"all_feat","seed":0}',
         "--package-source-commit",
         "package-commit",
         "--original-source-commit",

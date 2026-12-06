@@ -13,10 +13,18 @@ import sys
 import tempfile
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Protocol, cast
+from typing import Protocol, TypedDict, cast
 
+import yaml
+import numpy as np
+
+from flex_dm.data_specs import (
+    CRELLO_MODEL_TYPE_VOCABULARY,
+    attribute_groups_for_dataset,
+)
 from flex_dm.evaluation import (
     JsonValue,
+    REFERENCE_COSINE_SQUARED_NORM_EPSILON,
     decode_metric_json,
     encode_metric_json,
     validate_finite_prediction_values,
@@ -25,6 +33,16 @@ from flex_dm.evaluation import (
 
 class _Digest(Protocol):
     def update(self, data: bytes, /) -> None: ...
+
+
+class _ContinuousFieldSpec(TypedDict):
+    width: int
+    condition_key: str
+    allowed_condition_ids: tuple[int, ...]
+
+
+# This is the checked Crello forward bound in models/flex-dm/README.md:143-152.
+CONTINUOUS_PREDICTION_ATOL = 1.1e-5
 
 
 def sha256_path(path: Path) -> str:
@@ -68,8 +86,121 @@ def _same_non_finite_class(left: float, right: float) -> bool:
     return left == right
 
 
+def _continuous_field_specs(
+    dataset_name: str,
+    input_columns: Mapping[str, Mapping[str, object]] | None = None,
+) -> dict[str, _ContinuousFieldSpec]:
+    path = Path(__file__).resolve().parents[4] / "vendor/flex-dm/src/mfp/mfp/data"
+    columns = yaml.safe_load(
+        (path / f"{dataset_name}-spec.yml").read_text(encoding="utf-8")
+    )["columns"]
+    fields: dict[str, _ContinuousFieldSpec] = {}
+    for name, column in columns.items():
+        if (
+            not str(column.get("dtype", "")).startswith("float")
+            or "discretize" in column
+        ):
+            continue
+
+        condition = column["loss_condition"]
+        allowed = tuple(
+            i
+            for i, label in enumerate(CRELLO_MODEL_TYPE_VOCABULARY)
+            if label in condition["values"]
+        )
+        fields[name] = {
+            "width": math.prod(column.get("shape", (1,))),
+            "condition_key": condition["key"],
+            "allowed_condition_ids": allowed,
+        }
+        if input_columns is not None:
+            actual = input_columns[name]["loss_condition"]
+            if (
+                actual["key"] != condition["key"]
+                or tuple(i for i, yes in enumerate(actual["mask"]) if yes) != allowed
+            ):
+                raise ValueError(
+                    f"{dataset_name}.{name} loss condition differs from spec"
+                )
+
+    return fields
+
+
+def _max_absolute_difference(package: object, original: object) -> float:
+    package_array, original_array = np.asarray(package), np.asarray(original)
+    if (
+        package_array.shape != original_array.shape
+        or not np.issubdtype(package_array.dtype, np.number)
+        or not np.issubdtype(original_array.dtype, np.number)
+    ):
+        raise ValueError("continuous predictions must have matching numeric shapes")
+
+    return float(np.max(np.abs(package_array - original_array), initial=0.0))
+
+
+def _json_equal(left: object, right: object) -> bool:
+    return json.dumps(
+        left, sort_keys=True, separators=(",", ":"), allow_nan=False
+    ) == json.dumps(right, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def _selected_vectors(
+    records: Mapping[tuple[str, int, int], Mapping[str, object]],
+    task: str,
+    field: str,
+    spec: _ContinuousFieldSpec,
+) -> list[list[object]]:
+    selected = [
+        vector
+        for key, outputs in records.items()
+        if key[0] == task
+        for vector, condition in (
+            zip(outputs[field], outputs[spec["condition_key"]], strict=True)
+        )
+        if condition in spec["allowed_condition_ids"]
+    ]
+    if any(len(vector) != spec["width"] for vector in selected):
+        raise ValueError(f"{task}.{field} vector width differs from its spec")
+
+    return selected
+
+
+def _continuous_metric_bounds(
+    original_predictions: list[object],
+    dataset_name: str,
+    continuous_fields: Mapping[str, _ContinuousFieldSpec],
+) -> dict[str, float]:
+    original_records = _prediction_map(original_predictions, "original")
+    result: dict[str, float] = {}
+    for task, field in (
+        (task, field)
+        for task, fields in attribute_groups_for_dataset(dataset_name).items()
+        for field in fields
+        if field in continuous_fields
+    ):
+        spec = continuous_fields[field]
+        original_vectors = _selected_vectors(original_records, task, field, spec)
+        if not original_vectors:
+            raise ValueError(f"{task}.{field} metric elements are empty")
+
+        # Original LossLayer and package score_batch average the same unit weights.
+        radius = CONTINUOUS_PREDICTION_ATOL * math.sqrt(spec["width"])
+        bounds = [
+            min(1.0, radius / norm)
+            if (norm := math.sqrt(sum(float(v) ** 2 for v in vector)))
+            >= math.sqrt(REFERENCE_COSINE_SQUARED_NORM_EPSILON)
+            else 1.0
+            for vector in original_vectors
+        ]
+        result[f"{task}.{field}"] = sum(bounds) / len(bounds)
+
+    return result
+
+
 def _compare_metrics(
-    package: Mapping[str, object], original: Mapping[str, object]
+    package: Mapping[str, object],
+    original: Mapping[str, object],
+    continuous_bounds: Mapping[str, float] | None = None,
 ) -> tuple[dict[str, dict[str, object]], bool]:
     package_values = _metric_values(package)
     original_values = _metric_values(original)
@@ -85,12 +216,18 @@ def _compare_metrics(
         undefined = math.isnan(package_value) or math.isnan(original_value)
         non_finite = not package_finite or not original_finite
 
+        continuous_bound = (continuous_bounds or {}).get(key)
         if package_finite and original_finite:
             raw_difference = abs(package_value - original_value)
             difference = raw_difference if math.isfinite(raw_difference) else None
-            bound = 2 * math.ulp(max(abs(package_value), abs(original_value)))
+            two_ulp_bound = 2 * math.ulp(max(abs(package_value), abs(original_value)))
             bitwise_equal = struct.pack("!d", package_value) == struct.pack(
                 "!d", original_value
+            )
+            bound = (
+                continuous_bound + two_ulp_bound
+                if continuous_bound is not None
+                else two_ulp_bound
             )
             metric_passed = bitwise_equal or raw_difference <= bound
         else:
@@ -106,8 +243,13 @@ def _compare_metrics(
         comparisons[key] = {
             "package": encode_metric_json(package_value),
             "original": encode_metric_json(original_value),
+            "mode": "tolerance" if continuous_bound is not None else "two_ulp",
             "absolute_difference": difference,
-            "two_ulp_bound": bound,
+            "maximum_absolute_difference": difference,
+            "two_ulp_bound": two_ulp_bound
+            if package_finite and original_finite
+            else None,
+            "tolerance": bound,
             "bitwise_equal": bitwise_equal,
             "undefined": undefined,
             "non_finite": non_finite,
@@ -162,7 +304,9 @@ def _prediction_map(
 
 
 def _compare_predictions(
-    package: list[object], original: list[object]
+    package: list[object],
+    original: list[object],
+    continuous_fields: Mapping[str, _ContinuousFieldSpec] | None = None,
 ) -> dict[str, object]:
     package_records = _prediction_map(package, "package")
     original_records = _prediction_map(original, "original")
@@ -174,19 +318,49 @@ def _compare_predictions(
     if extra:
         raise ValueError(f"package has extra prediction key {extra[0]}")
 
-    mismatched = [
-        key
-        for key, outputs in original_records.items()
-        if json.dumps(outputs, sort_keys=True, separators=(",", ":"), allow_nan=False)
-        != json.dumps(
-            package_records[key], sort_keys=True, separators=(",", ":"), allow_nan=False
-        )
-    ]
+    field_results: dict[str, dict[str, object]] = {}
+    mismatched: set[tuple[str, int, int]] = set()
+    bitwise_equal = True
+    for key, original_outputs in original_records.items():
+        package_outputs = package_records[key]
+        if package_outputs.keys() != original_outputs.keys():
+            raise ValueError(f"prediction fields differ for key {key}")
+
+        for field, original_value in original_outputs.items():
+            package_value = package_outputs[field]
+            exact = _json_equal(package_value, original_value)
+            bitwise_equal &= exact
+            if field in (continuous_fields or {}):
+                maximum = _max_absolute_difference(package_value, original_value)
+                comparison = field_results.setdefault(
+                    field,
+                    {
+                        "mode": "tolerance",
+                        "atol": CONTINUOUS_PREDICTION_ATOL,
+                        "rtol": 0.0,
+                        "maximum_absolute_difference": 0.0,
+                        "verdict": "pass",
+                    },
+                )
+                comparison["maximum_absolute_difference"] = max(
+                    float(comparison["maximum_absolute_difference"]), maximum
+                )
+                field_passed = maximum <= CONTINUOUS_PREDICTION_ATOL
+            else:
+                comparison = field_results.setdefault(
+                    field, {"mode": "bitwise", "verdict": "pass"}
+                )
+                field_passed = exact
+
+            if not field_passed:
+                comparison["verdict"] = "fail"
+                mismatched.add(key)
+
     return {
         "pairing_rule": "task,batch,row_within_batch",
-        "paired_record_count": len(package_records),
-        "mismatched_keys": [list(key) for key in mismatched],
-        "bitwise_equal": not mismatched,
+        "mismatched_keys": [list(key) for key in sorted(mismatched)],
+        "fields": field_results,
+        "bitwise_equal": bitwise_equal,
         "verdict": "pass" if not mismatched else "fail",
     }
 
@@ -237,14 +411,30 @@ def build_artifact(
         name: _write_predictions(prediction_paths[name], result["predictions"])
         for name, result in (("package", package), ("original", original))
     }
+    dataset_name = cast(str, settings["dataset_name"])
+    config_path = weights / "package" / "config.json"
+    columns = (
+        json.loads(config_path.read_text(encoding="utf-8"))["input_columns"]
+        if config_path.is_file()
+        else None
+    )
+    continuous_fields = _continuous_field_specs(dataset_name, columns)
+    continuous_bounds = (
+        _continuous_metric_bounds(
+            cast(list[object], original["predictions"]), dataset_name, continuous_fields
+        )
+        if continuous_fields
+        else {}
+    )
     metric_comparisons, metrics_pass = _compare_metrics(
-        package["metrics"], original["metrics"]
+        package["metrics"], original["metrics"], continuous_bounds
     )
     prediction_comparison = _compare_predictions(
         cast(list[object], package["predictions"]),
         cast(list[object], original["predictions"]),
+        continuous_fields,
     )
-    predictions_equal = prediction_comparison["bitwise_equal"]
+    predictions_pass = prediction_comparison["verdict"] == "pass"
     return {
         "schema_version": 1,
         "weights": weights.name,
@@ -282,7 +472,7 @@ def build_artifact(
                 == original["out_of_bounds_count"],
             },
             "verdict": "pass"
-            if predictions_equal
+            if predictions_pass
             and metrics_pass
             and package["prediction_count"] == original["prediction_count"]
             and package["out_of_bounds_count"] == original["out_of_bounds_count"]
@@ -328,6 +518,7 @@ def main() -> int:
     settings = json.loads(args.settings)
     if (
         not isinstance(settings, dict)
+        or settings.get("dataset_name") not in {"crello", "rico"}
         or settings.get("task_mode") not in {"elem", "pos", "all_feat"}
         or settings.get("seed") != 0
     ):
