@@ -13,12 +13,12 @@ Workflow order: prepare the package environment, get assets, check data, generat
 
 Run commands from the repository root. The currently recorded runtime used Python 3.13.16, PyTorch 2.13.0+cu130, [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) 0.39.0, and [`🤗transformers`](https://huggingface.co/docs/transformers/index) 5.13.0. Both implementations use versions selected by this repository's `uv.lock` because the author source has no dependency lockfile.
 
-Set `GPU_ID` to one CUDA device. `TKG_DM_AUTHOR_REPO` and `TKG_DM_PARITY_OUTPUT_DIR` control the temporary checkout and generated files; relative paths resolve from the repository root. The scripts default to `$TMPDIR/tkg-dm-author` and `$TMPDIR/tkg-dm-parity-output`; when `TMPDIR` is unset, they use `/tmp`.
+Set `GPU_ID` to one CUDA device. `TKG_DM_AUTHOR_REPO` and `TKG_DM_PARITY_OUTPUT_DIR` override the checkout and generated-file paths; relative paths resolve from the repository root. By default, the scripts use the ignored repository paths `.cache/tkg-dm/author` and `.cache/tkg-dm/parity-output`.
 
 ```bash
 export GPU_ID="<gpu-index>"
-export TKG_DM_AUTHOR_REPO="${TMPDIR:-/tmp}/tkg-dm-author"
-export TKG_DM_PARITY_OUTPUT_DIR="${TMPDIR:-/tmp}/tkg-dm-parity-output"
+export TKG_DM_AUTHOR_REPO=".cache/tkg-dm/author"
+export TKG_DM_PARITY_OUTPUT_DIR=".cache/tkg-dm/parity-output"
 ```
 
 Prepare the package environment with the same resolver settings used for the recorded checks:
@@ -39,7 +39,7 @@ The parity wrapper assigns `GPU_ID` to `CUDA_VISIBLE_DEVICES`. The test loads th
 
 ## Get Assets
 
-The author checkout is temporary and remains outside tracked source. The parity test loads Stable Diffusion 1.5 and SDXL checkpoints at the revisions in the matrix above.
+The author checkout stays local under the ignored cache directory and is not redistributed. The parity test loads Stable Diffusion 1.5 and SDXL checkpoints at the revisions in the matrix above.
 
 ```bash
 bash models/tkg-dm/reproduce/get-assets.sh

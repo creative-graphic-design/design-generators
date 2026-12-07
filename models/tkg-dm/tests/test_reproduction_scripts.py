@@ -140,17 +140,13 @@ def test_get_assets_checks_out_the_pinned_source_and_creates_cache_paths(
     assert parity_output_dir.is_dir()
 
 
-def test_reproduction_scripts_default_temporary_paths_to_tmpdir(
-    tmp_path: Path, monkeypatch
-) -> None:
-    monkeypatch.setenv("TMPDIR", str(tmp_path))
+def test_reproduction_scripts_default_paths_to_repository_cache(monkeypatch) -> None:
     monkeypatch.delenv("TKG_DM_AUTHOR_REPO", raising=False)
     monkeypatch.delenv("TKG_DM_PARITY_OUTPUT_DIR", raising=False)
-    author_repo = tmp_path / "tkg-dm-author"
-    parity_output_dir = tmp_path / "tkg-dm-parity-output"
+    author_repo = ".cache/tkg-dm/author"
+    parity_output_dir = ".cache/tkg-dm/parity-output"
 
-    assets_scratch = tmp_path / "assets-run"
-    assets_scratch.mkdir()
+    assets_scratch = _new_scratch_directory()
     result, command_calls, _ = _run_script(
         assets_scratch,
         "get-assets.sh",
@@ -163,10 +159,9 @@ def test_reproduction_scripts_default_temporary_paths_to_tmpdir(
         "https://github.com/ryugo417/TKG-DM.git",
         str(author_repo),
     ]
-    assert parity_output_dir.is_dir()
+    assert (REPOSITORY_ROOT / parity_output_dir).is_dir()
 
-    parity_scratch = tmp_path / "parity-run"
-    parity_scratch.mkdir()
+    parity_scratch = _new_scratch_directory()
     result, _, environment_calls = _run_script(
         parity_scratch,
         "run-parity-checks.sh",
@@ -188,6 +183,8 @@ def test_get_assets_help_and_extra_arguments_do_not_call_git() -> None:
     )
     assert help_result.returncode == 0
     assert "usage:" in help_result.stdout
+    assert ".cache/tkg-dm/author" in help_result.stdout
+    assert ".cache/tkg-dm/parity-output" in help_result.stdout
     assert help_calls == []
 
     invalid_result, invalid_calls, _ = _run_script(

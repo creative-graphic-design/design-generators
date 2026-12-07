@@ -2,9 +2,8 @@
 # @file models/tkg-dm/reproduce/get-assets.sh
 # @brief Check out the pinned TKG-DM author reference.
 # @description
-#   TKG_DM_AUTHOR_REPO and TKG_DM_PARITY_OUTPUT_DIR set these temporary paths.
-#   Defaults are ${TMPDIR:-/tmp}/tkg-dm-author and
-#   ${TMPDIR:-/tmp}/tkg-dm-parity-output, respectively.
+#   TKG_DM_AUTHOR_REPO and TKG_DM_PARITY_OUTPUT_DIR override the repository-root-relative
+#   defaults .cache/tkg-dm/author and .cache/tkg-dm/parity-output, respectively.
 
 set -Eeuo pipefail
 
@@ -19,6 +18,8 @@ cd -- "$script_dir/../../.."
 main() {
   if [[ $# -eq 1 && "$1" == "--help" ]]; then
     printf 'usage: bash models/tkg-dm/reproduce/get-assets.sh\n'
+    printf '  TKG_DM_AUTHOR_REPO default: .cache/tkg-dm/author\n'
+    printf '  TKG_DM_PARITY_OUTPUT_DIR default: .cache/tkg-dm/parity-output\n'
     return 0
   fi
 
@@ -27,8 +28,8 @@ main() {
     return 2
   fi
 
-  local author_repo="${TKG_DM_AUTHOR_REPO:-${TMPDIR:-/tmp}/tkg-dm-author}"
-  local parity_output_dir="${TKG_DM_PARITY_OUTPUT_DIR:-${TMPDIR:-/tmp}/tkg-dm-parity-output}"
+  local author_repo="${TKG_DM_AUTHOR_REPO:-.cache/tkg-dm/author}"
+  local parity_output_dir="${TKG_DM_PARITY_OUTPUT_DIR:-.cache/tkg-dm/parity-output}"
 
   mkdir -p "$(dirname -- "$author_repo")"
   git clone https://github.com/ryugo417/TKG-DM.git "$author_repo"

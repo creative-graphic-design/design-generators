@@ -34,8 +34,8 @@ main() {
 
   export CUDA_VISIBLE_DEVICES="$GPU_ID"
   export PARITY_REQUIRE=1
-  export TKG_DM_AUTHOR_REPO="${TKG_DM_AUTHOR_REPO:-${TMPDIR:-/tmp}/tkg-dm-author}"
-  export TKG_DM_PARITY_OUTPUT_DIR="${TKG_DM_PARITY_OUTPUT_DIR:-${TMPDIR:-/tmp}/tkg-dm-parity-output}"
+  export TKG_DM_AUTHOR_REPO="${TKG_DM_AUTHOR_REPO:-.cache/tkg-dm/author}"
+  export TKG_DM_PARITY_OUTPUT_DIR="${TKG_DM_PARITY_OUTPUT_DIR:-.cache/tkg-dm/parity-output}"
 
   UV_NO_CONFIG=1 UV_EXCLUDE_NEWER='7 days' uv run --package tkg-dm --with pytest --locked pytest \
     models/tkg-dm/tests/vendor_parity/test_tkg_dm_parity.py -s
