@@ -17,6 +17,7 @@ from birefnet_v2 import (
 )
 from birefnet_v2.conversion import normalize_source_keys
 from birefnet_v2 import modeling_birefnet_v2 as modeling
+from birefnet_v2 import conversion
 
 
 class _TinyBackbone(nn.Module):
@@ -62,6 +63,57 @@ def test_checkpoint_key_normalization_matches_reference_prefix_rule() -> None:
 def test_checkpoint_key_normalization_rejects_collisions() -> None:
     with pytest.raises(ValueError, match="normalization collision"):
         normalize_source_keys({"weight": torch.ones(1), "module.weight": torch.ones(1)})
+
+
+def test_conversion_validates_and_serializes_checkpoint(monkeypatch, tmp_path) -> None:
+    class TinyModel:
+        def state_dict(self):
+            return {"weight": torch.zeros(2)}
+
+        def load_state_dict(self, source, strict):
+            assert strict is True
+            assert torch.equal(source["weight"], torch.ones(2))
+
+        def save_pretrained(self, destination, safe_serialization):
+            assert safe_serialization is True
+            Path(destination, "model.safetensors").touch()
+
+    class TinyProcessor:
+        def save_pretrained(self, destination):
+            Path(destination, "preprocessor_config.json").touch()
+
+    monkeypatch.setattr(conversion, "BiRefNetV2Config", lambda: object())
+    monkeypatch.setattr(conversion, "BiRefNetV2Model", lambda config: TinyModel())
+    monkeypatch.setattr(conversion, "BiRefNetV2ImageProcessor", TinyProcessor)
+    source = tmp_path / "source.pth"
+    torch.save({"module._orig_mod.weight": torch.ones(2)}, source)
+    destination = conversion.convert_checkpoint(source, tmp_path / "converted")
+
+    assert destination == tmp_path / "converted"
+    assert (destination / "model.safetensors").is_file()
+    assert (destination / "preprocessor_config.json").is_file()
+
+
+@pytest.mark.parametrize(
+    "source, message",
+    [
+        ({"weight": "not a tensor"}, "flat tensor state dictionary"),
+        ({"extra": torch.ones(2)}, "Checkpoint key mismatch"),
+        ({"weight": torch.ones(3)}, "shape_mismatch"),
+    ],
+)
+def test_conversion_rejects_invalid_checkpoint(source, message, monkeypatch, tmp_path) -> None:
+    class TinyModel:
+        def state_dict(self):
+            return {"weight": torch.zeros(2)}
+
+    monkeypatch.setattr(conversion, "BiRefNetV2Config", lambda: object())
+    monkeypatch.setattr(conversion, "BiRefNetV2Model", lambda config: TinyModel())
+    checkpoint = tmp_path / "source.pth"
+    torch.save(source, checkpoint)
+
+    with pytest.raises((TypeError, ValueError), match=message):
+        conversion.convert_checkpoint(checkpoint, tmp_path / "converted")
 
 
 def test_parity_inputs_are_reproducible(tmp_path) -> None:
