@@ -764,11 +764,29 @@ class BiRefNetV2Model(BiRefNetV2PreTrainedModel):
         self.bb = create_dinov3_backbone(
             config.backbone_name, config.backbone_out_indices
         )
+        self.register_load_state_dict_post_hook(self._initialize_dinov3_buffers)
         self.squeeze_module = nn.Sequential(
             BasicDecBlk(config.backbone_channels, config.decoder_inter_channels)
         )
         self.decoder = BiRefNetV2Decoder(config)
         self.post_init()
+
+    @staticmethod
+    def _initialize_dinov3_buffers(
+        model: nn.Module, incompatible_keys: tuple[list[str], list[str]]
+    ) -> None:
+        """Restore timm's deterministic non-persistent DINOv3 rotary buffers.
+
+        Transformers can construct this model on the meta device when loading
+        pretrained weights. In that path timm's constructor-created buffers
+        are not materialized, and the reference checkpoint does not serialize
+        them because timm marks them non-persistent.
+        """
+        del incompatible_keys
+        for module in model.modules():
+            initialize = getattr(module, "init_non_persistent_buffers", None)
+            if callable(initialize):
+                initialize()
 
     def forward(
         self,
