@@ -167,6 +167,11 @@ def test_reproducing_contract_accepts_question_mark_reason_paragraph(
     )
 
 
+def test_structure_diffusion_is_code_only_without_checkpoint_conversion() -> None:
+    assert "structure-diffusion" in reproducing.CODE_ONLY_SLUGS
+    assert "Convert Checkpoints" not in reproducing._steps("structure-diffusion")
+
+
 @pytest.mark.parametrize("heading", ["## Prerequisites###", "##Prerequisites", " ##"])
 def test_reproducing_contract_rejects_malformed_h2(
     heading: str, tmp_path: Path

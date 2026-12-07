@@ -407,7 +407,7 @@ EXPECTED_REPOSITORY_LINKS = {
 }
 
 PROMPT_ONLY_SLUGS = {"layout-gpt", "layoutprompter", "postero"}
-CODE_ONLY_SLUGS = {"collage-diffusion", "sawna", "tkg-dm"}
+CODE_ONLY_SLUGS = {"collage-diffusion", "sawna", "structure-diffusion", "tkg-dm"}
 NO_MODEL_WEIGHTS_SLUGS = PROMPT_ONLY_SLUGS | CODE_ONLY_SLUGS
 PROMPT_ONLY_STALE_PHRASES = [
     "CUDA_VISIBLE_DEVICES",

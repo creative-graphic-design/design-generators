@@ -1,33 +1,17 @@
 # Reproducing StructureDiffusion CPU Agreement
 
-This guide runs package tests and compares generated images against a CPU reference. It compares noun phrases, CLIP token spans, independently assembled K/V conditioning, and final images. It builds the reference with pinned attention processors in a separate base [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline. It does not compare per-layer attention outputs. Both paths use `diffusers` for model loading and sampling, so the comparison does not claim parity with the reference checkpoint loader or native sampler.
+This guide compares StructureDiffusion with the pinned reference using CPU inference. The comparison checks noun phrases, CLIP token spans, independently assembled key/value conditioning, and final images. Both paths load and sample through [`🧨diffusers`](https://huggingface.co/docs/diffusers/index); the reference image uses the pinned reference attention processors in a separate base pipeline. The comparison does not inspect per-layer attention outputs or claim parity with the reference checkpoint loader or native sampler.
 
-Run from the repository root. Do not install the model package dependencies on a machine whose free disk space is below 3 GB. Generated images and metric JSON files belong under `.cache/structure_diffusion/` and are not committed.
+Run commands from the repository root. This code-only package performs no checkpoint conversion. It publishes code only and contains no StructureDiffusion checkpoint. It uses no dataset. Keep parity reports and generated images under `.cache/structure_diffusion/parity/` by default; set `STRUCTURE_DIFFUSION_PARITY_OUTPUT` to use another directory, and do not commit generated artifacts. The package CPU dependencies require at least 3 GB of free disk space.
 
-Workflow order: install the CPU environment, download parser and model assets, run unit and repository checks, and compare package output with the reference.
+Workflow order: prepare the CPU environment and reference source, smoke-test local loading with tiny components, then run the coupled 64×64 rehearsal and 512×512 image comparison.
 
-This guide uses the Colab CLI commands below to create, inspect, and stop a named session.
+## Prerequisites
 
-## 1. Check out the source revision
-
-Create a named CPU session and clone the repository revision being evaluated. Use `main` after the package is merged; for a pull request, set `REVISION` to its branch name. Initialize the pinned vendor submodule used by the comparison.
+Use a standard CPU environment with at least 3 GB of free disk space. Check out the repository revision to reproduce and run these commands from its root. Install `uv`, then prepare the workspace, CPU PyTorch, `einops`, and constituency parser with the existing package setup commands:
 
 ```bash
-colab new -s structure-diffusion-cpu-parity
-REVISION=main
-git clone --depth 1 --branch "$REVISION" https://github.com/creative-graphic-design/design-generators.git /content/design-generators-sdg
-cd /content/design-generators-sdg
-git submodule update --init vendor/structured-diffusion-guidance
 python -m pip install uv
-```
-
-The named standard-CPU session is reused for dependency installation, checks, rehearsal, comparison, private result upload and readback, and teardown. Do not request an accelerator. The total session budget is 0.5 CU (6.25 hours at 0.08 CU/hour); stop if the measured projection would exceed this cap.
-
-## 2. Install the workspace and parser models
-
-Install all workspace members so repository-wide type checks have their declared dependencies. Exclude PyPI's Torch and TorchVision wheels, then install CPU-only Torch from the official PyTorch CPU index. The lock resolves Torch 2.13.0 for this package.
-
-```bash
 uv sync --all-packages --group dev --group docs \
   --no-install-package torch --no-install-package torchvision
 uv pip install --python .venv/bin/python --index-url https://download.pytorch.org/whl/cpu "torch==2.13.0"
@@ -36,74 +20,48 @@ export UV_NO_SYNC=1
 .venv/bin/python -c "import stanza; stanza.download('en', processors='tokenize,pos,constituency')"
 ```
 
-The default comparison uses the constituency parser. Scene-graph parser installation is optional. The base checkpoint downloads from `CompVis/stable-diffusion-v1-4` during comparison and remains in the session's Hugging Face cache.
+| Step                | Availability and required inputs                                                          | Runtime and extras                        | Resources and evidence                                                                                | Outputs                                                                                                                |
+| ------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Get Assets          | Runnable                                                                                  | none                                      | CPU; `git` available                                                                                  | Pinned reference submodule                                                                                             |
+| Check Data          | Not applicable: no dataset inputs.                                                        | none                                      | No data audit is needed                                                                               | No data report                                                                                                         |
+| Generate References | Not applicable: reference and package images are generated together during parity checks. | `structure-diffusion` with `vendor` extra | CPU; pinned reference submodule and parser model                                                      | `.cache/structure_diffusion/parity/` by default; override with `STRUCTURE_DIFFUSION_PARITY_OUTPUT`                     |
+| Smoke-Test Loading  | Runnable                                                                                  | `structure-diffusion`                     | CPU; tiny randomly initialized components; local files only                                           | Pytest result                                                                                                          |
+| Run Parity Checks   | Runnable                                                                                  | `structure-diffusion` with `vendor` extra | Standard CPU session; external Stable Diffusion 1.4 checkpoint and parser models download when needed | `.cache/structure_diffusion/parity/cpu-{64,512}.json`, `package-{64,512}.png`, and `reference-{64,512}.png` by default |
 
-## 3. Run repository and package checks
+## Get Assets
 
-The repository pre-commit command skips the lockfile writer, aggregate member tests, and Vulture. Duplicate-code runs only in the CI Duplicate Code job, which compares changed Python files with `origin/main` on merge queue and manual dispatches from non-main branches. CI runs Vulture in the separate Dead Code job. Main pushes, scheduled runs, and dispatches to `main` have no targets. Dead Code continues full-repository checks on those events. The member test command enforces the package's 90% coverage floor.
-
-```bash
-SKIP=uv-lock,pytest-models,vulture .venv/bin/pre-commit run --all-files
-.venv/bin/ruff check models/structure-diffusion
-.venv/bin/ruff format --check models/structure-diffusion
-.venv/bin/ty check models/structure-diffusion
-mkdir -p /content/sdg-root-coverage
-COVERAGE_FILE=/content/sdg-root-coverage/.coverage \
-  .venv/bin/coverage run --rcfile=/dev/null --include='scripts/*.py' \
-  -m pytest tests -m "not integration" --import-mode=importlib
-COVERAGE_FILE=/content/sdg-root-coverage/.coverage \
-  .venv/bin/coverage report --rcfile=/dev/null
-.venv/bin/zensical build --strict -f mkdocs.yml
-UV_NO_SYNC=1 MEMBER_TEST_RUNNER_DEPS=0 scripts/run_member_tests.sh models/structure-diffusion
-UV_NO_SYNC=1 uv run --package structure-diffusion pytest models/structure-diffusion/tests -m "not vendor_parity and not integration"
-```
-
-## 4. Rehearse at 64×64
-
-Use the same marked test for the rehearsal and the final 512×512 comparison. The rehearsal checks model loading, parsing, token alignment, independent vendor conditioning, vendor attention, and CPU memory use; it is not the reported image-parity result. Both runs receive `A red car and a white sheep`; the official demo's `preprocess_prompts` lowercases it before parsing. A direct call to `get_token_alignment_map` with mismatched casing can fail, but that is not the demo's end-to-end behavior.
+This wrapper initializes `vendor/structured-diffusion-guidance` at the commit recorded by the repository checkout. Before parity, obtain access to the gated external `CompVis/stable-diffusion-v1-4` checkpoint and accept its CreativeML OpenRAIL-M terms. `diffusers` downloads the checkpoint and keeps it in the Hugging Face cache; this package does not provide or publish it.
 
 ```bash
-UV_NO_SYNC=1 PYTHONPATH=vendor/structured-diffusion-guidance PARITY_REQUIRE=1 SDG_COMPARE_RESOLUTION=64 uv run --package structure-diffusion pytest models/structure-diffusion/tests/vendor_parity/test_cpu_image_parity.py -m vendor_parity -vv -s
+bash models/structure-diffusion/reproduce/get-assets.sh
 ```
 
-Record `elapsed_seconds`, peak memory, and process exit status. Estimate the 512×512 comparison from the rehearsal timing before continuing; proceed only if the full run remains within the 0.5 CU cap. The final run uses the same 10 PNDM steps through the PLMS path in `diffusers` and the same initial latent shape `[1, 4, 64, 64]` for each path.
+## Check Data
 
-At 64×64, noun phrases and spans match exactly, the maximum K/V difference is 0.0, and final images are bit-exact; elapsed time is 126.777 seconds. The 512×512 results follow below.
+Not applicable: StructureDiffusion uses no dataset.
 
-## 5. Compare at 512×512
+## Generate References
 
-Proceed only if the measured time projection remains within the 0.5 CU worker budget. The comparison fixture uses the input prompt (`A red car and a white sheep`), seed 42, constituency parsing, guidance scale 7.5, 10 PNDM steps with `skip_prk_steps=True` through the PLMS path in `diffusers`, CPU float32, and one precomputed initial latent for both paths. The package receives the capitalized prompt; the vendor reference applies its own `preprocess_prompts` lowercasing before parsing and token alignment.
+Not applicable: each parity invocation generates the package and reference images from the same prompt, seed, scheduler, and starting latent.
+
+## Smoke-Test Loading
+
+This local-only test saves and reloads a tiny pipeline with randomly initialized components. It does not download model weights.
 
 ```bash
-UV_NO_SYNC=1 PYTHONPATH=vendor/structured-diffusion-guidance PARITY_REQUIRE=1 SDG_COMPARE_RESOLUTION=512 uv run --package structure-diffusion pytest models/structure-diffusion/tests/vendor_parity/test_cpu_image_parity.py -m vendor_parity -vv -s
+bash models/structure-diffusion/reproduce/smoke-test-loading.sh
 ```
 
-The test writes a JSON report with phrase lists, CLIP spans, key/value conditioning differences, initial-latent SHA-256, model-load and generation times, elapsed time, and peak process RSS. The file also records maximum, mean, and root-mean-square absolute pixel differences. The test writes `package-512.png` and `reference-512.png`. Before stopping the session, store result files in private storage, download them again, and verify each SHA-256. Keep credentials out of notebook output and logs; inspect logs for token-shaped strings before upload. The test requires maximum absolute key/value conditioning difference at most `1e-6` and mean absolute pixel difference below `1e-3`. The formal result had zero measured K/V differences and bit-exact images with equal SHA-256 values.
+## Run Parity Checks
 
-The CPU comparison uses prompt `A red car and a white sheep`, seed 42, and guidance scale 7.5. Both paths use the same initial CPU latent and 10 PNDM steps through `diffusers`' PLMS path. The vendor demo lowercases prompts before parsing and alignment. Results are in the [formal parity comment](https://github.com/creative-graphic-design/design-generators/issues/485#issuecomment-6608854871).
-
-| Measurement                                        | 64×64                                                              | 512×512                                                            |
-| -------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| Noun phrases                                       | `a red car`; `a white sheep`                                       | `a red car`; `a white sheep`                                       |
-| Vendor/package BOS-inclusive CLIP spans            | `[1, 4)`; `[5, 8)` / match                                         | `[1, 4)`; `[5, 8)` / match                                         |
-| Key/value count                                    | 1 / 3                                                              | 1 / 3                                                              |
-| Initial latent SHA-256                             | `9ff459eefd9169b11138967326b63683050096a4f7b9df76ecb1bb893ad4c84f` | `e97f3de04c7c6ba86354db4402b91d4402ede9c72aabed29a96dd7d635a798ba` |
-| Maximum absolute key/value conditioning difference | 0.0 / 0.0                                                          | 0.0 / 0.0                                                          |
-| Maximum / mean / RMS absolute pixel difference     | 0.0 / 0.0 / 0.0                                                    | 0.0 / 0.0 / 0.0                                                    |
-| Reference/package image SHA-256                    | Match                                                              | Match                                                              |
-| Test runtime                                       | 126.777 seconds                                                    | 948.902 seconds                                                    |
-
-At each resolution, noun phrases and token spans matched exactly, the measured maximum differences in keys and values were 0.0, and the final reference and package images were bit-exact with matching SHA-256 values. The reference attention processors generate the reference images; the test does not compare per-layer attention outputs. Model loading and sampling use `diffusers` in both paths, so this comparison does not claim parity with the vendor checkpoint loader or sampler.
-
-## 6. Check outputs and stop the session
-
-After uploading and reading the private Hub artifacts back, stop the named session and verify that it is no longer assigned:
+The wrapper first runs the 64×64 rehearsal, then the 512×512 comparison. Each run uses prompt `A red car and a white sheep`, seed 42, constituency parsing, guidance scale 7.5, CPU float32, and 10 PNDM steps through `diffusers`' PLMS path with `skip_prk_steps=True`. Both paths receive the same precomputed initial latent. The reference applies the demo's prompt lowercasing before parsing and token alignment.
 
 ```bash
-colab stop -s structure-diffusion-cpu-parity
-colab sessions
+bash models/structure-diffusion/reproduce/run-parity-checks.sh
 ```
 
-Record that private artifact readback and SHA-256 verification passed. Do not publish the private parity result bundle or the reference/package comparison images.
+The test records phrase and token-span comparisons, key/value differences, latent digest, load and generation times, elapsed time, peak process RSS, and pixel differences. At both resolutions, the noun phrases and token spans matched, measured key/value differences were zero, and reference and package images were bit-exact. The recorded runtimes were 126.777 seconds at 64×64 and 948.902 seconds at 512×512.
 
-The package does not convert the Stable Diffusion checkpoint, so no checkpoint-conversion command is required. The CPU unit suite covers a local `save_pretrained` to `from_pretrained` round trip with tiny randomly initialized components; it needs neither network access nor Stable Diffusion weights.
+## Results and Limitations
+
+The reference attention processors generate the reference images; the test does not compare per-layer attention outputs. Both implementations use `diffusers` to load the model and run sampling, so the result does not establish parity with the reference checkpoint loader or native sampler. The package unit suite also covers the tiny local `save_pretrained` to `from_pretrained` round trip; the parity checks require the pinned reference source, parser model, and Stable Diffusion checkpoint.
