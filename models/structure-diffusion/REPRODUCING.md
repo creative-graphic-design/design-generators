@@ -2,13 +2,13 @@
 
 This guide compares StructureDiffusion with the pinned reference using CPU inference. The comparison checks noun phrases, CLIP token spans, independently assembled key/value conditioning, and final images. Both paths load and sample through [`🧨diffusers`](https://huggingface.co/docs/diffusers/index); the reference image uses the pinned reference attention processors in a separate base pipeline. The comparison does not inspect per-layer attention outputs or claim parity with the reference checkpoint loader or native sampler.
 
-Run commands from the repository root. This code-only package performs no checkpoint conversion. It publishes code only and contains no StructureDiffusion checkpoint. It uses no dataset. Keep parity reports and generated images under `.cache/structure_diffusion/parity/` by default; set `STRUCTURE_DIFFUSION_PARITY_OUTPUT` to use another directory, and do not commit generated artifacts. The package CPU dependencies require at least 3 GB of free disk space.
+Run commands from the repository root. This code-only package performs no checkpoint conversion. It publishes code only and contains no StructureDiffusion checkpoint. It uses no dataset. Keep parity reports and generated images under `.cache/structure_diffusion/parity/` by default; set `STRUCTURE_DIFFUSION_PARITY_OUTPUT` to use another directory, and do not commit generated artifacts.
 
 Workflow order: prepare the CPU environment and reference source, smoke-test local loading with tiny components, then run the coupled 64×64 rehearsal and 512×512 image comparison.
 
 ## Prerequisites
 
-Use a standard CPU environment with at least 3 GB of free disk space. Check out the repository revision to reproduce and run these commands from its root. Install `uv`, then prepare the workspace, CPU PyTorch, `einops`, and constituency parser with the existing package setup commands:
+Use a standard CPU environment with enough disk space for package dependencies and reference assets. Check out the repository revision to reproduce and run these commands from its root. Install `uv`, then prepare the workspace, CPU PyTorch, `einops`, and constituency parser with the existing package setup commands:
 
 ```bash
 python -m pip install uv
