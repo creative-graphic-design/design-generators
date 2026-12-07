@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import cast
+from os import PathLike
+from typing import Any, Self, cast
 
 import timm
 import torch
@@ -764,12 +765,25 @@ class BiRefNetV2Model(BiRefNetV2PreTrainedModel):
         self.bb = create_dinov3_backbone(
             config.backbone_name, config.backbone_out_indices
         )
-        self.register_load_state_dict_post_hook(self._initialize_dinov3_buffers)
         self.squeeze_module = nn.Sequential(
             BasicDecBlk(config.backbone_channels, config.decoder_inter_channels)
         )
         self.decoder = BiRefNetV2Decoder(config)
         self.post_init()
+
+    @classmethod
+    def from_pretrained(
+        cls,
+        pretrained_model_name_or_path: str | PathLike[str],
+        *model_args: Any,
+        **kwargs: Any,
+    ) -> Self:
+        """Load checkpoint weights and restore timm's derived RoPE buffers."""
+        model = super().from_pretrained(
+            pretrained_model_name_or_path, *model_args, **kwargs
+        )
+        cls._initialize_dinov3_buffers(model, ([], []))
+        return model
 
     @staticmethod
     def _initialize_dinov3_buffers(
