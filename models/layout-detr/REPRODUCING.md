@@ -15,6 +15,15 @@ Workflow order: get assets, check data, generate references, convert checkpoints
 
 Run commands from the repository root with Python 3.11 and `uv`. The reference implementation is in the `vendor/layout-detr` submodule. The download step needs network access; the reference, strict conversion, and parity steps each use one CUDA device selected with `GPU_ID`. Set `GPU_ID` to one device index or UUID without commas or whitespace.
 
+From a fresh checkout, run these setup commands from the repository root:
+
+```bash
+uv sync --package layout-detr --extra vendor --locked
+git submodule update --init --recursive vendor/layout-detr
+```
+
+The checkout pins the original LayoutDETR source revision through the `vendor/layout-detr` submodule entry. These setup commands prepare the environment and source; they do not generate reproduction evidence.
+
 | Step                | Availability and required inputs                                                         | Runtime and extras                                                                                                                                                     | Resources and evidence                                                                                                  | Outputs                                                                                                                             |
 | ------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Get Assets          | Runnable                                                                                 | Repository root and network access; `uv run --package layout-detr --extra download`; no GPU.                                                                           | Download the released checkpoint; optional Up-DETR weights and full Ad Banner data are separate scopes.                 | `.cache/layout-detr/original/checkpoints/layoutdetr_ad_banner.pkl` and any selected optional assets.                                |
