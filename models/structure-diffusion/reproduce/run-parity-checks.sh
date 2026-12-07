@@ -40,8 +40,20 @@ from pathlib import Path
 report_path = Path(sys.argv[1])
 try:
     report = json.loads(report_path.read_text(encoding="utf-8"))
-    rehearsal_seconds = float(report["elapsed_seconds"])
-except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
+    raw_elapsed_seconds = report["elapsed_seconds"]
+    if isinstance(raw_elapsed_seconds, bool) or not isinstance(
+        raw_elapsed_seconds, (int, float)
+    ):
+        raise TypeError("elapsed_seconds must be a JSON number")
+    rehearsal_seconds = float(raw_elapsed_seconds)
+except (
+    OSError,
+    KeyError,
+    TypeError,
+    ValueError,
+    OverflowError,
+    json.JSONDecodeError,
+) as error:
     print(
         f"Cannot read a valid elapsed_seconds value from {report_path}; "
         "refusing to start the 512x512 comparison.",

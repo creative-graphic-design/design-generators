@@ -28,7 +28,7 @@ def _fake_commands(tmp_path: Path) -> tuple[dict[str, str], Path]:
         "    report_dir = os.environ['STRUCTURE_DIFFUSION_PARITY_OUTPUT']\n"
         "    os.makedirs(report_dir, exist_ok=True)\n"
         "    with open(os.path.join(report_dir, 'cpu-64.json'), 'w', encoding='utf-8') as report:\n"
-        "        json.dump({'elapsed_seconds': float(os.environ['FAKE_ELAPSED_SECONDS'])}, report)\n"
+        "        json.dump({'elapsed_seconds': json.loads(os.environ['FAKE_ELAPSED_SECONDS'])}, report)\n"
         "with open(os.environ['CALL_LOG'], 'a', encoding='utf-8') as stream:\n"
         "    stream.write(json.dumps({'name': os.path.basename(sys.argv[0]), "
         "'args': sys.argv[1:], 'cwd': os.getcwd(), "
@@ -136,6 +136,7 @@ def test_smoke_wrapper_runs_only_the_tiny_local_round_trip(
     [
         ("126.777", ["64", "512"], 0),
         ("4000", ["64"], 1),
+        ("true", ["64"], 2),
     ],
 )
 def test_parity_wrapper_gates_512_from_fake_rehearsal_report(
@@ -155,6 +156,10 @@ def test_parity_wrapper_gates_512_from_fake_rehearsal_report(
         expected_resolutions
     )
     assert calls[0]["args"][-1] == "-s"
+    if elapsed_seconds == "true":
+        assert "Cannot read a valid elapsed_seconds" in result.stderr
+        return
+
     if expected_returncode:
         assert "Stopping before 512x512" in result.stderr
         assert "exceeds the 0.5 CU cap" in result.stderr
