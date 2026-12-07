@@ -4,12 +4,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from vendor_parity.run_evaluation_parity import (
     _compare_metrics,
     _compare_predictions,
     _continuous_metric_bounds,
+    _prediction_difference_distribution,
     _run_adapter,
     _validate_system,
     build_artifact,
@@ -133,6 +135,30 @@ def test_continuous_prediction_drift_is_recorded_and_bitwise_fields_still_gate()
 
     candidate = [_record("img", {"image_embedding": [[2e-5, 1.0]], "type": [2]})]
     assert _compare_predictions(candidate, original, spec)["verdict"] == "fail"
+
+
+def test_float32_ulp_distance_is_symmetric_and_treats_signed_zero_as_equal() -> None:
+    lower = np.nextafter(np.float32(1.0), np.float32(0.0))
+    one = np.array([1.0], dtype=np.float32)
+    below_one = np.array([lower], dtype=np.float32)
+    forward = _prediction_difference_distribution([one], [below_one])
+    reverse = _prediction_difference_distribution([below_one], [one])
+
+    assert forward["float32_ulp"]["max"] == 1
+    assert reverse["float32_ulp"]["max"] == 1
+
+    signed_zero = _prediction_difference_distribution(
+        [np.array([-0.0], dtype=np.float32)],
+        [np.array([0.0], dtype=np.float32)],
+    )
+    assert signed_zero["float32_ulp"]["max"] == 0
+
+    negative_subnormal = np.nextafter(np.float32(-0.0), np.float32(-1.0))
+    negative_zero_neighbor = _prediction_difference_distribution(
+        [np.array([negative_subnormal], dtype=np.float32)],
+        [np.array([-0.0], dtype=np.float32)],
+    )
+    assert negative_zero_neighbor["float32_ulp"]["max"] == 1
 
 
 @pytest.mark.parametrize(("difference", "passed"), ((0.04, True), (0.06, False)))

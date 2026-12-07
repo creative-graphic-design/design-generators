@@ -142,13 +142,22 @@ def _prediction_difference_distribution(
         where=original_magnitude != 0,
     )
     relative[(original_magnitude == 0) & (absolute == 0)] = 0.0
-    spacing = np.spacing(np.abs(original_array)).astype(np.float64)
-    ulp = np.divide(
-        absolute,
-        spacing,
-        out=np.full_like(absolute, np.inf),
-        where=spacing != 0,
-    )
+    # Ordered encodings make float32 ULP distance symmetric across operands.
+    package_bits = package_array.view(np.uint32).copy()
+    original_bits = original_array.view(np.uint32).copy()
+    package_bits[package_array == 0] = 0
+    original_bits[original_array == 0] = 0
+    package_ordered = np.where(
+        package_bits & np.uint32(0x80000000),
+        ~package_bits + np.uint32(1),
+        package_bits | np.uint32(0x80000000),
+    ).astype(np.int64)
+    original_ordered = np.where(
+        original_bits & np.uint32(0x80000000),
+        ~original_bits + np.uint32(1),
+        original_bits | np.uint32(0x80000000),
+    ).astype(np.int64)
+    ulp = np.abs(package_ordered - original_ordered).astype(np.float64)
     quantile_names = ("p50", "p99", "p99.9", "max")
 
     def summarize(values: np.ndarray) -> dict[str, object]:
