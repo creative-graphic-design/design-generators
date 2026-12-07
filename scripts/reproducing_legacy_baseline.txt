@@ -1,6 +1,5 @@
 models/lace/REPRODUCING.md
 models/layout-detr/REPRODUCING.md
-models/layout-dm/REPRODUCING.md
 models/layout-flow/REPRODUCING.md
 models/layoutformerpp/REPRODUCING.md
 models/ltnet/REPRODUCING.md
