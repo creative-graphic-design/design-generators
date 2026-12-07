@@ -54,7 +54,7 @@ Not applicable: original TensorFlow references are generated with comparison ins
 
 ## Convert Checkpoints
 
-The default conversion uses TensorFlow seed 0 to convert the deterministic untrained state into the full model and an independently loadable encoder. To convert a supplied original checkpoint, pass its local checkpoint prefix as the wrapper's only positional argument.
+The default conversion uses TensorFlow seed 0 to convert the deterministic untrained state into the full model and an independently loadable encoder. To convert a supplied original checkpoint, pass `--checkpoint` followed by its local checkpoint prefix.
 
 ```bash
 bash models/pixel-vae/reproduce/convert-checkpoints.sh

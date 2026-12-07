@@ -89,7 +89,7 @@ def run_wrapper(
         ("run-parity-checks.sh", ["git", "bash"]),
     ],
 )
-def test_wrappers_preserve_caller_cuda_visibility(
+def test_wrappers_set_cuda_visibility(
     fake_repo: tuple[Path, Path, dict[str, str]],
     name: str,
     expected_commands: list[str],
@@ -142,8 +142,10 @@ def test_help_exits_before_external_commands(
     [
         ("get-assets.sh", ("extra",)),
         ("check-data.sh", ("extra",)),
-        ("convert-checkpoints.sh", ("",)),
-        ("convert-checkpoints.sh", ("one", "two")),
+        ("convert-checkpoints.sh", ("one",)),
+        ("convert-checkpoints.sh", ("--checkpoint", "")),
+        ("convert-checkpoints.sh", ("--checkpoint", "one", "two")),
+        ("convert-checkpoints.sh", ("--unknown", "one")),
         ("smoke-test-loading.sh", ("extra",)),
         ("run-parity-checks.sh", ("extra",)),
     ],
@@ -164,7 +166,9 @@ def test_wrapper_preserves_checkpoint_and_parity_directory_arguments(
 ) -> None:
     repo, log_path, env = fake_repo
 
-    result = run_wrapper(repo, env, "convert-checkpoints.sh", ".cache/local-checkpoint")
+    result = run_wrapper(
+        repo, env, "convert-checkpoints.sh", "--checkpoint", ".cache/local-checkpoint"
+    )
 
     assert result.returncode == 0, result.stderr
     conversion = read_calls(log_path)[0]
