@@ -2,8 +2,9 @@
 # @file models/tkg-dm/reproduce/get-assets.sh
 # @brief Check out the pinned TKG-DM author reference.
 # @description
-#   TKG_DM_AUTHOR_REPO and TKG_DM_PARITY_OUTPUT_DIR override repository-relative
-#   cache defaults for the temporary source and generated results.
+#   TKG_DM_AUTHOR_REPO and TKG_DM_PARITY_OUTPUT_DIR set these temporary paths.
+#   Defaults are ${TMPDIR:-/tmp}/tkg-dm-author and
+#   ${TMPDIR:-/tmp}/tkg-dm-parity-output, respectively.
 
 set -Eeuo pipefail
 
