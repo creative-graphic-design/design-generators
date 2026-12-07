@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import subprocess
+import sys
+from pathlib import Path
+
 import numpy as np
 import pytest
 import torch
@@ -12,7 +16,6 @@ from birefnet_v2 import (
     BiRefNetV2Model,
 )
 from birefnet_v2.conversion import normalize_source_keys
-from scripts.create_parity_inputs import create_parity_inputs
 from birefnet_v2 import modeling_birefnet_v2 as modeling
 
 
@@ -62,8 +65,14 @@ def test_checkpoint_key_normalization_rejects_collisions() -> None:
 
 
 def test_parity_inputs_are_reproducible(tmp_path) -> None:
-    first_paths = create_parity_inputs(tmp_path / "first", size=64)
-    second_paths = create_parity_inputs(tmp_path / "second", size=64)
+    script = Path(__file__).parents[1] / "scripts" / "create_parity_inputs.py"
+    first_dir = tmp_path / "first"
+    second_dir = tmp_path / "second"
+    subprocess.run([sys.executable, str(script), str(first_dir), "--size", "64"], check=True)
+    subprocess.run([sys.executable, str(script), str(second_dir), "--size", "64"], check=True)
+    names = ("subject.png", "fine-edges.png", "clutter.png")
+    first_paths = tuple(first_dir / name for name in names)
+    second_paths = tuple(second_dir / name for name in names)
 
     assert tuple(path.name for path in first_paths) == (
         "subject.png",
