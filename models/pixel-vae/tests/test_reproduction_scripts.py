@@ -95,8 +95,7 @@ def test_wrappers_set_cuda_visibility(
     expected_commands: list[str],
 ) -> None:
     repo, log_path, env = fake_repo
-    if name == "run-parity-checks.sh":
-        env.pop("PIXELVAE_PARITY_DIR")
+    inherited_parity_dir = env["PIXELVAE_PARITY_DIR"]
 
     result = run_wrapper(repo, env, name)
 
@@ -109,11 +108,13 @@ def test_wrappers_set_cuda_visibility(
     assert all(call["cuda"] == expected_cuda for call in calls)
     assert all(call["cwd"] == str(repo) for call in calls)
     if name == "run-parity-checks.sh":
+        assert inherited_parity_dir == ".cache/pixel-vae/parity/run-test-sha"
         assert calls[0]["args"] == ["rev-parse", "HEAD"]
         assert (
             calls[1]["parity_dir"]
             == ".cache/pixel-vae/parity/run-0123456789abcdef0123456789abcdef01234567"
         )
+        assert calls[1]["parity_dir"] != inherited_parity_dir
 
 
 @pytest.mark.parametrize(
@@ -135,6 +136,8 @@ def test_help_exits_before_external_commands(
 
     assert result.returncode == 0
     assert read_calls(log_path) == []
+    if name == "run-parity-checks.sh":
+        assert "ignores inherited PIXELVAE_PARITY_DIR" in result.stdout
 
 
 @pytest.mark.parametrize(

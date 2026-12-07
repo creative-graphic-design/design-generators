@@ -17,8 +17,7 @@ cd -- "$script_dir/../../.."
 main() {
   if [[ $# -eq 1 && "$1" == --help ]]; then
     printf 'usage: bash models/pixel-vae/reproduce/run-parity-checks.sh\n'
-    printf 'PIXELVAE_PARITY_DIR defaults to a fresh directory named for the current commit.\n'
-    printf 'An existing PIXELVAE_PARITY_DIR value is honored.\n'
+    printf 'Always uses .cache/pixel-vae/parity/run-<current commit SHA>; ignores inherited PIXELVAE_PARITY_DIR.\n'
     return 0
   fi
   if [[ $# -ne 0 ]]; then
@@ -26,10 +25,8 @@ main() {
     return 2
   fi
 
-  if [[ -z "${PIXELVAE_PARITY_DIR:-}" ]]; then
-    commit_sha="$(git rev-parse HEAD)"
-    export PIXELVAE_PARITY_DIR=".cache/pixel-vae/parity/run-$commit_sha"
-  fi
+  commit_sha="$(git rev-parse HEAD)"
+  export PIXELVAE_PARITY_DIR=".cache/pixel-vae/parity/run-$commit_sha"
 
   exec bash models/pixel-vae/scripts/run_cpu_parity_acceptance.sh
 }

@@ -74,7 +74,7 @@ The encoder returns the float32 posterior mean with shape `[batch, 256]`; the sm
 
 ## Run Parity Checks
 
-By default, the wrapper sets `PIXELVAE_PARITY_DIR` to `.cache/pixel-vae/parity/run-<full-commit-sha>` for the current commit. Set it to choose another repository-root-relative run directory. The runner keeps synthetic selector tests, member coverage checks, archive audit, input planning, a report-only diagnostic, three fresh calibrations, frozen limits, and a fresh held-out process. [PARITY_PROTOCOL.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/PARITY_PROTOCOL.md) fixes input selection and metric bounds.
+The wrapper always writes to `.cache/pixel-vae/parity/run-<current commit SHA>` and ignores any inherited `PIXELVAE_PARITY_DIR`. The runner keeps synthetic selector tests, member coverage checks, archive audit, input planning, a report-only diagnostic, three fresh calibrations, frozen limits, and a fresh held-out process. [PARITY_PROTOCOL.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/PARITY_PROTOCOL.md) fixes input selection and metric bounds.
 
 ```bash
 bash models/pixel-vae/reproduce/run-parity-checks.sh
