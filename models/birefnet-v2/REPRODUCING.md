@@ -44,7 +44,7 @@ The output directory contains `config.json`, `model.safetensors`, and `preproces
 Run package tests without checkpoint assets:
 
 ```bash
-uv run --package birefnet-v2 --extra vendor --locked pytest models/birefnet-v2/tests -m 'not vendor_parity'
+uv run --package birefnet-v2 --group dev --extra vendor --locked python -m pytest models/birefnet-v2/tests -m 'not vendor_parity'
 ```
 
 Run parity on CPU High-RAM with `--device cpu`, or on a CUDA runtime with `--device cuda`:
