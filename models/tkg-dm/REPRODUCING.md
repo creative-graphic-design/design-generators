@@ -1,25 +1,75 @@
 # TKG-DM reproduction
 
-This package checks the TKG-DM initial-noise transformation against the author implementation and compares one SDXL output using pinned model revisions. Both model families also load through the local custom-pipeline entry point. Stable Diffusion 1.5 has no author pipeline, so its checks cover the shared noise transformation and repeatable package inference. No author source or generated image fixture is stored in this repository.
+This guide compares TKG-DM noise transformation and one SDXL output with the pinned author implementation, checks repeatable SD 1.5 package inference, and loads both package pipelines. Reference generation, comparison, and loading run together in one acceptance test; the author implementation has no SD 1.5 pipeline. No author source or generated image fixture is tracked in this repository.
 
-Workflow order: install the package, check out the pinned author reference, download the pinned base checkpoints, compare noise and image outputs, run package tests, and preview the Hub publisher. The parity cases also smoke-test local loading with `DiffusionPipeline.from_pretrained` for both model families.
+| Model family         | Checkpoint revision                        | Output    | Acceptance scope                                               |
+| -------------------- | ------------------------------------------ | --------- | -------------------------------------------------------------- |
+| Stable Diffusion 1.5 | `451f4fe16113bff5a5d2269ed5ad43b0592e9a14` | 512×512   | Noise comparison and repeatable package inference              |
+| SDXL                 | `462165984030d82259a11f4367a4eed129e94a7b` | 1024×1024 | Noise comparison, author image comparison, and package loading |
 
-## References and implementation differences
+Workflow order: prepare the package environment, get assets, check data, generate references, smoke-test loading, run parity checks, and review results. Data preparation and standalone reference or loading runs are not applicable; conversion is omitted because TKG-DM is code-only.
 
-The author implementation is [`ryugo417/TKG-DM` at the pinned revision](https://github.com/ryugo417/TKG-DM/tree/6dae8837021e4dd2eeea8e53b9ca7c5c8447bd10). It contains an SDXL generation pipeline and shared noise-processing utilities. The repository does not declare a license; keep its code in a temporary reference checkout and do not redistribute it.
+## Prerequisites
 
-The [Creative Graphic Design fork](https://github.com/creative-graphic-design/TKG-DM/tree/b1494d14b6f659d6b25a925b119a1ef4c6ddc037) is licensed under Apache-2.0. It adds a Stable Diffusion 1.5 pipeline, tests, and notebooks, along with [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline classes. Both fork pipelines discard caller-supplied `latents` before delegating to the `diffusers` implementation of `prepare_latents`; this package preserves them. The author example passes `negative_prompts`; `diffusers` 0.39.0 expects `negative_prompt`, so the parity run adds only that keyword adapter.
+Run commands from the repository root. The currently recorded runtime used Python 3.13.16, PyTorch 2.13.0+cu130, [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) 0.39.0, and [`🤗transformers`](https://huggingface.co/docs/transformers/index) 5.13.0. Both implementations use versions selected by this repository's `uv.lock` because the author source has no dependency lockfile.
 
-The paper specifies `target_shift=0.07` for both model families. The author SDXL implementation uses `0.11`, and it is the SDXL end-to-end reference here. The SDXL pipeline default is therefore `0.11`; the SD 1.5 pipeline default is `0.07` because the authors provide no SD 1.5 pipeline. In the noise transformation, `target_shift` raises the initial positive-value ratio of latent channels 1 and 2 by that amount.
+Set `GPU_ID` to one CUDA device. `TKG_DM_AUTHOR_REPO` and `TKG_DM_PARITY_OUTPUT_DIR` control the temporary checkout and generated files; relative paths resolve from the repository root. The scripts default to `$TMPDIR/tkg-dm-author` and `$TMPDIR/tkg-dm-parity-output`; when `TMPDIR` is unset, they use `/tmp`.
 
-## Fixed comparison conditions
+```bash
+export GPU_ID="<gpu-index>"
+export TKG_DM_AUTHOR_REPO="${TMPDIR:-/tmp}/tkg-dm-author"
+export TKG_DM_PARITY_OUTPUT_DIR="${TMPDIR:-/tmp}/tkg-dm-parity-output"
+```
 
-The conditions and comparison thresholds are fixed before the run. The author reference and package use the same GPU type, runtime, pinned `diffusers` version, base model revision, prompts, precision, scheduler, seed, and inference settings. The author code has no dependency lockfile, so both implementations use versions selected by this repository's `uv.lock`.
+Prepare the package environment with the same resolver settings used for the recorded checks:
+
+```bash
+UV_NO_CONFIG=1 UV_EXCLUDE_NEWER='7 days' uv sync --package tkg-dm --locked
+```
+
+| Step                | Availability and required inputs                               | Runtime and extras                                                                               | Resources and evidence                    | Outputs                                                       |
+| ------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------- | ------------------------------------------------------------- |
+| Get Assets          | Runnable                                                       | Git; pinned author revision                                                                      | Ordinary CPU; network access              | `$TKG_DM_AUTHOR_REPO`                                         |
+| Check Data          | Not applicable: no model dataset is required.                  | None                                                                                             | No CPU or GPU work                        | No data preparation output                                    |
+| Generate References | Not applicable: author references are generated during parity. | Pytest vendor-parity test                                                                        | One CUDA device                           | Author noise and SDXL image references                        |
+| Smoke-Test Loading  | Not applicable: both pipeline loads run during parity.         | Pytest vendor-parity test                                                                        | One CUDA device and both base checkpoints | Both package pipeline loads                                   |
+| Run Parity Checks   | Runnable                                                       | Pinned author checkout, both base checkpoints, `uv run --package tkg-dm`, pytest, and pytest-cov | One CUDA device; fixed acceptance cases   | `$TKG_DM_PARITY_OUTPUT_DIR/results.json` and package examples |
+
+The parity wrapper assigns `GPU_ID` to `CUDA_VISIBLE_DEVICES`. The test loads the pinned base checkpoints through `diffusers`; model files are not copied into this package.
+
+## Get Assets
+
+The author checkout is temporary and remains outside tracked source. The parity test loads Stable Diffusion 1.5 and SDXL checkpoints at the revisions in the matrix above.
+
+```bash
+bash models/tkg-dm/reproduce/get-assets.sh
+```
+
+## Check Data
+
+Not applicable: TKG-DM has no model dataset or independent data preparation step.
+
+## Generate References
+
+Not applicable: Author noise and SDXL image references are generated inside the parity test so both implementations share its fixed runtime, inputs, and settings.
+
+## Smoke-Test Loading
+
+Not applicable: The parity test loads both package pipelines with the standard `diffusers` loader and exercises their inference paths.
+
+## Run Parity Checks
+
+The author implementation is [`ryugo417/TKG-DM` at its pinned revision](https://github.com/ryugo417/TKG-DM/tree/6dae8837021e4dd2eeea8e53b9ca7c5c8447bd10). That repository has no declared license. Keep its checkout temporary and do not redistribute it.
+
+The [Creative Graphic Design fork](https://github.com/creative-graphic-design/TKG-DM/tree/b1494d14b6f659d6b25a925b119a1ef4c6ddc037) is Apache-2.0 licensed. Its SD 1.5 pipeline, tests, and notebooks are not used as the author reference. Both fork pipelines discard caller-supplied `latents` before delegating to `diffusers`. This package preserves those caller-supplied latents. The parity run adapts the author's `negative_prompts` keyword to the `negative_prompt` expected by `diffusers` 0.39.0.
+
+The paper specifies `target_shift=0.07` for both families. The author SDXL implementation uses `0.11`, which is its default and the end-to-end reference here. SD 1.5 uses `0.07` because the author source provides no SD 1.5 pipeline. The shift raises the positive-value ratio of latent channels 1 and 2 by the specified amount. The reference and package runs share the GPU type, Python runtime, pinned `diffusers` version, base model revision, prompts, precision, scheduler, seed, and inference settings.
+
+The test compares noise generated from the same fp16 input latent with `rtol=1e-5` and `atol=1e-6`. The SDXL normalized RGB comparison requires PSNR of at least 48 dB and MAE no greater than `1/255`. SD 1.5 package inference repeats with the same seed and settings, and the RGB outputs must be identical.
 
 | Setting         | Stable Diffusion 1.5                                                                    | SDXL                                       |
 | --------------- | --------------------------------------------------------------------------------------- | ------------------------------------------ |
 | Base model      | `stable-diffusion-v1-5/stable-diffusion-v1-5`                                           | `stabilityai/stable-diffusion-xl-base-1.0` |
-| Base revision   | `451f4fe16113bff5a5d2269ed5ad43b0592e9a14`                                              | `462165984030d82259a11f4367a4eed129e94a7b` |
 | Prompt          | `yellow lemon and slice, realistic, photo-realistic, 4K, high resolution, high quality` | Same                                       |
 | Negative prompt | `background, character, cartoon, anime, text, fail, low resolution`                     | Same                                       |
 | Seed            | `1234`                                                                                  | `1234`                                     |
@@ -30,57 +80,24 @@ The conditions and comparison thresholds are fixed before the run. The author re
 | Output          | 512×512                                                                                 | 1024×1024                                  |
 | `target_shift`  | 0.07                                                                                    | 0.11                                       |
 
-Noise outputs from the same fp16 input latent must satisfy `rtol=1e-5` and `atol=1e-6`. The complete SDXL normalized RGB images must have PSNR of at least 48 dB and MAE no greater than `1/255`. SD 1.5 package inference is repeated with the same seed and settings; the two RGB outputs must be identical. The SDXL image criteria and noise tolerances are not adjusted after results are observed.
+Run the combined reference, parity, loading, and network-free package checks once:
 
-The verified runtime uses Python 3.13.16, PyTorch 2.13.0+cu130, `diffusers` 0.39.0, and [`🤗transformers`](https://huggingface.co/docs/transformers/index) 5.13.0. The reference is the [pinned source revision](https://github.com/ryugo417/TKG-DM/tree/6dae8837021e4dd2eeea8e53b9ca7c5c8447bd10) with the base-checkpoint revisions listed above. Maximum absolute noise error is 0 for both model families. SDXL and repeated SD 1.5 outputs are pixel-identical. At 512×512, SD 1.5 RGB outputs match; image SHA-256 values appear below.
+```bash
+bash models/tkg-dm/reproduce/run-parity-checks.sh "$GPU_ID"
+```
 
-| File                               | SHA-256                                                            |
+The wrapper requires the pinned author checkout, sets `PARITY_REQUIRE=1`, and uses `uv run --package tkg-dm` for the vendor-parity pytest selection and package tests. `diffusers` downloads uncached base checkpoints. The test writes `results.json` and both package example PNGs under `$TKG_DM_PARITY_OUTPUT_DIR`. It also writes the SDXL comparison images as `sdxl_reference.png` and `sdxl_package_parity.png`. The results record software versions, device, source and checkpoint revisions, metrics, dimensions, and image hashes. Loading uses the standard `from_pretrained` interface for both families.
+
+## Results and Limitations
+
+The recorded run used the pinned author source and base checkpoints above. It measured zero maximum absolute noise error for both families. SDXL and repeated SD 1.5 outputs were pixel-identical; SDXL PSNR was infinite and its MAE was zero. The SDXL criteria and noise tolerances were fixed before that run.
+
+| Recorded image                     | SHA-256                                                            |
 | ---------------------------------- | ------------------------------------------------------------------ |
 | Original 512×512 SD 1.5 RGB output | `4c76d1b6af804a6660f0a5ca2b3d335118b0af497cb361e997c418c5f6becdc3` |
-| README example PNG for SD 1.5      | `54ce56eb88007f66f186e0d7962586e4ace6f4ea9163aee76adc8e0ccd0c7ea7` |
-| README example PNG for SDXL        | `1ca97db64162d18cb78c10473c905d38f0f2b9821e8f2ca221973876ca39b4fe` |
+| SD 1.5 package example PNG         | `54ce56eb88007f66f186e0d7962586e4ace6f4ea9163aee76adc8e0ccd0c7ea7` |
+| SDXL package example PNG           | `1ca97db64162d18cb78c10473c905d38f0f2b9821e8f2ca221973876ca39b4fe` |
 
-## GPU run
+The generated metrics and hashes are recorded in `$TKG_DM_PARITY_OUTPUT_DIR/results.json`; the example images are `sd15_readme_example.png` and `sdxl_readme_example.png` in the same directory. Check the PNG hashes with `sha256sum "$TKG_DM_PARITY_OUTPUT_DIR/sd15_readme_example.png" "$TKG_DM_PARITY_OUTPUT_DIR/sdxl_readme_example.png"`; the SD 1.5 RGB hash is the `sd15_repeatability.first_rgb_sha256` value in `results.json`. Only the two package examples are candidates for the public documentation-images dataset, under `tkg-dm/`, after their hashes are checked. The author source, base weights, parity outputs, and image fixtures must not be committed.
 
-Use one selected CUDA device in a named session. Keep the reference checkout and generated outputs outside the repository:
-
-```bash
-export CUDA_VISIBLE_DEVICES=<gpu-index>
-export TKG_DM_AUTHOR_REPO="$TMPDIR/tkg-dm-author"
-export TKG_DM_PARITY_OUTPUT_DIR="$TMPDIR/tkg-dm-parity-output"
-git clone https://github.com/ryugo417/TKG-DM.git "$TKG_DM_AUTHOR_REPO"
-git -C "$TKG_DM_AUTHOR_REPO" checkout 6dae8837021e4dd2eeea8e53b9ca7c5c8447bd10
-mkdir -p "$TKG_DM_PARITY_OUTPUT_DIR"
-UV_NO_CONFIG=1 UV_EXCLUDE_NEWER='7 days' uv sync --package tkg-dm --locked
-PARITY_REQUIRE=1 \
-TKG_DM_AUTHOR_REPO="$TKG_DM_AUTHOR_REPO" \
-TKG_DM_PARITY_OUTPUT_DIR="$TKG_DM_PARITY_OUTPUT_DIR" \
-UV_NO_CONFIG=1 UV_EXCLUDE_NEWER='7 days' \
-uv run --package tkg-dm --with pytest --locked pytest \
-  models/tkg-dm/tests/vendor_parity/test_tkg_dm_parity.py -s
-```
-
-The tests record the GPU, Python and library versions, source revisions, comparison metrics, output dimensions, and image hashes in `results.json` under `TKG_DM_PARITY_OUTPUT_DIR`. The two package example images are written there as `sd15_readme_example.png` and `sdxl_readme_example.png`; the SDXL reference and package comparison images are recorded separately. Copy only the two package examples to the public `creative-graphic-design/documentation-images` dataset under `tkg-dm/` after verifying their hashes.
-
-The author repository is a temporary reference only. Do not copy its files into the package or commit its checkout, model weights, generated outputs, or image fixtures.
-
-## Package tests and Hub dry-run
-
-Run the model's network-free unit tests with the member selected:
-
-```bash
-UV_NO_CONFIG=1 UV_EXCLUDE_NEWER='7 days' \
-uv run --package tkg-dm --with pytest --with pytest-cov --locked pytest \
-  models/tkg-dm/tests -m "not vendor_parity and not integration" \
-  --cov=tkg_dm --cov-report=term-missing --cov-fail-under=90
-```
-
-When published, the code-only Hub repository will contain the TKG-DM pipeline and neither base checkpoint. Preview its exact allowlisted files without a Hugging Face token:
-
-```bash
-UV_NO_CONFIG=1 UV_EXCLUDE_NEWER='7 days' \
-uv run --package tkg-dm --locked scripts/publish_to_hub.py \
-  --package-directory models/tkg-dm --revision "$(git rev-parse HEAD)" --dry-run
-```
-
-The `creative-graphic-design/tkg-dm` destination is available, and the main-branch publication workflow runs the publisher after the package is merged. The shared fine-grained `HF_TOKEN` must have content-write access to the selected published model repositories, including this one.
+Stable Diffusion 1.5 agreement covers the shared noise transformation and repeatable package inference because the author repository has no SD 1.5 pipeline. The publisher file-set preview is maintained separately in [PUBLISHING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/tkg-dm/PUBLISHING.md).
