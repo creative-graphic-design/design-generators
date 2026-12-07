@@ -1,4 +1,3 @@
-models/canvas-vae/REPRODUCING.md
 models/lace/REPRODUCING.md
 models/layout-detr/REPRODUCING.md
 models/layout-dm/REPRODUCING.md
