@@ -32,6 +32,23 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def reference_state_dict(source: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+    """Strip training wrappers before strict loading into the original model."""
+    normalized: dict[str, torch.Tensor] = {}
+    for key, value in source.items():
+        normalized_key = key
+        for prefix in ("module.", "_orig_mod."):
+            if normalized_key.startswith(prefix):
+                normalized_key = normalized_key[len(prefix) :]
+
+        if normalized_key in normalized:
+            raise ValueError(f"Reference checkpoint key collision: {normalized_key}")
+
+        normalized[normalized_key] = value
+
+    return normalized
+
+
 def reference_tensor(image_path: Path, size: tuple[int, int]) -> torch.Tensor:
     """Use the pinned inference preprocessing operations directly."""
     image = cv2.imread(str(image_path))
@@ -73,7 +90,8 @@ def main() -> None:
     reference_module = importlib.import_module("models.birefnet_v2.birefnet_v2")
     config = config_module.config
     reference_model = reference_module.BiRefNetV2(bb_pretrained=False).to(args.device).eval()
-    state = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
+    source_state = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
+    state = reference_state_dict(source_state)
     reference_model.load_state_dict(state, strict=True)
     candidate = BiRefNetV2Model.from_pretrained(args.converted).to(args.device).eval()
     processor = BiRefNetV2ImageProcessor.from_pretrained(args.converted)
