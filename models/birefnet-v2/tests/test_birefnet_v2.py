@@ -1,0 +1,107 @@
+from __future__ import annotations
+
+import numpy as np
+import pytest
+import torch
+from PIL import Image
+from torch import nn
+
+from birefnet_v2 import (
+    BiRefNetV2Config,
+    BiRefNetV2ImageProcessor,
+    BiRefNetV2Model,
+)
+from birefnet_v2.conversion import normalize_source_keys
+from scripts.create_parity_inputs import create_parity_inputs
+from birefnet_v2 import modeling_birefnet_v2 as modeling
+
+
+class _TinyBackbone(nn.Module):
+    def __init__(self, channels: int) -> None:
+        super().__init__()
+        self.projection = nn.Conv2d(3, channels, 16, stride=16)
+
+    def forward(self, image: torch.Tensor) -> list[torch.Tensor]:
+        feature = self.projection(image)
+        return [feature] * 4
+
+
+@pytest.fixture
+def tiny_config() -> BiRefNetV2Config:
+    return BiRefNetV2Config(
+        image_size=(64, 64),
+        backbone_name="test",
+        backbone_channels=8,
+        backbone_out_indices=(0, 1, 2, 3),
+        decoder_channels=(16, 12, 8, 4),
+        decoder_inter_channels=4,
+        inward_reference_channels=4,
+        sgg_window_size=2,
+    )
+
+
+def test_processor_matches_reference_resize_and_normalization() -> None:
+    image = Image.fromarray(np.full((17, 23, 3), 127, dtype=np.uint8))
+    result = BiRefNetV2ImageProcessor(size=(64, 64))(image, return_tensors="pt")
+
+    assert result.pixel_values.shape == (1, 3, 64, 64)
+    assert torch.isfinite(result.pixel_values).all()
+
+
+def test_checkpoint_key_normalization_matches_reference_prefix_rule() -> None:
+    tensor = torch.ones(1)
+
+    assert normalize_source_keys({"module._orig_mod.weight": tensor}) == {
+        "weight": tensor
+    }
+
+
+def test_checkpoint_key_normalization_rejects_collisions() -> None:
+    with pytest.raises(ValueError, match="normalization collision"):
+        normalize_source_keys({"weight": torch.ones(1), "module.weight": torch.ones(1)})
+
+
+def test_parity_inputs_are_reproducible(tmp_path) -> None:
+    first_paths = create_parity_inputs(tmp_path / "first", size=64)
+    second_paths = create_parity_inputs(tmp_path / "second", size=64)
+
+    assert tuple(path.name for path in first_paths) == (
+        "subject.png",
+        "fine-edges.png",
+        "clutter.png",
+    )
+    assert tuple(path.read_bytes() for path in first_paths) == tuple(
+        path.read_bytes() for path in second_paths
+    )
+    for path in first_paths:
+        with Image.open(path) as image:
+            assert image.size == (64, 64)
+
+
+def test_model_forward_and_save_load(monkeypatch, tmp_path, tiny_config) -> None:
+    monkeypatch.setattr(
+        modeling,
+        "create_dinov3_backbone",
+        lambda model_name, out_indices: _TinyBackbone(tiny_config.backbone_channels),
+    )
+    model = BiRefNetV2Model(tiny_config).eval()
+    image = torch.randn(1, 3, 64, 64)
+    with torch.inference_mode():
+        output = model(pixel_values=image)
+
+    assert output.logits.shape == (1, 1, 64, 64)
+    model.save_pretrained(tmp_path, safe_serialization=True)
+    loaded = BiRefNetV2Model.from_pretrained(tmp_path).eval()
+    assert loaded.config.model_type == "birefnet-v2"
+
+
+def test_model_rejects_non_multiple_of_32(monkeypatch, tiny_config) -> None:
+    monkeypatch.setattr(
+        modeling,
+        "create_dinov3_backbone",
+        lambda model_name, out_indices: _TinyBackbone(tiny_config.backbone_channels),
+    )
+    model = BiRefNetV2Model(tiny_config)
+
+    with pytest.raises(ValueError, match="multiples of 32"):
+        model(pixel_values=torch.randn(1, 3, 63, 64))

@@ -1,0 +1,129 @@
+"""Compare the converted model with the pinned original inference implementation."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib
+import json
+import sys
+from contextlib import nullcontext
+from pathlib import Path
+
+import cv2
+import numpy as np
+import torch
+import torch.nn.functional as F
+from birefnet_v2 import BiRefNetV2ImageProcessor, BiRefNetV2Model
+from PIL import Image
+from torchvision import transforms
+
+SOURCE_REVISION = "48156c6d3e6966f61755604aa681a423e2e68d49"
+MAX_MASK_ERROR = 1e-4
+MIN_BINARY_AGREEMENT = 0.9999
+
+
+def sha256(path: Path) -> str:
+    """Return a file digest for parity-result provenance."""
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def reference_tensor(image_path: Path, size: tuple[int, int]) -> torch.Tensor:
+    """Use the pinned inference preprocessing operations directly."""
+    image = cv2.imread(str(image_path))
+    if image is None:
+        raise ValueError(f"Could not decode input image: {image_path}")
+    image = cv2.resize(image, size, interpolation=cv2.INTER_LINEAR)
+    image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    transform = transforms.Compose(
+        [transforms.ToTensor(), transforms.Normalize((0.485, 0.456, 0.406), (0.229, 0.224, 0.225))]
+    )
+    return transform(Image.fromarray(image)).unsqueeze(0)
+
+
+def compare(reference: torch.Tensor, candidate: torch.Tensor) -> dict[str, float | bool]:
+    """Compare probability maps under the accepted mask error criteria."""
+    difference = (reference - candidate).abs()
+    agreement = (reference >= 0.5) == (candidate >= 0.5)
+    maximum = float(difference.max())
+    binary = float(agreement.float().mean())
+    return {
+        "max_absolute_error": maximum,
+        "binary_pixel_agreement": binary,
+        "passed": maximum <= MAX_MASK_ERROR and binary >= MIN_BINARY_AGREEMENT,
+    }
+
+
+def main() -> None:
+    """Load original and converted models and compare fixed image inputs."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--vendor", type=Path, required=True)
+    parser.add_argument("--checkpoint", type=Path, required=True)
+    parser.add_argument("--converted", type=Path, required=True)
+    parser.add_argument("--inputs", type=Path, nargs="+", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--device", default="cuda")
+    args = parser.parse_args()
+    sys.path.insert(0, str(args.vendor))
+    config_module = importlib.import_module("configs.config")
+    reference_module = importlib.import_module("models.birefnet_v2.birefnet_v2")
+    config = config_module.config
+    reference_model = reference_module.BiRefNetV2(bb_pretrained=False).to(args.device).eval()
+    state = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
+    reference_model.load_state_dict(state, strict=True)
+    candidate = BiRefNetV2Model.from_pretrained(args.converted).to(args.device).eval()
+    processor = BiRefNetV2ImageProcessor.from_pretrained(args.converted)
+    height, width = config.size[1], config.size[0]
+    results = []
+    for path in args.inputs:
+        source_tensor = reference_tensor(path, (config.size[0], config.size[1])).to(args.device)
+        candidate_tensor = processor(Image.open(path).convert("RGB"), return_tensors="pt").pixel_values.to(args.device)
+        input_error = float((source_tensor - candidate_tensor).abs().max())
+        is_cuda = str(args.device).startswith("cuda")
+        capability = torch.cuda.get_device_capability(args.device) if is_cuda else (0, 0)
+        use_bfloat16 = is_cuda and capability[0] >= 8
+        autocast = (
+            torch.autocast(device_type="cuda", dtype=torch.bfloat16)
+            if use_bfloat16
+            else nullcontext()
+        )
+        with torch.inference_mode(), autocast:
+            reference_logits = reference_model(source_tensor)[-1]
+            candidate_logits = candidate(pixel_values=candidate_tensor).logits
+        reference_mask = reference_logits.float().sigmoid()
+        candidate_mask = candidate_logits.float().sigmoid()
+        if reference_mask.shape[-2:] != (height, width):
+            reference_mask = F.interpolate(reference_mask, size=(height, width), mode="bilinear", align_corners=True)
+        result = compare(reference_mask, candidate_mask)
+        results.append(
+            {
+                "input": str(path.name),
+                "input_sha256": sha256(path),
+                "preprocess_max_absolute_error": input_error,
+                "preprocess_exact": input_error == 0.0,
+                "autocast_dtype": "bfloat16" if use_bfloat16 else "none",
+                **result,
+            }
+        )
+
+    report = {
+        "source_revision": SOURCE_REVISION,
+        "checkpoint_sha256": sha256(args.checkpoint),
+        "device": args.device,
+        "criteria": {"max_absolute_error": MAX_MASK_ERROR, "min_binary_pixel_agreement": MIN_BINARY_AGREEMENT},
+        "cases": results,
+        "passed": len(results) >= 3
+        and all(case["passed"] and case["preprocess_exact"] for case in results),
+    }
+    args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(report, indent=2))
+    if not report["passed"]:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()
