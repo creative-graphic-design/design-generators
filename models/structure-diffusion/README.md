@@ -10,20 +10,6 @@ tags:
   - image-generation
 datasets: []
 base_model: CompVis/stable-diffusion-v1-4
-model-index:
-  - name: "StructureDiffusion"
-    results:
-      - task:
-          type: "text-to-image"
-          name: "Text-to-image generation"
-        dataset:
-          type: "synthetic"
-          name: "CPU parity fixture"
-          split: "one prompt at 64x64 and 512x512"
-        metrics:
-          - type: "vendor-parity"
-            value: 0
-            name: "Bit-exact CPU image comparison against reference images"
 ---
 
 <!-- --8<-- [start:card] -->
@@ -96,6 +82,14 @@ Install the package from this repository archive and download the English parser
 ```bash
 pip install "structure-diffusion @ https://github.com/creative-graphic-design/design-generators/archive/main.zip#subdirectory=models/structure-diffusion"
 python -c "import stanza; stanza.download('en', processors='tokenize,pos,constituency')"
+```
+
+This package has no learned checkpoints. It loads the gated Stable Diffusion 1.4 checkpoint separately. To work from the repository checkout:
+
+```bash
+git clone https://github.com/creative-graphic-design/design-generators.git
+cd design-generators
+uv sync --package structure-diffusion
 ```
 
 [`CompVis/stable-diffusion-v1-4`](https://huggingface.co/CompVis/stable-diffusion-v1-4) is a gated model. Request access and accept its CreativeML OpenRAIL-M terms on the model page before downloading its weights. Set `HF_TOKEN_FILE` to a private file containing a token that can access the checkpoint.
