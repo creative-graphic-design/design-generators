@@ -20,11 +20,22 @@ def test_readme_contains_required_layout_detr_contracts():
 def test_reproducing_has_ordered_commands():
     text = (ROOT / "REPRODUCING.md").read_text(encoding="utf-8")
 
+    expected_commands = [
+        "bash models/layout-detr/reproduce/get-assets.sh",
+        'bash models/layout-detr/reproduce/generate-references.sh "$GPU_ID"',
+        'bash models/layout-detr/reproduce/convert-checkpoints.sh "$GPU_ID"',
+        "bash models/layout-detr/reproduce/smoke-test-loading.sh",
+        'bash models/layout-detr/reproduce/run-parity-checks.sh "$GPU_ID"',
+    ]
+    positions = [text.index(command) for command in expected_commands]
+
+    assert positions == sorted(positions)
     assert (
-        "Workflow order: download assets, generate references, convert checkpoints, run parity checks"
-        in text
+        "Workflow order: get assets, check data, generate references, convert checkpoints, "
+        "smoke-test loading, then run parity checks." in text
     )
-    assert "CUDA_VISIBLE_DEVICES=<gpu-id>" in text
-    assert "PARITY_REQUIRE=1" in text
-    assert "uv run --package layout-detr" in text
+    parity_wrapper = (ROOT / "reproduce" / "run-parity-checks.sh").read_text(
+        encoding="utf-8"
+    )
+    assert "PARITY_REQUIRE=1" in parity_wrapper
     assert "from_pretrained" in text
