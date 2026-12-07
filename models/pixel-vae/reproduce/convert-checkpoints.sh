@@ -33,7 +33,7 @@ main() {
     command+=(--checkpoint "$1")
   fi
 
-  TF_ENABLE_ONEDNN_OPTS=0 "${command[@]}"
+  CUDA_VISIBLE_DEVICES="" TF_ENABLE_ONEDNN_OPTS=0 "${command[@]}"
 }
 
 main "$@"

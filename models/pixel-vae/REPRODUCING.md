@@ -18,7 +18,8 @@ Initialize the read-only source submodule at the pinned CanvasVAE revision and i
 | Run Parity Checks   | Runnable                                                                                               | Requires initialized submodule, `vendor` and `parity` extras, and a fresh cache; `uv` with `pytest` | CPU; isolated diagnostics, calibration, frozen limits, and held-out comparison | Archive audit, selection manifest and sidecars, diagnostic and calibration records, frozen limits, and held-out report |
 
 ```bash
-bash models/pixel-vae/scripts/prepare-reproduction.sh
+git submodule update --init vendor/canvas-vae
+uv sync --package pixel-vae --extra vendor --extra parity
 ```
 
 The encoder is a separate workspace member so CanvasVAE can load its embeddings independently. The [training reproduction protocol](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md) describes the shared evidence stages. [PARITY_PROTOCOL.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/PARITY_PROTOCOL.md) fixes PixelVAE's CPU metrics, selection rule, and limits before comparison.
