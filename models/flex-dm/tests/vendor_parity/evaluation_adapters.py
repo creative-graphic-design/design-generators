@@ -6,7 +6,7 @@ import sys
 import tempfile
 from collections.abc import Mapping
 from pathlib import Path
-from typing import cast
+from typing import Protocol, cast
 
 from flex_dm.data import resolve_original_data_dir
 from flex_dm.evaluation import (
@@ -16,6 +16,29 @@ from flex_dm.evaluation import (
 )
 
 JsonValue = bool | float | int | str | None | list["JsonValue"] | dict[str, "JsonValue"]
+
+
+class _TensorFlowExperimental(Protocol):
+    def enable_tensor_float_32_execution(self, enabled: bool) -> None: ...
+
+    def tensor_float_32_execution_enabled(self) -> bool: ...
+
+
+class _TensorFlowConfig(Protocol):
+    experimental: _TensorFlowExperimental
+
+
+class _TensorFlowModule(Protocol):
+    config: _TensorFlowConfig
+
+
+def _configure_tensorflow_tf32(tf: _TensorFlowModule) -> dict[str, bool]:
+    tf.config.experimental.enable_tensor_float_32_execution(False)
+    return {
+        "tensor_float_32_execution_enabled": (
+            tf.config.experimental.tensor_float_32_execution_enabled()
+        )
+    }
 
 
 def _read_settings(value: str) -> dict[str, object]:
@@ -206,6 +229,7 @@ def package_main() -> None:
     checkpoint = args.weights / "package"
     with tempfile.TemporaryDirectory(dir=args.output.parent) as temporary:
         prediction_path = Path(temporary) / "predictions.json"
+        tf32_path = Path(temporary) / "tf32-settings.json"
         command = ["flex-dm-evaluate"]
         for option, value in (
             ("--checkpoint", checkpoint),
@@ -214,6 +238,7 @@ def package_main() -> None:
             ("--task-mode", settings["task_mode"]),
             ("--device", settings.get("device", "cpu")),
             ("--prediction-output", prediction_path),
+            ("--tf32-record-output", tf32_path),
         ):
             command.extend((option, str(value)))
         completed = subprocess.run(
@@ -229,6 +254,7 @@ def package_main() -> None:
             )
 
         batches = json.loads(prediction_path.read_text(encoding="utf-8"))
+        tf32_settings = json.loads(tf32_path.read_text(encoding="utf-8"))
     metrics = cast(
         Mapping[str, object], decode_metric_json(json.loads(completed.stdout))
     )
@@ -243,6 +269,7 @@ def package_main() -> None:
         )
     ]
     result = _build_result(predictions, metrics)
+    result["tf32_settings"] = tf32_settings
     _write_result(args.output, result)
 
 
@@ -285,6 +312,7 @@ def _original_worker_main() -> None:
     sys.path[:0] = _original_import_paths(vendor)
 
     import importlib.util
+    import tensorflow as tf
     from mfp.models.mfp import MFP
 
     eval_path = vendor / "eval.py"
@@ -359,6 +387,7 @@ def _original_worker_main() -> None:
     MFP.compile = compile_for_inference
     MFP.load_weights = restore_released_checkpoint
     reference_eval.evaluate = capture_evaluate
+    tf32_settings = _configure_tensorflow_tf32(tf)
     with tempfile.TemporaryDirectory(dir=args.output.parent) as temporary:
         job = Path(temporary)
         (job / "checkpoints").mkdir()
@@ -375,6 +404,7 @@ def _original_worker_main() -> None:
         ]
         reference_eval.main()
     result = _build_result(captured, metrics)
+    result["tf32_settings"] = tf32_settings
     _write_result(args.output, result)
 
 

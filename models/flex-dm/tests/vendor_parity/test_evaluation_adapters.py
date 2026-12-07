@@ -42,7 +42,12 @@ def test_adapter_cli_output_and_elem_group(tmp_path, monkeypatch) -> None:
     def run(command, **kwargs):
         calls.append(command)
         if command[0] == "flex-dm-evaluate":
-            Path(command[-1]).write_text(json.dumps([batch]))
+            prediction_path = command[command.index("--prediction-output") + 1]
+            tf32_path = command[command.index("--tf32-record-output") + 1]
+            Path(prediction_path).write_text(json.dumps([batch]))
+            Path(tf32_path).write_text(
+                '{"matmul_allow_tf32":false,"cudnn_allow_tf32":false}'
+            )
         return SimpleNamespace(returncode=0, stderr="", stdout='{"elem":{"left":1.0}}')
 
     monkeypatch.setattr(adapters.subprocess, "run", run)
@@ -58,6 +63,10 @@ def test_adapter_cli_output_and_elem_group(tmp_path, monkeypatch) -> None:
     result = json.loads(output.read_text(encoding="utf-8"))
     assert result["predictions"][0]["predictions"]["left"] == [60]
     assert result["metrics"] == {"elem": {"left": 1.0}}
+    assert result["tf32_settings"] == {
+        "matmul_allow_tf32": False,
+        "cudnn_allow_tf32": False,
+    }
     assert adapters._reference_group(None) == ("elem", None)
 
     monkeypatch.setattr(sys, "argv", ["original_evaluation_adapter.py", *common])
@@ -75,7 +84,12 @@ def test_package_adapter_reads_and_writes_tagged_undefined_metric(
 
     def run(command, **kwargs):
         if command[0] == "flex-dm-evaluate":
-            Path(command[-1]).write_text("[]")
+            prediction_path = command[command.index("--prediction-output") + 1]
+            tf32_path = command[command.index("--tf32-record-output") + 1]
+            Path(prediction_path).write_text("[]")
+            Path(tf32_path).write_text(
+                '{"matmul_allow_tf32":false,"cudnn_allow_tf32":false}'
+            )
 
         return SimpleNamespace(
             returncode=0,
@@ -192,6 +206,21 @@ def test_original_worker_uses_nested_downloaded_dataset(tmp_path, monkeypatch) -
     monkeypatch.setitem(sys.modules, "mfp", mfp)
     monkeypatch.setitem(sys.modules, "mfp.models", mfp_models)
     monkeypatch.setitem(sys.modules, "mfp.models.mfp", mfp_model)
+
+    class Experimental:
+        enabled = True
+
+        @classmethod
+        def enable_tensor_float_32_execution(cls, enabled: bool) -> None:
+            cls.enabled = enabled
+
+        @classmethod
+        def tensor_float_32_execution_enabled(cls) -> bool:
+            return cls.enabled
+
+    tensorflow = ModuleType("tensorflow")
+    tensorflow.config = SimpleNamespace(experimental=Experimental)
+    monkeypatch.setitem(sys.modules, "tensorflow", tensorflow)
     monkeypatch.setattr(
         importlib.util,
         "spec_from_file_location",
