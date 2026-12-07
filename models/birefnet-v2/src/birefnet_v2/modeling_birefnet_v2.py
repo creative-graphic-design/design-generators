@@ -49,12 +49,21 @@ def create_dinov3_backbone(
     )
 
 
+class _Permute(nn.Module):
+    def __init__(self, dims: tuple[int, ...]) -> None:
+        super().__init__()
+        self.dims = dims
+
+    def forward(self, tensor: torch.Tensor) -> torch.Tensor:
+        return tensor.permute(self.dims)
+
+
 def _build_norm(channels: int) -> nn.Sequential[torch.Tensor]:
     """Build the reference LayerNorm for channels-first features."""
     return nn.Sequential(
-        nn.Permute((0, 2, 3, 1)),
+        _Permute((0, 2, 3, 1)),
         nn.LayerNorm(channels, eps=1e-6),
-        nn.Permute((0, 3, 1, 2)),
+        _Permute((0, 3, 1, 2)),
     )
 
 
