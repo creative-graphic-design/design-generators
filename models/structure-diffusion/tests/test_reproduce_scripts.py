@@ -23,6 +23,12 @@ def _fake_commands(tmp_path: Path) -> tuple[dict[str, str], Path]:
     body = (
         "#!/usr/bin/env python3\n"
         "import json, os, sys\n"
+        "resolution = os.environ.get('SDG_COMPARE_RESOLUTION')\n"
+        "if resolution == '64':\n"
+        "    report_dir = os.environ['STRUCTURE_DIFFUSION_PARITY_OUTPUT']\n"
+        "    os.makedirs(report_dir, exist_ok=True)\n"
+        "    with open(os.path.join(report_dir, 'cpu-64.json'), 'w', encoding='utf-8') as report:\n"
+        "        json.dump({'elapsed_seconds': float(os.environ['FAKE_ELAPSED_SECONDS'])}, report)\n"
         "with open(os.environ['CALL_LOG'], 'a', encoding='utf-8') as stream:\n"
         "    stream.write(json.dumps({'name': os.path.basename(sys.argv[0]), "
         "'args': sys.argv[1:], 'cwd': os.getcwd(), "
@@ -37,6 +43,8 @@ def _fake_commands(tmp_path: Path) -> tuple[dict[str, str], Path]:
 
     environment = os.environ | {
         "CALL_LOG": str(calls),
+        "FAKE_ELAPSED_SECONDS": "126.777",
+        "STRUCTURE_DIFFUSION_PARITY_OUTPUT": str(tmp_path / "parity"),
         "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}",
     }
     return environment, calls
@@ -123,15 +131,36 @@ def test_smoke_wrapper_runs_only_the_tiny_local_round_trip(
     assert calls[0]["environment"]["UV_NO_SYNC"] == "1"
 
 
-def test_parity_wrapper_runs_both_cpu_resolutions_with_original_scope(
+@pytest.mark.parametrize(
+    ("elapsed_seconds", "expected_resolutions", "expected_returncode"),
+    [
+        ("126.777", ["64", "512"], 0),
+        ("4000", ["64"], 1),
+    ],
+)
+def test_parity_wrapper_gates_512_from_fake_rehearsal_report(
     tmp_path: Path,
+    elapsed_seconds: str,
+    expected_resolutions: list[str],
+    expected_returncode: int,
 ) -> None:
     environment, calls_path = _fake_commands(tmp_path)
+    environment["FAKE_ELAPSED_SECONDS"] = elapsed_seconds
 
     result = _run(tmp_path, environment, "run-parity-checks.sh")
 
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == expected_returncode, result.stderr
     calls = [json.loads(line) for line in calls_path.read_text().splitlines()]
+    assert [call["environment"]["SDG_COMPARE_RESOLUTION"] for call in calls] == (
+        expected_resolutions
+    )
+    assert calls[0]["args"][-1] == "-s"
+    if expected_returncode:
+        assert "Stopping before 512x512" in result.stderr
+        assert "exceeds the 0.5 CU cap" in result.stderr
+        return
+
+    assert result.stderr == ""
     assert len(calls) == 2
     expected_arguments = [
         "run",
@@ -146,10 +175,11 @@ def test_parity_wrapper_runs_both_cpu_resolutions_with_original_scope(
     ]
     assert all(call["name"] == "uv" for call in calls)
     assert all(call["args"] == expected_arguments for call in calls)
-    assert [call["environment"]["SDG_COMPARE_RESOLUTION"] for call in calls] == [
-        "64",
-        "512",
-    ]
+    assert json.loads(
+        (
+            Path(environment["STRUCTURE_DIFFUSION_PARITY_OUTPUT"]) / "cpu-64.json"
+        ).read_text()
+    ) == {"elapsed_seconds": float(elapsed_seconds)}
     assert all(call["environment"]["UV_NO_SYNC"] == "1" for call in calls)
     assert all(
         call["environment"]["PYTHONPATH"] == "vendor/structured-diffusion-guidance"
