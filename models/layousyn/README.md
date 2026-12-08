@@ -51,7 +51,7 @@ LayouSyn generates natural-scene object layouts from caption and concept embeddi
 - **Shared by:** creative-graphic-design.
 - **Model type:** content-agnostic; task: single-task; conditioning: text.
 - **Language(s) (NLP):** not applicable.
-- **License:** cc-by-nc-4.0.
+- **License:** CC-BY-NC-4.0.
 
 ### Model Sources
 

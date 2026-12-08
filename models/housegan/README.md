@@ -50,7 +50,7 @@ House-GAN predicts room masks from a room-relation graph and decodes those masks
 - **Shared by:** creative-graphic-design.
 - **Model type:** content-agnostic; task: single-task; conditioning: relation.
 - **Language(s) (NLP):** not applicable.
-- **License:** gpl-3.0.
+- **License:** GPL-3.0.
 
 ### Model Sources
 

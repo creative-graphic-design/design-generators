@@ -54,7 +54,7 @@ LayoutGAN++ is a `transformers`-style wrapper around the Const-layout generator 
 - **Shared by:** creative-graphic-design.
 - **Model type:** content-agnostic; task: single-task; conditioning: label.
 - **Language(s) (NLP):** not applicable.
-- **License:** agpl-3.0.
+- **License:** AGPL-3.0.
 
 ### Model Sources
 

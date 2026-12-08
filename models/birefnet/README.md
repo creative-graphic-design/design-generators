@@ -2,6 +2,7 @@
 language:
   - en
 license: "other"
+license_name: "upstream-license-review-needed"
 library_name: "transformers"
 pipeline_tag: "other"
 tags:
