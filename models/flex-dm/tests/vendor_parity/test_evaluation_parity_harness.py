@@ -180,7 +180,14 @@ def test_continuous_metric_uses_measured_per_element_bound(
             "allowed_condition_ids": (1,),
         }
     }
-    bounds = _continuous_metric_bounds([package], [original], "crello", field_spec)
+    bounds = _continuous_metric_bounds(
+        [package],
+        [original],
+        "crello",
+        field_spec,
+        {"img": {"image_embedding": 0.5 + difference}},
+        {"img": {"image_embedding": 0.5}},
+    )
     assert bounds["img.image_embedding"] == pytest.approx(0.05)
     comparisons, metric_passed = _compare_metrics(
         {"img": {"image_embedding": 0.5 + difference}},
@@ -193,6 +200,133 @@ def test_continuous_metric_uses_measured_per_element_bound(
         "maximum_absolute_difference"
     ] == pytest.approx(difference)
     assert comparisons["img.image_embedding"]["propagated_bound"] == pytest.approx(0.05)
+
+
+def test_elem_continuous_metric_uses_elem_records() -> None:
+    original = _record(
+        "elem",
+        {"image_embedding": [[1.0, 0.0], [0.1, 0.0]], "type": [1, 1]},
+    )
+    package = _record(
+        "elem",
+        {"image_embedding": [[1.1, 0.0], [0.1, 0.0]], "type": [1, 1]},
+    )
+    field_spec = {
+        "image_embedding": {
+            "width": 2,
+            "condition_key": "type",
+            "allowed_condition_ids": (1,),
+        }
+    }
+
+    bounds = _continuous_metric_bounds(
+        [package],
+        [original],
+        "crello",
+        field_spec,
+        {"elem": {"image_embedding": 0.55}},
+        {"elem": {"image_embedding": 0.5}},
+    )
+
+    assert bounds["elem.image_embedding"] == pytest.approx(0.05)
+
+
+def test_all_feat_bound_skips_continuous_fields_outside_task_group() -> None:
+    attr_package = _record("attr", {"image_embedding": [[0.5, 0.0]], "type": [1]})
+    attr_original = _record("attr", {"image_embedding": [[0.4, 0.0]], "type": [1]})
+    image_package = _record("img", {"image_embedding": [[1.05, 0.0]], "type": [1]})
+    image_original = _record("img", {"image_embedding": [[1.0, 0.0]], "type": [1]})
+    field_spec = {
+        "image_embedding": {
+            "width": 2,
+            "condition_key": "type",
+            "allowed_condition_ids": (1,),
+        }
+    }
+    package_metrics = {
+        "attr": {"image_embedding": math.nan},
+        "img": {"image_embedding": 0.55},
+    }
+    original_metrics = {
+        "attr": {"image_embedding": math.nan},
+        "img": {"image_embedding": 0.5},
+    }
+
+    bounds = _continuous_metric_bounds(
+        [attr_package, image_package],
+        [attr_original, image_original],
+        "crello",
+        field_spec,
+        package_metrics,
+        original_metrics,
+    )
+
+    assert bounds == {"img.image_embedding": pytest.approx(0.05)}
+
+
+def test_empty_continuous_metric_uses_undefined_rule() -> None:
+    empty = _record("elem", {"image_embedding": [], "type": []})
+    field_spec = {
+        "image_embedding": {
+            "width": 2,
+            "condition_key": "type",
+            "allowed_condition_ids": (1,),
+        }
+    }
+    metrics = {"elem": {"image_embedding": math.nan}}
+
+    bounds = _continuous_metric_bounds(
+        [empty], [empty], "crello", field_spec, metrics, metrics
+    )
+    comparisons, passed = _compare_metrics(metrics, metrics, bounds)
+
+    assert bounds == {}
+    assert passed
+    assert comparisons["elem.image_embedding"]["undefined"]
+
+
+def test_empty_continuous_metric_with_defined_value_fails_by_key() -> None:
+    empty = _record("elem", {"image_embedding": [], "type": []})
+    field_spec = {
+        "image_embedding": {
+            "width": 2,
+            "condition_key": "type",
+            "allowed_condition_ids": (1,),
+        }
+    }
+
+    with pytest.raises(
+        ValueError, match=r"elem\.image_embedding metric elements are empty"
+    ):
+        _continuous_metric_bounds(
+            [empty],
+            [empty],
+            "crello",
+            field_spec,
+            {"elem": {"image_embedding": 0.5}},
+            {"elem": {"image_embedding": math.nan}},
+        )
+
+
+def test_continuous_metric_key_missing_on_one_side_fails() -> None:
+    empty = _record("elem", {"image_embedding": [], "type": []})
+    field_spec = {
+        "image_embedding": {
+            "width": 2,
+            "condition_key": "type",
+            "allowed_condition_ids": (1,),
+        }
+    }
+
+    with pytest.raises(ValueError, match="metric key sets must match"):
+        _continuous_metric_bounds(
+            [empty],
+            [empty],
+            "crello",
+            field_spec,
+            {"elem": {"image_embedding": math.nan}},
+            {"elem": {"other": math.nan}},
+        )
 
 
 def test_tf32_getter_values_are_disabled_and_recordable(monkeypatch) -> None:

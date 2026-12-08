@@ -11,7 +11,7 @@ import struct
 import subprocess
 import sys
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Protocol, TypedDict, cast
 
@@ -201,33 +201,80 @@ def _continuous_metric_bounds(
     original_predictions: list[object],
     dataset_name: str,
     continuous_fields: Mapping[str, _ContinuousFieldSpec],
+    package_metrics: Mapping[str, object],
+    original_metrics: Mapping[str, object],
 ) -> dict[str, float]:
     package_records = _prediction_map(package_predictions, "package")
     original_records = _prediction_map(original_predictions, "original")
     if package_records.keys() != original_records.keys():
         raise ValueError("package and original prediction keys must match")
 
-    result: dict[str, float] = {}
-    for task, field in (
-        (task, field)
-        for task, fields in attribute_groups_for_dataset(dataset_name).items()
-        for field in fields
-        if field in continuous_fields
+    pairs = (
+        (key, package_records[key], original_records[key])
+        for key in sorted(original_records)
+    )
+    return _continuous_metric_bounds_from_pairs(
+        pairs,
+        dataset_name,
+        continuous_fields,
+        package_metrics,
+        original_metrics,
+    )
+
+
+def _continuous_metric_bounds_from_pairs(
+    pairs: Iterable[
+        tuple[tuple[str, int, int], Mapping[str, object], Mapping[str, object]]
+    ],
+    dataset_name: str,
+    continuous_fields: Mapping[str, _ContinuousFieldSpec],
+    package_metrics: Mapping[str, object],
+    original_metrics: Mapping[str, object],
+) -> dict[str, float]:
+    package_metric_values = _metric_values(package_metrics)
+    original_metric_values = _metric_values(original_metrics)
+    if (
+        not package_metric_values
+        or package_metric_values.keys() != original_metric_values.keys()
     ):
-        spec = continuous_fields[field]
-        bounds: list[float] = []
-        for key in sorted(original_records):
+        raise ValueError("metric key sets must match and be non-empty")
+
+    task_fields = attribute_groups_for_dataset(dataset_name)
+    metric_specs: dict[str, tuple[str, str, _ContinuousFieldSpec]] = {}
+    for metric_key in package_metric_values:
+        task, separator, field = metric_key.rpartition(".")
+        if not separator or field not in continuous_fields:
+            continue
+
+        if task != "elem" and field not in task_fields.get(task, ()):
+            continue
+
+        metric_specs[metric_key] = (task, field, continuous_fields[field])
+
+    bound_sums = dict.fromkeys(metric_specs, 0.0)
+    bound_counts = dict.fromkeys(metric_specs, 0)
+    for key, package_outputs, original_outputs in pairs:
+        for metric_key, (task, field, spec) in metric_specs.items():
             if key[0] != task:
                 continue
 
-            original_outputs = original_records[key]
-            package_outputs = package_records[key]
+            if field not in original_outputs or field not in package_outputs:
+                continue
+
             original_vectors = original_outputs[field]
             package_vectors = package_outputs[field]
             original_conditions = original_outputs[spec["condition_key"]]
             package_conditions = package_outputs[spec["condition_key"]]
             if package_conditions != original_conditions:
-                raise ValueError(f"{task}.{field} condition values differ")
+                raise ValueError(f"{metric_key} condition values differ")
+
+            if (
+                not isinstance(package_vectors, list)
+                or not isinstance(original_vectors, list)
+                or not isinstance(package_conditions, list)
+                or not isinstance(original_conditions, list)
+            ):
+                raise ValueError(f"{metric_key} prediction values must be lists")
 
             for package_vector, original_vector, condition in zip(
                 package_vectors, original_vectors, original_conditions, strict=True
@@ -240,22 +287,34 @@ def _continuous_metric_bounds(
                 if package_array.shape != (spec["width"],) or original_array.shape != (
                     spec["width"],
                 ):
-                    raise ValueError(
-                        f"{task}.{field} vector width differs from its spec"
-                    )
+                    raise ValueError(f"{metric_key} vector width differs from its spec")
 
                 original_norm = float(np.linalg.norm(original_array))
                 if original_norm <= math.sqrt(REFERENCE_COSINE_SQUARED_NORM_EPSILON):
-                    bounds.append(1.0)
+                    bound = 1.0
                 else:
                     drift_norm = float(np.linalg.norm(package_array - original_array))
-                    bounds.append(min(1.0, drift_norm / original_norm))
+                    bound = min(1.0, drift_norm / original_norm)
 
-        if not bounds:
-            raise ValueError(f"{task}.{field} metric elements are empty")
+                bound_sums[metric_key] += bound
+                bound_counts[metric_key] += 1
+
+    result: dict[str, float] = {}
+    for metric_key, package_value in package_metric_values.items():
+        if metric_key not in metric_specs:
+            continue
+
+        count = bound_counts[metric_key]
+        if not count:
+            if math.isfinite(package_value) or math.isfinite(
+                original_metric_values[metric_key]
+            ):
+                raise ValueError(f"{metric_key} metric elements are empty")
+
+            continue
 
         # Both evaluators average one equally weighted score for each selected vector.
-        result[f"{task}.{field}"] = sum(bounds) / len(bounds)
+        result[metric_key] = bound_sums[metric_key] / count
 
     return result
 
@@ -383,12 +442,24 @@ def _compare_predictions(
     if extra:
         raise ValueError(f"package has extra prediction key {extra[0]}")
 
+    pairs = (
+        (key, package_records[key], original_records[key])
+        for key in sorted(original_records)
+    )
+    return _compare_prediction_pairs(pairs, continuous_fields)
+
+
+def _compare_prediction_pairs(
+    pairs: Iterable[
+        tuple[tuple[str, int, int], Mapping[str, object], Mapping[str, object]]
+    ],
+    continuous_fields: Mapping[str, _ContinuousFieldSpec] | None = None,
+) -> dict[str, object]:
     field_results: dict[str, dict[str, object]] = {}
     mismatched: set[tuple[str, int, int]] = set()
     bitwise_equal = True
     continuous_values: dict[str, tuple[list[np.ndarray], list[np.ndarray]]] = {}
-    for key, original_outputs in original_records.items():
-        package_outputs = package_records[key]
+    for key, package_outputs, original_outputs in pairs:
         if package_outputs.keys() != original_outputs.keys():
             raise ValueError(f"prediction fields differ for key {key}")
 
@@ -413,8 +484,7 @@ def _compare_predictions(
                 comparison = field_results.setdefault(
                     field, {"mode": "bitwise", "verdict": "pass"}
                 )
-                field_passed = exact
-                if not field_passed:
+                if not exact:
                     comparison["verdict"] = "fail"
                     mismatched.add(key)
 
@@ -508,6 +578,8 @@ def build_artifact(
             cast(list[object], original["predictions"]),
             dataset_name,
             continuous_fields,
+            cast(Mapping[str, object], package["metrics"]),
+            cast(Mapping[str, object], original["metrics"]),
         )
         if continuous_fields
         else {}
