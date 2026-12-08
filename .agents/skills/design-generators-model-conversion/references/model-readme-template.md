@@ -1,5 +1,6 @@
 ---
 # Model README draft template. See [Hub publication ownership](https://github.com/creative-graphic-design/design-generators/blob/main/docs/architecture.md#hub-publication-ownership) for generated-card scope and README copying.
+# Keep keys in this canonical order and double-quote scalar string values (`license`, `license_name`, `license_link`, `library_name`, `pipeline_tag`).
 language:
   # Use `en` unless the model consumes or emits natural-language content in another language.
   - en
@@ -47,11 +48,11 @@ model-index:
 
 <!-- --8<-- [start:card] -->
 
-<!-- Replace <model-id> with the planned `creative-graphic-design/<hub-repo-id>`. -->
-<!-- Badge order: paper (arXiv, OpenReview, or DOI), optional venue, license, base, dataset or task, vendor parity, Hub status. `scripts/check_readme_badges.py` validates these slots. -->
+<!-- Replace <ModelName> with the canonical display name (matching `EXPECTED_MODEL_NAMES`, not a Hub repo ID). -->
+<!-- Badge order: paper (arXiv, OpenReview, or DOI), optional venue, license, base, dataset or task, vendor parity, Hub status. Use label-only alt text (no `:`), `+` for spaces in static/v1 query parameters, canonical query order (`label`, `message`, `color`, `style`, `logo`, `logoColor`), and `base` rather than `framework`. `scripts/check_readme_badges.py` validates these slots. -->
 <!-- Set the Hub badge using [Hub publication ownership](https://github.com/creative-graphic-design/design-generators/blob/main/docs/architecture.md#hub-publication-ownership). -->
 
-# Model Card for <model-id>
+# Model Card for <ModelName>
 
 This package ports <method linked to its paper>, <venue and key idea>, into a <linked framework>-style package.
 
@@ -72,7 +73,7 @@ This package ports <method linked to its paper>, <venue and key idea>, into a <l
 <!-- Choose the category-specific task, conditioning, pipeline_tag, and model-index task values from [the model catalog conventions](https://github.com/creative-graphic-design/design-generators/blob/main/docs/conventions.md#model-catalog-classification). -->
 - **Model type:** <category>; task: <category-specific task>; conditioning: <canonical values in conventions order>.
 - **Language(s) (NLP):** <not-applicable-or-language-list>
-- **License:** <license-id-or-unknown>
+- **License:** <canonical-SPDX-id-e.g.-MIT-Apache-2.0-or-unknown>
 - **Finetuned from model [optional]:** <base-model-or-not-applicable>
 
 ### Model Sources
@@ -257,7 +258,7 @@ Reproduce agreement with the original implementation using [REPRODUCING.md](http
 
 ## Glossary [optional]
 
-<project-terms-such-as-xywh-mask-tokenizer-or-parity>
+<project-terms-such as-xywh-mask-tokenizer-or-parity>
 
 ## More Information [optional]
 

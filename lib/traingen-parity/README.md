@@ -25,7 +25,7 @@ pip install "traingen @ git+https://github.com/creative-graphic-design/design-ge
 pip install "traingen-parity @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/traingen-parity"
 ```
 
-## API Entry Points
+## API
 
 Compare exact tensor traces for a single training step.
 

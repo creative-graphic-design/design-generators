@@ -24,7 +24,7 @@ Install from outside the workspace with pip's direct-reference subdirectory form
 pip install "traingen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/traingen"
 ```
 
-## API Entry Points
+## API
 
 Run a model-agnostic LightningCLI from a training YAML that declares
 `model.class_path` and `data.class_path`.
