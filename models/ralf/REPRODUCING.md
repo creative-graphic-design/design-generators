@@ -12,7 +12,11 @@ Run commands from the repository root. Each wrapper selects the `ralf` workspace
 git submodule update --init vendor/ralf
 ```
 
+The wrappers read `vendor/ralf` and do not modify its files.
+
 The asset bundle supplies the prepared CGL and PKU data. Parity checks also need an existing S5 campaign for the selected dataset and condition, a frozen cu128 evaluator environment, and one available GPU. Use the [RALF training guide](https://github.com/creative-graphic-design/design-generators/blob/main/models/ralf/TRAINING.md) to locate campaign artifacts and the evaluated runtime.
+
+The converter itself does not import Hydra or OmegaConf, but its wrapper selects the vendor extra; original-code references and parity also require that extra.
 
 Set `GPU_ID` to one numeric device index. `DATA_ROOT` is `.cache/ralf/cache/dataset`, the parent of the `cgl/` and `pku10/` directories used by the runners. Set `EVALUATOR_PYTHON` and `RUNTIME_FREEZE_PATH` explicitly to the evaluated runtime files; for example:
 
@@ -99,6 +103,6 @@ For the CGL unconditional row, append the ninth `"$VENDOR_JOB"` argument shown i
 
 ## Results and Limitations
 
-The parity runner writes each result under `OUTPUT_ROOT/<dataset>/<condition>`. Relation runs use separate `seed-0`, `seed-1`, and `seed-2` subdirectories. Results depend on matching dataset inputs, campaign artifacts, evaluator environment, runtime freeze, and selected GPU.
+The parity runner writes each result under `OUTPUT_ROOT/<dataset>/<condition>`. Relation runs use separate `seed-0`, `seed-1`, and `seed-2` subdirectories. Results depend on matching dataset inputs, campaign artifacts, evaluator environment, runtime freeze, and selected GPU. The original unconditional fixture run recorded 6 passing tests; the current marker-selected suite may cover a different set.
 
 This walkthrough converts released checkpoints and checks inference; it does not launch training. The loading smoke test covers only CGL unconditional, while parity runs each selected dataset-condition row against the full TEST split.

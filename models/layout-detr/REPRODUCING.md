@@ -49,6 +49,8 @@ Not applicable: the documented Lumber 2 case uses an example image and does not 
 
 Generate the original-implementation reference tensors for the fixed Lumber 2 input. The wrapper sets `--seed 0` and writes the tensors under `.cache/layout-detr/reference/lumber2`.
 
+Keep generated reference tensors under `.cache/layout-detr/reference/` and out of version control.
+
 ```bash
 bash models/layout-detr/reproduce/generate-references.sh "$GPU_ID"
 ```
