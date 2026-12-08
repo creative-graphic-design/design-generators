@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
+from types import ModuleType
 
 import numpy as np
 import pytest
@@ -19,6 +21,18 @@ from birefnet_v2 import (
 from birefnet_v2.conversion import normalize_source_keys
 from birefnet_v2 import modeling_birefnet_v2 as modeling
 from birefnet_v2 import conversion
+
+
+def load_vendor_parity_runner() -> ModuleType:
+    """Load the parity script for its checkpoint-free revision checks."""
+    script = Path(__file__).resolve().parents[1] / "scripts" / "run_vendor_parity.py"
+    spec = importlib.util.spec_from_file_location("run_vendor_parity", script)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Could not load parity runner from {script}")
+
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 class _TinyBackbone(nn.Module):
@@ -195,6 +209,51 @@ def test_parity_inputs_are_reproducible(tmp_path) -> None:
     for path in first_paths:
         with Image.open(path) as image:
             assert image.size == (64, 64)
+
+
+def test_vendor_revision_rejects_mismatched_checkout(tmp_path) -> None:
+    runner = load_vendor_parity_runner()
+    actual_revision = "0" * 40
+
+    with pytest.raises(
+        ValueError,
+        match=f"expected {runner.SOURCE_REVISION}, actual {actual_revision}",
+    ):
+        runner.validate_vendor_revision(
+            tmp_path, lambda _vendor: (actual_revision, False)
+        )
+
+
+def test_vendor_revision_rejects_undetermined_checkout(tmp_path) -> None:
+    runner = load_vendor_parity_runner()
+
+    def cannot_read_revision(_vendor: Path) -> tuple[str, bool]:
+        raise RuntimeError("not a git checkout")
+
+    with pytest.raises(
+        ValueError,
+        match=f"expected {runner.SOURCE_REVISION}, actual unknown",
+    ):
+        runner.validate_vendor_revision(tmp_path, cannot_read_revision)
+
+
+def test_vendor_revision_accepts_matching_checkout(tmp_path) -> None:
+    runner = load_vendor_parity_runner()
+
+    actual_revision = runner.validate_vendor_revision(
+        tmp_path, lambda _vendor: (runner.SOURCE_REVISION, False)
+    )
+
+    assert actual_revision == runner.SOURCE_REVISION
+
+
+def test_vendor_revision_rejects_dirty_tracked_files(tmp_path) -> None:
+    runner = load_vendor_parity_runner()
+
+    with pytest.raises(ValueError, match="tracked files are dirty"):
+        runner.validate_vendor_revision(
+            tmp_path, lambda _vendor: (runner.SOURCE_REVISION, True)
+        )
 
 
 def test_model_forward_and_save_load(monkeypatch, tmp_path, tiny_config) -> None:

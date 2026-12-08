@@ -6,7 +6,9 @@ import argparse
 import hashlib
 import importlib
 import json
+import subprocess
 import sys
+from collections.abc import Callable
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -21,6 +23,61 @@ from torchvision import transforms
 SOURCE_REVISION = "48156c6d3e6966f61755604aa681a423e2e68d49"
 MAX_MASK_ERROR = 1e-4
 MIN_BINARY_AGREEMENT = 0.9999
+VendorRevisionReader = Callable[[Path], tuple[str, bool]]
+
+
+def read_vendor_revision(vendor_root: Path) -> tuple[str, bool]:
+    """Read the checkout revision and whether tracked files differ from it."""
+    revision_result = subprocess.run(
+        ["git", "-C", str(vendor_root), "rev-parse", "HEAD"],
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    revision = revision_result.stdout.strip()
+    if revision_result.returncode != 0 or not revision:
+        detail = revision_result.stderr.strip() or "git returned no revision"
+        raise RuntimeError(detail)
+
+    dirty_result = subprocess.run(
+        ["git", "-C", str(vendor_root), "diff", "--quiet", "HEAD", "--"],
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    if dirty_result.returncode not in (0, 1):
+        detail = dirty_result.stderr.strip() or "git could not inspect tracked files"
+        raise RuntimeError(detail)
+
+    return revision, dirty_result.returncode == 1
+
+
+def validate_vendor_revision(
+    vendor_root: Path,
+    revision_reader: VendorRevisionReader = read_vendor_revision,
+) -> str:
+    """Require the reference checkout to match the pinned, clean source tree."""
+    try:
+        actual_revision, is_dirty = revision_reader(vendor_root)
+    except (OSError, RuntimeError, ValueError) as error:
+        raise ValueError(
+            f"Could not verify reference revision: expected {SOURCE_REVISION}, "
+            f"actual unknown ({error})"
+        ) from error
+
+    if is_dirty:
+        raise ValueError(
+            f"Reference revision mismatch: expected {SOURCE_REVISION}, "
+            f"actual {actual_revision} (tracked files are dirty)"
+        )
+
+    if actual_revision != SOURCE_REVISION:
+        raise ValueError(
+            f"Reference revision mismatch: expected {SOURCE_REVISION}, "
+            f"actual {actual_revision}"
+        )
+
+    return actual_revision
 
 
 def sha256(path: Path) -> str:
@@ -95,6 +152,11 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--device", default="cuda")
     args = parser.parse_args()
+    try:
+        source_revision = validate_vendor_revision(args.vendor)
+    except ValueError as error:
+        parser.error(str(error))
+
     if args.device == "cpu":
         # A fixed single-thread deterministic path stabilizes CPU parity comparisons.
         torch.set_num_threads(1)
@@ -157,7 +219,7 @@ def main() -> None:
         )
 
     report = {
-        "source_revision": SOURCE_REVISION,
+        "source_revision": source_revision,
         "checkpoint_sha256": sha256(args.checkpoint),
         "device": args.device,
         "criteria": {
