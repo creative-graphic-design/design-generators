@@ -89,16 +89,15 @@ Inspect masks on representative images before using them in a production workflo
 
 ## How to Get Started with the Model
 
-Convert the released checkpoint locally by following [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet-v2/REPRODUCING.md). Then load the converted directory:
+Convert the released checkpoint locally by following [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet-v2/REPRODUCING.md). Install this package and its shared BiRefNet processor implementation directly from the repository:
 
 ```bash
-git clone https://github.com/creative-graphic-design/design-generators.git
-cd design-generators
-uv sync --package birefnet-v2 --extra vendor
-uv run --package birefnet-v2 python
+pip install \
+  "birefnet @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/birefnet" \
+  "birefnet-v2 @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/birefnet-v2"
 ```
 
-The workspace installation also installs `birefnet`, whose image processor provides the shared preprocessing and mask-restoration behavior.
+The `birefnet` image processor provides the shared preprocessing and mask-restoration behavior.
 
 ```python
 from PIL import Image

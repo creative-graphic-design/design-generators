@@ -153,9 +153,7 @@ def test_download_and_convert_verifies_checkpoint(monkeypatch, tmp_path) -> None
         lambda source, output: Path(output),
     )
 
-    result = conversion.download_and_convert(
-        tmp_path / "converted", tmp_path / "cache"
-    )
+    result = conversion.download_and_convert(tmp_path / "converted", tmp_path / "cache")
 
     assert result == tmp_path / "converted"
     assert downloaded == [tmp_path / "cache" / conversion.CHECKPOINT_FILENAME]
@@ -169,9 +167,7 @@ def test_download_and_convert_rejects_checksum_mismatch(monkeypatch, tmp_path) -
     monkeypatch.setattr(conversion, "CHECKPOINT_SHA256", "0" * 64)
 
     with pytest.raises(ValueError, match="Checkpoint checksum mismatch"):
-        conversion.download_and_convert(
-            tmp_path / "converted", tmp_path / "cache"
-        )
+        conversion.download_and_convert(tmp_path / "converted", tmp_path / "cache")
 
 
 def test_parity_inputs_are_reproducible(tmp_path) -> None:
