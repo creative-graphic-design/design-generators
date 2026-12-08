@@ -18,6 +18,7 @@ dependencies = [
 
 [project.scripts]
 flex-dm-evaluate = "flex_dm.evaluation:main"
+flex-dm-export-training-checkpoint = "flex_dm.training.checkpoint_export:main"
 
 [project.optional-dependencies]
 data = ["datasets>=2.20"]
