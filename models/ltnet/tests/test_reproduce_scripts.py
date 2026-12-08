@@ -13,6 +13,7 @@ import pytest
 
 REPOSITORY_ROOT: Final[Path] = Path(__file__).resolve().parents[3]
 REPRODUCE_DIR: Final[Path] = REPOSITORY_ROOT / "models" / "ltnet" / "reproduce"
+GUIDE_PATH: Final[Path] = REPOSITORY_ROOT / "models" / "ltnet" / "REPRODUCING.md"
 SCRIPT_NAMES: Final[list[str]] = [
     "get-assets.sh",
     "generate-references.sh",
@@ -21,6 +22,21 @@ SCRIPT_NAMES: Final[list[str]] = [
     "run-parity-checks.sh",
 ]
 GPU_DEVICE_SCRIPT_NAMES: Final = {"generate-references.sh", "run-parity-checks.sh"}
+
+
+def test_guide_uses_reproduction_wrappers_in_order() -> None:
+    text = GUIDE_PATH.read_text(encoding="utf-8")
+    commands = [
+        block.partition("\n```")[0].strip() for block in text.split("```bash\n")[1:]
+    ]
+
+    assert commands == [
+        "bash models/ltnet/reproduce/get-assets.sh",
+        'bash models/ltnet/reproduce/generate-references.sh "$GPU_ID"',
+        "bash models/ltnet/reproduce/convert-checkpoints.sh",
+        "bash models/ltnet/reproduce/smoke-test-loading.sh",
+        'bash models/ltnet/reproduce/run-parity-checks.sh "$GPU_ID"',
+    ]
 
 
 @pytest.fixture

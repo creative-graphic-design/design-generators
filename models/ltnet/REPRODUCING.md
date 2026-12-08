@@ -1,151 +1,74 @@
 # Reproducing LT-Net Parity
 
-This guide reproduces the original-implementation agreement checks for the LT-Net package.
+This guide compares converted LT-Net checkpoints with the original implementation on one COCO sample and one VG-MSDN sample. It checks local checkpoint loading and selected outputs; it does not reproduce training.
 
-Workflow order: download assets, prepare dataset metadata, generate references, convert checkpoints, run parity checks, then smoke-test local loading.
+Workflow order: get assets, check data, generate references, convert checkpoints, smoke-test loading, then run parity checks.
 
-Run these commands from the repository root unless a block explicitly changes directory. The commands assume CUDA is available for vendor parity, the vendored original implementation is present at `vendor/layout-transformer`, and generated files may be written under `.cache/`. Replace `<gpu-id>` in parity commands with one visible CUDA device on your machine.
+## Prerequisites
 
-Prerequisite:
+Run the commands from the repository root with Git, `uv`, `curl`, and `unzip` available. The Get Assets wrapper initializes the original Layout Transformer source, downloads both checkpoints, and prepares the COCO and VG-MSDN files used below. It invokes `gdown` through `uv run --with gdown` for the VG-MSDN archive.
 
-```bash
-git submodule update --init vendor/layout-transformer
-```
+Set `GPU_ID` to one CUDA device index before running Generate References or Run Parity Checks. Those wrappers pass it to the command as `CUDA_VISIBLE_DEVICES`. Get Assets needs network access and local disk space for the source, checkpoint, and dataset files.
 
-### 1. Download Original Weights
+| Step                | Availability and required inputs                                                                        | Runtime and extras                                                                                                           | Resources and evidence                                                         | Outputs                                                                                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Get Assets          | Runnable                                                                                                | `git`, `uv run --package ltnet`, `curl`, and `unzip`; `gdown` is run with `uv run --with gdown`                              | Host CPU, network access, and disk space; initializes source and prepares data | `vendor/layout-transformer/`, both checkpoint directories under `.cache/ltnet/vendor/`, and prepared files under `.cache/ltnet/data/coco/` and `.cache/ltnet/data/vg_msdn/`                                       |
+| Check Data          | Not applicable: Get Assets downloads and unpacks the datasets; there is no separate data-check wrapper. | No separate command or extra.                                                                                                | Data downloads and extraction happen in Get Assets.                            | No separate outputs.                                                                                                                                                                                              |
+| Generate References | Runnable                                                                                                | Inputs: source, checkpoints, and prepared data; `uv run --package ltnet --extra vendor` and the Python extras in the wrapper | One selected CUDA device; the original model processes the configured sample   | Reference tensors and metadata under `.cache/ltnet/reference/coco/` and `.cache/ltnet/reference/vg_msdn/`; object-vocabulary files under `.cache/ltnet/data/coco/` and `.cache/ltnet/data/vg_msdn/visual_genome/` |
+| Convert Checkpoints | Runnable                                                                                                | Inputs: both downloaded checkpoints, source configs, and vocabulary files from Generate References; `uv run --package ltnet` | Host CPU and memory for loading each checkpoint                                | `.cache/ltnet/converted/coco/` and `.cache/ltnet/converted/vg_msdn/`                                                                                                                                              |
+| Smoke-Test Loading  | Runnable                                                                                                | Inputs: both converted checkpoints; `uv run --package ltnet`                                                                 | Loads each local checkpoint and runs one sample                                | Printed checkpoint names and bounding-box and label shapes                                                                                                                                                        |
+| Run Parity Checks   | Runnable                                                                                                | Inputs: reference tensors and converted checkpoints; `uv run --package ltnet pytest`                                         | One selected CUDA device                                                       | Pytest results for COCO and VG-MSDN                                                                                                                                                                               |
 
-This downloads the original Google Drive folder. The repo-local cache location used by later steps is `.cache/ltnet/vendor`.
+## Get Assets
 
-```bash
-uv run --package ltnet models/ltnet/scripts/download_weights.py \
-  --output-dir .cache/ltnet/vendor
-```
-
-Expected local checkpoint paths:
-
-```text
-.cache/ltnet/vendor/coco_F_seq2seq_v9_ablation_4/checkpoint_50_0.44139538748348955.pth
-.cache/ltnet/vendor/vg_msdn_F_seq2seq_v24/checkpoint_50_0.16316922369277578.pth
-```
-
-### 2. Prepare Dataset Metadata
-
-COCO reference export needs the original annotation files and COCO-Stuff json files.
+This initializes `vendor/layout-transformer`, downloads the COCO and VG-MSDN checkpoints, and downloads and unpacks the COCO annotations, COCO-Stuff metadata, and VG-MSDN archive. The wrapper records these commands in [get-assets.sh](https://github.com/creative-graphic-design/design-generators/blob/main/models/ltnet/reproduce/get-assets.sh).
 
 ```bash
-mkdir -p .cache/ltnet/data/coco
-curl -L -o .cache/ltnet/data/coco/annotations_trainval2017.zip \
-  http://images.cocodataset.org/annotations/annotations_trainval2017.zip
-curl -L -o .cache/ltnet/data/coco/stuff_trainval2017.zip \
-  http://calvin.inf.ed.ac.uk/wp-content/uploads/data/cocostuffdataset/stuff_trainval2017.zip
+bash models/ltnet/reproduce/get-assets.sh
 ```
+
+The checkpoint files are `.cache/ltnet/vendor/coco_F_seq2seq_v9_ablation_4/checkpoint_50_0.44139538748348955.pth` and `.cache/ltnet/vendor/vg_msdn_F_seq2seq_v24/checkpoint_50_0.16316922369277578.pth`.
+
+## Check Data
+
+Not applicable: Get Assets downloads and unpacks the dataset files used by reference generation.
+
+## Generate References
+
+Set `GPU_ID` to one CUDA device index. The wrapper uses sample index `0` and seed `0` for each dataset, as shown in [generate-references.sh](https://github.com/creative-graphic-design/design-generators/blob/main/models/ltnet/reproduce/generate-references.sh). The exporter writes reference tensors and metadata to each dataset directory and creates `object_pred_id2name.json` and `object_pred_idx_to_name.pkl` from the loaded dataset vocabulary for conversion.
 
 ```bash
-(
-  cd .cache/ltnet/data/coco
-  unzip -o annotations_trainval2017.zip \
-    annotations/instances_train2017.json annotations/instances_val2017.json
-  unzip -o stuff_trainval2017.zip stuff_train2017.json stuff_val2017.json
-  mv annotations/instances_train2017.json annotations/instances_val2017.json .
-  rmdir annotations
-)
+bash models/ltnet/reproduce/generate-references.sh "$GPU_ID"
 ```
 
-VG-MSDN reference export uses the original Visual Genome MSDN bundle.
+## Convert Checkpoints
+
+This converts both downloaded checkpoints using their source configurations and vocabulary files created during reference generation.
 
 ```bash
-mkdir -p .cache/ltnet/data/vg_msdn/visual_genome
-uv run --with gdown gdown \
-  https://drive.google.com/uc?id=1WjetLwwH3CptxACrXnc1NCcccWUVDO76 \
-  -O .cache/ltnet/data/vg_msdn/vg_msdn.zip
-unzip -o .cache/ltnet/data/vg_msdn/vg_msdn.zip \
-  -d .cache/ltnet/data/vg_msdn/visual_genome
+bash models/ltnet/reproduce/convert-checkpoints.sh
 ```
 
-### 3. Generate Golden Reference Tensors
+The converted checkpoints are written to `.cache/ltnet/converted/coco/` and `.cache/ltnet/converted/vg_msdn/`.
 
-This writes local-only reference fixtures under `.cache/ltnet/reference/<dataset>/`.
+## Smoke-Test Loading
+
+This loads each converted checkpoint with `from_pretrained` and runs one deterministic sample. The script prints each checkpoint name and its bounding-box and label shapes; it also checks that the label and mask shapes match. See [smoke-test-loading.sh](https://github.com/creative-graphic-design/design-generators/blob/main/models/ltnet/reproduce/smoke-test-loading.sh) and [smoke_from_pretrained.py](https://github.com/creative-graphic-design/design-generators/blob/main/models/ltnet/scripts/smoke_from_pretrained.py).
 
 ```bash
-CUDA_VISIBLE_DEVICES=<gpu-id> uv run --package ltnet --extra vendor \
-  --with coloredlogs --with bounding-box --with opencv-python-headless \
-  --with matplotlib --with scikit-image --with scikit-learn --with pycocotools \
-  --with joblib --with tqdm --with tensorboard \
-  models/ltnet/scripts/export_reference.py \
-  --vendor-root vendor/layout-transformer \
-  --cfg-path vendor/layout-transformer/configs/coco/coco_seq2seq_v9_ablation_4.yaml \
-  --checkpoint-path .cache/ltnet/vendor/coco_F_seq2seq_v9_ablation_4/checkpoint_50_0.44139538748348955.pth \
-  --data-dir .cache/ltnet/data/coco \
-  --dataset-name coco \
-  --sample-indices 0 \
-  --output-dir .cache/ltnet/reference/coco \
-  --seed 0
+bash models/ltnet/reproduce/smoke-test-loading.sh
 ```
+
+## Run Parity Checks
+
+Set `GPU_ID` to one CUDA device index. The tests compare vocabulary logits, object-id logits, token-type logits, and coarse and refined boxes against saved reference tensors with zero tolerance, as implemented in [test_vendor_parity.py](https://github.com/creative-graphic-design/design-generators/blob/main/models/ltnet/tests/vendor_parity/test_vendor_parity.py).
 
 ```bash
-CUDA_VISIBLE_DEVICES=<gpu-id> uv run --package ltnet --extra vendor \
-  --with coloredlogs --with bounding-box --with opencv-python-headless \
-  --with matplotlib --with scikit-image --with scikit-learn --with pycocotools \
-  --with joblib --with tqdm --with tensorboard \
-  models/ltnet/scripts/export_reference.py \
-  --vendor-root vendor/layout-transformer \
-  --cfg-path vendor/layout-transformer/configs/vg_msdn/vg_msdn_seq2seq_v24.yaml \
-  --checkpoint-path .cache/ltnet/vendor/vg_msdn_F_seq2seq_v24/checkpoint_50_0.16316922369277578.pth \
-  --data-dir .cache/ltnet/data/vg_msdn/visual_genome \
-  --dataset-name vg_msdn \
-  --sample-indices 0 \
-  --output-dir .cache/ltnet/reference/vg_msdn \
-  --seed 0
+bash models/ltnet/reproduce/run-parity-checks.sh "$GPU_ID"
 ```
 
-### 4. Convert Checkpoints
+The test module defines one case for COCO and one for VG-MSDN. With references and converted checkpoints prepared on a CUDA-enabled host, both cases are expected to pass.
 
-The conversion step writes [`🤗transformers`](https://huggingface.co/docs/transformers/index) checkpoint directories under `.cache/ltnet/converted/`.
+## Results and Limitations
 
-```bash
-uv run --package ltnet models/ltnet/scripts/convert_original_checkpoint.py \
-  --checkpoint-path .cache/ltnet/vendor/coco_F_seq2seq_v9_ablation_4/checkpoint_50_0.44139538748348955.pth \
-  --cfg-path vendor/layout-transformer/configs/coco/coco_seq2seq_v9_ablation_4.yaml \
-  --vocab-path .cache/ltnet/data/coco/object_pred_id2name.json \
-  --dataset-name coco \
-  --output-dir .cache/ltnet/converted/coco
-```
-
-```bash
-uv run --package ltnet models/ltnet/scripts/convert_original_checkpoint.py \
-  --checkpoint-path .cache/ltnet/vendor/vg_msdn_F_seq2seq_v24/checkpoint_50_0.16316922369277578.pth \
-  --cfg-path vendor/layout-transformer/configs/vg_msdn/vg_msdn_seq2seq_v24.yaml \
-  --vocab-path .cache/ltnet/data/vg_msdn/visual_genome/object_pred_id2name.json \
-  --dataset-name vg_msdn \
-  --output-dir .cache/ltnet/converted/vg_msdn
-```
-
-Expected local output roots:
-
-```text
-.cache/ltnet/converted/coco/
-.cache/ltnet/converted/vg_msdn/
-```
-
-### 5. Run Vendor Parity Tests
-
-```bash
-CUDA_VISIBLE_DEVICES=<gpu-id> uv run --package ltnet pytest \
-  models/ltnet/tests/vendor_parity -m vendor_parity -rs
-```
-
-Expected result with the fixtures above:
-
-```text
-2 passed
-```
-
-### 6. Smoke Test from_pretrained
-
-Smoke test both converted checkpoints:
-
-```bash
-uv run --package ltnet models/ltnet/scripts/smoke_from_pretrained.py \
-  --path .cache/ltnet/converted/coco \
-  --path .cache/ltnet/converted/vg_msdn
-```
+The reference wrappers select sample index `0` and seed `0` for each dataset. The parity checks cover the five saved model outputs listed above; they do not measure training or dataset-wide quality. See the [reference exporter](https://github.com/creative-graphic-design/design-generators/blob/main/models/ltnet/scripts/export_reference.py) for the recorded sample and seed metadata.
