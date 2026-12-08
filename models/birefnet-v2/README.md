@@ -2,7 +2,7 @@
 language:
   - en
 license: "other"
-license_name: MIT code license; weights additionally subject to the DINOv3 License
+license_name: "dinov3-license"
 license_link: https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md
 library_name: transformers
 pipeline_tag: "other"
@@ -156,7 +156,7 @@ Reproduce checkpoint conversion and vendor comparison with the ordered commands 
   eprint = {2611.11272},
   archivePrefix = {arXiv},
   primaryClass = {cs.CV},
-  url = {https://arxiv.org/abs/2611.11272},
+  url = "https://arxiv.org/abs/2611.11272",
 }
 ```
 

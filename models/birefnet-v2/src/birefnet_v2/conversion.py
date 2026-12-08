@@ -14,10 +14,7 @@ from .image_processing_birefnet_v2 import BiRefNetV2ImageProcessor
 from .modeling_birefnet_v2 import BiRefNetV2Model
 
 CHECKPOINT_FILENAME = "BiRefNet-V2-DIS-epoch_32.pth"
-CHECKPOINT_URL = (
-    "https://github.com/ZhengPeng7/BiRefNet-V2/releases/download/weights/"
-    "BiRefNet-V2-DIS-epoch_32.pth"
-)
+CHECKPOINT_URL = "https://github.com/ZhengPeng7/BiRefNet-V2/releases/download/weights/BiRefNet-V2-DIS-epoch_32.pth"
 CHECKPOINT_SHA256 = "bde8ef14d1ba75c37da4fdd5fde27c5bd42539936e4694d01b39a441742cbea0"
 
 
