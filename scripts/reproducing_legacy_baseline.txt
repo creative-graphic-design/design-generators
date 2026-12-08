@@ -1,4 +1,3 @@
-models/lace/REPRODUCING.md
 models/ltnet/REPRODUCING.md
 models/mvanet/REPRODUCING.md
 models/parse-then-place/REPRODUCING.md

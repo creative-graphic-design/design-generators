@@ -22,6 +22,16 @@ STEP_TABLE_HEADER = (
     "Resources and evidence",
     "Outputs",
 )
+STEP_ORDER_OVERRIDES = {
+    "lace": (
+        "Get Assets",
+        "Check Data",
+        "Generate References",
+        "Run Parity Checks",
+        "Convert Checkpoints",
+        "Smoke-Test Loading",
+    ),
+}
 ORIGINAL_REPRODUCING_PATHS = frozenset(
     {
         "models/basnet/REPRODUCING.md",
@@ -190,7 +200,13 @@ def assert_reproducing_contract(path: Path, text: str, repo_root: Path) -> None:
         fences = _fences(body)
         executable = [fence for fence in fences if fence[0] == "bash"]
         script = path.parent / "reproduce" / _script_name(step)
-        if availability == "Runnable":
+        availability_type, separator, details = availability.partition("; ")
+        if availability_type == "Runnable":
+            _require(
+                not separator or bool(details.strip()),
+                f"{path}: invalid availability for {step}",
+            )
+
             _require(
                 len(executable) == 1
                 and all(fence[0] in {"bash", "text"} for fence in fences),
@@ -219,6 +235,10 @@ def assert_reproducing_contract(path: Path, text: str, repo_root: Path) -> None:
 
 
 def _steps(slug: str) -> list[str]:
+    override = STEP_ORDER_OVERRIDES.get(slug)
+    if override is not None:
+        return list(override)
+
     steps = ["Get Assets", "Check Data", "Generate References"]
     if slug in PROMPT_ONLY_SLUGS:
         steps.append("Save Prompt Configuration")
