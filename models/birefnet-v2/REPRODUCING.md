@@ -61,9 +61,9 @@ bash models/birefnet-v2/reproduce/smoke-test-loading.sh
 
 ## Run Parity Checks
 
-Compare the pinned original implementation and converted package through the marked `tests/vendor_parity` pytest test on three 1024×1024 RGB inputs. The runner verifies the reference checkout revision and rejects tracked changes before importing it. The CPU parity runner enables PyTorch deterministic algorithms and uses one CPU thread for the measured protocol. `PARITY_REQUIRE=1` makes missing reference, checkpoint, converted model, or input assets fail instead of skip. The acceptance limits are a sigmoid-mask maximum absolute error of `1e-4` and thresholded pixel agreement of `99.99%`; the “Conversion, parity, and tests” section of the [BiRefNet-V2 implementation issue](https://github.com/creative-graphic-design/design-generators/issues/690) states these limits, which match the criterion in [BiRefNet's reproduction guide](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md). The test checks the generated parity report, exact input tensors, and both acceptance limits.
+Compare the pinned original implementation and converted package through the marked `tests/vendor_parity` pytest test on three 1024×1024 RGB inputs. The runner verifies the reference checkout revision and rejects tracked changes before importing it. The CPU parity runner enables PyTorch deterministic algorithms and uses one CPU thread for the measured protocol. `PARITY_REQUIRE=1` makes missing reference, checkpoint, converted model, or input assets fail instead of skip. The acceptance limits are a sigmoid-mask maximum absolute error of `1e-4` and thresholded pixel agreement of `99.99%`. The “Conversion, parity, and tests” section of the [BiRefNet-V2 implementation issue](https://github.com/creative-graphic-design/design-generators/issues/690) states these limits. They match the criterion in [BiRefNet's reproduction guide](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md). The test checks the generated parity report, exact input tensors, and both acceptance limits.
 
-With default multi-threaded CPU execution, one Colab runtime measured the clutter input's maximum absolute error at `1.009e-4`, exceeding the `1e-4` limit by `9.11e-7`, with 100% thresholded agreement; the parity runner therefore uses one thread and deterministic algorithms. The single-thread deterministic run is reported below; a separate single-thread run on another runtime measured different maximum errors.
+With default multi-threaded CPU execution, one Colab runtime measured the clutter input's maximum absolute error at `1.009e-4`. This exceeds the `1e-4` limit by `9.11e-7`, with 100% thresholded agreement. The parity runner therefore uses one thread and deterministic algorithms. The single-thread deterministic run is reported below. A separate single-thread run on another runtime measured different maximum errors.
 
 ```bash
 bash models/birefnet-v2/reproduce/run-parity-checks.sh
@@ -71,7 +71,7 @@ bash models/birefnet-v2/reproduce/run-parity-checks.sh
 
 ## Results and Limitations
 
-The three fixed inputs passed on Colab CPU High-RAM with Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. The parity runner enabled PyTorch deterministic algorithms and used one CPU thread. Both models ran in float32 without autocast; the checkpoint stores BF16 weights, which were loaded into float32 model parameters. Preprocessing tensors matched exactly.
+The three fixed inputs passed on Colab CPU High-RAM with Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. The parity runner enabled PyTorch deterministic algorithms and used one CPU thread. Both models ran in float32 without autocast. The checkpoint stores BF16 weights, which were loaded into float32 model parameters. Preprocessing tensors matched exactly.
 
 | Input            | Maximum absolute mask error | Thresholded pixel agreement |
 | ---------------- | --------------------------: | --------------------------: |
