@@ -44,4 +44,4 @@ uv run --package <package-name> python
 ## Pointers
 
 - [Documentation site](https://creative-graphic-design.github.io/design-generators/)
-- [API reference](https://creative-graphic-design.github.io/design-generators/api/libraries/<package-name>/)
+- [API reference](https://creative-graphic-design.github.io/design-generators/#libraries) (package page: `api/libraries/<package-name>/`)
