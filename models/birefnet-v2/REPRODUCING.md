@@ -63,6 +63,8 @@ bash models/birefnet-v2/reproduce/smoke-test-loading.sh
 
 Compare the pinned original implementation and converted package through the marked `tests/vendor_parity` pytest test on three 1024×1024 RGB inputs. The CPU parity runner enables PyTorch deterministic algorithms and uses one CPU thread for a stable comparison. `PARITY_REQUIRE=1` makes missing reference, checkpoint, converted model, or input assets fail instead of skip. The test checks the generated parity report and requires exact input tensors, sigmoid-mask maximum absolute error at most `1e-4`, and thresholded pixel agreement at least `99.99%`.
 
+With default multi-threaded CPU execution, one Colab runtime measured clutter maximum absolute error `1.009e-4`, exceeding the `1e-4` limit by `9.11e-7`, with 100% thresholded agreement. An earlier multi-threaded run on another runtime measured `6.33e-05`. The first difference was one ULP in float32 at `squeeze_module.0.aspp.global_avg_pool.1`, a 1×1 convolution, after bitwise-identical backbone features. The single-thread deterministic protocol produces the reported results below.
+
 ```bash
 bash models/birefnet-v2/reproduce/run-parity-checks.sh
 ```
