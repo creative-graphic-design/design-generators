@@ -58,7 +58,13 @@ def test_dis5k_outputs_match_reference(tmp_path: Path) -> None:
     subprocess.run(
         [
             sys.executable,
-            str(repository_root / "models/birefnet-v2/scripts/run_vendor_parity.py"),
+            str(
+                repository_root
+                / "models"
+                / "birefnet-v2"
+                / "scripts"
+                / "run_vendor_parity.py"
+            ),
             "--vendor",
             str(asset_paths["BIREFNET_V2_VENDOR_ROOT"]),
             "--checkpoint",
