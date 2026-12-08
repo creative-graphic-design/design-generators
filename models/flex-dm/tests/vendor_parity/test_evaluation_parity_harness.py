@@ -4,17 +4,21 @@ import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from vendor_parity.run_evaluation_parity import (
     _compare_metrics,
     _compare_predictions,
     _continuous_metric_bounds,
+    _prediction_difference_distribution,
     _run_adapter,
     _validate_system,
     build_artifact,
     sha256_path,
 )
+from vendor_parity.evaluation_adapters import _configure_tensorflow_tf32
+from flex_dm.evaluation import _configure_tf32_for_evaluation
 from flex_dm.evaluation import decode_metric_json, encode_metric_json
 
 
@@ -45,7 +49,15 @@ def test_artifact_records_hashes_commits_predictions_and_metric_verdicts(
         "prediction_count": 1,
         "out_of_bounds_count": 0,
         "prediction_frame": "original_input",
+        "tf32_settings": {
+            "matmul_allow_tf32": False,
+            "cudnn_allow_tf32": False,
+        },
         "metrics": {"pos": {"left": 0.5}},
+    }
+    original = {
+        **package,
+        "tf32_settings": {"tensor_float_32_execution_enabled": False},
     }
     artifact = build_artifact(
         weights,
@@ -54,7 +66,7 @@ def test_artifact_records_hashes_commits_predictions_and_metric_verdicts(
         "package-commit",
         "original-commit",
         package,
-        package,
+        original,
     )
 
     assert artifact["sha256"] == {
@@ -73,6 +85,11 @@ def test_artifact_records_hashes_commits_predictions_and_metric_verdicts(
     }
     assert artifact["comparisons"]["metrics"]["pos.left"]["verdict"] == "pass"
     assert artifact["systems"]["package"]["prediction_count"] == 1
+    assert artifact["systems"]["package"]["tf32_settings"] == package["tf32_settings"]
+    assert artifact["comparisons"]["tf32_settings"] == {
+        "package": package["tf32_settings"],
+        "original": original["tf32_settings"],
+    }
     assert artifact["comparisons"]["predictions"]["pairing_rule"] == (
         "task,batch,row_within_batch"
     )
@@ -81,7 +98,7 @@ def test_artifact_records_hashes_commits_predictions_and_metric_verdicts(
 def test_prediction_comparison_pairs_by_key_and_rejects_invalid_records() -> None:
     original = [_record("pos", {"left": [row]}, row) for row in range(2)]
     comparison = _compare_predictions(list(reversed(original)), original)
-    assert comparison["bitwise_equal"]
+    assert comparison["bitwise_fields_equal"]
     with pytest.raises(ValueError, match=r"missing prediction key \('pos', 0, 1\)"):
         _compare_predictions(original[:1], original)
     with pytest.raises(ValueError, match=r"extra prediction key \('pos', 0, 1\)"):
@@ -93,7 +110,9 @@ def test_prediction_comparison_pairs_by_key_and_rejects_invalid_records() -> Non
     assert comparison["mismatched_keys"] == [["pos", 0, 0]]
 
 
-def test_continuous_prediction_tolerance_and_bitwise_fields() -> None:
+def test_continuous_prediction_drift_is_recorded_and_bitwise_fields_still_gate() -> (
+    None
+):
     original = [_record("img", {"image_embedding": [[0.0, 1.0]], "type": [1]})]
     spec = {
         "image_embedding": {
@@ -102,36 +121,67 @@ def test_continuous_prediction_tolerance_and_bitwise_fields() -> None:
             "allowed_condition_ids": (1,),
         }
     }
-    for difference, verdict in ((1.1e-5, "pass"), (1.1001e-5, "fail")):
-        candidate = [
-            _record("img", {"image_embedding": [[difference, 1.0]], "type": [1]})
-        ]
-        comparison = _compare_predictions(candidate, original, spec)
-        assert comparison["verdict"] == verdict
-        assert comparison["fields"]["image_embedding"]["mode"] == "tolerance"
-        assert (
-            comparison["fields"]["image_embedding"]["maximum_absolute_difference"]
-            == difference
-        )
-        assert comparison["fields"]["type"]["mode"] == "bitwise"
-    candidate = [_record("img", {"image_embedding": [[1.1e-5, 1.0]], "type": [2]})]
+    candidate = [_record("img", {"image_embedding": [[2e-5, 1.0]], "type": [1]})]
+    comparison = _compare_predictions(candidate, original, spec)
+    assert comparison["verdict"] == "pass"
+    field = comparison["fields"]["image_embedding"]
+    assert field["mode"] == "recorded"
+    assert "verdict" not in field
+    assert field["distribution"]["absolute"]["max"] == pytest.approx(2e-5)
+    assert field["distribution"]["relative"]["max"] == {"$flex_dm_float": "+inf"}
+    assert {"p50", "p99", "p99.9", "max"} <= set(field["distribution"]["absolute"])
+    assert {"absolute", "relative", "float32_ulp"} <= set(field["distribution"])
+    assert comparison["fields"]["type"]["mode"] == "bitwise"
+
+    candidate = [_record("img", {"image_embedding": [[2e-5, 1.0]], "type": [2]})]
     assert _compare_predictions(candidate, original, spec)["verdict"] == "fail"
 
 
-@pytest.mark.parametrize(("difference", "passed"), ((5.4e-6, True), (5.6e-6, False)))
-def test_continuous_metric_uses_original_vector_bound(
+def test_float32_ulp_distance_is_symmetric_and_treats_signed_zero_as_equal() -> None:
+    lower = np.nextafter(np.float32(1.0), np.float32(0.0))
+    one = np.array([1.0], dtype=np.float32)
+    below_one = np.array([lower], dtype=np.float32)
+    forward = _prediction_difference_distribution([one], [below_one])
+    reverse = _prediction_difference_distribution([below_one], [one])
+
+    assert forward["float32_ulp"]["max"] == 1
+    assert reverse["float32_ulp"]["max"] == 1
+
+    signed_zero = _prediction_difference_distribution(
+        [np.array([-0.0], dtype=np.float32)],
+        [np.array([0.0], dtype=np.float32)],
+    )
+    assert signed_zero["float32_ulp"]["max"] == 0
+
+    negative_subnormal = np.nextafter(np.float32(-0.0), np.float32(-1.0))
+    negative_zero_neighbor = _prediction_difference_distribution(
+        [np.array([negative_subnormal], dtype=np.float32)],
+        [np.array([-0.0], dtype=np.float32)],
+    )
+    assert negative_zero_neighbor["float32_ulp"]["max"] == 1
+
+
+@pytest.mark.parametrize(("difference", "passed"), ((0.04, True), (0.06, False)))
+def test_continuous_metric_uses_measured_per_element_bound(
     difference: float, passed: bool
 ) -> None:
-    record = _record("img", {"image_embedding": [[2.0], [100.0]], "type": [1, 2]})
+    original = _record(
+        "img",
+        {"image_embedding": [[1.0, 0.0], [0.1, 0.0], [1.0, 0.0]], "type": [1, 1, 2]},
+    )
+    package = _record(
+        "img",
+        {"image_embedding": [[1.1, 0.0], [0.1, 0.0], [0.0, 0.0]], "type": [1, 1, 2]},
+    )
     field_spec = {
         "image_embedding": {
-            "width": 1,
+            "width": 2,
             "condition_key": "type",
             "allowed_condition_ids": (1,),
         }
     }
-    bounds = _continuous_metric_bounds([record], "crello", field_spec)
-    assert bounds["img.image_embedding"] == pytest.approx(5.5e-6)
+    bounds = _continuous_metric_bounds([package], [original], "crello", field_spec)
+    assert bounds["img.image_embedding"] == pytest.approx(0.05)
     comparisons, metric_passed = _compare_metrics(
         {"img": {"image_embedding": 0.5 + difference}},
         {"img": {"image_embedding": 0.5}},
@@ -142,6 +192,38 @@ def test_continuous_metric_uses_original_vector_bound(
     assert comparisons["img.image_embedding"][
         "maximum_absolute_difference"
     ] == pytest.approx(difference)
+    assert comparisons["img.image_embedding"]["propagated_bound"] == pytest.approx(0.05)
+
+
+def test_tf32_getter_values_are_disabled_and_recordable(monkeypatch) -> None:
+    class Experimental:
+        enabled = True
+
+        @classmethod
+        def enable_tensor_float_32_execution(cls, enabled: bool) -> None:
+            cls.enabled = enabled
+
+        @classmethod
+        def tensor_float_32_execution_enabled(cls) -> bool:
+            return cls.enabled
+
+    class Tensorflow:
+        class config:
+            experimental = Experimental
+
+    import flex_dm.evaluation as evaluation_module
+
+    monkeypatch.setattr(
+        evaluation_module.torch.backends.cuda.matmul, "allow_tf32", True
+    )
+    monkeypatch.setattr(evaluation_module.torch.backends.cudnn, "allow_tf32", True)
+    assert _configure_tf32_for_evaluation() == {
+        "matmul_allow_tf32": False,
+        "cudnn_allow_tf32": False,
+    }
+    assert _configure_tensorflow_tf32(Tensorflow) == {
+        "tensor_float_32_execution_enabled": False,
+    }
 
 
 def test_metric_comparison_obeys_two_ulp_and_rejects_empty() -> None:
@@ -224,6 +306,10 @@ def test_validation_rejects_boolean_counts(field: str) -> None:
         "prediction_count": 1,
         "out_of_bounds_count": 0,
         "prediction_frame": "original_input",
+        "tf32_settings": {
+            "matmul_allow_tf32": False,
+            "cudnn_allow_tf32": False,
+        },
         "metrics": {"pos": {"left": 1.0}},
     }
     result[field] = True
@@ -246,10 +332,14 @@ def test_metric_mismatch_makes_harness_exit_nonzero(tmp_path: Path) -> None:
         "import argparse, json\n"
         "p = argparse.ArgumentParser()\n"
         "p.add_argument('--value', type=float)\n"
+        "p.add_argument('--tf32-kind')\n"
         "p.add_argument('--output')\n"
         "a = p.parse_known_args()[0]\n"
         "json.dump({'predictions': [], 'prediction_count': 0, "
         "'out_of_bounds_count': 0, 'prediction_frame': 'original_input', "
+        "'tf32_settings': ({'matmul_allow_tf32': False, 'cudnn_allow_tf32': False} "
+        "if a.tf32_kind == 'package' else "
+        "{'tensor_float_32_execution_enabled': False}), "
         "'metrics': {'pos': {'left': a.value}}}, open(a.output, 'w'))\n",
         encoding="utf-8",
     )
@@ -268,16 +358,16 @@ def test_metric_mismatch_makes_harness_exit_nonzero(tmp_path: Path) -> None:
         "original-commit",
     ]
 
-    def adapter_command(value: str) -> str:
-        return f"{sys.executable} {runner} --value {value} --output {{output}} --weights {{weights}} --inputs {{inputs}} --settings {{settings}}"
+    def adapter_command(value: str, tf32_kind: str) -> str:
+        return f"{sys.executable} {runner} --value {value} --tf32-kind {tf32_kind} --output {{output}} --weights {{weights}} --inputs {{inputs}} --settings {{settings}}"
 
     result = subprocess.run(
         [
             *base,
             "--package-command",
-            adapter_command("0.5"),
+            adapter_command("0.5", "package"),
             "--original-command",
-            adapter_command("0.75"),
+            adapter_command("0.75", "original"),
             "--artifact",
             str(tmp_path / "artifact.json"),
         ],

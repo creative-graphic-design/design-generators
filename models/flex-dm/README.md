@@ -169,6 +169,10 @@ Agreement-check tests load the saved TF32-disabled reference inputs from `forwar
 | RICO    | elem |        `3.814697266e-6` / `4e-6` |  `2.98023224e-8` |         `5.7220459e-6` |                    `5.0291419e-8` |
 | RICO    | pos  |      `2.384185791e-6` / `2.5e-6` |  `1.49011612e-8` |        `7.62939453e-6` |                   `5.58793545e-8` |
 
+Crello `all_feat` tolerance-mode evaluation records continuous embedding drift. The first measured divergence appears at the text projection: TensorFlow `Dense` and PyTorch `Linear` differ by at most about `1e-6` in float32. Transformer block 3 amplifies that difference 15× overall and 28× for the largest-drift token. The measured batch had bitwise-identical inputs and weights. The maximum image-embedding difference was `1.53e-5` on CPU and `1.78e-5` on GPU. The embedding metric difference was `1.76e-8`.
+
+Across the full Crello CPU comparison, image-embedding p50/p99/p99.9 absolute differences were `0`/`7.00e-7`/`1.69e-6`, and relative differences were `0`/`1.73e-5`/`1.73e-4`. Text-embedding absolute differences were `0`/`2.24e-7`/`7.15e-7`, and relative differences were `0`/`1.07e-5`/`1.08e-4`.
+
 Layer probes use one original-implementation test batch after `preprocess_for_test`. Their unchanged checks require encoder diff `<=3e-7`, block-0 score diff `<=8e-6`, and block-0 attention-output diff `<=8e-8`. The README tables above report all measured forward and layer maxima; no tolerance increase was needed.
 
 The currently verified stack is NVIDIA A100-SXM4-80GB, driver 610.57.04 (driver CUDA 13.3), PyTorch 2.13.0+cu130 (CUDA 13.0), and TensorFlow 2.15.1 (built with CUDA 12.2). Reference generation used `CUDA_VISIBLE_DEVICES=0`, `NVIDIA_TF32_OVERRIDE=0`, and `--disable-tf32`.

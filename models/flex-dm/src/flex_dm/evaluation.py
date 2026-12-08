@@ -402,6 +402,15 @@ def _stage_evaluation_assets(asset_dir: Path, dataset_name: str) -> Path:
     return indexed_data_dir
 
 
+def _configure_tf32_for_evaluation() -> dict[str, bool]:
+    torch.backends.cuda.matmul.allow_tf32 = False
+    torch.backends.cudnn.allow_tf32 = False
+    return {
+        "matmul_allow_tf32": torch.backends.cuda.matmul.allow_tf32,
+        "cudnn_allow_tf32": torch.backends.cudnn.allow_tf32,
+    }
+
+
 def main() -> None:
     """Load a package checkpoint and score its original Flex-DM test split."""
     import argparse
@@ -421,7 +430,14 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--prediction-output", type=Path)
+    parser.add_argument("--tf32-record-output", type=Path)
     args = parser.parse_args()
+
+    tf32_settings = _configure_tf32_for_evaluation()
+    if args.tf32_record_output:
+        args.tf32_record_output.write_text(
+            json.dumps(tf32_settings, sort_keys=True) + "\n", encoding="utf-8"
+        )
 
     model = FlexDmForMaskedDocumentModeling.from_pretrained(args.checkpoint)
 
