@@ -13,7 +13,13 @@ cd -- "$script_dir/../../.."
 # @example
 #   bash models/birefnet-v2/reproduce/run-parity-checks.sh
 main() {
-  uv run --package birefnet-v2 --extra vendor --locked models/birefnet-v2/scripts/run_vendor_parity.py --vendor .cache/birefnet-v2/reference --checkpoint .cache/birefnet-v2/source/BiRefNet-V2-DIS-epoch_32.pth --converted .cache/birefnet-v2/converted/DIS5K --inputs .cache/birefnet-v2/inputs/subject.png .cache/birefnet-v2/inputs/fine-edges.png .cache/birefnet-v2/inputs/clutter.png --device cpu --output .cache/birefnet-v2/parity.json
+  export PARITY_REQUIRE=1
+  export BIREFNET_V2_VENDOR_ROOT=.cache/birefnet-v2/reference
+  export BIREFNET_V2_CHECKPOINT=.cache/birefnet-v2/source/BiRefNet-V2-DIS-epoch_32.pth
+  export BIREFNET_V2_CONVERTED=.cache/birefnet-v2/converted/DIS5K
+  export BIREFNET_V2_INPUTS=.cache/birefnet-v2/inputs
+  export BIREFNET_V2_PARITY_OUTPUT=.cache/birefnet-v2/parity.json
+  uv run --package birefnet-v2 --extra vendor --locked --with pytest pytest models/birefnet-v2/tests/vendor_parity -m vendor_parity -q
 }
 
 main "$@"

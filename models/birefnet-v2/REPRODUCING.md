@@ -61,7 +61,7 @@ bash models/birefnet-v2/reproduce/smoke-test-loading.sh
 
 ## Run Parity Checks
 
-Compare the pinned original implementation and converted package on three 1024×1024 RGB inputs. The input tensors must match exactly. Sigmoid-mask maximum absolute error must be at most `1e-4`, and thresholded pixel agreement must be at least `99.99%`.
+Compare the pinned original implementation and converted package through the marked `tests/vendor_parity` pytest test on three 1024×1024 RGB inputs. `PARITY_REQUIRE=1` makes missing reference, checkpoint, converted model, or input assets fail instead of skip. The test checks the generated parity report and requires exact input tensors, sigmoid-mask maximum absolute error at most `1e-4`, and thresholded pixel agreement at least `99.99%`.
 
 ```bash
 bash models/birefnet-v2/reproduce/run-parity-checks.sh

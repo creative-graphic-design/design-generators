@@ -332,12 +332,8 @@ EXPECTED_FRONTMATTER = {
     "birefnet-v2": {"license": "other", "datasets": ["DIS5K"]},
 }
 
-EXPECTED_PIPELINE_TAGS = {
-    "pixel-vae": "image-feature-extraction",
-}
-EXPECTED_MODEL_INDEX_TASKS = {
-    "pixel-vae": "image-feature-extraction",
-}
+EXPECTED_PIPELINE_TAGS = {"pixel-vae": "image-feature-extraction"}
+EXPECTED_MODEL_INDEX_TASKS = {"pixel-vae": "image-feature-extraction"}
 
 
 EXPECTED_MODEL_NAMES = {
