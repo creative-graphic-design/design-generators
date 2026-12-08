@@ -3,7 +3,7 @@ language:
   - en
 license: "other"
 license_name: "upstream-license-review-needed"
-license_link: "unknown"
+license_link: "https://github.com/PKU-ICST-MIPL/PosterLayout-CVPR2023"
 library_name: "transformers"
 pipeline_tag: "other"
 tags:
