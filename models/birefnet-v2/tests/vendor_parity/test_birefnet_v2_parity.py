@@ -21,7 +21,28 @@ def test_dis5k_outputs_match_reference(tmp_path: Path) -> None:
         "BIREFNET_V2_CONVERTED": os.environ.get("BIREFNET_V2_CONVERTED"),
         "BIREFNET_V2_INPUTS": os.environ.get("BIREFNET_V2_INPUTS"),
     }
-    missing = [name for name, value in asset_paths.items() if value is None]
+    missing = [name for name, value in asset_paths.items() if not value]
+    for name in ("BIREFNET_V2_VENDOR_ROOT", "BIREFNET_V2_CONVERTED"):
+        value = asset_paths[name]
+        if value and not Path(value).is_dir():
+            missing.append(name)
+
+    checkpoint = asset_paths["BIREFNET_V2_CHECKPOINT"]
+    if checkpoint and not Path(checkpoint).is_file():
+        missing.append("BIREFNET_V2_CHECKPOINT")
+
+    input_directory = asset_paths["BIREFNET_V2_INPUTS"]
+    if input_directory:
+        inputs_path = Path(input_directory)
+        if not inputs_path.is_dir():
+            missing.append("BIREFNET_V2_INPUTS")
+        else:
+            missing.extend(
+                str(inputs_path / filename)
+                for filename in ("subject.png", "fine-edges.png", "clutter.png")
+                if not (inputs_path / filename).is_file()
+            )
+
     if missing:
         message = f"Set BiRefNet-V2 parity asset paths before acceptance: {missing}"
         if os.environ.get("PARITY_REQUIRE") == "1":
