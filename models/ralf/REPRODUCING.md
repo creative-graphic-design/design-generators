@@ -14,12 +14,19 @@ git submodule update --init vendor/ralf
 
 The asset bundle supplies the prepared CGL and PKU data. Parity checks also need an existing S5 campaign for the selected dataset and condition, a frozen cu128 evaluator environment, and one available GPU. Use the [RALF training guide](https://github.com/creative-graphic-design/design-generators/blob/main/models/ralf/TRAINING.md) to locate campaign artifacts and the evaluated runtime.
 
-Set `GPU_ID` to one numeric device index. `DATA_ROOT` is the parent of the `cgl/` and `pku/` data directories; the downloaded bundle places them under `.cache/ralf/cache/dataset`. `EVALUATOR_PYTHON` defaults to `.cache/ralf/runtime/audit-cu128-cu12/bin/python`, and `RUNTIME_FREEZE_PATH` defaults to `.cache/ralf/runtime/audit-cu128-cu12-records/runtime-freeze.txt`. Choose a new `OUTPUT_ROOT` for each parity invocation.
+Set `GPU_ID` to one numeric device index. `DATA_ROOT` is `.cache/ralf/cache/dataset`, the parent of the `cgl/` and `pku10/` directories used by the runners. Set `EVALUATOR_PYTHON` and `RUNTIME_FREEZE_PATH` explicitly to the evaluated runtime files; for example:
+
+```bash
+export EVALUATOR_PYTHON=.cache/ralf/runtime/audit-cu128-cu12/bin/python
+export RUNTIME_FREEZE_PATH=.cache/ralf/runtime/audit-cu128-cu12-records/runtime-freeze.txt
+```
+
+Choose a new `OUTPUT_ROOT` for each parity invocation.
 
 | Step                | Availability and required inputs                                                                  | Runtime and extras                                                                         | Resources and evidence                                                                         | Outputs                                                                             |
 | ------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | Get Assets          | Runnable                                                                                          | Python 3.11; `download` extra                                                              | Authors' cache bundle                                                                          | `.cache/ralf/cache`, `.cache/ralf/cache.zip`, and `.cache/ralf/cache_manifest.json` |
-| Check Data          | Not applicable: the downloaded bundle supplies prepared CGL and PKU data for the parity workflow. | No separate data-preparation runtime                                                       | The parity runner reads the selected dataset from `DATA_ROOT`.                                 | Existing `cgl/` and `pku/` data directories                                         |
+| Check Data          | Not applicable: the downloaded bundle supplies the prepared datasets used by the parity workflow. | No separate data-preparation runtime                                                       | The parity runner reads `DATA_ROOT/cgl/` or `DATA_ROOT/pku10/`.                                | Existing `cgl/` and `pku10/` data directories                                       |
 | Generate References | Runnable                                                                                          | Python 3.11; `vendor` extra                                                                | Initialized vendor source, downloaded cache, and `GPU_ID`; CGL unconditional test split        | Reference files under `.cache/ralf/references`                                      |
 | Convert Checkpoints | Runnable                                                                                          | Python 3.11; `vendor` extra                                                                | 12 task checkpoints, CGL vocabulary file, and CGL/PKU checkpoint configs                       | 12 strict-conversion folders under `.cache/ralf/converted/`                         |
 | Smoke-Test Loading  | Runnable                                                                                          | Package runtime                                                                            | CGL unconditional converted checkpoint; one seeded generation with `top_k=5`                   | Vocabulary size and generated bbox, label, and mask shapes                          |
@@ -35,7 +42,7 @@ bash models/ralf/reproduce/get-assets.sh
 
 ## Check Data
 
-Not applicable: the cache bundle provides prepared CGL and PKU data, which the parity runner reads from `DATA_ROOT`.
+Not applicable: the downloaded bundle supplies prepared CGL and PKU data under the `cgl` and `pku10` directory names used by the runners.
 
 ## Generate References
 
