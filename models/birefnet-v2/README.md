@@ -3,7 +3,7 @@ language:
   - en
 license: "other"
 license_name: MIT code license; weights additionally subject to the DINOv3 License
-license_link: https://github.com/facebookresearch/dinov3/blob/main/LICENSE
+license_link: https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md
 library_name: transformers
 pipeline_tag: "other"
 tags:
