@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from os import PathLike
-from typing import Any, Self, cast
+from typing import cast
 
 import timm
 import torch
 import torch.nn.functional as F
 from einops import rearrange
-from jaxtyping import Float
+from jaxtyping import Float, Shaped
+from timm.layers.pos_embed_sincos import RotaryEmbeddingDinoV3
 from torch import nn
 from transformers import PreTrainedModel
 from transformers.utils import ModelOutput
@@ -38,16 +38,24 @@ def create_dinov3_backbone(
     Returns:
         A DINOv3 feature extractor with dynamic input-size support.
     """
-    return cast(
-        nn.Module,
-        timm.create_model(
-            model_name=model_name,
-            pretrained=False,
-            features_only=True,
-            dynamic_img_size=True,
-            out_indices=out_indices,
-        ),
+    backbone = timm.create_model(
+        model_name=model_name,
+        pretrained=False,
+        features_only=True,
+        dynamic_img_size=True,
+        out_indices=out_indices,
     )
+    for module in backbone.modules():
+        if isinstance(module, RotaryEmbeddingDinoV3):
+            # Persist timm's deterministic RoPE periods so meta-device loading
+            # restores them.
+            periods = module._buffers["periods"]
+            if not isinstance(periods, torch.Tensor):
+                raise TypeError("DINOv3 rotary periods must be a tensor")
+
+            module.register_buffer("periods", periods, persistent=True)
+
+    return backbone
 
 
 class _Permute(nn.Module):
@@ -55,11 +63,15 @@ class _Permute(nn.Module):
         super().__init__()
         self.dims = dims
 
-    def forward(self, tensor: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self, tensor: Float[torch.Tensor, "batch channels height width"]
+    ) -> Float[torch.Tensor, "batch height width channels"]:
         return tensor.permute(self.dims)
 
 
-def _build_norm(channels: int) -> nn.Sequential[torch.Tensor]:
+def _build_norm(
+    channels: int,
+) -> nn.Sequential[Shaped[torch.Tensor, "... channel"]]:
     """Build the reference LayerNorm for channels-first features."""
     return nn.Sequential(
         _Permute((0, 2, 3, 1)),
@@ -187,8 +199,10 @@ class SemanticallyGuidedGateConv(nn.Module):
         nn.init.kaiming_normal_(self.conv_sem_align.weight, mode="fan_out")
         nn.init.kaiming_normal_(self.conv_det_align.weight, mode="fan_out")
         nn.init.kaiming_normal_(self.branch_1x1.weight, mode="fan_out")
-        nn.init.kaiming_normal_(self.branch_3x3[0].weight, mode="fan_out")
-        nn.init.kaiming_normal_(self.branch_3x3[1].weight, mode="fan_out")
+        first_branch = cast(nn.Conv2d, self.branch_3x3[0])
+        second_branch = cast(nn.Conv2d, self.branch_3x3[1])
+        nn.init.kaiming_normal_(first_branch.weight, mode="fan_out")
+        nn.init.kaiming_normal_(second_branch.weight, mode="fan_out")
 
     def forward(
         self,
@@ -237,8 +251,10 @@ class SemanticallyGuidedGateWindowAttn(nn.Module):
         nn.init.zeros_(self.out_proj.weight)
 
     def _attend(
-        self, query_map: torch.Tensor, key_value_map: torch.Tensor
-    ) -> torch.Tensor:
+        self,
+        query_map: Float[torch.Tensor, "batch channels height width"],
+        key_value_map: Float[torch.Tensor, "batch channels height width"],
+    ) -> Float[torch.Tensor, "batch channels height width"]:
         """Apply scaled dot-product attention to flattened spatial maps."""
         batch, _, height, width = query_map.shape
         positions = height * width
@@ -257,8 +273,10 @@ class SemanticallyGuidedGateWindowAttn(nn.Module):
         return attended.transpose(2, 3).reshape(batch, self.attn_dim, height, width)
 
     def _window_attention(
-        self, query_map: torch.Tensor, key_value_map: torch.Tensor
-    ) -> torch.Tensor:
+        self,
+        query_map: Float[torch.Tensor, "batch channels height width"],
+        key_value_map: Float[torch.Tensor, "batch channels height width"],
+    ) -> Float[torch.Tensor, "batch channels height width"]:
         """Run attention independently over padded fixed-size windows."""
         batch, _, height, width = query_map.shape
         window = self.window_size
@@ -344,14 +362,15 @@ class InwardReference(nn.Module):
         self.ipt_blk = SimpleConvs(
             input_channels, output_channels, inter_channels, compress_dim
         )
-        gate_type: type[nn.Module] = (
-            SemanticallyGuidedGateWindowAttn if use_window_gate else SemanticallyGuidedGateConv
-        )
-        self.gate = (
-            gate_type(semantic_channels, output_channels, window_size)
-            if use_window_gate
-            else gate_type(semantic_channels, output_channels)
-        )
+        if use_window_gate:
+            self.gate = SemanticallyGuidedGateWindowAttn(
+                semantic_channels, output_channels, window_size
+            )
+        else:
+            self.gate = SemanticallyGuidedGateConv(
+                semantic_channels, output_channels
+            )
+
         self.use_gate = True
         self.patch_height = 1
         self.patch_width = 1
@@ -398,7 +417,9 @@ class FFN(nn.Module):
         self.act = nn.GELU()
         self.fc2 = nn.Linear(hidden_channels, channels)
 
-    def forward(self, tokens: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self, tokens: Float[torch.Tensor, "batch tokens channels"]
+    ) -> Float[torch.Tensor, "batch tokens channels"]:
         """Return transformed tokens with the input's feature width."""
         return self.fc2(self.act(self.fc1(tokens)))
 
@@ -415,7 +436,9 @@ class LargeKernelAttention(nn.Module):
         )
         self.pw = nn.Conv2d(channels, channels, 1)
 
-    def forward(self, value: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self, value: Float[torch.Tensor, "batch channels height width"]
+    ) -> Float[torch.Tensor, "batch channels height width"]:
         """Return the input modulated by large-kernel features."""
         return value * self.pw(self.dw_dilated(self.dw(value)))
 
@@ -542,7 +565,9 @@ class ASPPModule(nn.Module):
         self.norm = _build_norm(output_channels)
         self.act = nn.GELU()
 
-    def forward(self, value: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self, value: Float[torch.Tensor, "batch channels height width"]
+    ) -> Float[torch.Tensor, "batch channels height width"]:
         """Return the normalized atrous feature map."""
         return self.act(self.norm(self.atrous_conv(value)))
 
@@ -569,7 +594,9 @@ class ASPP(nn.Module):
         self.act = nn.GELU()
         self.dropout = nn.Dropout(0.5)
 
-    def forward(self, value: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self, value: Float[torch.Tensor, "batch channels height width"]
+    ) -> Float[torch.Tensor, "batch channels height width"]:
         """Return the projected multi-scale context features."""
         branches = (self.aspp1(value), self.aspp2(value), self.aspp3(value), self.aspp4(value))
         pooled = F.interpolate(
@@ -600,7 +627,9 @@ class GradientStage(nn.Module):
         self.inject = True
         self.gdt_convs_attn = nn.Sequential(nn.Conv2d(hidden_channels, input_channels, 1))
 
-    def forward(self, features: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self, features: Float[torch.Tensor, "batch channels height width"]
+    ) -> Float[torch.Tensor, "batch channels height width"]:
         """Apply a learned multiplicative boundary attention map."""
         edge_features = self.feat(features)
         attention = self.gdt_convs_attn(edge_features)
@@ -617,7 +646,9 @@ class GradientOR(nn.Module):
             GradientStage(channels) for channels in stage_channels
         )
 
-    def forward_stage(self, stage: int, features: torch.Tensor) -> torch.Tensor:
+    def forward_stage(
+        self, stage: int, features: Float[torch.Tensor, "batch channels height width"]
+    ) -> Float[torch.Tensor, "batch channels height width"]:
         """Return features refined by their learned boundary attention."""
         return self.stages[stage](features)
 
@@ -703,7 +734,12 @@ class BiRefNetV2Decoder(nn.Module):
     def forward(
         self,
         image: Float[torch.Tensor, "batch 3 height width"],
-        backbone_features: tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor],
+        backbone_features: tuple[
+            Float[torch.Tensor, "batch channels height width"],
+            Float[torch.Tensor, "batch channels height width"],
+            Float[torch.Tensor, "batch channels height width"],
+            Float[torch.Tensor, "batch channels height width"],
+        ],
     ) -> Float[torch.Tensor, "batch 1 height width"]:
         """Fuse semantic pyramid features with local image details."""
         height, width = image.shape[-2:]
@@ -721,8 +757,8 @@ class BiRefNetV2Decoder(nn.Module):
                 )
             )
 
-        previous_output: torch.Tensor | None = None
-        output: torch.Tensor | None = None
+        previous_output: Float[torch.Tensor, "batch channels height width"] | None = None
+        output: Float[torch.Tensor, "batch channels height width"] | None = None
         for stage in range(4):
             feature = feature_list[stage]
             if previous_output is not None:
@@ -771,42 +807,11 @@ class BiRefNetV2Model(BiRefNetV2PreTrainedModel):
         self.decoder = BiRefNetV2Decoder(config)
         self.post_init()
 
-    @classmethod
-    def from_pretrained(
-        cls,
-        pretrained_model_name_or_path: str | PathLike[str],
-        *model_args: Any,
-        **kwargs: Any,
-    ) -> Self:
-        """Load checkpoint weights and restore timm's derived RoPE buffers."""
-        model = super().from_pretrained(
-            pretrained_model_name_or_path, *model_args, **kwargs
-        )
-        cls._initialize_dinov3_buffers(model, ([], []))
-        return model
-
-    @staticmethod
-    def _initialize_dinov3_buffers(
-        model: nn.Module, incompatible_keys: tuple[list[str], list[str]]
-    ) -> None:
-        """Restore timm's deterministic non-persistent DINOv3 rotary buffers.
-
-        Transformers can construct this model on the meta device when loading
-        pretrained weights. In that path timm's constructor-created buffers
-        are not materialized, and the reference checkpoint does not serialize
-        them because timm marks them non-persistent.
-        """
-        del incompatible_keys
-        for module in model.modules():
-            initialize = getattr(module, "init_non_persistent_buffers", None)
-            if callable(initialize):
-                initialize()
-
     def forward(
         self,
         pixel_values: Float[torch.Tensor, "batch 3 height width"],
         return_dict: bool | None = None,
-    ) -> BiRefNetV2Output | tuple[torch.Tensor, ...]:
+    ) -> BiRefNetV2Output | tuple[Float[torch.Tensor, "batch 1 height width"], ...]:
         """Return mask logits for normalized RGB input tensors.
 
         Args:
@@ -831,7 +836,10 @@ class BiRefNetV2Model(BiRefNetV2PreTrainedModel):
                 align_corners=True,
             )
 
-        features = cast(tuple[torch.Tensor, ...], self.bb(pixel_values))
+        features = cast(
+            tuple[Float[torch.Tensor, "batch channels height width"], ...],
+            self.bb(pixel_values),
+        )
         if len(features) != 4:
             raise ValueError(f"Expected four DINOv3 feature maps, received {len(features)}")
 

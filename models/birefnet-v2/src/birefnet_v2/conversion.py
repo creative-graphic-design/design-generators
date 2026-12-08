@@ -7,6 +7,7 @@ import urllib.request
 from pathlib import Path
 
 import torch
+from jaxtyping import Shaped
 
 from .configuration_birefnet_v2 import BiRefNetV2Config
 from .image_processing_birefnet_v2 import BiRefNetV2ImageProcessor
@@ -32,6 +33,11 @@ def convert_checkpoint(source_path: str | Path, output_dir: str | Path) -> Path:
     source = normalize_source_keys(source)
     model = BiRefNetV2Model(BiRefNetV2Config())
     expected = model.state_dict()
+    # The reference checkpoint omits timm's deterministic non-persistent RoPE periods.
+    derived_buffer_keys = {"bb.model.rope.periods"} & expected.keys() - source.keys()
+    for key in derived_buffer_keys:
+        source[key] = expected[key]
+
     missing = sorted(expected.keys() - source.keys())
     unexpected = sorted(source.keys() - expected.keys())
     mismatched = sorted(
@@ -53,10 +59,10 @@ def convert_checkpoint(source_path: str | Path, output_dir: str | Path) -> Path:
 
 
 def normalize_source_keys(
-    source: dict[str, torch.Tensor],
-) -> dict[str, torch.Tensor]:
+    source: dict[str, Shaped[torch.Tensor, "..."]],
+) -> dict[str, Shaped[torch.Tensor, "..."]]:
     """Remove the distributed and compile prefixes used by reference inference."""
-    normalized: dict[str, torch.Tensor] = {}
+    normalized: dict[str, Shaped[torch.Tensor, "..."]] = {}
     for key, value in source.items():
         prefix_length = 0
         for prefix in ("module.", "_orig_mod."):

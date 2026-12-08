@@ -329,10 +329,15 @@ EXPECTED_FRONTMATTER = {
     "tkg-dm": {"license": "apache-2.0", "datasets": []},
     "sawna": {"license": "apache-2.0", "datasets": []},
     "birefnet": {"license": "other", "datasets": []},
+    "birefnet-v2": {"license": "other", "datasets": ["DIS5K"]},
 }
 
-EXPECTED_PIPELINE_TAGS = {"pixel-vae": "image-feature-extraction"}
-EXPECTED_MODEL_INDEX_TASKS = {"pixel-vae": "image-feature-extraction"}
+EXPECTED_PIPELINE_TAGS = {
+    "pixel-vae": "image-feature-extraction",
+}
+EXPECTED_MODEL_INDEX_TASKS = {
+    "pixel-vae": "image-feature-extraction",
+}
 
 
 EXPECTED_MODEL_NAMES = {
@@ -374,6 +379,7 @@ EXPECTED_MODEL_NAMES = {
     "tkg-dm": "TKG-DM",
     "sawna": "SAWNA",
     "birefnet": "BiRefNet",
+    "birefnet-v2": "BiRefNet-V2",
 }
 
 EXPECTED_REPOSITORY_LINKS = {
@@ -404,6 +410,7 @@ EXPECTED_REPOSITORY_LINKS = {
     "structure-diffusion": "https://github.com/weixi-feng/Structured-Diffusion-Guidance",
     "tkg-dm": "https://github.com/ryugo417/TKG-DM",
     "sawna": "https://huggingface.co/spaces/EQUES/Space-Aware_Text-to-Image_Generation",
+    "birefnet-v2": "https://github.com/ZhengPeng7/BiRefNet-V2",
 }
 
 PROMPT_ONLY_SLUGS = {"layout-gpt", "layoutprompter", "postero"}

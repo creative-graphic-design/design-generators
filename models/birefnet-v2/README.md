@@ -1,29 +1,31 @@
 ---
 language:
   - en
-license: other
+license: "other"
 license_name: MIT code license; weights additionally subject to the DINOv3 License
 license_link: https://github.com/facebookresearch/dinov3/blob/main/LICENSE
 library_name: transformers
-pipeline_tag: image-segmentation
+pipeline_tag: "other"
 tags:
-  - birefnet-v2
-  - image-segmentation
-  - DIS5K
+  - "birefnet-v2"
+  - "image-segmentation"
+  - "DIS5K"
+datasets:
+  - "DIS5K"
 model-index:
-  - name: BiRefNet-V2 DIS5K DINOv3-L
+  - name: "BiRefNet-V2 DIS5K DINOv3-L"
     results:
       - task:
-          type: image-segmentation
-          name: Dichotomous image segmentation
+          type: "other"
+          name: "Foreground-mask segmentation"
         dataset:
-          type: fixed-inputs
-          name: Fixed 1024x1024 RGB images
-          split: parity-not-verified
+          type: "fixed-inputs"
+          name: "Three fixed 1024x1024 RGB images"
+          split: "CPU High-RAM parity fixture"
         metrics:
-          - type: vendor-parity
-            value: not-verified
-            name: Vendor parity
+          - type: "vendor-parity"
+            value: "tolerance-verified"
+            name: "Vendor parity"
 ---
 
 <!-- --8<-- [start:card] -->
@@ -34,10 +36,10 @@ model-index:
 ![license](https://img.shields.io/static/v1?label=license&message=review-needed&color=yellow&style=flat-square)
 ![base](https://img.shields.io/static/v1?label=base&message=transformers&color=blue&style=flat-square&logo=huggingface&logoColor=white)
 ![dataset](https://img.shields.io/static/v1?label=dataset&message=DIS5K&color=informational&style=flat-square)
-![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=not-verified&color=lightgrey&style=flat-square)
+![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-BiRefNet-V2 is a dichotomous image-segmentation model that combines DINOv3 semantic features with local image details to predict foreground masks. This package provides a Transformers model and image processor for the DINOv3-L DIS5K checkpoint.
+This package ports the BiRefNet-V2 DINOv3-L DIS5K checkpoint to [`🤗transformers`](https://huggingface.co/docs/transformers/index), combining DINOv3 semantic features with local image details to predict foreground masks.
 
 ## Model Details
 
@@ -59,9 +61,9 @@ The model accepts RGB images, resizes them to 1024×1024 by default, and returns
 
 ## Supported Checkpoints
 
-| Checkpoint     | Hub ID                                    | Status        |
-| -------------- | ----------------------------------------- | ------------- |
-| DINOv3-L DIS5K | `creative-graphic-design/birefnet-v2-dis` | not-published |
+| Checkpoint     | Hub ID         | Status        |
+| -------------- | -------------- | ------------- |
+| DINOv3-L DIS5K | not configured | not-published |
 
 ## Uses
 
@@ -79,7 +81,7 @@ The output is not a ground-truth annotation or a guarantee of performance on dom
 
 ## Bias, Risks, and Limitations
 
-This package currently covers one DINOv3-L checkpoint. Vendor parity has not yet been run. Training datasets have separate terms; this package makes no claim about their licensing. The code and weights have distinct license obligations as stated above.
+This package currently covers one DINOv3-L checkpoint. CPU float32 parity against the pinned reference passed on three fixed synthetic inputs. The upstream CUDA BF16 autocast path has not been verified. Training datasets have separate terms; this package makes no claim about their licensing. The code and weights have distinct license obligations as stated above.
 
 ### Recommendations
 
@@ -88,6 +90,14 @@ Inspect masks on representative images before using them in a production workflo
 ## How to Get Started with the Model
 
 Convert the released checkpoint locally by following [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet-v2/REPRODUCING.md). Then load the converted directory:
+
+```bash
+pip install "birefnet-v2 @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/birefnet-v2"
+git clone https://github.com/creative-graphic-design/design-generators.git
+cd design-generators
+uv sync --package birefnet-v2 --extra vendor
+uv run --package birefnet-v2 python
+```
 
 ```python
 from PIL import Image
@@ -106,14 +116,46 @@ print(mask.shape)
 (1, 1024, 1024)
 ```
 
+## Training Details
+
+### Training Data
+
+The converted checkpoint was trained for DIS5K segmentation by the upstream project. Training dataset terms are separate from the code and weight licenses described above.
+
+### Training Procedure
+
+This package converts and runs the released checkpoint; it does not reproduce training.
+
 ## Evaluation
 
 ### Parity Results
 
-Vendor parity has not been run. The documented comparison uses three fixed RGB inputs, maximum absolute probability-mask error at most `1e-4`, and thresholded pixel agreement of at least `99.99%`.
+The reference and converted model were compared in CPU float32 on Colab High-RAM with Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. The checkpoint is stored in BF16 and was loaded into float32 model parameters. The three fixed 1024×1024 RGB inputs were generated by the committed script; preprocessing tensors matched exactly. Each case passed the maximum absolute probability-mask error limit (atol `1e-4`) and the thresholded pixel agreement limit of `99.99%`.
+
+| Input            | Maximum absolute mask error | Thresholded pixel agreement |
+| ---------------- | --------------------------: | --------------------------: |
+| `subject.png`    |              `8.3446503e-7` |                      `100%` |
+| `fine-edges.png` |              `2.3245811e-6` |                      `100%` |
+| `clutter.png`    |              `6.3329935e-5` |                      `100%` |
+
+These CPU results do not establish parity for upstream's CUDA BF16 autocast path. The parity runner enables BF16 autocast when the GPU reports native BF16 support; PyTorch may also execute BF16 through emulation on devices such as T4, which was not tested here.
 
 ## Reproducibility
 
 Reproduce checkpoint conversion and vendor comparison with the ordered commands in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet-v2/REPRODUCING.md).
+
+## Citation
+
+```bibtex
+@misc{birefnetv2,
+  title = {BiRefNet-V2: Rethinking Bilateral Reference for High-Resolution Dichotomous Image Segmentation},
+  author = {Zheng, Peng and Fan, Deng-Ping and Wang, Binglu and Sebe, Nicu},
+  year = {2026},
+  eprint = {2611.11272},
+  archivePrefix = {arXiv},
+  primaryClass = {cs.CV},
+  url = {https://arxiv.org/abs/2611.11272},
+}
+```
 
 <!-- --8<-- [end:card] -->

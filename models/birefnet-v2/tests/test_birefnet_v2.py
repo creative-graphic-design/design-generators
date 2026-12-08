@@ -68,11 +68,15 @@ def test_checkpoint_key_normalization_rejects_collisions() -> None:
 def test_conversion_validates_and_serializes_checkpoint(monkeypatch, tmp_path) -> None:
     class TinyModel:
         def state_dict(self):
-            return {"weight": torch.zeros(2)}
+            return {
+                "weight": torch.zeros(2),
+                "bb.model.rope.periods": torch.tensor([1.0]),
+            }
 
         def load_state_dict(self, source, strict):
             assert strict is True
             assert torch.equal(source["weight"], torch.ones(2))
+            assert torch.equal(source["bb.model.rope.periods"], torch.tensor([1.0]))
 
         def save_pretrained(self, destination, safe_serialization):
             assert safe_serialization is True

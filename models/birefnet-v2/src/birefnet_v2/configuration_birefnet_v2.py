@@ -2,7 +2,25 @@
 
 from __future__ import annotations
 
+from os import PathLike
+from typing import TypeAlias
+
+import torch
 from transformers import PretrainedConfig
+
+ConfigValue: TypeAlias = (
+    str
+    | int
+    | float
+    | bool
+    | None
+    | list["ConfigValue"]
+    | dict[str, "ConfigValue"]
+    | torch.dtype
+    | PathLike[str]
+    | tuple["ConfigValue", ...]
+    | PretrainedConfig
+)
 
 
 class BiRefNetV2Config(PretrainedConfig):
@@ -21,7 +39,7 @@ class BiRefNetV2Config(PretrainedConfig):
         inward_reference_channels: int = 96,
         patch_overlap: float = 0.2,
         sgg_window_size: int = 16,
-        **kwargs: str | int | float | bool | None,
+        **kwargs: ConfigValue,
     ) -> None:
         """Initialize a checkpoint-specific segmentation configuration.
 
@@ -37,7 +55,11 @@ class BiRefNetV2Config(PretrainedConfig):
             sgg_window_size: Window width used by the semantic detail gates.
             **kwargs: Additional Transformers configuration values.
         """
-        super().__init__(**kwargs)
+        super().__init__()
+
+        for name, value in kwargs.items():
+            setattr(self, name, value)
+
         self.image_size = tuple(image_size)
         self.backbone_name = backbone_name
         self.backbone_channels = backbone_channels

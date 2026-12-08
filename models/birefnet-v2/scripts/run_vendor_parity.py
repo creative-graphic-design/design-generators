@@ -15,6 +15,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from birefnet_v2 import BiRefNetV2ImageProcessor, BiRefNetV2Model
+from jaxtyping import Float, Shaped
 from PIL import Image
 from torchvision import transforms
 
@@ -32,9 +33,11 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def reference_state_dict(source: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+def reference_state_dict(
+    source: dict[str, Shaped[torch.Tensor, "..."]],
+) -> dict[str, Shaped[torch.Tensor, "..."]]:
     """Strip training wrappers before strict loading into the original model."""
-    normalized: dict[str, torch.Tensor] = {}
+    normalized: dict[str, Shaped[torch.Tensor, "..."]] = {}
     for key, value in source.items():
         normalized_key = key
         for prefix in ("module.", "_orig_mod."):
@@ -49,7 +52,9 @@ def reference_state_dict(source: dict[str, torch.Tensor]) -> dict[str, torch.Ten
     return normalized
 
 
-def reference_tensor(image_path: Path, size: tuple[int, int]) -> torch.Tensor:
+def reference_tensor(
+    image_path: Path, size: tuple[int, int]
+) -> Float[torch.Tensor, "1 3 height width"]:
     """Use the pinned inference preprocessing operations directly."""
     image = cv2.imread(str(image_path))
     if image is None:
@@ -62,7 +67,10 @@ def reference_tensor(image_path: Path, size: tuple[int, int]) -> torch.Tensor:
     return transform(Image.fromarray(image)).unsqueeze(0)
 
 
-def compare(reference: torch.Tensor, candidate: torch.Tensor) -> dict[str, float | bool]:
+def compare(
+    reference: Float[torch.Tensor, "batch 1 height width"],
+    candidate: Float[torch.Tensor, "batch 1 height width"],
+) -> dict[str, float | bool]:
     """Compare probability maps under the accepted mask error criteria."""
     difference = (reference - candidate).abs()
     agreement = (reference >= 0.5) == (candidate >= 0.5)
