@@ -11,6 +11,32 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[3]
 WRAPPER_ROOT = REPO_ROOT / "models" / "parse-then-place" / "reproduce"
 CACHE_ROOT = REPO_ROOT / ".cache" / "parse-then-place" / "wrapper-tests"
+GUIDE_PATH = REPO_ROOT / "models" / "parse-then-place" / "REPRODUCING.md"
+
+
+def test_guide_uses_reproduction_wrappers_in_workflow_order() -> None:
+    text = GUIDE_PATH.read_text(encoding="utf-8")
+    headings = (
+        "Get Assets",
+        "Check Data",
+        "Generate References",
+        "Convert Checkpoints",
+        "Smoke-Test Loading",
+        "Run Parity Checks",
+    )
+    positions = [text.index(f"## {heading}") for heading in headings]
+    commands = [
+        block.partition("\n```")[0].strip() for block in text.split("```bash\n")[1:]
+    ]
+
+    assert positions == sorted(positions)
+    assert commands == [
+        "bash models/parse-then-place/reproduce/get-assets.sh",
+        'bash models/parse-then-place/reproduce/generate-references.sh "$GPU_ID"',
+        "bash models/parse-then-place/reproduce/convert-checkpoints.sh",
+        "bash models/parse-then-place/reproduce/smoke-test-loading.sh",
+        'bash models/parse-then-place/reproduce/run-parity-checks.sh "$GPU_ID"',
+    ]
 
 
 def _invoke_wrapper(

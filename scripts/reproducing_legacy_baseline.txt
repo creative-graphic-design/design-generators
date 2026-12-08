@@ -1,4 +1,3 @@
-models/parse-then-place/REPRODUCING.md
 models/posterllama/REPRODUCING.md
 models/radm/REPRODUCING.md
 models/ralf/REPRODUCING.md
