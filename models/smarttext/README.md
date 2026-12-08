@@ -3,7 +3,7 @@ language:
   - en
 license: "other"
 license_name: "upstream-license-review-needed"
-license_link: "unknown"
+license_link: "https://github.com/intchous/SmartText"
 library_name: "transformers"
 pipeline_tag: "other"
 tags:
@@ -13,7 +13,7 @@ tags:
   - "content-image"
   - "layout-generation"
 datasets:
-  - "SmartText demo"
+  - "smarttext-demo"
 model-index:
   - name: "SmartText"
     results:
@@ -21,7 +21,7 @@ model-index:
           type: "other"
           name: "Content-aware text placement"
         dataset:
-          type: "SmartText demo"
+          type: "smarttext-demo"
           name: "SmartText vendor demo assets"
           split: "vendor parity fixture"
         metrics:

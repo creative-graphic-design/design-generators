@@ -3,7 +3,7 @@ language:
   - en
 license: "other"
 license_name: "upstream-license-review-needed"
-license_link: "unknown"
+license_link: "https://github.com/PosterLLaVA/PosterLLaVA"
 library_name: "transformers"
 pipeline_tag: "other"
 tags:
@@ -11,7 +11,7 @@ tags:
   - poster-layout
   - llava
 datasets:
-  - Ad Banner
+  - ad-banner
   - CGL
   - PosterLayout
   - QB-Poster
@@ -22,7 +22,7 @@ model-index:
           type: other
           name: Content-image layout generation
         dataset:
-          type: QB-Poster original distribution
+          type: QB-Poster
           name: QB-Poster
           split: vendor parity fixture
         metrics:
