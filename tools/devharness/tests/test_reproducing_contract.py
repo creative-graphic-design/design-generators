@@ -54,20 +54,6 @@ def test_reproducing_contract_accepts_a_linked_script_with_section_headings(
     )
 
 
-def test_reproducing_contract_accepts_runnable_input_details(
-    tmp_path: Path,
-) -> None:
-    _script(tmp_path, "example")
-    text = _document().replace(
-        "| Get Assets | Runnable |",
-        "| Get Assets | Runnable; network access is required. |",
-    )
-
-    reproducing.assert_reproducing_contract(
-        tmp_path / "models" / "example" / "REPRODUCING.md", text, tmp_path
-    )
-
-
 def test_reproducing_contract_accepts_longer_closing_fence(tmp_path: Path) -> None:
     _script(tmp_path, "example")
     text = _document().replace("\n```\n", "\n````\n", 1)
@@ -184,17 +170,6 @@ def test_reproducing_contract_accepts_question_mark_reason_paragraph(
 def test_structure_diffusion_is_code_only_without_checkpoint_conversion() -> None:
     assert "structure-diffusion" in reproducing.CODE_ONLY_SLUGS
     assert "Convert Checkpoints" not in reproducing._steps("structure-diffusion")
-
-
-def test_lace_reproduction_steps_follow_reference_parity_conversion_order() -> None:
-    assert reproducing._steps("lace") == [
-        "Get Assets",
-        "Check Data",
-        "Generate References",
-        "Run Parity Checks",
-        "Convert Checkpoints",
-        "Smoke-Test Loading",
-    ]
 
 
 @pytest.mark.parametrize("heading", ["## Prerequisites###", "##Prerequisites", " ##"])

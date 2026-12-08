@@ -92,9 +92,9 @@ def test_guide_uses_reproduction_wrappers_in_order() -> None:
     assert commands == [
         "bash models/lace/reproduce/get-assets.sh",
         'bash models/lace/reproduce/generate-references.sh "$GPU_ID"',
-        'bash models/lace/reproduce/run-parity-checks.sh "$GPU_ID"',
         "bash models/lace/reproduce/convert-checkpoints.sh",
         'bash models/lace/reproduce/smoke-test-loading.sh "$GPU_ID"',
+        'bash models/lace/reproduce/run-parity-checks.sh "$GPU_ID"',
     ]
 
 

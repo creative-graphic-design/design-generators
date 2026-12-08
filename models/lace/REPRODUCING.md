@@ -2,7 +2,7 @@
 
 This walkthrough prepares the public PubLayNet and RICO25 checkpoints, converts them, and runs the available loading and original-checkpoint checks. The public archive does not include a RICO13 checkpoint.
 
-Workflow order: get assets, check data, record reference metadata, run parity checks, convert checkpoints, smoke-test loading, then review results and limitations.
+Workflow order: get assets, check data, record reference metadata, convert checkpoints, smoke-test loading, run parity checks, then review results and limitations.
 
 Run these commands from the repository root. The wrappers also change to the repository root before running, so cache paths remain repository-relative. They use `uv run --package lace` with the package's default dependencies.
 
@@ -12,14 +12,14 @@ Set `GPU_ID` to one CUDA device index or UUID before GPU steps. Each GPU wrapper
 
 Install Git and uv, and use a checkout with network access for the LACE source submodule and public asset archive. Asset download and checkpoint conversion need no GPU. Reference metadata, parity, and loading smoke steps each select one CUDA device through `GPU_ID`.
 
-| Step                | Availability and required inputs                                                                   | Runtime and extras                                      | Resources and evidence                                                             | Outputs                                                                                      |
-| ------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Get Assets          | Runnable; a fresh checkout and network access are required.                                        | `uv run --package lace`; no optional extra is selected. | Git initializes the LACE submodule; the asset script downloads the public archive. | `.cache/lace/original/model.tar.gz`, `publaynet_best.pt`, and `rico25_best.pt`.              |
-| Check Data          | Not applicable: this checkpoint workflow has no separate dataset-preparation command.              | No command or extra.                                    | Agreement checks load checkpoint files directly.                                   | No data-preparation artifacts.                                                               |
-| Generate References | Runnable; run after Get Assets with one `GPU_ID`.                                                  | `uv run --package lace`; no optional extra is selected. | One CUDA device; the wrapper records seed 123 for each dataset.                    | PubLayNet and RICO25 `metadata.json` files under `.cache/lace/reference/`.                   |
-| Run Parity Checks   | Runnable; run after Get Assets with one `GPU_ID`; RICO13 is skipped when its checkpoint is absent. | `uv run --package lace`; no optional extra is selected. | One CUDA device; pytest runs the LACE vendor-parity module.                        | Pytest results in the terminal; no result files are written.                                 |
-| Convert Checkpoints | Runnable; requires the PubLayNet and RICO25 files from Get Assets.                                 | `uv run --package lace`; no optional extra is selected. | Checkpoints are loaded on CPU.                                                     | Two converted pipelines and their `README.md` files under `.cache/lace/converted/`.          |
-| Smoke-Test Loading  | Runnable; run after conversion with one `GPU_ID`.                                                  | `uv run --package lace`; no optional extra is selected. | One CUDA device; the wrapper loads each pipeline with `--device cuda`.             | One terminal line per pipeline with bounding-box shape, label shape, and an in-range result. |
+| Step                | Availability and required inputs                                                      | Runtime and extras                                                                                                                               | Resources and evidence                                                             | Outputs                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Get Assets          | Runnable                                                                              | `uv run --package lace`; no optional extra is selected; a fresh checkout and network access are required.                                        | Git initializes the LACE submodule; the asset script downloads the public archive. | `.cache/lace/original/model.tar.gz`, `publaynet_best.pt`, and `rico25_best.pt`.              |
+| Check Data          | Not applicable: this checkpoint workflow has no separate dataset-preparation command. | No command or extra.                                                                                                                             | Agreement checks load checkpoint files directly.                                   | No data-preparation artifacts.                                                               |
+| Generate References | Runnable                                                                              | `uv run --package lace`; no optional extra is selected; run after Get Assets with one `GPU_ID`.                                                  | One CUDA device; the wrapper records seed 123 for each dataset.                    | PubLayNet and RICO25 `metadata.json` files under `.cache/lace/reference/`.                   |
+| Convert Checkpoints | Runnable                                                                              | `uv run --package lace`; no optional extra is selected; requires the PubLayNet and RICO25 files from Get Assets.                                 | Checkpoints are loaded on CPU.                                                     | Two converted pipelines and their `README.md` files under `.cache/lace/converted/`.          |
+| Smoke-Test Loading  | Runnable                                                                              | `uv run --package lace`; no optional extra is selected; run after conversion with one `GPU_ID`.                                                  | One CUDA device; the wrapper loads each pipeline with `--device cuda`.             | One terminal line per pipeline with bounding-box shape, label shape, and an in-range result. |
+| Run Parity Checks   | Runnable                                                                              | `uv run --package lace`; no optional extra is selected; run after Get Assets with one `GPU_ID`; RICO13 is skipped when its checkpoint is absent. | One CUDA device; pytest runs the LACE vendor-parity module.                        | Pytest results in the terminal; no result files are written.                                 |
 
 ## Get Assets
 
@@ -40,14 +40,6 @@ bash models/lace/reproduce/generate-references.sh "$GPU_ID"
 ```
 
 The wrapper records metadata for PubLayNet and RICO25 with seed 123. It writes `.cache/lace/reference/publaynet/metadata.json` and `.cache/lace/reference/rico25/metadata.json`; it does not run the original model or generate reference tensors.
-
-## Run Parity Checks
-
-```bash
-bash models/lace/reproduce/run-parity-checks.sh "$GPU_ID"
-```
-
-With the public archive, the PubLayNet and RICO25 checkpoint cases pass and the missing RICO13 case skips. The test checks output shapes `(1, 25, 4)` and `(1, 25)`, and verifies bounding boxes are in the range 0 to 1.
 
 ## Convert Checkpoints
 
@@ -71,6 +63,14 @@ lace-rico25 (1, 25, 4) (1, 25) True
 ```
 
 The final value is true when every generated bounding-box coordinate is between 0 and 1.
+
+## Run Parity Checks
+
+```bash
+bash models/lace/reproduce/run-parity-checks.sh "$GPU_ID"
+```
+
+With the public archive, the PubLayNet and RICO25 checkpoint cases pass and the missing RICO13 case skips. The test checks output shapes `(1, 25, 4)` and `(1, 25)`, and verifies bounding boxes are in the range 0 to 1.
 
 ## Results and Limitations
 
