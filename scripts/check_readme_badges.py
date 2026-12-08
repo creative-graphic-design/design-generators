@@ -6,7 +6,7 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, parse_qsl, unquote, urlparse
 
 from devharness.hub_publishers import (
     HUB_BADGE_COLORS,
@@ -53,6 +53,8 @@ BADGE_DOCS = [
 ROOT_ORDER = ["CI", "codecov", "docs", "license", "python", "uv", "models"]
 LAYGEN_ORDER = ["package", "license", "python", "core", "extras", "docs"]
 POSGEN_ORDER = ["package", "license", "python", "runtime", "status", "docs"]
+TRAINGEN_ORDER = ["package", "license", "python", "runtime", "docs"]
+TRAINGEN_PARITY_ORDER = ["package", "license", "python", "runtime", "docs"]
 MODEL_ORDER = [
     ("paper", "arXiv", "OpenReview", "DOI"),
     ("venue",),
@@ -663,8 +665,43 @@ def _assert_prefix(path: Path, expected: list[str]) -> None:
         )
 
 
+MODEL_BADGE_QUERY_ORDER = ("label", "message", "color", "style", "logo", "logoColor")
+
+
+def _assert_model_badge_format(path: Path, badges: list[Badge]) -> None:
+    for badge in badges:
+        if badge.label == "framework":
+            raise AssertionError(
+                f"{path}:{badge.line}: model README must use 'base' instead of 'framework' badge: {badge.url}"
+            )
+
+        if ":" in badge.alt:
+            raise AssertionError(
+                f"{path}:{badge.line}: model README badge alt text must be label-only (no ':'): {badge.alt!r}"
+            )
+
+        parsed = urlparse(badge.url)
+        if parsed.path != "/static/v1":
+            continue
+
+        if "%20" in parsed.query:
+            raise AssertionError(
+                f"{path}:{badge.line}: model README badge query must use '+' instead of '%20': {badge.url}"
+            )
+
+        keys = [key for key, _ in parse_qsl(parsed.query, keep_blank_values=True)]
+        known = [key for key in keys if key in MODEL_BADGE_QUERY_ORDER]
+        expected = sorted(known, key=MODEL_BADGE_QUERY_ORDER.index)
+        if known != expected:
+            raise AssertionError(
+                f"{path}:{badge.line}: model README badge query order {known} != {expected}: {badge.url}"
+            )
+
+
 def _assert_model_order(path: Path) -> None:
-    labels = _badge_labels(path)
+    badges = _iter_badges(path)
+    _assert_model_badge_format(path, badges)
+    labels = [badge.label for badge in badges]
     if not labels:
         raise AssertionError(f"{path}: no badges found")
 
@@ -696,6 +733,10 @@ def check() -> None:
     _assert_prefix(REPO_ROOT / "README.md", ROOT_ORDER)
     _assert_prefix(REPO_ROOT / "lib" / "laygen" / "README.md", LAYGEN_ORDER)
     _assert_prefix(REPO_ROOT / "lib" / "posgen" / "README.md", POSGEN_ORDER)
+    _assert_prefix(REPO_ROOT / "lib" / "traingen" / "README.md", TRAINGEN_ORDER)
+    _assert_prefix(
+        REPO_ROOT / "lib" / "traingen-parity" / "README.md", TRAINGEN_PARITY_ORDER
+    )
     for path in sorted((REPO_ROOT / "models").glob("*/README.md")):
         _assert_model_order(path)
     _assert_hub_badge_status()
