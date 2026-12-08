@@ -52,6 +52,17 @@ def test_processor_matches_reference_resize_and_normalization() -> None:
     assert torch.isfinite(result.pixel_values).all()
 
 
+def test_processor_round_trip_keeps_v2_class_name(tmp_path) -> None:
+    processor = BiRefNetV2ImageProcessor(size=(64, 96))
+    processor.save_pretrained(tmp_path)
+
+    loaded = BiRefNetV2ImageProcessor.from_pretrained(tmp_path)
+
+    assert type(loaded) is BiRefNetV2ImageProcessor
+    assert loaded.size == (64, 96)
+    assert loaded.to_dict()["image_processor_type"] == "BiRefNetV2ImageProcessor"
+
+
 def test_checkpoint_key_normalization_matches_reference_prefix_rule() -> None:
     tensor = torch.ones(1)
 

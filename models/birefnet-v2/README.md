@@ -92,12 +92,13 @@ Inspect masks on representative images before using them in a production workflo
 Convert the released checkpoint locally by following [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet-v2/REPRODUCING.md). Then load the converted directory:
 
 ```bash
-pip install "birefnet-v2 @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/birefnet-v2"
 git clone https://github.com/creative-graphic-design/design-generators.git
 cd design-generators
 uv sync --package birefnet-v2 --extra vendor
 uv run --package birefnet-v2 python
 ```
+
+The workspace installation also installs `birefnet`, whose image processor provides the shared preprocessing and mask-restoration behavior.
 
 ```python
 from PIL import Image

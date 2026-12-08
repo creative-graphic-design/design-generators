@@ -4,11 +4,11 @@ This guide converts the DINOv3-L DIS5K checkpoint and compares the converted mod
 
 The converted model and processor use [`🤗transformers`](https://huggingface.co/docs/transformers/index) interfaces.
 
-Run these steps in order: install the locked environment, fetch pinned assets, run checkpoint-free tests, generate deterministic inputs, convert and round-trip weights, and compare outputs.
+Run these steps in order: install the locked environment, fetch pinned assets, run checkpoint-free tests, generate deterministic inputs, convert and round-trip weights, and compare outputs. The `birefnet-v2` workspace dependency on `birefnet` provides the shared image-processor implementation; the V2 subclass keeps its serialized class name.
 
 ## Prerequisites
 
-Run from the repository root in a Python 3.11 or later environment with `uv` installed. The first step regenerates the workspace lock and installs only `birefnet-v2` with its original-source inference dependencies. Colab CPU High-RAM is used for the recorded parity because it holds the reference and package models together.
+Run from the repository root in a Python 3.11 or later environment with `uv` installed. The first step regenerates the workspace lock and installs `birefnet-v2`, its `birefnet` workspace dependency, and the original-source inference dependencies. Colab CPU High-RAM is used for the recorded parity because it holds the reference and package models together.
 
 | Step                | Availability and required inputs | Runtime and extras                                | Resources and evidence                                 | Outputs                                                        |
 | ------------------- | -------------------------------- | ------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------- |
