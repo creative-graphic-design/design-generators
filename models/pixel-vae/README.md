@@ -30,7 +30,7 @@ model-index:
 
 <!-- --8<-- [start:card] -->
 
-# Model Card for creative-graphic-design/pixel-vae-crello
+# Model Card for PixelVAE
 
 [![arXiv](https://img.shields.io/static/v1?label=arXiv&message=2108.01249&color=b31b1b&style=flat-square&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2108.01249)
 ![venue](https://img.shields.io/static/v1?label=venue&message=ICCV+2021&color=purple&style=flat-square)

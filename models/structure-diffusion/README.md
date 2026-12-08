@@ -1,9 +1,9 @@
 ---
 language:
   - en
-license: apache-2.0
-library_name: diffusers
-pipeline_tag: text-to-image
+license: "apache-2.0"
+library_name: "diffusers"
+pipeline_tag: "text-to-image"
 tags:
   - structured-diffusion-guidance
   - text-to-image
@@ -35,8 +35,8 @@ This package implements [StructureDiffusion](https://arxiv.org/abs/2212.05032), 
 - **Developed by:** Weixi Feng et al.
 - **Shared by:** creative-graphic-design.
 - **Model type:** image generation; task: text-to-image; conditioning: text.
-- **Language(s):** English prompts.
-- **Code license:** Apache-2.0.
+- **Language(s) (NLP):** English prompts.
+- **License:** Apache-2.0.
 - **Reference implementation license:** MIT.
 - **Base checkpoint:** CompVis Stable Diffusion v1.4; its weights have separate CreativeML OpenRAIL-M terms.
 

@@ -1,8 +1,10 @@
 ---
-license: other
-license_name: upstream-license-review-needed
-library_name: transformers
-pipeline_tag: other
+language:
+  - en
+license: "other"
+license_name: "upstream-license-review-needed"
+library_name: "transformers"
+pipeline_tag: "other"
 tags:
   - layout-generation
   - poster-layout
@@ -12,8 +14,6 @@ datasets:
   - CGL
   - PosterLayout
   - QB-Poster
-language:
-  - en
 model-index:
   - name: PosterLLaVA
     results:

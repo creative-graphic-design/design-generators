@@ -1,9 +1,9 @@
 ---
 language:
   - en
-license: mit
-library_name: transformers
-pipeline_tag: other
+license: "mit"
+library_name: "transformers"
+pipeline_tag: "other"
 tags:
   - MVANet
   - image-segmentation
@@ -28,7 +28,7 @@ model-index:
 
 <!-- --8<-- [start:card] -->
 
-# Model Card for creative-graphic-design/mvanet-dis5k
+# Model Card for MVANet
 
 [![arXiv](https://img.shields.io/static/v1?label=arXiv&message=2404.07445&color=b31b1b&style=flat-square&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2404.07445)
 ![venue](https://img.shields.io/static/v1?label=venue&message=CVPR+2024&color=0076a8&style=flat-square)
