@@ -948,6 +948,137 @@ def assert_heading_order(path: Path, text: str) -> None:
         cursor = matches[0].start()
 
 
+def assert_lib_readme_structure(path: Path, text: str) -> None:
+    """Require canonical H1 and ordered H2 sections in shared library READMEs."""
+    package = path.parent.name
+    expected_h1 = f"# {package}"
+    h1_match = re.search(r"^# .+$", text, re.MULTILINE)
+    if h1_match is None or h1_match.group(0).strip() != expected_h1:
+        actual = h1_match.group(0).strip() if h1_match else None
+        raise AssertionError(
+            f"{path}: library README H1 must be {expected_h1!r}, got {actual!r}"
+        )
+
+    cursor = h1_match.end()
+    required_slots: tuple[tuple[str, ...], ...] = (
+        ("## Install",),
+        ("## API",),
+        ("## Scope", "## Design Rules"),
+        ("## Pointers",),
+    )
+    for slot in required_slots:
+        matches = [
+            match
+            for heading in slot
+            for match in re.finditer(
+                rf"^{re.escape(heading)}\s*$", text, re.MULTILINE
+            )
+            if match.start() > cursor
+        ]
+        if not matches:
+            label = " or ".join(repr(heading) for heading in slot)
+            raise AssertionError(f"{path}: missing required library heading {label}")
+
+        cursor = min(match.start() for match in matches)
+
+
+_CANONICAL_FRONTMATTER_ORDER = (
+    "language",
+    "license",
+    "license_name",
+    "license_link",
+    "library_name",
+    "pipeline_tag",
+    "tags",
+    "datasets",
+    "metrics",
+    "base_model",
+    "model-index",
+)
+_QUOTED_FRONTMATTER_SCALARS = (
+    "license",
+    "license_name",
+    "license_link",
+    "library_name",
+    "pipeline_tag",
+)
+_LOWERCASE_SPDX_LICENSE_RE = re.compile(
+    r"^(?:mit|apache-2\.0|gpl-3\.0|agpl-3\.0|cc-by-nc-4\.0|bsd-3-clause)\b"
+)
+
+
+def assert_frontmatter_formatting(path: Path, text: str) -> None:
+    """Require canonical frontmatter key order, quoted scalars, and license_name."""
+    frontmatter = _frontmatter(text)
+    if not frontmatter:
+        raise AssertionError(f"{path}: missing YAML frontmatter")
+
+    body = frontmatter.removeprefix("---\n")
+    top_keys = [
+        match.group(1)
+        for match in re.finditer(r"^([A-Za-z0-9_-]+):", body, re.MULTILINE)
+    ]
+    known_keys = [key for key in top_keys if key in _CANONICAL_FRONTMATTER_ORDER]
+    expected_order = sorted(known_keys, key=_CANONICAL_FRONTMATTER_ORDER.index)
+    if known_keys != expected_order:
+        raise AssertionError(
+            f"{path}: frontmatter keys {known_keys} must follow canonical order {expected_order}"
+        )
+
+    for key in _QUOTED_FRONTMATTER_SCALARS:
+        match = re.search(rf"^{re.escape(key)}:\s*(.+?)\s*$", body, re.MULTILINE)
+        if match is None:
+            continue
+
+        raw_value = match.group(1)
+        if not (raw_value.startswith('"') and raw_value.endswith('"') and len(raw_value) >= 2):
+            raise AssertionError(
+                f"{path}: frontmatter scalar {key!r} must be double-quoted, got {raw_value!r}"
+            )
+
+    if _frontmatter_scalar(frontmatter, "license") == "other":
+        license_name = _frontmatter_scalar(frontmatter, "license_name")
+        if not license_name:
+            raise AssertionError(
+                f"{path}: frontmatter license 'other' requires a non-empty license_name"
+            )
+
+
+def assert_model_card_h1(path: Path, text: str) -> None:
+    """Require model-card H1 to use the canonical display name rather than a Hub ID."""
+    model_name = EXPECTED_MODEL_NAMES[path.parent.name]
+    expected_h1 = f"# Model Card for {model_name}"
+    body = without_frontmatter_and_code(text)
+    h1_match = re.search(r"^# .+$", body, re.MULTILINE)
+    if h1_match is None or h1_match.group(0).strip() != expected_h1:
+        actual = h1_match.group(0).strip() if h1_match else None
+        raise AssertionError(
+            f"{path}: model-card H1 must be {expected_h1!r}, got {actual!r}"
+        )
+
+
+def assert_model_details_bullets(path: Path, text: str) -> None:
+    """Require canonical Language(s) (NLP) and License labels with SPDX casing."""
+    details = section(text, "## Model Details")
+    if re.search(r"^- \*\*Language\(s\):\*\*", details, re.MULTILINE):
+        raise AssertionError(
+            f"{path}: Model Details must use '- **Language(s) (NLP):**' instead of '- **Language(s):**'"
+        )
+
+    if re.search(r"^- \*\*Code license:\*\*", details, re.MULTILINE):
+        raise AssertionError(
+            f"{path}: Model Details must use '- **License:**' instead of '- **Code license:**'"
+        )
+
+    license_match = re.search(r"^- \*\*License:\*\*\s*(.+)$", details, re.MULTILINE)
+    if license_match is not None:
+        value = license_match.group(1).strip()
+        if _LOWERCASE_SPDX_LICENSE_RE.match(value):
+            raise AssertionError(
+                f"{path}: Model Details License must use canonical SPDX casing, got {value!r}"
+            )
+
+
 def assert_frontmatter(path: Path, text: str) -> None:
     """Require the model-card frontmatter envelope and required keys."""
     if not text.startswith("---\n"):
