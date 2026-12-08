@@ -1042,6 +1042,11 @@ def assert_frontmatter_formatting(path: Path, text: str) -> None:
             raise AssertionError(
                 f"{path}: frontmatter license 'other' requires a non-empty license_name"
             )
+        license_link = _frontmatter_scalar(frontmatter, "license_link")
+        if not license_link:
+            raise AssertionError(
+                f"{path}: frontmatter license 'other' requires a non-empty license_link"
+            )
 
 
 def assert_model_card_h1(path: Path, text: str) -> None:
