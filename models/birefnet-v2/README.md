@@ -130,9 +130,9 @@ This package converts and runs the released checkpoint; it does not reproduce tr
 
 ### Parity Results
 
-The reference and converted model were compared in CPU float32 on Colab High-RAM with Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0. The CPU parity runner enabled PyTorch deterministic algorithms and used one thread. The checkpoint is stored in BF16 and was loaded into float32 model parameters. The committed script generated three fixed 1024×1024 RGB inputs. Their preprocessing tensors matched exactly. The acceptance limits are a maximum absolute probability-mask error (atol `1e-4`) and thresholded pixel agreement of `99.99%`. The “Conversion, parity, and tests” section of the [BiRefNet-V2 implementation issue](https://github.com/creative-graphic-design/design-generators/issues/690) states these limits. They match the criterion in [BiRefNet's reproduction guide](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md). Each case passed both limits.
+The reference and converted model were compared in CPU float32 on Colab High-RAM with Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. The CPU parity runner enabled PyTorch deterministic algorithms and used one thread. The checkpoint is stored in BF16 and was loaded into float32 model parameters. The committed script generated three fixed 1024×1024 RGB inputs. Their preprocessing tensors matched exactly. The acceptance limits are a maximum absolute probability-mask error (atol `1e-4`) and thresholded pixel agreement of `99.99%`. The “Conversion, parity, and tests” section of the [BiRefNet-V2 implementation issue](https://github.com/creative-graphic-design/design-generators/issues/690) states these limits. They match the criterion in [BiRefNet's reproduction guide](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md). Each case passed both limits.
 
-With default multi-threaded CPU execution, one Colab runtime measured the clutter input's maximum absolute error at `1.009e-4`. This exceeds the `1e-4` limit by `9.11e-7`, with 100% thresholded agreement. The parity runner therefore uses one thread and deterministic algorithms. The single-thread deterministic run is reported below. A separate single-thread run on another runtime measured different maximum errors.
+With default multi-threaded CPU execution, one Colab runtime measured the clutter input's maximum absolute error at `1.009e-4`. This exceeds the `1e-4` limit by `9.11e-7`, with 100% thresholded agreement. The parity runner uses one thread and deterministic algorithms. The single-thread deterministic run is reported below. A separate single-thread run on another runtime measured different maximum errors.
 
 | Input            | Maximum absolute mask error | Thresholded pixel agreement |
 | ---------------- | --------------------------: | --------------------------: |
@@ -142,7 +142,7 @@ With default multi-threaded CPU execution, one Colab runtime measured the clutte
 
 A second single-thread deterministic run on another Colab CPU High-RAM runtime measured maximum errors of `4.1723251e-7` for `subject.png`, `7.4505806e-7` for `fine-edges.png`, and `2.0563602e-5` for `clutter.png`. It used the same input hashes and pinned source revision. The maximum errors differ between runtimes at this magnitude. Thresholded agreement was `100%` in both runs. Both runs used Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. The CPU model was not recorded for either run.
 
-These CPU results do not establish parity for upstream's CUDA BF16 autocast path. The parity runner enables BF16 autocast when the GPU reports native BF16 support; PyTorch may also execute BF16 through emulation on devices such as T4, which was not tested here.
+These CPU results do not establish parity for upstream's CUDA BF16 autocast path.
 
 ## Reproducibility
 

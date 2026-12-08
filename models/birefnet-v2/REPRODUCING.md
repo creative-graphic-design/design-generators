@@ -1,6 +1,6 @@
 # Reproducing BiRefNet-V2 DIS5K
 
-This guide converts the DINOv3-L DIS5K checkpoint and compares the converted model with the original inference implementation at the [pinned source revision](https://github.com/ZhengPeng7/BiRefNet-V2/tree/48156c6d3e6966f61755604aa681a423e2e68d49). The package commands use the repository workspace lock and require Python 3.11 or later. The source checkpoint is about 625 MB. The upstream code is MIT-licensed. The weights contain DINOv3-derived weights; DINOv3 License section 1(b)(i) permits redistribution only under that agreement with a copy of the license. See the [pinned upstream MIT license](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/LICENSE) and the [DINOv3 License](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md).
+This guide converts the DINOv3-L DIS5K checkpoint and compares the converted model with the original inference implementation at the [pinned source revision](https://github.com/ZhengPeng7/BiRefNet-V2/tree/48156c6d3e6966f61755604aa681a423e2e68d49). The package commands use the repository workspace lock and require Python 3.11 or later. The upstream code is MIT-licensed. The weights contain DINOv3-derived weights; DINOv3 License section 1(b)(i) permits redistribution only under that agreement with a copy of the license. See the [pinned upstream MIT license](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/LICENSE) and the [DINOv3 License](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md).
 
 The converted model and processor use [`🤗transformers`](https://huggingface.co/docs/transformers/index) interfaces.
 
@@ -8,7 +8,7 @@ Run these steps in order: install the locked environment, fetch pinned assets, r
 
 ## Prerequisites
 
-Run from the repository root in a Python 3.11 or later environment with `uv` installed. The first step regenerates the workspace lock and installs `birefnet-v2`, its `birefnet` workspace dependency, and the original-source inference dependencies. Colab CPU High-RAM is used for the recorded parity because it holds the reference and package models together.
+Run from the repository root in a Python 3.11 or later environment with `uv` installed. The first step regenerates the workspace lock and installs `birefnet-v2`, its `birefnet` workspace dependency, and the original-source inference dependencies. The recorded parity ran on Colab CPU High-RAM.
 
 | Step                | Availability and required inputs | Runtime and extras                                | Resources and evidence                                 | Outputs                                                        |
 | ------------------- | -------------------------------- | ------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------- |
@@ -63,7 +63,7 @@ bash models/birefnet-v2/reproduce/smoke-test-loading.sh
 
 Compare the pinned original implementation and converted package through the marked `tests/vendor_parity` pytest test on three 1024×1024 RGB inputs. The runner verifies the reference checkout revision and rejects tracked changes before importing it. The CPU parity runner enables PyTorch deterministic algorithms and uses one CPU thread for the measured protocol. `PARITY_REQUIRE=1` makes missing reference, checkpoint, converted model, or input assets fail instead of skip. The acceptance limits are a sigmoid-mask maximum absolute error of `1e-4` and thresholded pixel agreement of `99.99%`. The “Conversion, parity, and tests” section of the [BiRefNet-V2 implementation issue](https://github.com/creative-graphic-design/design-generators/issues/690) states these limits. They match the criterion in [BiRefNet's reproduction guide](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md). The test checks the generated parity report, exact input tensors, and both acceptance limits.
 
-With default multi-threaded CPU execution, one Colab runtime measured the clutter input's maximum absolute error at `1.009e-4`. This exceeds the `1e-4` limit by `9.11e-7`, with 100% thresholded agreement. The parity runner therefore uses one thread and deterministic algorithms. The single-thread deterministic run is reported below. A separate single-thread run on another runtime measured different maximum errors.
+With default multi-threaded CPU execution, one Colab runtime measured the clutter input's maximum absolute error at `1.009e-4`. This exceeds the `1e-4` limit by `9.11e-7`, with 100% thresholded agreement. The parity runner uses one thread and deterministic algorithms. The single-thread deterministic run is reported below. A separate single-thread run on another runtime measured different maximum errors.
 
 ```bash
 bash models/birefnet-v2/reproduce/run-parity-checks.sh
@@ -81,4 +81,4 @@ The three fixed inputs passed on Colab CPU High-RAM with Python 3.11.18, PyTorch
 
 A second single-thread deterministic run on another Colab CPU High-RAM runtime measured maximum errors of `4.1723251e-7` for `subject.png`, `7.4505806e-7` for `fine-edges.png`, and `2.0563602e-5` for `clutter.png` using the same input hashes and pinned source revision. The maximum errors differ between runtimes at this magnitude; thresholded agreement was `100%` in both runs. Both runs used Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. The CPU model was not recorded for either run.
 
-These CPU results do not establish parity for upstream's CUDA BF16 autocast path. PyTorch may execute BF16 through emulation on devices such as T4; this run did not test CUDA execution.
+These CPU results do not establish parity for upstream's CUDA BF16 autocast path.
