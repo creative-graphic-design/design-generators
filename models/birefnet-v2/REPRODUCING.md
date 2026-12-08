@@ -61,7 +61,7 @@ bash models/birefnet-v2/reproduce/smoke-test-loading.sh
 
 ## Run Parity Checks
 
-Compare the pinned original implementation and converted package through the marked `tests/vendor_parity` pytest test on three 1024×1024 RGB inputs. `PARITY_REQUIRE=1` makes missing reference, checkpoint, converted model, or input assets fail instead of skip. The test checks the generated parity report and requires exact input tensors, sigmoid-mask maximum absolute error at most `1e-4`, and thresholded pixel agreement at least `99.99%`.
+Compare the pinned original implementation and converted package through the marked `tests/vendor_parity` pytest test on three 1024×1024 RGB inputs. The CPU parity runner enables PyTorch deterministic algorithms and uses one CPU thread for a stable comparison. `PARITY_REQUIRE=1` makes missing reference, checkpoint, converted model, or input assets fail instead of skip. The test checks the generated parity report and requires exact input tensors, sigmoid-mask maximum absolute error at most `1e-4`, and thresholded pixel agreement at least `99.99%`.
 
 ```bash
 bash models/birefnet-v2/reproduce/run-parity-checks.sh
@@ -69,12 +69,12 @@ bash models/birefnet-v2/reproduce/run-parity-checks.sh
 
 ## Results and Limitations
 
-The three fixed inputs passed on Colab CPU High-RAM with Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. Both models ran in float32 without autocast; the checkpoint stores BF16 weights, which were loaded into float32 model parameters. Preprocessing tensors matched exactly.
+The three fixed inputs passed on Colab CPU High-RAM with Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. The parity runner enabled PyTorch deterministic algorithms and used one CPU thread. Both models ran in float32 without autocast; the checkpoint stores BF16 weights, which were loaded into float32 model parameters. Preprocessing tensors matched exactly.
 
 | Input            | Maximum absolute mask error | Thresholded pixel agreement |
 | ---------------- | --------------------------: | --------------------------: |
-| `subject.png`    |              `8.3446503e-7` |                      `100%` |
-| `fine-edges.png` |              `2.3245811e-6` |                      `100%` |
-| `clutter.png`    |              `6.3329935e-5` |                      `100%` |
+| `subject.png`    |              `4.1723251e-7` |                      `100%` |
+| `fine-edges.png` |              `7.4505806e-7` |                      `100%` |
+| `clutter.png`    |              `2.0563602e-5` |                      `100%` |
 
 These CPU results do not establish parity for upstream's CUDA BF16 autocast path. PyTorch may execute BF16 through emulation on devices such as T4; this run did not test CUDA execution.

@@ -95,6 +95,11 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--device", default="cuda")
     args = parser.parse_args()
+    if args.device == "cpu":
+        # A fixed single-thread deterministic path stabilizes CPU parity comparisons.
+        torch.set_num_threads(1)
+        torch.use_deterministic_algorithms(True)
+
     sys.path.insert(0, str(args.vendor))
     config_module = importlib.import_module("configs.config")
     reference_module = importlib.import_module("models.birefnet_v2.birefnet_v2")
