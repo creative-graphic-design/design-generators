@@ -4,7 +4,7 @@ This guide converts the DINOv3-L DIS5K checkpoint and compares the converted mod
 
 The converted model and processor use [`🤗transformers`](https://huggingface.co/docs/transformers/index) interfaces.
 
-Follow the steps in order. Prepare the locked environment, fetch the pinned source and checkpoint, run checkpoint-free tests, generate deterministic inputs, convert and round-trip the checkpoint, then compare reference and package outputs.
+Run these steps in order: install the locked environment, fetch pinned assets, run checkpoint-free tests, generate deterministic inputs, convert and round-trip weights, and compare outputs.
 
 ## Prerequisites
 
