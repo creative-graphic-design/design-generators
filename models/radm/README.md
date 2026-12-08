@@ -3,6 +3,7 @@ language:
   - en
 license: "other"
 license_name: "upstream-license-review-needed"
+license_link: "unknown"
 library_name: "diffusers"
 pipeline_tag: "other"
 tags:
