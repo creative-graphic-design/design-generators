@@ -13,9 +13,7 @@ cd -- "$script_dir/../../.."
 # @example
 #   bash models/birefnet-v2/reproduce/smoke-test-loading.sh
 main() {
-  uv run --package birefnet-v2 --locked python models/birefnet-v2/scripts/check_checkpoint_roundtrip.py \
-    .cache/birefnet-v2/converted/DIS5K \
-    .cache/birefnet-v2/roundtrip/DIS5K
+  uv run --package birefnet-v2 --locked models/birefnet-v2/scripts/check_checkpoint_roundtrip.py .cache/birefnet-v2/converted/DIS5K .cache/birefnet-v2/roundtrip/DIS5K
 }
 
 main "$@"

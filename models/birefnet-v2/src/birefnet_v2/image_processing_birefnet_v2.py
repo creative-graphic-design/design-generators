@@ -62,21 +62,32 @@ class BiRefNetV2ImageProcessor(BaseImageProcessor):
             A batch feature containing normalized `pixel_values`.
         """
         _ = kwargs
-        batch = [images] if isinstance(images, (Image.Image, np.ndarray)) else list(images)
+        batch = (
+            [images] if isinstance(images, (Image.Image, np.ndarray)) else list(images)
+        )
         values = []
         for image in batch:
-            rgb = image.convert("RGB") if isinstance(image, Image.Image) else Image.fromarray(image).convert("RGB")
-            pixels = cv2.resize(
-                np.asarray(rgb),
-                (self.size[1], self.size[0]),
-                interpolation=cv2.INTER_LINEAR,
-            ).astype(np.float32) / 255.0
+            rgb = (
+                image.convert("RGB")
+                if isinstance(image, Image.Image)
+                else Image.fromarray(image).convert("RGB")
+            )
+            pixels = (
+                cv2.resize(
+                    np.asarray(rgb),
+                    (self.size[1], self.size[0]),
+                    interpolation=cv2.INTER_LINEAR,
+                ).astype(np.float32)
+                / 255.0
+            )
             tensor = torch.from_numpy(pixels).permute(2, 0, 1)
             mean = torch.tensor(self.image_mean, dtype=tensor.dtype)[:, None, None]
             std = torch.tensor(self.image_std, dtype=tensor.dtype)[:, None, None]
             values.append((tensor - mean) / std)
 
-        return BatchFeature(data={"pixel_values": torch.stack(values)}, tensor_type=return_tensors)
+        return BatchFeature(
+            data={"pixel_values": torch.stack(values)}, tensor_type=return_tensors
+        )
 
     def post_process_masks(
         self,

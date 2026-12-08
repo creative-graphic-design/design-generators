@@ -106,7 +106,9 @@ def test_conversion_validates_and_serializes_checkpoint(monkeypatch, tmp_path) -
         ({"weight": torch.ones(3)}, "shape_mismatch"),
     ],
 )
-def test_conversion_rejects_invalid_checkpoint(source, message, monkeypatch, tmp_path) -> None:
+def test_conversion_rejects_invalid_checkpoint(
+    source, message, monkeypatch, tmp_path
+) -> None:
     class TinyModel:
         def state_dict(self):
             return {"weight": torch.zeros(2)}
@@ -124,8 +126,12 @@ def test_parity_inputs_are_reproducible(tmp_path) -> None:
     script = Path(__file__).parents[1] / "scripts" / "create_parity_inputs.py"
     first_dir = tmp_path / "first"
     second_dir = tmp_path / "second"
-    subprocess.run([sys.executable, str(script), str(first_dir), "--size", "64"], check=True)
-    subprocess.run([sys.executable, str(script), str(second_dir), "--size", "64"], check=True)
+    subprocess.run(
+        [sys.executable, str(script), str(first_dir), "--size", "64"], check=True
+    )
+    subprocess.run(
+        [sys.executable, str(script), str(second_dir), "--size", "64"], check=True
+    )
     names = ("subject.png", "fine-edges.png", "clutter.png")
     first_paths = tuple(first_dir / name for name in names)
     second_paths = tuple(second_dir / name for name in names)

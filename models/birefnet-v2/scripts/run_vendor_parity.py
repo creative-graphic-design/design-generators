@@ -11,7 +11,6 @@ from contextlib import nullcontext
 from pathlib import Path
 
 import cv2
-import numpy as np
 import torch
 import torch.nn.functional as F
 from birefnet_v2 import BiRefNetV2ImageProcessor, BiRefNetV2Model
@@ -62,7 +61,10 @@ def reference_tensor(
     image = cv2.resize(image, size, interpolation=cv2.INTER_LINEAR)
     image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
     transform = transforms.Compose(
-        [transforms.ToTensor(), transforms.Normalize((0.485, 0.456, 0.406), (0.229, 0.224, 0.225))]
+        [
+            transforms.ToTensor(),
+            transforms.Normalize((0.485, 0.456, 0.406), (0.229, 0.224, 0.225)),
+        ]
     )
     return transform(Image.fromarray(image)).unsqueeze(0)
 
@@ -97,7 +99,9 @@ def main() -> None:
     config_module = importlib.import_module("configs.config")
     reference_module = importlib.import_module("models.birefnet_v2.birefnet_v2")
     config = config_module.config
-    reference_model = reference_module.BiRefNetV2(bb_pretrained=False).to(args.device).eval()
+    reference_model = (
+        reference_module.BiRefNetV2(bb_pretrained=False).to(args.device).eval()
+    )
     source_state = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
     state = reference_state_dict(source_state)
     reference_model.load_state_dict(state, strict=True)
@@ -106,11 +110,17 @@ def main() -> None:
     height, width = config.size[1], config.size[0]
     results = []
     for path in args.inputs:
-        source_tensor = reference_tensor(path, (config.size[0], config.size[1])).to(args.device)
-        candidate_tensor = processor(Image.open(path).convert("RGB"), return_tensors="pt").pixel_values.to(args.device)
+        source_tensor = reference_tensor(path, (config.size[0], config.size[1])).to(
+            args.device
+        )
+        candidate_tensor = processor(
+            Image.open(path).convert("RGB"), return_tensors="pt"
+        ).pixel_values.to(args.device)
         input_error = float((source_tensor - candidate_tensor).abs().max())
         is_cuda = str(args.device).startswith("cuda")
-        capability = torch.cuda.get_device_capability(args.device) if is_cuda else (0, 0)
+        capability = (
+            torch.cuda.get_device_capability(args.device) if is_cuda else (0, 0)
+        )
         use_bfloat16 = is_cuda and capability[0] >= 8
         autocast = (
             torch.autocast(device_type="cuda", dtype=torch.bfloat16)
@@ -123,7 +133,12 @@ def main() -> None:
         reference_mask = reference_logits.float().sigmoid()
         candidate_mask = candidate_logits.float().sigmoid()
         if reference_mask.shape[-2:] != (height, width):
-            reference_mask = F.interpolate(reference_mask, size=(height, width), mode="bilinear", align_corners=True)
+            reference_mask = F.interpolate(
+                reference_mask,
+                size=(height, width),
+                mode="bilinear",
+                align_corners=True,
+            )
         result = compare(reference_mask, candidate_mask)
         results.append(
             {
@@ -140,7 +155,10 @@ def main() -> None:
         "source_revision": SOURCE_REVISION,
         "checkpoint_sha256": sha256(args.checkpoint),
         "device": args.device,
-        "criteria": {"max_absolute_error": MAX_MASK_ERROR, "min_binary_pixel_agreement": MIN_BINARY_AGREEMENT},
+        "criteria": {
+            "max_absolute_error": MAX_MASK_ERROR,
+            "min_binary_pixel_agreement": MIN_BINARY_AGREEMENT,
+        },
         "cases": results,
         "passed": len(results) >= 3
         and all(case["passed"] and case["preprocess_exact"] for case in results),

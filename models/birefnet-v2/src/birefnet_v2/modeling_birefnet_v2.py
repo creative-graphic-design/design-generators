@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import cast
 
@@ -173,7 +172,9 @@ class SemanticallyGuidedGateConv(nn.Module):
         """Initialize semantic/detail projections and a sigmoid gate."""
         super().__init__()
         middle_channels = max(16, detail_channels // 4)
-        self.conv_sem_align = nn.Conv2d(semantic_channels, middle_channels, 1, bias=False)
+        self.conv_sem_align = nn.Conv2d(
+            semantic_channels, middle_channels, 1, bias=False
+        )
         self.conv_det_align = nn.Conv2d(detail_channels, middle_channels, 1, bias=False)
         self.branch_1x1 = nn.Conv2d(middle_channels * 2, middle_channels, 1, bias=False)
         self.branch_3x3 = nn.Sequential(
@@ -258,12 +259,16 @@ class SemanticallyGuidedGateWindowAttn(nn.Module):
         """Apply scaled dot-product attention to flattened spatial maps."""
         batch, _, height, width = query_map.shape
         positions = height * width
-        query = query_map.flatten(2).reshape(
-            batch, self.num_heads, self.head_dim, positions
-        ).transpose(2, 3)
-        key_value = key_value_map.flatten(2).reshape(
-            batch, 2, self.num_heads, self.head_dim, positions
-        ).permute(1, 0, 2, 4, 3)
+        query = (
+            query_map.flatten(2)
+            .reshape(batch, self.num_heads, self.head_dim, positions)
+            .transpose(2, 3)
+        )
+        key_value = (
+            key_value_map.flatten(2)
+            .reshape(batch, 2, self.num_heads, self.head_dim, positions)
+            .permute(1, 0, 2, 4, 3)
+        )
         key, value = key_value.unbind(0)
         if torch.is_autocast_enabled("cuda"):
             dtype = torch.get_autocast_dtype("cuda")
@@ -290,15 +295,21 @@ class SemanticallyGuidedGateWindowAttn(nn.Module):
         grid_height, grid_width = padded_height // window, padded_width // window
         window_batch = batch * grid_height * grid_width
         positions = window * window
-        query = query_map.reshape(
-            batch, self.attn_dim, grid_height, window, grid_width, window
-        ).permute(0, 2, 4, 1, 3, 5).contiguous().view(
-            window_batch, self.attn_dim, positions
+        query = (
+            query_map.reshape(
+                batch, self.attn_dim, grid_height, window, grid_width, window
+            )
+            .permute(0, 2, 4, 1, 3, 5)
+            .contiguous()
+            .view(window_batch, self.attn_dim, positions)
         )
-        key_value = key_value_map.reshape(
-            batch, 2 * self.attn_dim, grid_height, window, grid_width, window
-        ).permute(0, 2, 4, 1, 3, 5).contiguous().view(
-            window_batch, 2 * self.attn_dim, positions
+        key_value = (
+            key_value_map.reshape(
+                batch, 2 * self.attn_dim, grid_height, window, grid_width, window
+            )
+            .permute(0, 2, 4, 1, 3, 5)
+            .contiguous()
+            .view(window_batch, 2 * self.attn_dim, positions)
         )
         query = query.reshape(
             window_batch, self.num_heads, self.head_dim, positions
@@ -315,10 +326,11 @@ class SemanticallyGuidedGateWindowAttn(nn.Module):
         attended = attended.transpose(2, 3).reshape(
             window_batch, self.attn_dim, window, window
         )
-        attended = attended.view(
-            batch, grid_height, grid_width, self.attn_dim, window, window
-        ).permute(0, 3, 1, 4, 2, 5).contiguous().view(
-            batch, self.attn_dim, padded_height, padded_width
+        attended = (
+            attended.view(batch, grid_height, grid_width, self.attn_dim, window, window)
+            .permute(0, 3, 1, 4, 2, 5)
+            .contiguous()
+            .view(batch, self.attn_dim, padded_height, padded_width)
         )
         return attended[:, :, :height, :width]
 
@@ -335,7 +347,10 @@ class SemanticallyGuidedGateWindowAttn(nn.Module):
 
         query_map = self.q_proj(detail)
         key_value_map = self.kv_proj(semantic)
-        if detail.shape[-2] <= self.window_size and detail.shape[-1] <= self.window_size:
+        if (
+            detail.shape[-2] <= self.window_size
+            and detail.shape[-1] <= self.window_size
+        ):
             attended = self._attend(query_map, key_value_map)
         else:
             attended = self._window_attention(query_map, key_value_map)
@@ -367,9 +382,7 @@ class InwardReference(nn.Module):
                 semantic_channels, output_channels, window_size
             )
         else:
-            self.gate = SemanticallyGuidedGateConv(
-                semantic_channels, output_channels
-            )
+            self.gate = SemanticallyGuidedGateConv(semantic_channels, output_channels)
 
         self.use_gate = True
         self.patch_height = 1
@@ -461,7 +474,9 @@ class LKABlock(nn.Module):
         self, value: Float[torch.Tensor, "batch channels height width"]
     ) -> Float[torch.Tensor, "batch channels height width"]:
         """Apply residual large-kernel and token mixing."""
-        value = value + self.proj_out(self.lka(self.act(self.proj_in(self.norm1(value)))))
+        value = value + self.proj_out(
+            self.lka(self.act(self.proj_in(self.norm1(value))))
+        )
         tokens = value.flatten(2).transpose(1, 2)
         tokens = self.ffn(self.norm2(tokens))
         return value + tokens.transpose(1, 2).reshape_as(value)
@@ -481,7 +496,9 @@ class DualBranchDISBlock(nn.Module):
             _build_norm(channels),
         )
         self.context_branch = LKABlock(channels)
-        self.fusion_gate = nn.Sequential(nn.Conv2d(channels * 2, channels, 1), nn.Sigmoid())
+        self.fusion_gate = nn.Sequential(
+            nn.Conv2d(channels * 2, channels, 1), nn.Sigmoid()
+        )
         self.fusion_proj = nn.Conv2d(channels * 2, channels, 1)
 
     def forward(
@@ -498,7 +515,9 @@ class DualBranchDISBlock(nn.Module):
 class BasicDecBlkDualBranch(nn.Module):
     """Project decoder features through the dual-branch residual block."""
 
-    def __init__(self, input_channels: int, output_channels: int, inter_channels: int) -> None:
+    def __init__(
+        self, input_channels: int, output_channels: int, inter_channels: int
+    ) -> None:
         """Initialize the feature bottleneck and residual path."""
         super().__init__()
         self.conv_in = nn.Conv2d(input_channels, inter_channels, 1)
@@ -598,9 +617,17 @@ class ASPP(nn.Module):
         self, value: Float[torch.Tensor, "batch channels height width"]
     ) -> Float[torch.Tensor, "batch channels height width"]:
         """Return the projected multi-scale context features."""
-        branches = (self.aspp1(value), self.aspp2(value), self.aspp3(value), self.aspp4(value))
+        branches = (
+            self.aspp1(value),
+            self.aspp2(value),
+            self.aspp3(value),
+            self.aspp4(value),
+        )
         pooled = F.interpolate(
-            self.global_avg_pool(value), size=value.shape[-2:], mode="bilinear", align_corners=True
+            self.global_avg_pool(value),
+            size=value.shape[-2:],
+            mode="bilinear",
+            align_corners=True,
         )
         features = torch.cat((*branches, pooled), dim=1)
         return self.dropout(self.act(self.norm1(self.conv1(features))))
@@ -615,7 +642,12 @@ class GradientStage(nn.Module):
         self.feature_block = "sepconv"
         self.feat = nn.Sequential(
             nn.Conv2d(
-                input_channels, input_channels, 3, padding=1, groups=input_channels, bias=False
+                input_channels,
+                input_channels,
+                3,
+                padding=1,
+                groups=input_channels,
+                bias=False,
             ),
             _build_norm(input_channels),
             nn.GELU(),
@@ -625,7 +657,9 @@ class GradientStage(nn.Module):
         )
         self.gdt_convs_pred = nn.Sequential(nn.Conv2d(hidden_channels, 1, 1))
         self.inject = True
-        self.gdt_convs_attn = nn.Sequential(nn.Conv2d(hidden_channels, input_channels, 1))
+        self.gdt_convs_attn = nn.Sequential(
+            nn.Conv2d(hidden_channels, input_channels, 1)
+        )
 
     def forward(
         self, features: Float[torch.Tensor, "batch channels height width"]
@@ -664,14 +698,14 @@ class InwardReferences(nn.ModuleDict):
         patch_sizes = (32, 16, 8, 4, 1)
         overlap = config.patch_overlap
         patch_channels = tuple(
-            3
-            * (size + 2 * int(overlap * size))
-            * (size + 2 * int(overlap * size))
+            3 * (size + 2 * int(overlap * size)) * (size + 2 * int(overlap * size))
             for size in patch_sizes
         )
         semantic_channels = (*neck_channels, decoder_outputs[-1])
         references: dict[str, InwardReference] = {}
-        for index, (size, input_channels) in enumerate(zip(patch_sizes, patch_channels, strict=True)):
+        for index, (size, input_channels) in enumerate(
+            zip(patch_sizes, patch_channels, strict=True)
+        ):
             is_window_gate = index < 4
             reference = InwardReference(
                 input_channels,
@@ -721,8 +755,12 @@ class BiRefNetV2Decoder(nn.Module):
             channels + config.inward_reference_channels for channels in decoder_channels
         )
         self.decoder_blocks = nn.ModuleList(
-            BasicDecBlkDualBranch(input_channels, output_channels, config.decoder_inter_channels)
-            for input_channels, output_channels in zip(decoder_inputs, decoder_outputs, strict=True)
+            BasicDecBlkDualBranch(
+                input_channels, output_channels, config.decoder_inter_channels
+            )
+            for input_channels, output_channels in zip(
+                decoder_inputs, decoder_outputs, strict=True
+            )
         )
         output_channels = decoder_outputs[-1] + config.inward_reference_channels
         self.conv_out1 = nn.Sequential(nn.Conv2d(output_channels, 1, 1))
@@ -757,7 +795,9 @@ class BiRefNetV2Decoder(nn.Module):
                 )
             )
 
-        previous_output: Float[torch.Tensor, "batch channels height width"] | None = None
+        previous_output: Float[torch.Tensor, "batch channels height width"] | None = (
+            None
+        )
         output: Float[torch.Tensor, "batch channels height width"] | None = None
         for stage in range(4):
             feature = feature_list[stage]
@@ -778,9 +818,13 @@ class BiRefNetV2Decoder(nn.Module):
             output = feature
 
         if output is None:
-            raise RuntimeError("BiRefNet-V2 decoder did not produce a final feature map")
+            raise RuntimeError(
+                "BiRefNet-V2 decoder did not produce a final feature map"
+            )
 
-        output = F.interpolate(output, size=image.shape[-2:], mode="bilinear", align_corners=True)
+        output = F.interpolate(
+            output, size=image.shape[-2:], mode="bilinear", align_corners=True
+        )
         detail = self.inward_refs(image, 4, output)
         return self.conv_out1(torch.cat((output, detail), dim=1))
 
@@ -841,11 +885,15 @@ class BiRefNetV2Model(BiRefNetV2PreTrainedModel):
             self.bb(pixel_values),
         )
         if len(features) != 4:
-            raise ValueError(f"Expected four DINOv3 feature maps, received {len(features)}")
+            raise ValueError(
+                f"Expected four DINOv3 feature maps, received {len(features)}"
+            )
 
         squeezed = self.squeeze_module(features[-1])
         backbone_features = (features[0], features[1], features[2], squeezed)
         logits = self.decoder(pixel_values, backbone_features)
         output = BiRefNetV2Output(logits=logits)
-        should_return_dict = self.config.use_return_dict if return_dict is None else return_dict
+        should_return_dict = (
+            self.config.use_return_dict if return_dict is None else return_dict
+        )
         return output if should_return_dict else output.to_tuple()

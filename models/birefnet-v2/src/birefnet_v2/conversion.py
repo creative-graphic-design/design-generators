@@ -41,7 +41,8 @@ def convert_checkpoint(source_path: str | Path, output_dir: str | Path) -> Path:
     missing = sorted(expected.keys() - source.keys())
     unexpected = sorted(source.keys() - expected.keys())
     mismatched = sorted(
-        key for key in expected.keys() & source.keys()
+        key
+        for key in expected.keys() & source.keys()
         if expected[key].shape != source[key].shape
     )
     if missing or unexpected or mismatched:
@@ -71,7 +72,9 @@ def normalize_source_keys(
 
         normalized_key = key[prefix_length:]
         if normalized_key in normalized:
-            raise ValueError(f"Checkpoint key normalization collision: {normalized_key}")
+            raise ValueError(
+                f"Checkpoint key normalization collision: {normalized_key}"
+            )
 
         normalized[normalized_key] = value
 
