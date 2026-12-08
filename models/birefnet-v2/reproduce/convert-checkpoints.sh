@@ -13,8 +13,7 @@ cd -- "$script_dir/../../.."
 # @example
 #   bash models/birefnet-v2/reproduce/convert-checkpoints.sh
 main() {
-  uv run --package birefnet-v2 --extra vendor --locked \
-    python models/birefnet-v2/scripts/convert_checkpoint.py \
+  uv run --package birefnet-v2 --extra vendor --locked python models/birefnet-v2/scripts/convert_checkpoint.py \
     .cache/birefnet-v2/converted/DIS5K
 }
 

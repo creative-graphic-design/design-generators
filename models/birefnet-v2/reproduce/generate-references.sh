@@ -13,8 +13,7 @@ cd -- "$script_dir/../../.."
 # @example
 #   bash models/birefnet-v2/reproduce/generate-references.sh
 main() {
-  uv run --package birefnet-v2 --extra vendor --locked \
-    python models/birefnet-v2/scripts/create_parity_inputs.py \
+  uv run --package birefnet-v2 --extra vendor --locked python models/birefnet-v2/scripts/create_parity_inputs.py \
     .cache/birefnet-v2/inputs
   sha256sum .cache/birefnet-v2/inputs/subject.png \
     .cache/birefnet-v2/inputs/fine-edges.png \
