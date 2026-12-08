@@ -2136,6 +2136,7 @@ def test_frontmatter_formatting_enforces_order_quoting_and_license_name(
         "language:\n  - en\n"
         'license: "other"\n'
         'license_name: "upstream-license-review-needed"\n'
+        'license_link: "unknown"\n'
         'library_name: "transformers"\n'
         'pipeline_tag: "other"\n'
         "tags:\n  - mvanet\n"
@@ -2175,6 +2176,18 @@ def test_frontmatter_formatting_enforces_order_quoting_and_license_name(
     )
     with pytest.raises(AssertionError, match="requires a non-empty license_name"):
         card.assert_frontmatter_formatting(readme, missing_name)
+
+    missing_link = (
+        "---\n"
+        "language:\n  - en\n"
+        'license: "other"\n'
+        'license_name: "upstream-license-review-needed"\n'
+        'library_name: "transformers"\n'
+        'pipeline_tag: "other"\n'
+        "---\n"
+    )
+    with pytest.raises(AssertionError, match="requires a non-empty license_link"):
+        card.assert_frontmatter_formatting(readme, missing_link)
 
 
 def test_model_card_h1_rejects_hub_repo_id(tmp_path: Path) -> None:
