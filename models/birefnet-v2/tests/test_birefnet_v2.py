@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import subprocess
 import sys
 from pathlib import Path
@@ -131,6 +132,46 @@ def test_conversion_rejects_invalid_checkpoint(
 
     with pytest.raises((TypeError, ValueError), match=message):
         conversion.convert_checkpoint(checkpoint, tmp_path / "converted")
+
+
+def test_download_and_convert_verifies_checkpoint(monkeypatch, tmp_path) -> None:
+    checkpoint = b"checkpoint contents"
+    checksum = hashlib.sha256(checkpoint).hexdigest()
+    downloaded: list[Path] = []
+
+    def retrieve(url: str, destination: str | Path) -> None:
+        assert url == conversion.CHECKPOINT_URL
+        path = Path(destination)
+        path.write_bytes(checkpoint)
+        downloaded.append(path)
+
+    monkeypatch.setattr(conversion.urllib.request, "urlretrieve", retrieve)
+    monkeypatch.setattr(conversion, "CHECKPOINT_SHA256", checksum)
+    monkeypatch.setattr(
+        conversion,
+        "convert_checkpoint",
+        lambda source, output: Path(output),
+    )
+
+    result = conversion.download_and_convert(
+        tmp_path / "converted", tmp_path / "cache"
+    )
+
+    assert result == tmp_path / "converted"
+    assert downloaded == [tmp_path / "cache" / conversion.CHECKPOINT_FILENAME]
+
+
+def test_download_and_convert_rejects_checksum_mismatch(monkeypatch, tmp_path) -> None:
+    def retrieve(url: str, destination: str | Path) -> None:
+        Path(destination).write_bytes(b"invalid checkpoint")
+
+    monkeypatch.setattr(conversion.urllib.request, "urlretrieve", retrieve)
+    monkeypatch.setattr(conversion, "CHECKPOINT_SHA256", "0" * 64)
+
+    with pytest.raises(ValueError, match="Checkpoint checksum mismatch"):
+        conversion.download_and_convert(
+            tmp_path / "converted", tmp_path / "cache"
+        )
 
 
 def test_parity_inputs_are_reproducible(tmp_path) -> None:
