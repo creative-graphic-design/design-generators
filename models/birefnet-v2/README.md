@@ -51,7 +51,7 @@ The model accepts RGB images, resizes them to 1024×1024 by default, and returns
 - **Shared by:** creative-graphic-design.
 - **Model type:** content-aware; task: saliency; conditioning: saliency.
 - **Language(s) (NLP):** not applicable.
-- **License:** The [upstream code](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/LICENSE) is MIT-licensed. The weights contain DINOv3-derived weights; DINOv3 License section 1(b)(i) permits redistribution only under that agreement with a copy of the license. See the [DINOv3 License](https://github.com/facebookresearch/dinov3/blob/main/LICENSE).
+- **License:** The [upstream code](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/LICENSE) is MIT-licensed. The weights contain DINOv3-derived weights; DINOv3 License section 1(b)(i) permits redistribution only under that agreement with a copy of the license. See the [DINOv3 License](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md).
 
 ### Model Sources
 
