@@ -14,6 +14,7 @@ SCRIPT_NAMES = (
     "smoke-test-loading.sh",
     "run-parity-checks.sh",
 )
+GUIDE_PATH = Path(__file__).parents[1] / "REPRODUCING.md"
 PARITY_ENVIRONMENT = (
     "PARITY_REQUIRE",
     "MVANET_PARITY_CHECKPOINT",
@@ -24,6 +25,30 @@ PARITY_ENVIRONMENT = (
 )
 UNSET_PARITY = ["<unset>"] * len(PARITY_ENVIRONMENT)
 CALL_FIELDS = 9
+
+
+def test_guide_uses_reproduction_wrappers_in_workflow_order() -> None:
+    text = GUIDE_PATH.read_text(encoding="utf-8")
+    headings = (
+        "Get Assets",
+        "Check Data",
+        "Generate References",
+        "Convert Checkpoints",
+        "Smoke-Test Loading",
+        "Run Parity Checks",
+    )
+    positions = [text.index(f"## {heading}") for heading in headings]
+    commands = [
+        block.partition("\n```")[0].strip() for block in text.split("```bash\n")[1:]
+    ]
+
+    assert positions == sorted(positions)
+    assert commands == [
+        "bash models/mvanet/reproduce/get-assets.sh",
+        "bash models/mvanet/reproduce/convert-checkpoints.sh",
+        "bash models/mvanet/reproduce/smoke-test-loading.sh",
+        "bash models/mvanet/reproduce/run-parity-checks.sh",
+    ]
 
 
 @pytest.fixture
