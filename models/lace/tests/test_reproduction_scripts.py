@@ -12,6 +12,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT_DIR = ROOT / "models" / "lace" / "reproduce"
+GUIDE_PATH = ROOT / "models" / "lace" / "REPRODUCING.md"
 
 
 class RecordedCommand(TypedDict):
@@ -82,15 +83,30 @@ def _assert_uv(call: RecordedCommand, expected: str) -> None:
     assert call["args"] == shlex.split(expected)
 
 
+def test_guide_uses_reproduction_wrappers_in_order() -> None:
+    text = GUIDE_PATH.read_text(encoding="utf-8")
+    commands = [
+        block.partition("\n```")[0].strip() for block in text.split("```bash\n")[1:]
+    ]
+
+    assert commands == [
+        "bash models/lace/reproduce/get-assets.sh",
+        'bash models/lace/reproduce/generate-references.sh "$GPU_ID"',
+        "bash models/lace/reproduce/convert-checkpoints.sh",
+        'bash models/lace/reproduce/smoke-test-loading.sh "$GPU_ID"',
+        'bash models/lace/reproduce/run-parity-checks.sh "$GPU_ID"',
+    ]
+
+
 def test_help_exits_before_setup_or_commands(
     tmp_path: Path, recorder: tuple[Path, Path]
 ) -> None:
     for script in (
         "get-assets.sh",
         "generate-references.sh",
+        "run-parity-checks.sh",
         "convert-checkpoints.sh",
         "smoke-test-loading.sh",
-        "run-parity-checks.sh",
     ):
         result = _run(tmp_path, recorder, script, "--help")
 
@@ -198,7 +214,7 @@ def test_parity_keeps_module_markers_and_flags(
 
 @pytest.mark.parametrize(
     "script",
-    ["generate-references.sh", "smoke-test-loading.sh", "run-parity-checks.sh"],
+    ["generate-references.sh", "run-parity-checks.sh", "smoke-test-loading.sh"],
 )
 @pytest.mark.parametrize("device", [None, "", "0,1"])
 def test_gpu_steps_require_one_device_before_commands(
