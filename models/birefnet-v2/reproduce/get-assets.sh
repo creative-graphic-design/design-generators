@@ -18,8 +18,13 @@ main() {
   if [[ ! -d "$reference_dir/.git" ]]; then
     mkdir -p "${reference_dir%/*}"
     git clone --no-checkout https://github.com/ZhengPeng7/BiRefNet-V2 "$reference_dir"
-  elif ! git -C "$reference_dir" cat-file -e "$reference_revision^{commit}" 2>/dev/null; then
-    git -C "$reference_dir" fetch origin "$reference_revision"
+  else
+    if ! git -C "$reference_dir" remote get-url origin >/dev/null 2>&1; then
+      git -C "$reference_dir" remote add origin https://github.com/ZhengPeng7/BiRefNet-V2.git
+    fi
+    if ! git -C "$reference_dir" cat-file -e "$reference_revision^{commit}" 2>/dev/null; then
+      git -C "$reference_dir" fetch origin "$reference_revision"
+    fi
   fi
   git -C "$reference_dir" checkout --detach "$reference_revision"
 
