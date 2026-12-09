@@ -27,7 +27,7 @@ datasets:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=n%2Fa&color=lightgrey&style=flat-square)
 
-This package exposes [PosterO](https://openaccess.thecvf.com/content/CVPR2025/html/Hsu_PosterO_Structuring_Layout_Trees_to_Enable_Language_Models_in_Generalized_CVPR_2025_paper.html) as a [`🤖pydantic-ai`](https://ai.pydantic.dev/) agent for content-aware poster layout generation with language models and SVG layout representations. It provides the prompt configuration, exemplar selection, provider runner, and SVG parser needed to return generated poster elements through the shared layout schema.
+[PosterO](https://openaccess.thecvf.com/content/CVPR2025/html/Hsu_PosterO_Structuring_Layout_Trees_to_Enable_Language_Models_in_Generalized_CVPR_2025_paper.html) (CVPR 2025) generates content-aware poster layouts by prompting language models with structured layout trees and parsing SVG outputs, exposed as a [`🤖pydantic-ai`](https://ai.pydantic.dev/) agent.
 
 ## Model Details
 
@@ -56,7 +56,7 @@ PosterO has no learned checkpoints in this package. `save_pretrained()` writes p
 
 ### Direct Use
 
-Use PosterO for offline prompt construction, deterministic parser checks, and provider-backed content-aware poster layout generation.
+Use PosterO to generate content-aware poster layouts via LLM providers with structured layout-tree exemplars, or to build prompts and parse SVG layout trees into normalized bounding boxes.
 
 ### Downstream Use
 
@@ -64,11 +64,11 @@ Downstream systems can store prompt configs with `save_pretrained()`, load them 
 
 ### Out-of-Scope Use
 
-The package does not load design-intent detector weights, run vLLM, evaluate full poster metrics, or publish Hub model repositories.
+Do not use PosterO for pixel-level poster rendering, non-rectangular SVG shape generation, or unreviewed production publishing.
 
 ## Bias, Risks, and Limitations
 
-Provider output quality depends on the selected language model and exemplars. The first package scope supports rectangle SVG parsing and stores PKU/CGL label ids exactly as configured.
+Output quality depends on the selected language model, exemplar set, and prompt template. Current SVG parsing supports rectangular elements using configured PKU/CGL label vocabularies.
 
 ### Recommendations
 
