@@ -376,6 +376,16 @@ def test_model_badge_format_rejects_framework_colon_alt_percent20_and_query_orde
         )
 
     readme.write_text(
+        "![paper](https://img.shields.io/static/v1?"
+        "label=venue&message=CVPR+2025&color=blue&style=flat-square)\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(AssertionError, match="match label 'venue'"):
+        check_readme_badges._assert_model_badge_format(
+            readme, check_readme_badges._iter_badges(readme)
+        )
+
+    readme.write_text(
         "![venue](https://img.shields.io/static/v1?"
         "label=venue&message=CVPR%202023&color=purple&style=flat-square)\n",
         encoding="utf-8",

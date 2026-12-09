@@ -16,17 +16,11 @@ datasets: []
 # Model Card for SAWNA
 
 [![DOI](https://img.shields.io/static/v1?label=DOI&message=10.1145%2F3721250.3743023&color=blue&style=flat-square&logo=doi&logoColor=white)](https://doi.org/10.1145/3721250.3743023)
-
 ![venue](https://img.shields.io/static/v1?label=venue&message=SIGGRAPH+Posters+2025&color=purple&style=flat-square)
-
 ![license](https://img.shields.io/static/v1?label=license&message=Apache-2.0&color=green&style=flat-square&logo=apache&logoColor=white)
-
 ![base](https://img.shields.io/static/v1?label=base&message=diffusers&color=blue&style=flat-square&logo=huggingface&logoColor=white)
-
 ![task](https://img.shields.io/static/v1?label=task&message=text-to-image&color=purple&style=flat-square)
-
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
-
 [![hub](https://img.shields.io/static/v1?label=hub&message=published-code-only&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co/creative-graphic-design/sawna)
 
 This package applies SAWNA to reserve image regions for later design elements such as a headline or logo. It blends ordinary initial noise with TKG-DM-shifted noise inside selected regions before denoising begins.

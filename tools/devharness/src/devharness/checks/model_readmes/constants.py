@@ -226,7 +226,7 @@ EXPECTED_FRONTMATTER = {
     },
     "layout-detr": {
         "license": "apache-2.0",
-        "datasets": ["Ad Banner vendor distribution"],
+        "datasets": ["ad-banner"],
     },
     "layout-dm": {
         "license": "apache-2.0",
@@ -324,7 +324,7 @@ EXPECTED_FRONTMATTER = {
         ],
     },
     "smarttext": {"license": "other", "datasets": ["smarttext-demo"]},
-    "basnet": {"license": "apache-2.0", "datasets": ["SmartText demo"]},
+    "basnet": {"license": "apache-2.0", "datasets": ["smarttext-demo"]},
     "structure-diffusion": {"license": "apache-2.0", "datasets": []},
     "tkg-dm": {"license": "apache-2.0", "datasets": []},
     "sawna": {"license": "apache-2.0", "datasets": []},

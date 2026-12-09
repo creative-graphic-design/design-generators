@@ -198,6 +198,8 @@ No model training or fine-tuning is performed by this package.
 
 ### Testing Data, Factors & Metrics
 
+#### Testing Data
+
 The comparison uses the pinned SDXL base checkpoint and the fixed lemon prompt from the usage example. SD 1.5 uses the shared noise transformation and repeatable package inference because the author repository does not provide an SD 1.5 end-to-end pipeline.
 
 #### Factors
