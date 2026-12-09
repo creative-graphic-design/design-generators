@@ -675,9 +675,9 @@ def _assert_model_badge_format(path: Path, badges: list[Badge]) -> None:
                 f"{path}:{badge.line}: model README must use 'base' instead of 'framework' badge: {badge.url}"
             )
 
-        if ":" in badge.alt:
+        if ":" in badge.alt or badge.alt != badge.label:
             raise AssertionError(
-                f"{path}:{badge.line}: model README badge alt text must be label-only (no ':'): {badge.alt!r}"
+                f"{path}:{badge.line}: model README badge alt text must be label-only and match label {badge.label!r}, got {badge.alt!r}"
             )
 
         parsed = urlparse(badge.url)
@@ -689,7 +689,14 @@ def _assert_model_badge_format(path: Path, badges: list[Badge]) -> None:
                 f"{path}:{badge.line}: model README badge query must use '+' instead of '%20': {badge.url}"
             )
 
-        keys = [key for key, _ in parse_qsl(parsed.query, keep_blank_values=True)]
+        query_pairs = parse_qsl(parsed.query, keep_blank_values=True)
+        query_label = dict(query_pairs).get("label")
+        if query_label is not None and badge.alt != query_label:
+            raise AssertionError(
+                f"{path}:{badge.line}: model README badge alt text must match label {query_label!r}, got {badge.alt!r}"
+            )
+
+        keys = [key for key, _ in query_pairs]
         known = [key for key in keys if key in MODEL_BADGE_QUERY_ORDER]
         expected = sorted(known, key=MODEL_BADGE_QUERY_ORDER.index)
         if known != expected:
