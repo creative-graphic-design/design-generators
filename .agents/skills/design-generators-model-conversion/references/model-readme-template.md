@@ -54,18 +54,18 @@ model-index:
 
 # Model Card for <ModelName>
 
-This package ports <method linked to its paper>, <venue and key idea>, into a <linked framework>-style package.
+[<ModelName>](<paper-url>) is a <venue and key idea> model, available here as a <linked framework>-style package.
 
-<!-- Include the literature method name, conference or journal if known, and a stable paper URL. -->
+<!-- Start with the model as the subject (avoid wrapper-first openings like `This package ports ...`). Include the literature method name, conference or journal if known, and a stable paper URL. -->
 <!-- Link each library's first prose mention to its official documentation using the emoji code form; use plain code later to avoid repeated links. Examples: [`🤗transformers`](https://huggingface.co/docs/transformers/index), [`🧨diffusers`](https://huggingface.co/docs/diffusers/index), [`🤖pydantic-ai`](https://ai.pydantic.dev/). -->
 
 ## Model Details
 
 ### Model Description
 
-<longer description of what the converted checkpoint does and what package loads it>
+<longer description of what the model does, its inputs/outputs, and how it works; link to the shared output schema instead of repeating boilerplate>
 
-<!-- Mention normalized center xywh outputs, labels, mask semantics, and whether the wrapper is `transformers` or `diffusers` style. -->
+<!-- Describe the model's mechanism first, then package interface notes. -->
 
 - **Developed by:** <upstream-authors-or-lab>
 - **Funded by [optional]:** <funding-or-more-information-needed>
@@ -99,7 +99,7 @@ This package ports <method linked to its paper>, <venue and key idea>, into a <l
 
 ### Direct Use
 
-<direct research or inference use case>
+<task-oriented user use cases; keep conversion checks, agreement checks, and CPU smoke tests in REPRODUCING.md>
 
 ### Downstream Use
 
@@ -109,7 +109,7 @@ This package ports <method linked to its paper>, <venue and key idea>, into a <l
 
 ### Out-of-Scope Use
 
-<misuse and unsupported production, OCR, rendering, accessibility, or semantic-understanding claims>
+<model-specific misuse and unsupported claims; do not copy unrelated OCR or prompt-fixture boilerplate>
 
 ## Bias, Risks, and Limitations
 

@@ -16,7 +16,7 @@ from devharness.hub_publishers import (
     discover_publishers,
 )
 
-from . import card, citation, install, parity, reproducing, root_readme
+from . import card, citation, install, parity, reader_facing, reproducing, root_readme
 from .card import model_member_count
 from .constants import (
     DOCS_MODEL_TABLE_HEADER,
@@ -124,6 +124,7 @@ def check() -> None:
         parity.assert_vendor_parity_badge(path, text)
         reproducing.assert_readme_reproducibility_link(path, text)
         card.assert_banned_patterns(path, text)
+        reader_facing.assert_reader_facing_model_readme(path, text)
 
     assert_model_readme_usage_baseline()
 
