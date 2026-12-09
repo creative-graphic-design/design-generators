@@ -70,7 +70,7 @@ The final value is true when every generated bounding-box coordinate is between 
 bash models/lace/reproduce/run-parity-checks.sh "$GPU_ID"
 ```
 
-With the public archive, the PubLayNet and RICO25 checkpoint cases pass and the missing RICO13 case skips. The test checks output shapes `(1, 25, 4)` and `(1, 25)`, and verifies bounding boxes are in the range 0 to 1.
+With the public archive, expect 2 passed and 1 skipped because `rico13_best.pt` is absent. The test checks output shapes `(1, 25, 4)` and `(1, 25)`, and verifies bounding boxes are in the range 0 to 1.
 
 ## Results and Limitations
 

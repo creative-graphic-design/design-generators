@@ -6,7 +6,7 @@ Workflow order: download original checkpoints, generate references, convert both
 
 ## Prerequisites
 
-Run the commands from the repository root. Initialize the original implementation before generating references with `git submodule update --init vendor/ms-layout-generation`. Replace `$GPU_ID` in the reference and parity commands with one CUDA device index visible on your machine. The reference command uses seed 101 and covers both datasets. The original checkpoint files come from the `Junyi42/layoutdiffusion` Hub mirror because the Microsoft LayoutGeneration tree does not ship those weights.
+Run the commands from the repository root. Initialize the original implementation before generating references with `git submodule update --init vendor/ms-layout-generation`. Replace `$GPU_ID` in the reference and parity commands with one CUDA device index visible on your machine. The reference command uses seed 101 and covers both datasets.
 
 | Step                | Availability and required inputs                          | Runtime and extras                                                            | Resources and evidence                                | Outputs                                                                     |
 | ------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------- |
@@ -20,6 +20,8 @@ Run the commands from the repository root. Initialize the original implementatio
 ## Get Assets
 
 This downloads the original checkpoints used by reference generation and conversion.
+
+The download script uses the `Junyi42/layoutdiffusion` Hub mirror for original checkpoint files because the Microsoft LayoutGeneration tree does not ship those weights.
 
 ```bash
 bash models/layout-diffusion/reproduce/get-assets.sh

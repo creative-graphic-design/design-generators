@@ -72,4 +72,4 @@ bash models/posterllama/reproduce/run-parity-checks.sh
 
 ## Results and Limitations
 
-These checks cover prompt construction, parser agreement, and local loading of a parser smoke recipe. Full image-conditioned generation and checkpoint-weight conversion remain outside this guide's reproduction claims.
+These checks cover prompt construction, parser agreement, and local loading of a parser smoke recipe. Full image-conditioned generation and checkpoint-weight conversion remain outside this guide's reproduction claims. Full-generation parity requires a raw checkpoint, a base LLM checkpoint path, an image root, JSONL input, a fixed seed, and one selected GPU.

@@ -8,7 +8,7 @@ Workflow order: prepare the CPU environment and reference source, smoke-test loc
 
 ## Prerequisites
 
-Use a standard CPU environment with enough disk space for package dependencies and reference assets. Check out the repository revision to reproduce and run these commands from its root. The named session budget is 0.5 CU, or 6.25 hours at 0.08 CU per hour. Stop if the measured projection exceeds this cap. Install `uv`, then prepare the workspace, CPU PyTorch, `einops`, and constituency parser with the existing package setup commands:
+Do not install model package dependencies when free disk space is below 3 GB. Retain enough disk space for reference assets. Check out the repository revision to reproduce and run these commands from its root. The named session budget is 0.5 CU, or 6.25 hours at 0.08 CU per hour. Stop if the measured projection exceeds this cap. Install `uv`, then prepare the workspace, CPU PyTorch, `einops`, and constituency parser with the existing package setup commands:
 
 ```bash
 python -m pip install uv

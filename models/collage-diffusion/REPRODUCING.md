@@ -52,7 +52,11 @@ bash models/collage-diffusion/reproduce/run-parity-checks.sh
 
 ## Results and Limitations
 
+The recorded notebook comparison used Bento Box, Cake Table, and Toy Box layers with their selected textual-inversion embeddings from `source-assets`.
+
 The recorded independent comparison passed all six scene-and-seed conditions. Bento Box and Toy Box used strength 0.8 and noise_blur 20; Cake Table used strength 0.75 and noise_blur 10. Each scene used seeds 0 and 1 with 10 requested steps, giving 8 or 7 active steps. The Cake Table control used inversion steps [500, 1000, 1000, 1000, 100] in layer order. Setting all five steps to 1000 changed seed-0 RGB RMSE to 0.120.
+
+The recorded comparison used torchvision 0.15.1; four Toy Box masks matched at 64×64, while antialiasing changed the maximum mask difference to 0.5504.
 
 The notebook's example omits num_inference_steps and therefore uses 50 steps by default. The independent comparison requested 10 steps on both paths to limit runtime. Both paths used the same resized input, prompt, scheduler, settings, and seed.
 
@@ -63,3 +67,5 @@ The reference behavior preserves Pillow's RGBA paste-mask semantics, which apply
 The pinned base checkpoint is [sd2-community/stable-diffusion-2-1-base](https://huggingface.co/sd2-community/stable-diffusion-2-1-base/commit/4e63672c03103b6c636b8fb4119ba982469b2955). Matching weight hashes and the component-file SHA-256 manifest are recorded in the README's [Base Checkpoint Provenance and Integrity section](https://github.com/creative-graphic-design/design-generators/blob/main/models/collage-diffusion/README.md). Both comparison paths must use the same snapshot.
 
 The comparison images, latents, metrics, input assets, and private Hub location are not committed or written here. The package has no converted Collage Diffusion checkpoint; the loading smoke test uses the pinned Stable Diffusion base model.
+
+For an external notebook comparison, check runtime and memory needs before starting, then stop the session after uploading outputs and verify that it has ended.

@@ -6,7 +6,7 @@ Workflow order: Prerequisites, Get Assets, Check Data, Generate References, Conv
 
 ## Prerequisites
 
-Initialize the read-only source submodule at the pinned CanvasVAE revision and install the CPU vendor and parity dependencies. The `vendor` extra supplies TensorFlow CPU 2.15.1; the `parity` extra supplies the Keras-compatible optimizer and trace utilities.
+Initialize the read-only `vendor/canvas-vae` source submodule at the revision pinned by this repository's gitlink, then install the CPU vendor and parity dependencies. The `vendor` extra supplies TensorFlow CPU 2.15.1; the `parity` extra supplies the Keras-compatible optimizer and trace utilities.
 
 | Step                | Availability and required inputs                                                                       | Runtime and extras                                                                                  | Resources and evidence                                                         | Outputs                                                                                                                |
 | ------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
