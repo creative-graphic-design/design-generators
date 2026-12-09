@@ -18,6 +18,7 @@ from .image_processing_birefnet_v2 import BiRefNetV2ImageProcessor
 from .modeling_birefnet_v2 import BiRefNetV2Model
 
 DINOV3_LICENSE_FILENAME = "DINOV3-LICENSE.md"
+UPSTREAM_REPOSITORY_URL = "https://github.com/ZhengPeng7/BiRefNet-V2"
 
 
 @dataclass(frozen=True)
@@ -61,7 +62,7 @@ def _record(
         task=task,
         backbone=backbone,
         reference_backbone=reference_backbone,
-        url=f"https://github.com/ZhengPeng7/BiRefNet-V2/releases/download/weights/{filename}",
+        url=f"{UPSTREAM_REPOSITORY_URL}/releases/download/weights/{filename}",
         sha256=sha256,
         image_size=(1024, 1024),
         backbone_channels=channels,
