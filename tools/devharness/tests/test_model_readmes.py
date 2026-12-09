@@ -2119,7 +2119,9 @@ def test_lib_readme_structure_rejects_wrong_h1_or_heading(tmp_path: Path) -> Non
             "# wrong\n\n## Install\n\n## API\n\n## Scope\n\n## Pointers\n",
         )
 
-    with pytest.raises(AssertionError, match="missing required library heading '## API'"):
+    with pytest.raises(
+        AssertionError, match="missing required library heading '## API'"
+    ):
         card.assert_lib_readme_structure(
             readme,
             "# posgen\n\n## Install\n\n## Current API\n\n## Scope\n\n## Pointers\n",
