@@ -7,6 +7,7 @@ import sys
 from importlib.resources import files
 from pathlib import Path
 from types import ModuleType
+from urllib.parse import urlparse
 
 import numpy as np
 import pytest
@@ -232,8 +233,11 @@ def test_checkpoint_records_are_immutable_and_well_formed() -> None:
         assert name == record.name
         assert re.fullmatch(r"[0-9a-f]{64}", record.sha256)
         assert record.url.endswith(f"/{record.filename}")
-        assert record.url.startswith(
-            "https://github.com/ZhengPeng7/BiRefNet-V2/releases/download/weights/"
+        parsed_url = urlparse(record.url)
+        assert parsed_url.scheme == "https"
+        assert parsed_url.netloc == "github.com"
+        assert parsed_url.path.startswith(
+            "/ZhengPeng7/BiRefNet-V2/releases/download/weights/"
         )
     with pytest.raises(TypeError):
         CHECKPOINTS["other"] = CHECKPOINTS["dis5k_l"]
