@@ -3,8 +3,8 @@ language:
   - en
 license: "other"
 license_name: "dinov3-license"
-license_link: https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md
-library_name: transformers
+license_link: "https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md"
+library_name: "transformers"
 pipeline_tag: "other"
 tags:
   - "birefnet-v2"
@@ -30,7 +30,7 @@ model-index:
 
 <!-- --8<-- [start:card] -->
 
-# Model Card for BiRefNet-V2 DIS5K
+# Model Card for BiRefNet-V2
 
 [![arXiv](https://img.shields.io/static/v1?label=arXiv&message=2611.11272&color=b31b1b&style=flat-square&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2611.11272)
 ![license](https://img.shields.io/static/v1?label=license&message=review-needed&color=yellow&style=flat-square)
