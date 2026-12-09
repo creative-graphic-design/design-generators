@@ -33,7 +33,7 @@ model-index:
 # Model Card for RADM
 
 [![arXiv](https://img.shields.io/static/v1?label=arXiv&message=2306.09086&color=b31b1b&style=flat-square&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2306.09086)
-![venue](https://img.shields.io/static/v1?label=venue&message=CIKM+2023&color=6b7280&style=flat-square)
+![venue](https://img.shields.io/static/v1?label=venue&message=CIKM+2023&color=purple&style=flat-square)
 ![license](https://img.shields.io/static/v1?label=license&message=review-needed&color=yellow&style=flat-square)
 ![base](https://img.shields.io/static/v1?label=base&message=diffusers&color=blue&style=flat-square&logo=huggingface&logoColor=white)
 [![dataset](https://img.shields.io/static/v1?label=dataset&message=CGL&color=informational&style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co/datasets/creative-graphic-design/CGL-Dataset)
