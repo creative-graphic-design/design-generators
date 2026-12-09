@@ -1,68 +1,75 @@
-# Reproducing PosterLlama Checks
+---
+icon: material/replay
+tags:
+  - posterllama
+  - reproducibility
+---
 
-This page gives the mechanical local commands for PosterLlama prompt/parser
-checks, original-code prompt/parser reference capture, checkpoint conversion, and
-`from_pretrained` smoke tests.
+# Reproducing PosterLLaMA Prompt and Parser Agreement
 
-Workflow order: download assets, generate references, run parity checks, convert checkpoints, then smoke-test local loading.
+This guide shows package contributors how to inspect assets, compare prompt and parser behavior with the original source, create a local parser smoke artifact, and run the focused checks. These steps do not reproduce full image-conditioned poster generation. Run commands from the repository root; the wrappers invoke Python through `uv run --package posterllama`.
 
-Run the commands below from the repository root. Downloads and generated
-artifacts are written under `.cache/posterllama`.
+Workflow order: Get Assets, Check Data, Generate References, Convert Checkpoints, Smoke-Test Loading, then Run Parity Checks.
 
-## Metadata Inspection
+## Prerequisites
 
-```bash
-uv run --package posterllama models/posterllama/scripts/download_original_assets.py
-```
+The reference and parity steps require the original source at `vendor/posterllama`. The local parser recipe also requires a raw checkpoint and a CodeLLaMA or LLaMA backbone directory at `models/codeLlama-7b-hf`.
 
-Add `--download` only when the raw checkpoint may be fetched into the local
-cache:
+| Step                | Availability and required inputs                                    | Runtime and extras             | Resources and evidence                         | Outputs                                                                                                            |
+| ------------------- | ------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Get Assets          | Runnable                                                            | `uv` workspace; no extra group | Network for Hub metadata; download is optional | File listing and, when downloaded, the checkpoint path in the nested Hub cache under `.cache/posterllama/original` |
+| Check Data          | Not applicable: no separate data preparation or validation wrapper. | N/A                            | N/A                                            | No prepared-data output                                                                                            |
+| Generate References | Runnable                                                            | `uv` workspace; no extra group | CPU and initialized original-source submodule  | Prompt and parser references at `.cache/posterllama/reference/prompt_parser.json`                                  |
+| Convert Checkpoints | Runnable                                                            | `uv` workspace; no extra group | CPU; checkpoint and local backbone paths       | Parser smoke recipe at `.cache/posterllama/converted`                                                              |
+| Smoke-Test Loading  | Runnable                                                            | `uv` workspace; no extra group | CPU                                            | Bounding-box shape printed to stdout                                                                               |
+| Run Parity Checks   | Runnable                                                            | `uv` workspace and pytest      | CPU and initialized original-source submodule  | Package test report and prompt/parser comparisons                                                                  |
 
-```bash
-uv run --package posterllama models/posterllama/scripts/download_original_assets.py \
-  --download \
-  --cache-dir ./.cache/posterllama/original
-```
+## Get Assets
 
-## Unit Tests
-
-```bash
-uv run --package posterllama pytest models/posterllama/tests -m "not vendor_parity and not integration"
-```
-
-## Original Prompt And Parser References
+The [get-assets wrapper](https://github.com/creative-graphic-design/design-generators/blob/main/models/posterllama/reproduce/get-assets.sh) lists files in the configured Hub repository. By default it only inspects metadata; pass `--download` to fetch `pytorch_model.bin`. The [asset script](https://github.com/creative-graphic-design/design-generators/blob/main/models/posterllama/scripts/download_original_assets.py) prints the downloaded file's nested Hub snapshot-cache path.
 
 ```bash
-uv run --package posterllama \
-  models/posterllama/scripts/generate_prompt_parser_references.py \
-    --source-root ./vendor/posterllama \
-    --output-json ./.cache/posterllama/reference/prompt_parser.json
+bash models/posterllama/reproduce/get-assets.sh
 ```
 
-## Gated Parity
+The conversion wrapper expects a flat cache path. To download the checkpoint and link the printed snapshot file without copying it, run `checkpoint_path="$(bash models/posterllama/reproduce/get-assets.sh --download | tail -n 1)" && ln -sfn "$(realpath "$checkpoint_path")" .cache/posterllama/original/pytorch_model.bin` from the repository root.
+
+## Check Data
+
+Not applicable: this package has no separate data preparation or validation wrapper.
+
+## Generate References
+
+Generate five prompt-template comparisons and one parser comparison against the original source. The wrapper writes the results to `.cache/posterllama/reference/prompt_parser.json` and needs the initialized `vendor/posterllama` source.
 
 ```bash
-PARITY_REQUIRE=1 \
-POSTERLLAMA_VENDOR_ROOT=./vendor/posterllama \
-uv run --package posterllama pytest models/posterllama/tests/vendor_parity -m vendor_parity
+bash models/posterllama/reproduce/generate-references.sh
 ```
 
-This prompt/parser parity path compares five original-source prompt templates
-and one `html_to_ui.get_bbox()` parser result. Run full generation parity by
-invoking `vendor/posterllama/generate.py` with the raw checkpoint, base LLM
-path, image root, JSONL input, fixed seed, and one selected GPU.
+## Convert Checkpoints
 
-## Conversion And Smoke
+The [conversion wrapper](https://github.com/creative-graphic-design/design-generators/blob/main/models/posterllama/reproduce/convert-checkpoints.sh) checks that the raw checkpoint alias and local backbone path exist, then saves the configured parser smoke recipe. The [conversion script](https://github.com/creative-graphic-design/design-generators/blob/main/models/posterllama/scripts/convert_original_checkpoint.py) does not map or save model weights, so this step does not produce a runnable full-generation model.
 
 ```bash
-uv run --package posterllama models/posterllama/scripts/convert_original_checkpoint.py \
-  --checkpoint-path ./.cache/posterllama/original/pytorch_model.bin \
-  --base-llm-path ./models/codeLlama-7b-hf \
-  --output-dir ./.cache/posterllama/converted \
-  --parser-smoke-text '<svg width="360" height="504"><rect data-category="text" x="10" y="20" width="100" height="40"/></svg>'
+bash models/posterllama/reproduce/convert-checkpoints.sh
 ```
 
+## Smoke-Test Loading
+
+Load the saved recipe with `from_pretrained`, run its deterministic parser smoke input, and print the bounding-box tensor shape. Expected stdout is `(1, 1, 4)`; it does not print the model type.
+
 ```bash
-uv run --package posterllama models/posterllama/scripts/smoke_from_pretrained.py \
-  ./.cache/posterllama/converted
+bash models/posterllama/reproduce/smoke-test-loading.sh
 ```
+
+## Run Parity Checks
+
+The [parity wrapper](https://github.com/creative-graphic-design/design-generators/blob/main/models/posterllama/reproduce/run-parity-checks.sh) runs package tests and then the source-gated pytest suite. The source suite compares five prompt templates and one `html_to_ui.get_bbox()` result; it does not run full-generation parity.
+
+```bash
+bash models/posterllama/reproduce/run-parity-checks.sh
+```
+
+## Results and Limitations
+
+These checks cover prompt construction, parser agreement, and local loading of a parser smoke recipe. Full image-conditioned generation and checkpoint-weight conversion remain outside this guide's reproduction claims. Full-generation parity requires a raw checkpoint, a base LLM checkpoint path, an image root, JSONL input, a fixed seed, and one selected GPU.

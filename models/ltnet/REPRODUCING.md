@@ -37,6 +37,8 @@ Not applicable: Get Assets downloads and unpacks the dataset files used by refer
 
 Set `GPU_ID` to one CUDA device index. The wrapper uses sample index `0` and seed `0` for each dataset, as shown in [generate-references.sh](https://github.com/creative-graphic-design/design-generators/blob/main/models/ltnet/reproduce/generate-references.sh). The exporter writes reference tensors and metadata to each dataset directory and creates `object_pred_id2name.json` and `object_pred_idx_to_name.pkl` from the loaded dataset vocabulary for conversion.
 
+Keep reference tensors and metadata under `.cache/ltnet/reference/`; do not commit them.
+
 ```bash
 bash models/ltnet/reproduce/generate-references.sh "$GPU_ID"
 ```
@@ -67,7 +69,7 @@ Set `GPU_ID` to one CUDA device index. The tests compare vocabulary logits, obje
 bash models/ltnet/reproduce/run-parity-checks.sh "$GPU_ID"
 ```
 
-The test module defines one case for COCO and one for VG-MSDN. With references and converted checkpoints prepared on a CUDA-enabled host, both cases are expected to pass.
+The test module defines one case for COCO and one for VG-MSDN. With references and converted checkpoints prepared on a CUDA-enabled host, expect 2 passed.
 
 ## Results and Limitations
 

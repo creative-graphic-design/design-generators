@@ -78,7 +78,7 @@ Run the package's vendor-parity test selection with both generated fixture sets.
 bash models/layout-dm/reproduce/run-parity-checks.sh "$GPU_ID"
 ```
 
-With both fixture sets present, the expected test result is:
+Expected vendor-parity result with both fixture sets present:
 
 ```text
 6 passed

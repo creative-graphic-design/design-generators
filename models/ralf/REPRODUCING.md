@@ -1,171 +1,108 @@
-# Reproducing RALF Parity
+# Reproducing RALF
 
-This guide reproduces the original-implementation agreement checks for the RALF package.
+This guide converts the released CGL and PKU checkpoints, compares package inference with the original implementation, and smoke-tests local loading.
 
-Workflow order: download assets, generate references, convert checkpoints, run parity checks, then smoke-test local loading.
+Workflow order: download assets, generate references, convert checkpoints, run parity checks, and smoke-test local loading. After conversion, parity and loading checks can run in either order.
 
-Choose a free GPU and substitute its index for `<gpu-id>` in the CUDA commands below.
+## Prerequisites
 
-Prerequisites: run these commands from the repository root. Initialize the original implementation with `git submodule update --init vendor/ralf` before generating vendor references. The regular package path and converter do not import Hydra or OmegaConf; the `vendor` optional extra installs the original implementation dependencies for reference generation and parity only. The command examples keep local artifacts under `.cache/ralf/` and never modify `vendor/ralf`.
-
-Step 1 downloads and unpacks the original cache bundle. Generated metadata is `.cache/ralf/cache_manifest.json`.
+Run commands from the repository root. Each wrapper selects the `ralf` workspace member with `uv run --package ralf`. Initialize the original implementation before reference generation, checkpoint conversion, or parity checks:
 
 ```bash
-uv run --package ralf --extra download models/ralf/scripts/download_original_assets.py \
-  --cache-dir .cache/ralf/cache \
-  --zip-path .cache/ralf/cache.zip \
-  --manifest .cache/ralf/cache_manifest.json \
-  --download \
-  --unzip
+git submodule update --init vendor/ralf
 ```
 
-Step 2 generates golden vendor reference metadata and, when the vendor environment is available, runs vendor inference on one selected GPU.
+The wrappers read `vendor/ralf` and do not modify its files.
+
+The asset bundle supplies the prepared CGL and PKU data. Parity checks also need an existing S5 campaign for the selected dataset and condition, a frozen cu128 evaluator environment, and one available GPU. Use the [RALF training guide](https://github.com/creative-graphic-design/design-generators/blob/main/models/ralf/TRAINING.md) to locate campaign artifacts and the evaluated runtime.
+
+The converter itself does not import Hydra or OmegaConf, but its wrapper selects the vendor extra; original-code references and parity also require that extra.
+
+Set `GPU_ID` to one numeric device index. `DATA_ROOT` is `.cache/ralf/cache/dataset`, the parent of the `cgl/` and `pku10/` directories used by the runners. Set `EVALUATOR_PYTHON` and `RUNTIME_FREEZE_PATH` explicitly to the evaluated runtime files; for example:
 
 ```bash
-CUDA_VISIBLE_DEVICES="${RALF_GPU:?set RALF_GPU}" uv run --package ralf --extra vendor models/ralf/scripts/generate_reference_outputs.py \
-  --job-dir .cache/ralf/cache/training_logs/ralf_uncond_cgl \
-  --cache-dir .cache/ralf/cache \
-  --output-dir .cache/ralf/references \
-  --seed 0 \
-  --split test \
-  --gpu "${RALF_GPU:?set RALF_GPU}" \
-  --condition-type uncond \
-  --batch-size 1 \
-  --run-vendor
+export EVALUATOR_PYTHON=.cache/ralf/runtime/audit-cu128-cu12/bin/python
+export RUNTIME_FREEZE_PATH=.cache/ralf/runtime/audit-cu128-cu12-records/runtime-freeze.txt
 ```
 
-Step 3 converts the CGL and PKU checkpoints to local [`🤗transformers`](https://huggingface.co/docs/transformers/index)-style directories. The PKU original wrapper calls the label-size task `chw`; the converter normalizes both `chw` and `cwh` to canonical `label_size`.
+Choose a new `OUTPUT_ROOT` for each parity invocation.
+
+| Step                | Availability and required inputs                                                                  | Runtime and extras                                                                         | Resources and evidence                                                                         | Outputs                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Get Assets          | Runnable                                                                                          | Python 3.11; `download` extra                                                              | Authors' cache bundle                                                                          | `.cache/ralf/cache`, `.cache/ralf/cache.zip`, and `.cache/ralf/cache_manifest.json` |
+| Check Data          | Not applicable: the downloaded bundle supplies the prepared datasets used by the parity workflow. | No separate data-preparation runtime                                                       | The parity runner reads `DATA_ROOT/cgl/` or `DATA_ROOT/pku10/`.                                | Existing `cgl/` and `pku10/` data directories                                       |
+| Generate References | Runnable                                                                                          | Python 3.11; `vendor` extra                                                                | Initialized vendor source, downloaded cache, and `GPU_ID`; CGL unconditional test split        | Reference files under `.cache/ralf/references`                                      |
+| Convert Checkpoints | Runnable                                                                                          | Python 3.11; `vendor` extra                                                                | 12 task checkpoints, CGL vocabulary file, and CGL/PKU checkpoint configs                       | 12 strict-conversion folders under `.cache/ralf/converted/`                         |
+| Smoke-Test Loading  | Runnable                                                                                          | Package runtime                                                                            | CGL unconditional converted checkpoint; one seeded generation with `top_k=5`                   | Vocabulary size and generated bbox, label, and mask shapes                          |
+| Run Parity Checks   | Runnable                                                                                          | Python 3.11; `vendor` extra for fixture tests; frozen cu128 evaluator Python for full TEST | Dataset, S5 campaign, evaluator Python, runtime freeze, `GPU_ID`; CGL unconditional vendor job | Parity artifacts under `OUTPUT_ROOT`                                                |
+
+## Get Assets
+
+The download wrapper saves and unpacks the authors' cache bundle under `.cache/ralf/` and writes a cache manifest.
 
 ```bash
-uv run --package ralf --extra vendor models/ralf/scripts/convert_original_checkpoint.py \
-  --job-dir .cache/ralf/cache/training_logs/ralf_uncond_cgl \
-  --checkpoint .cache/ralf/cache/training_logs/ralf_uncond_cgl/gen_final_model.pt \
-  --dataset cgl \
-  --task unconditional \
-  --vocabulary-json .cache/ralf/cache/dataset/cgl/vocabulary.json \
-  --output-dir .cache/ralf/converted/ralf-cgl-unconditional-strict
-
-uv run --package ralf --extra vendor models/ralf/scripts/convert_original_checkpoint.py \
-  --job-dir .cache/ralf/cache/training_logs/ralf_uncond_pku10 \
-  --checkpoint .cache/ralf/cache/training_logs/ralf_uncond_pku10/gen_final_model.pt \
-  --dataset pku \
-  --task unconditional \
-  --output-dir .cache/ralf/converted/ralf-pku-unconditional-strict
+bash models/ralf/reproduce/get-assets.sh
 ```
 
-Convert the remaining task checkpoints with the same strict-load converter.
+## Check Data
+
+Not applicable: the downloaded bundle supplies prepared CGL and PKU data under the `cgl` and `pku10` directory names used by the runners.
+
+## Generate References
+
+Generate the original CGL unconditional reference on one selected GPU. This step uses seed `0`, the test split, and batch size `1`.
 
 ```bash
-declare -A RALF_CGL_TASKS=(
-  [label]=c
-  [label_size]=chw
-  [completion]=partial
-  [refinement]=refinement
-  [relation]=relation
-)
-
-for task in label label_size completion refinement relation; do
-  job="ralf_${RALF_CGL_TASKS[$task]}_cgl"
-  uv run --package ralf --extra vendor models/ralf/scripts/convert_original_checkpoint.py \
-    --job-dir ".cache/ralf/cache/training_logs/${job}" \
-    --checkpoint ".cache/ralf/cache/training_logs/${job}/gen_final_model.pt" \
-    --dataset cgl \
-    --task "${task}" \
-    --vocabulary-json .cache/ralf/cache/dataset/cgl/vocabulary.json \
-    --output-dir ".cache/ralf/converted/ralf-cgl-${task//_/-}-strict"
-done
-
-declare -A RALF_PKU_TASKS=(
-  [label]=c
-  [label_size]=chw
-  [completion]=partial
-  [refinement]=refinement
-  [relation]=relation
-)
-
-for task in label label_size completion refinement relation; do
-  job="ralf_${RALF_PKU_TASKS[$task]}_pku10"
-  uv run --package ralf --extra vendor models/ralf/scripts/convert_original_checkpoint.py \
-    --job-dir ".cache/ralf/cache/training_logs/${job}" \
-    --checkpoint ".cache/ralf/cache/training_logs/${job}/gen_final_model.pt" \
-    --dataset pku \
-    --task "${task}" \
-    --output-dir ".cache/ralf/converted/ralf-pku-${task//_/-}-strict"
-done
+bash models/ralf/reproduce/generate-references.sh "$GPU_ID"
 ```
 
-Step 4 runs the gated parity tests against the generated references and converted checkpoints.
+## Convert Checkpoints
+
+The converter strictly converts all six conditions for CGL and all six conditions for PKU into local folders. CGL conversion reads its vocabulary from the downloaded dataset files.
 
 ```bash
-CUDA_VISIBLE_DEVICES="${RALF_GPU:?set RALF_GPU}" uv run --package ralf --extra vendor pytest models/ralf/tests/vendor_parity -m vendor_parity -q
+bash models/ralf/reproduce/convert-checkpoints.sh
 ```
 
-Expected unconditional parity result from the existing reference set:
+Each output folder follows `.cache/ralf/converted/ralf-<dataset>-<condition>-strict`, where `label_size` is written as `label-size`.
 
-```text
-6 passed
-```
+## Smoke-Test Loading
 
-## Evaluation-path parity runner
-
-Run `models/ralf/tests/vendor_parity/run_condition_parity.py` to compare one condition's package pipeline and vendor evaluator on the full TEST split. Set `RALF_DATA_ROOT` to the directory containing the selected `cgl/` or `pku/` dataset, `RALF_CAMPAIGN_ROOT` to that condition's S5 campaign root, `RALF_PARITY_OUTPUT_ROOT` to a new scratch directory, and `RALF_GPU` to the selected GPU. Keep these machine-specific values in environment variables. For CGL unconditional, also set `RALF_CGL_UNCONDITIONAL_VENDOR_JOB` to the released vendor job directory; other conditions use the vendor job under the selected campaign root.
-
-Set `RALF_DATASET` and `RALF_CONDITION` from this table before running the command. Non-relation runs omit `RALF_PARITY_SEED` and use the runner's default inference seeds `0`, `1`, and `2` with cuDNN disabled. Run relation once per seed, setting `RALF_PARITY_SEED` to `0`, `1`, or `2`; relation runs keep cuDNN enabled.
-
-| Dataset | Condition     | `RALF_DATASET` | `RALF_CONDITION` | Additional arguments                                                            |
-| ------- | ------------- | -------------- | ---------------- | ------------------------------------------------------------------------------- |
-| CGL     | unconditional | `cgl`          | `unconditional`  | `--vendor-job-path "$RALF_CGL_UNCONDITIONAL_VENDOR_JOB"`; non-relation defaults |
-| CGL     | label         | `cgl`          | `label`          | non-relation defaults                                                           |
-| CGL     | label-size    | `cgl`          | `label-size`     | non-relation defaults                                                           |
-| CGL     | completion    | `cgl`          | `completion`     | non-relation defaults                                                           |
-| CGL     | refinement    | `cgl`          | `refinement`     | non-relation defaults                                                           |
-| CGL     | relation      | `cgl`          | `relation`       | `--seed 0`, `--seed 1`, and `--seed 2` in separate runs                         |
-| PKU     | unconditional | `pku`          | `unconditional`  | non-relation defaults                                                           |
-| PKU     | label         | `pku`          | `label`          | non-relation defaults                                                           |
-| PKU     | label-size    | `pku`          | `label-size`     | non-relation defaults                                                           |
-| PKU     | completion    | `pku`          | `completion`     | non-relation defaults                                                           |
-| PKU     | refinement    | `pku`          | `refinement`     | non-relation defaults                                                           |
-| PKU     | relation      | `pku`          | `relation`       | `--seed 0`, `--seed 1`, and `--seed 2` in separate runs                         |
-
-Use a fresh output directory for each invocation. Relation seed runs write to separate `seed-<N>` subdirectories under that output root.
+The loading smoke test uses `RalfPipeline.from_pretrained` with the converted CGL unconditional checkpoint, generates one seeded layout, and prints the vocabulary and output shapes. It does not smoke-test all 12 converted folders.
 
 ```bash
-set -e
-
-dataset="${RALF_DATASET:?set RALF_DATASET from the table}"
-condition="${RALF_CONDITION:?set RALF_CONDITION from the table}"
-dataset_root="${RALF_DATA_ROOT:?set RALF_DATA_ROOT}"
-campaign_root="${RALF_CAMPAIGN_ROOT:?set RALF_CAMPAIGN_ROOT for this condition}"
-output_root="${RALF_PARITY_OUTPUT_ROOT:?set RALF_PARITY_OUTPUT_ROOT}/$dataset/$condition"
-gpu="${RALF_GPU:?set RALF_GPU}"
-condition_args=(--disable-cudnn)
-vendor_args=()
-
-if [[ "$condition" == relation ]]; then
-  seed="${RALF_PARITY_SEED:?set RALF_PARITY_SEED to 0, 1, or 2}"
-  condition_args=(--seed "$seed")
-  output_root="$output_root/seed-$seed"
-fi
-
-if [[ "$dataset" == cgl && "$condition" == unconditional ]]; then
-  vendor_args=(--vendor-job-path "${RALF_CGL_UNCONDITIONAL_VENDOR_JOB:?set RALF_CGL_UNCONDITIONAL_VENDOR_JOB}")
-fi
-
-CUDA_VISIBLE_DEVICES="$gpu" .cache/ralf/runtime/audit-cu128-cu12/bin/python \
-  models/ralf/tests/vendor_parity/run_condition_parity.py \
-  --dataset-root "$dataset_root" \
-  --dataset "$dataset" \
-  --condition "$condition" \
-  --campaign-root "$campaign_root" \
-  --output-root "$output_root" \
-  --runtime-freeze-path .cache/ralf/runtime/audit-cu128-cu12-records/runtime-freeze.txt \
-  --gpu "$gpu" \
-  "${vendor_args[@]}" \
-  "${condition_args[@]}"
+bash models/ralf/reproduce/smoke-test-loading.sh
 ```
 
-Step 5 runs a `from_pretrained` smoke check for a converted checkpoint.
+## Run Parity Checks
+
+Run the wrapper once for each dataset-condition pair in this matrix. Set `DATA_ROOT` to the parent directory containing both datasets and `CAMPAIGN_ROOT` to the matching S5 campaign root. The wrapper runs the gated vendor-parity tests before the full TEST comparison on each invocation.
+
+| Dataset | Condition     | Extra argument                                                                       |
+| ------- | ------------- | ------------------------------------------------------------------------------------ |
+| CGL     | unconditional | Append `"$VENDOR_JOB"`; set it to `.cache/ralf/cache/training_logs/ralf_uncond_cgl`. |
+| CGL     | label         | None                                                                                 |
+| CGL     | label-size    | None                                                                                 |
+| CGL     | completion    | None                                                                                 |
+| CGL     | refinement    | None                                                                                 |
+| CGL     | relation      | None                                                                                 |
+| PKU     | unconditional | None                                                                                 |
+| PKU     | label         | None                                                                                 |
+| PKU     | label-size    | None                                                                                 |
+| PKU     | completion    | None                                                                                 |
+| PKU     | refinement    | None                                                                                 |
+| PKU     | relation      | None                                                                                 |
+
+For each row, set `DATASET`, `CONDITION`, and `CAMPAIGN_ROOT` to its values, then run:
 
 ```bash
-uv run --package ralf python -c 'from ralf import RalfPipeline; pipe = RalfPipeline.from_pretrained(".cache/ralf/converted/ralf-cgl-unconditional-strict"); out = pipe(condition_type="unconditional", seed=0, top_k=5); print(pipe.config.vocab_size, out.bbox.shape, out.labels.shape, out.mask.shape)'
+bash models/ralf/reproduce/run-parity-checks.sh "$GPU_ID" "$DATA_ROOT" "$EVALUATOR_PYTHON" "$DATASET" "$CONDITION" "$CAMPAIGN_ROOT" "$OUTPUT_ROOT" "$RUNTIME_FREEZE_PATH"
 ```
+
+For the CGL unconditional row, append the ninth `"$VENDOR_JOB"` argument shown in the table. The wrapper runs relation with seeds `0`, `1`, and `2` while cuDNN is enabled. Other conditions use inference seeds `0`, `1`, and `2` with cuDNN disabled. It runs the vendor-parity `pytest` suite with the package environment, then calls the full TEST evaluator through `EVALUATOR_PYTHON` without synchronizing that frozen environment.
+
+## Results and Limitations
+
+The parity runner writes each result under `OUTPUT_ROOT/<dataset>/<condition>`. Relation runs use separate `seed-0`, `seed-1`, and `seed-2` subdirectories. Results depend on matching dataset inputs, campaign artifacts, evaluator environment, runtime freeze, and selected GPU. The original unconditional fixture run recorded 6 passing tests; the current marker-selected suite may cover a different set.
+
+This walkthrough converts released checkpoints and checks inference; it does not launch training. The loading smoke test covers only CGL unconditional, while parity runs each selected dataset-condition row against the full TEST split.

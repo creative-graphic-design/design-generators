@@ -1,0 +1,291 @@
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import subprocess
+import sys
+from importlib.resources import files
+from pathlib import Path
+from types import ModuleType
+
+import numpy as np
+import pytest
+import torch
+from PIL import Image
+from torch import nn
+
+from birefnet_v2 import (
+    BiRefNetV2Config,
+    BiRefNetV2ImageProcessor,
+    BiRefNetV2Model,
+)
+from birefnet_v2.conversion import normalize_source_keys
+from birefnet_v2 import modeling_birefnet_v2 as modeling
+from birefnet_v2 import conversion
+
+
+def load_vendor_parity_runner() -> ModuleType:
+    """Load the parity script for its checkpoint-free revision checks."""
+    script = Path(__file__).resolve().parents[1] / "scripts" / "run_vendor_parity.py"
+    spec = importlib.util.spec_from_file_location("run_vendor_parity", script)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Could not load parity runner from {script}")
+
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class _TinyBackbone(nn.Module):
+    def __init__(self, channels: int) -> None:
+        super().__init__()
+        self.projection = nn.Conv2d(3, channels, 16, stride=16)
+
+    def forward(self, image: torch.Tensor) -> list[torch.Tensor]:
+        feature = self.projection(image)
+        return [feature] * 4
+
+
+@pytest.fixture
+def tiny_config() -> BiRefNetV2Config:
+    return BiRefNetV2Config(
+        image_size=(64, 64),
+        backbone_name="test",
+        backbone_channels=8,
+        backbone_out_indices=(0, 1, 2, 3),
+        decoder_channels=(16, 12, 8, 4),
+        decoder_inter_channels=4,
+        inward_reference_channels=4,
+        sgg_window_size=2,
+    )
+
+
+def test_processor_matches_reference_resize_and_normalization() -> None:
+    image = Image.fromarray(np.full((17, 23, 3), 127, dtype=np.uint8))
+    result = BiRefNetV2ImageProcessor(size=(64, 64))(image, return_tensors="pt")
+
+    assert result.pixel_values.shape == (1, 3, 64, 64)
+    assert torch.isfinite(result.pixel_values).all()
+
+
+def test_processor_round_trip_keeps_v2_class_name(tmp_path) -> None:
+    processor = BiRefNetV2ImageProcessor(size=(64, 96))
+    processor.save_pretrained(tmp_path)
+
+    loaded = BiRefNetV2ImageProcessor.from_pretrained(tmp_path)
+
+    assert type(loaded) is BiRefNetV2ImageProcessor
+    assert loaded.size == (64, 96)
+    assert loaded.to_dict()["image_processor_type"] == "BiRefNetV2ImageProcessor"
+
+
+def test_checkpoint_key_normalization_matches_reference_prefix_rule() -> None:
+    tensor = torch.ones(1)
+
+    assert normalize_source_keys({"module._orig_mod.weight": tensor}) == {
+        "weight": tensor
+    }
+
+
+def test_checkpoint_key_normalization_rejects_collisions() -> None:
+    with pytest.raises(ValueError, match="normalization collision"):
+        normalize_source_keys({"weight": torch.ones(1), "module.weight": torch.ones(1)})
+
+
+def test_conversion_validates_and_serializes_checkpoint(monkeypatch, tmp_path) -> None:
+    class TinyModel:
+        def state_dict(self):
+            return {
+                "weight": torch.zeros(2),
+                "bb.model.rope.periods": torch.tensor([1.0]),
+            }
+
+        def load_state_dict(self, source, strict):
+            assert strict is True
+            assert torch.equal(source["weight"], torch.ones(2))
+            assert torch.equal(source["bb.model.rope.periods"], torch.tensor([1.0]))
+
+        def save_pretrained(self, destination, safe_serialization):
+            assert safe_serialization is True
+            Path(destination, "model.safetensors").touch()
+
+    class TinyProcessor:
+        def save_pretrained(self, destination):
+            Path(destination, "preprocessor_config.json").touch()
+
+    monkeypatch.setattr(conversion, "BiRefNetV2Config", lambda: object())
+    monkeypatch.setattr(conversion, "BiRefNetV2Model", lambda config: TinyModel())
+    monkeypatch.setattr(conversion, "BiRefNetV2ImageProcessor", TinyProcessor)
+    source = tmp_path / "source.pth"
+    torch.save({"module._orig_mod.weight": torch.ones(2)}, source)
+    destination = conversion.convert_checkpoint(source, tmp_path / "converted")
+
+    assert destination == tmp_path / "converted"
+    assert (destination / "model.safetensors").is_file()
+    assert (destination / "preprocessor_config.json").is_file()
+    license_file = destination / conversion.DINOV3_LICENSE_FILENAME
+    packaged_license = files("birefnet_v2").joinpath(conversion.DINOV3_LICENSE_FILENAME)
+
+    assert license_file.is_file()
+    assert license_file.read_bytes() == packaged_license.read_bytes()
+
+
+@pytest.mark.parametrize(
+    "source, message",
+    [
+        ({"weight": "not a tensor"}, "flat tensor state dictionary"),
+        ({"extra": torch.ones(2)}, "Checkpoint key mismatch"),
+        ({"weight": torch.ones(3)}, "shape_mismatch"),
+    ],
+)
+def test_conversion_rejects_invalid_checkpoint(
+    source, message, monkeypatch, tmp_path
+) -> None:
+    class TinyModel:
+        def state_dict(self):
+            return {"weight": torch.zeros(2)}
+
+    monkeypatch.setattr(conversion, "BiRefNetV2Config", lambda: object())
+    monkeypatch.setattr(conversion, "BiRefNetV2Model", lambda config: TinyModel())
+    checkpoint = tmp_path / "source.pth"
+    torch.save(source, checkpoint)
+
+    with pytest.raises((TypeError, ValueError), match=message):
+        conversion.convert_checkpoint(checkpoint, tmp_path / "converted")
+
+
+def test_download_and_convert_verifies_checkpoint(monkeypatch, tmp_path) -> None:
+    checkpoint = b"checkpoint contents"
+    checksum = hashlib.sha256(checkpoint).hexdigest()
+    downloaded: list[Path] = []
+
+    def retrieve(url: str, destination: str | Path) -> None:
+        assert url == conversion.CHECKPOINT_URL
+        path = Path(destination)
+        path.write_bytes(checkpoint)
+        downloaded.append(path)
+
+    monkeypatch.setattr(conversion.urllib.request, "urlretrieve", retrieve)
+    monkeypatch.setattr(conversion, "CHECKPOINT_SHA256", checksum)
+    monkeypatch.setattr(
+        conversion,
+        "convert_checkpoint",
+        lambda source, output: Path(output),
+    )
+
+    result = conversion.download_and_convert(tmp_path / "converted", tmp_path / "cache")
+
+    assert result == tmp_path / "converted"
+    assert downloaded == [tmp_path / "cache" / conversion.CHECKPOINT_FILENAME]
+
+
+def test_download_and_convert_rejects_checksum_mismatch(monkeypatch, tmp_path) -> None:
+    def retrieve(url: str, destination: str | Path) -> None:
+        Path(destination).write_bytes(b"invalid checkpoint")
+
+    monkeypatch.setattr(conversion.urllib.request, "urlretrieve", retrieve)
+    monkeypatch.setattr(conversion, "CHECKPOINT_SHA256", "0" * 64)
+
+    with pytest.raises(ValueError, match="Checkpoint checksum mismatch"):
+        conversion.download_and_convert(tmp_path / "converted", tmp_path / "cache")
+
+
+def test_parity_inputs_are_reproducible(tmp_path) -> None:
+    script = Path(__file__).parents[1] / "scripts" / "create_parity_inputs.py"
+    first_dir = tmp_path / "first"
+    second_dir = tmp_path / "second"
+    subprocess.run(
+        [sys.executable, str(script), str(first_dir), "--size", "64"], check=True
+    )
+    subprocess.run(
+        [sys.executable, str(script), str(second_dir), "--size", "64"], check=True
+    )
+    names = ("subject.png", "fine-edges.png", "clutter.png")
+    first_paths = tuple(first_dir / name for name in names)
+    second_paths = tuple(second_dir / name for name in names)
+
+    assert tuple(path.name for path in first_paths) == (
+        "subject.png",
+        "fine-edges.png",
+        "clutter.png",
+    )
+    assert tuple(path.read_bytes() for path in first_paths) == tuple(
+        path.read_bytes() for path in second_paths
+    )
+    for path in first_paths:
+        with Image.open(path) as image:
+            assert image.size == (64, 64)
+
+
+def test_vendor_revision_rejects_mismatched_checkout(tmp_path) -> None:
+    runner = load_vendor_parity_runner()
+    actual_revision = "0" * 40
+
+    with pytest.raises(
+        ValueError,
+        match=f"expected {runner.SOURCE_REVISION}, actual {actual_revision}",
+    ):
+        runner.validate_vendor_revision(
+            tmp_path, lambda _vendor: (actual_revision, False)
+        )
+
+
+def test_vendor_revision_rejects_undetermined_checkout(tmp_path) -> None:
+    runner = load_vendor_parity_runner()
+
+    def cannot_read_revision(_vendor: Path) -> tuple[str, bool]:
+        raise RuntimeError("not a git checkout")
+
+    with pytest.raises(
+        ValueError,
+        match=f"expected {runner.SOURCE_REVISION}, actual unknown",
+    ):
+        runner.validate_vendor_revision(tmp_path, cannot_read_revision)
+
+
+def test_vendor_revision_accepts_matching_checkout(tmp_path) -> None:
+    runner = load_vendor_parity_runner()
+
+    actual_revision = runner.validate_vendor_revision(
+        tmp_path, lambda _vendor: (runner.SOURCE_REVISION, False)
+    )
+
+    assert actual_revision == runner.SOURCE_REVISION
+
+
+def test_vendor_revision_rejects_dirty_tracked_files(tmp_path) -> None:
+    runner = load_vendor_parity_runner()
+
+    with pytest.raises(ValueError, match="tracked files are dirty"):
+        runner.validate_vendor_revision(
+            tmp_path, lambda _vendor: (runner.SOURCE_REVISION, True)
+        )
+
+
+def test_model_forward_and_save_load(monkeypatch, tmp_path, tiny_config) -> None:
+    monkeypatch.setattr(
+        modeling,
+        "create_dinov3_backbone",
+        lambda model_name, out_indices: _TinyBackbone(tiny_config.backbone_channels),
+    )
+    model = BiRefNetV2Model(tiny_config).eval()
+    image = torch.randn(1, 3, 64, 64)
+    with torch.inference_mode():
+        output = model(pixel_values=image)
+
+    assert output.logits.shape == (1, 1, 64, 64)
+    model.save_pretrained(tmp_path, safe_serialization=True)
+    loaded = BiRefNetV2Model.from_pretrained(tmp_path).eval()
+    assert loaded.config.model_type == "birefnet-v2"
+
+
+def test_model_rejects_non_multiple_of_32(monkeypatch, tiny_config) -> None:
+    monkeypatch.setattr(
+        modeling,
+        "create_dinov3_backbone",
+        lambda model_name, out_indices: _TinyBackbone(tiny_config.backbone_channels),
+    )
+    model = BiRefNetV2Model(tiny_config)
+
+    with pytest.raises(ValueError, match="multiples of 32"):
+        model(pixel_values=torch.randn(1, 3, 63, 64))

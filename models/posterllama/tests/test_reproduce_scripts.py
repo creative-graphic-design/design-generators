@@ -9,6 +9,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).parents[3]
 REPRODUCE_DIR = REPO_ROOT / "models" / "posterllama" / "reproduce"
+GUIDE_PATH = REPO_ROOT / "models" / "posterllama" / "REPRODUCING.md"
 PARSER_SMOKE_TEXT = (
     '<svg width="360" height="504"><rect data-category="text" '
     'x="10" y="20" width="100" height="40"/></svg>'
@@ -67,6 +68,44 @@ def _calls(capture: Path) -> list[tuple[str, str, str, str, list[str]]]:
         index += count
 
     return calls
+
+
+def test_reproduction_guide_matches_wrapper_order_and_outputs() -> None:
+    guide = GUIDE_PATH.read_text(encoding="utf-8")
+    steps = [
+        "Get Assets",
+        "Check Data",
+        "Generate References",
+        "Convert Checkpoints",
+        "Smoke-Test Loading",
+        "Run Parity Checks",
+    ]
+    section_positions = [guide.index(f"## {step}") for step in steps]
+
+    assert section_positions == sorted(section_positions)
+    for step in steps:
+        row = next(line for line in guide.splitlines() if line.startswith(f"| {step} "))
+        availability = [cell.strip() for cell in row.strip("|").split("|")][1]
+        if step == "Check Data":
+            assert availability.startswith("Not applicable:")
+        else:
+            assert availability == "Runnable"
+
+    for script_name in (
+        "get-assets.sh",
+        "generate-references.sh",
+        "convert-checkpoints.sh",
+        "smoke-test-loading.sh",
+        "run-parity-checks.sh",
+    ):
+        assert f"bash models/posterllama/reproduce/{script_name}" in guide
+
+    assert "nested Hub snapshot-cache path" in guide
+    assert "tail -n 1" in guide
+    assert "realpath" in guide
+    assert "(1, 1, 4)" in guide
+    assert "does not print the model type" in guide
+    assert "does not run full-generation parity" in guide
 
 
 @pytest.mark.parametrize(

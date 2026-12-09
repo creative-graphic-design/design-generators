@@ -8,14 +8,14 @@ Workflow order: Get Assets, Check Data, Generate References, Convert Checkpoints
 
 Run the commands from the repository root with Git, `uv`, and `curl` available. The parity wrapper requires a CPU-only runtime and needs the source submodule, converted checkpoint, released checkpoint, and forest image prepared by Get Assets and Convert Checkpoints. The wrappers keep generated files under `.cache/mvanet/`.
 
-| Step                | Availability and required inputs                                                                                 | Runtime and extras                                            | Resources and evidence                                                          | Outputs                                                                                |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Get Assets          | Runnable                                                                                                         | `git`, `uv run --package mvanet --extra download`, and `curl` | Network access and disk space; initializes the pinned source and fetches assets | Source submodule, `.cache/mvanet/Model_80.pth`, and `.cache/mvanet/natural_forest.jpg` |
-| Check Data          | Not applicable: Get Assets fetches the source and parity assets; no separate data-check wrapper exists.          | No separate command or extra.                                 | Run Parity Checks requires the converted model and all downloaded inputs.       | No separate outputs.                                                                   |
-| Generate References | Not applicable: Run Parity Checks generates source references internally for each input case. | No separate command or extra.                                 | Runs on CPU as part of the final comparison.                                    | Temporary phase tensors are removed after each case comparison.                        |
-| Convert Checkpoints | Runnable                                                                                                         | `uv run --package mvanet`                                     | Host CPU and memory for loading the released checkpoint                         | `.cache/mvanet/converted/`                                                             |
-| Smoke-Test Loading  | Runnable                                                                                                         | `uv run --package mvanet`                                     | Loads the local model and image processor without running inference             | Successful local `from_pretrained` loading                                             |
-| Run Parity Checks   | Runnable                                                                                                         | `uv run --package mvanet --with pytest --with ttach==0.0.3`   | CPU runtime; compares source and package outputs for all three input cases      | Aggregate and per-case JSON reports under `.cache/mvanet/`                             |
+| Step                | Availability and required inputs                                                                        | Runtime and extras                                            | Resources and evidence                                                          | Outputs                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Get Assets          | Runnable                                                                                                | `git`, `uv run --package mvanet --extra download`, and `curl` | Network access and disk space; initializes the pinned source and fetches assets | Source submodule, `.cache/mvanet/Model_80.pth`, and `.cache/mvanet/natural_forest.jpg` |
+| Check Data          | Not applicable: Get Assets fetches the source and parity assets; no separate data-check wrapper exists. | No separate command or extra.                                 | Run Parity Checks requires the converted model and all downloaded inputs.       | No separate outputs.                                                                   |
+| Generate References | Not applicable: Run Parity Checks generates source references internally for each input case.           | No separate command or extra.                                 | Runs on CPU as part of the final comparison.                                    | Temporary phase tensors are removed after each case comparison.                        |
+| Convert Checkpoints | Runnable                                                                                                | `uv run --package mvanet`                                     | Host CPU and memory for loading the released checkpoint                         | `.cache/mvanet/converted/`                                                             |
+| Smoke-Test Loading  | Runnable                                                                                                | `uv run --package mvanet`                                     | Loads the local model and image processor without running inference             | Successful local `from_pretrained` loading                                             |
+| Run Parity Checks   | Runnable                                                                                                | `uv run --package mvanet --with pytest --with ttach==0.0.3`   | CPU runtime; compares source and package outputs for all three input cases      | Aggregate and per-case JSON reports under `.cache/mvanet/`                             |
 
 ## Get Assets
 
@@ -29,7 +29,7 @@ The checkpoint is saved as `.cache/mvanet/Model_80.pth`; the photograph is saved
 
 ## Check Data
 
-Not applicable: Get Assets fetches the source tree, checkpoint, and forest photograph, and Run Parity Checks verifies that the inputs and converted model are available.
+Not applicable: Get Assets supplies the source, checkpoint, and forest image; Run Parity Checks verifies that inputs and converted model are available, and the image is 4160 × 3120 pixels.
 
 ## Generate References
 
@@ -65,10 +65,10 @@ The shared [`laygen.nn.swin_transformer`](https://github.com/creative-graphic-de
 
 The CPU High-RAM Colab run tested two deterministic synthetic inputs and the CC0 forest photograph at its original size. The synthetic dimensions follow the [parity runner's case definitions](https://github.com/creative-graphic-design/design-generators/blob/main/models/mvanet/scripts/run_vendor_parity.py#L179-L180). Source and package preprocessing tensors were exactly equal in all cases. Its measured results were:
 
-| Input case                 | Same-tensor maximum error | End-to-end maximum error | Binary agreement | Returned 8-bit differences |
-| -------------------------- | ------------------------: | -----------------------: | ---------------: | -------------------------: |
-| Synthetic 1024 × 1024      |           `1.66893005e-6` |          `3.87430191e-7` |           `100%` |                   8 pixels |
-| Synthetic 517 × 381        |           `1.96695328e-6` |          `4.47034836e-7` |           `100%` |                   0 pixels |
+| Input case                     | Same-tensor maximum error | End-to-end maximum error | Binary agreement | Returned 8-bit differences |
+| ------------------------------ | ------------------------: | -----------------------: | ---------------: | -------------------------: |
+| Synthetic 1024 × 1024          |           `1.66893005e-6` |          `3.87430191e-7` |           `100%` |                   8 pixels |
+| Synthetic 517 × 381            |           `1.96695328e-6` |          `4.47034836e-7` |           `100%` |                   0 pixels |
 | Natural forest (original size) |           `2.26497650e-6` |          `9.83476639e-7` |           `100%` |                  70 pixels |
 
 The returned 8-bit masks differed at 78 pixels across all cases, with a maximum float difference of `0.0039215721`; this diagnostic is separate from the acceptance criteria. All three CPU comparisons meet the parity criteria.
