@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import importlib
 import json
+import platform
 import subprocess
 import sys
 from collections.abc import Callable
@@ -15,7 +17,10 @@ from pathlib import Path
 import cv2
 import torch
 import torch.nn.functional as F
+import timm
+import transformers
 from birefnet_v2 import BiRefNetV2ImageProcessor, BiRefNetV2Model
+from birefnet_v2.conversion import get_checkpoint
 from jaxtyping import Float, Shaped
 from PIL import Image
 from torchvision import transforms
@@ -89,6 +94,17 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def cpu_model() -> str:
+    """Return the Linux CPU model name when the runtime exposes it."""
+    cpu_info = Path(os.sep, "proc", "cpuinfo")
+    if cpu_info.is_file():
+        for line in cpu_info.read_text(encoding="utf-8").splitlines():
+            if line.startswith("model name"):
+                return line.partition(":")[2].strip()
+
+    return platform.processor() or "unknown"
+
+
 def reference_state_dict(
     source: dict[str, Shaped[torch.Tensor, "..."]],
 ) -> dict[str, Shaped[torch.Tensor, "..."]]:
@@ -146,12 +162,14 @@ def main() -> None:
     """Load original and converted models and compare fixed image inputs."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--vendor", type=Path, required=True)
+    parser.add_argument("--checkpoint-name", required=True)
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--converted", type=Path, required=True)
     parser.add_argument("--inputs", type=Path, nargs="+", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--device", default="cuda")
     args = parser.parse_args()
+    checkpoint = get_checkpoint(args.checkpoint_name)
     try:
         source_revision = validate_vendor_revision(args.vendor)
     except ValueError as error:
@@ -166,6 +184,8 @@ def main() -> None:
     config_module = importlib.import_module("configs.config")
     reference_module = importlib.import_module("models.birefnet_v2.birefnet_v2")
     config = config_module.config
+    config.bb = checkpoint.reference_backbone
+    config.lateral_channels_in_collection = [checkpoint.backbone_channels] * 4
     reference_model = (
         reference_module.BiRefNetV2(bb_pretrained=False).to(args.device).eval()
     )
@@ -220,8 +240,16 @@ def main() -> None:
 
     report = {
         "source_revision": source_revision,
+        "checkpoint_name": checkpoint.name,
         "checkpoint_sha256": sha256(args.checkpoint),
         "device": args.device,
+        "environment": {
+            "cpu_model": cpu_model(),
+            "python": platform.python_version(),
+            "torch": torch.__version__,
+            "transformers": transformers.__version__,
+            "timm": timm.__version__,
+        },
         "criteria": {
             "max_absolute_error": MAX_MASK_ERROR,
             "min_binary_pixel_agreement": MIN_BINARY_AGREEMENT,

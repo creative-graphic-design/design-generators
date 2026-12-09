@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import hashlib
 import importlib.util
+import re
 import subprocess
 import sys
 from importlib.resources import files
@@ -22,6 +22,7 @@ from birefnet_v2 import (
 from birefnet_v2.conversion import normalize_source_keys
 from birefnet_v2 import modeling_birefnet_v2 as modeling
 from birefnet_v2 import conversion
+from birefnet_v2.conversion import CHECKPOINTS
 
 
 def load_vendor_parity_runner() -> ModuleType:
@@ -92,7 +93,10 @@ def test_checkpoint_key_normalization_rejects_collisions() -> None:
         normalize_source_keys({"weight": torch.ones(1), "module.weight": torch.ones(1)})
 
 
-def test_conversion_validates_and_serializes_checkpoint(monkeypatch, tmp_path) -> None:
+@pytest.mark.parametrize("checkpoint_name", CHECKPOINTS)
+def test_conversion_validates_and_serializes_checkpoint(
+    checkpoint_name, monkeypatch, tmp_path
+) -> None:
     class TinyModel:
         def state_dict(self):
             return {
@@ -113,14 +117,30 @@ def test_conversion_validates_and_serializes_checkpoint(monkeypatch, tmp_path) -
         def save_pretrained(self, destination):
             Path(destination, "preprocessor_config.json").touch()
 
-    monkeypatch.setattr(conversion, "BiRefNetV2Config", lambda: object())
-    monkeypatch.setattr(conversion, "BiRefNetV2Model", lambda config: TinyModel())
+    model_configs = []
+
+    def create_model(config):
+        model_configs.append(config)
+        return TinyModel()
+
+    monkeypatch.setattr(conversion, "BiRefNetV2Model", create_model)
     monkeypatch.setattr(conversion, "BiRefNetV2ImageProcessor", TinyProcessor)
     source = tmp_path / "source.pth"
     torch.save({"module._orig_mod.weight": torch.ones(2)}, source)
-    destination = conversion.convert_checkpoint(source, tmp_path / "converted")
+    destination = conversion.convert_checkpoint(
+        source, tmp_path / "converted", checkpoint_name
+    )
 
     assert destination == tmp_path / "converted"
+    assert model_configs[0].backbone_name == CHECKPOINTS[checkpoint_name].backbone
+    assert (
+        model_configs[0].backbone_channels
+        == CHECKPOINTS[checkpoint_name].backbone_channels
+    )
+    assert (
+        model_configs[0].backbone_out_indices
+        == CHECKPOINTS[checkpoint_name].backbone_out_indices
+    )
     assert (destination / "model.safetensors").is_file()
     assert (destination / "preprocessor_config.json").is_file()
     license_file = destination / conversion.DINOV3_LICENSE_FILENAME
@@ -145,38 +165,38 @@ def test_conversion_rejects_invalid_checkpoint(
         def state_dict(self):
             return {"weight": torch.zeros(2)}
 
-    monkeypatch.setattr(conversion, "BiRefNetV2Config", lambda: object())
     monkeypatch.setattr(conversion, "BiRefNetV2Model", lambda config: TinyModel())
     checkpoint = tmp_path / "source.pth"
     torch.save(source, checkpoint)
 
     with pytest.raises((TypeError, ValueError), match=message):
-        conversion.convert_checkpoint(checkpoint, tmp_path / "converted")
+        conversion.convert_checkpoint(checkpoint, tmp_path / "converted", "dis5k_l")
 
 
 def test_download_and_convert_verifies_checkpoint(monkeypatch, tmp_path) -> None:
-    checkpoint = b"checkpoint contents"
-    checksum = hashlib.sha256(checkpoint).hexdigest()
+    record = CHECKPOINTS["dis5k_l"]
     downloaded: list[Path] = []
 
     def retrieve(url: str, destination: str | Path) -> None:
-        assert url == conversion.CHECKPOINT_URL
+        assert url == record.url
         path = Path(destination)
-        path.write_bytes(checkpoint)
+        path.write_bytes(b"checkpoint contents")
         downloaded.append(path)
 
     monkeypatch.setattr(conversion.urllib.request, "urlretrieve", retrieve)
-    monkeypatch.setattr(conversion, "CHECKPOINT_SHA256", checksum)
+    monkeypatch.setattr(conversion, "_sha256", lambda _path: record.sha256)
     monkeypatch.setattr(
         conversion,
         "convert_checkpoint",
-        lambda source, output: Path(output),
+        lambda source, output, name: Path(output),
     )
 
-    result = conversion.download_and_convert(tmp_path / "converted", tmp_path / "cache")
+    result = conversion.download_and_convert(
+        record.name, tmp_path / "converted", tmp_path / "cache"
+    )
 
     assert result == tmp_path / "converted"
-    assert downloaded == [tmp_path / "cache" / conversion.CHECKPOINT_FILENAME]
+    assert downloaded == [tmp_path / "cache" / record.filename]
 
 
 def test_download_and_convert_rejects_checksum_mismatch(monkeypatch, tmp_path) -> None:
@@ -184,10 +204,39 @@ def test_download_and_convert_rejects_checksum_mismatch(monkeypatch, tmp_path) -
         Path(destination).write_bytes(b"invalid checkpoint")
 
     monkeypatch.setattr(conversion.urllib.request, "urlretrieve", retrieve)
-    monkeypatch.setattr(conversion, "CHECKPOINT_SHA256", "0" * 64)
+    monkeypatch.setattr(conversion, "_sha256", lambda _path: "0" * 64)
 
     with pytest.raises(ValueError, match="Checkpoint checksum mismatch"):
-        conversion.download_and_convert(tmp_path / "converted", tmp_path / "cache")
+        conversion.download_and_convert(
+            "dis5k_l", tmp_path / "converted", tmp_path / "cache"
+        )
+
+
+@pytest.mark.parametrize("checkpoint_name", CHECKPOINTS)
+def test_checkpoint_record_builds_variant_config(checkpoint_name) -> None:
+    record = CHECKPOINTS[checkpoint_name]
+    config = record.create_config()
+
+    assert config.image_size == record.image_size
+    assert config.backbone_name == record.backbone
+    assert config.backbone_channels == record.backbone_channels
+    assert config.backbone_out_indices == record.backbone_out_indices
+
+
+def test_checkpoint_records_are_immutable_and_well_formed() -> None:
+    assert len(CHECKPOINTS) == 8
+    assert len(set(CHECKPOINTS)) == 8
+    assert len({record.filename for record in CHECKPOINTS.values()}) == 8
+    assert len({record.url for record in CHECKPOINTS.values()}) == 8
+    for name, record in CHECKPOINTS.items():
+        assert name == record.name
+        assert re.fullmatch(r"[0-9a-f]{64}", record.sha256)
+        assert record.url.endswith(f"/{record.filename}")
+        assert record.url.startswith(
+            "https://github.com/ZhengPeng7/BiRefNet-V2/releases/download/weights/"
+        )
+    with pytest.raises(TypeError):
+        CHECKPOINTS["other"] = CHECKPOINTS["dis5k_l"]
 
 
 def test_parity_inputs_are_reproducible(tmp_path) -> None:

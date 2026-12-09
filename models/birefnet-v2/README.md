@@ -39,7 +39,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package ports the BiRefNet-V2 DINOv3-L DIS5K checkpoint to [`🤗transformers`](https://huggingface.co/docs/transformers/index), combining DINOv3 semantic features with local image details to predict foreground masks.
+This package converts released BiRefNet-V2 benchmark checkpoints to [`🤗transformers`](https://huggingface.co/docs/transformers/index) models for foreground-mask prediction.
 
 ## Model Details
 
@@ -61,9 +61,16 @@ The model accepts RGB images, resizes them to 1024×1024 by default, and returns
 
 ## Supported Checkpoints
 
-| Checkpoint     | Hub ID         | Status        |
-| -------------- | -------------- | ------------- |
-| DINOv3-L DIS5K | not configured | not-published |
+| Record name    | Task       | Backbone  | Hub ID         | Status        |
+| -------------- | ---------- | --------- | -------------- | ------------- |
+| `dis5k_l`      | DIS5K      | DINOv3-L  | not configured | not-published |
+| `cod_l`        | COD        | DINOv3-L  | not configured | not-published |
+| `hrsod_duts_l` | HRSOD-DUTS | DINOv3-L  | not configured | not-published |
+| `hrsod_hu_l`   | HRSOD-HU   | DINOv3-L  | not configured | not-published |
+| `hrsod_dhu_l`  | HRSOD-DHU  | DINOv3-L  | not configured | not-published |
+| `dis5k_s_plus` | DIS5K      | DINOv3-S+ | not configured | not-published |
+| `dis5k_b`      | DIS5K      | DINOv3-B  | not configured | not-published |
+| `dis5k_h_plus` | DIS5K      | DINOv3-H+ | not configured | not-published |
 
 ## Uses
 
@@ -81,7 +88,7 @@ The output is not a ground-truth annotation or a guarantee of performance on dom
 
 ## Bias, Risks, and Limitations
 
-This package currently covers one DINOv3-L checkpoint. CPU float32 parity against the pinned reference passed on three fixed synthetic inputs. The upstream CUDA BF16 autocast path has not been verified. Training datasets have separate terms; this package makes no claim about their licensing. The code and weights have distinct license obligations as stated above.
+The parity results below apply only to `dis5k_l`. The other seven records have no recorded conversion or parity runs. Training datasets have separate terms; this package makes no claim about their licensing. The code and weights have distinct license obligations as stated above.
 
 ### Recommendations
 
@@ -103,7 +110,7 @@ The `birefnet` image processor provides the shared preprocessing and mask-restor
 from PIL import Image
 from birefnet_v2 import BiRefNetV2ImageProcessor, BiRefNetV2Model
 
-path = ".cache/birefnet-v2/converted/DIS5K"
+path = ".cache/birefnet-v2/converted/dis5k_l"
 processor = BiRefNetV2ImageProcessor.from_pretrained(path)
 model = BiRefNetV2Model.from_pretrained(path).to("cuda").eval()
 inputs = processor(Image.open("input.png"), return_tensors="pt")
