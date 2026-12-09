@@ -2150,7 +2150,7 @@ def test_frontmatter_formatting_enforces_order_quoting_and_license_name(
         'license_link: "https://github.com/creative-graphic-design/design-generators"\n'
         'library_name: "transformers"\n'
         'pipeline_tag: "other"\n'
-        "tags:\n  - mvanet\n"
+        'tags:\n  - "mvanet"\n  - "image-segmentation"\n'
         "---\n"
     )
     card.assert_frontmatter_formatting(readme, valid)
@@ -2199,6 +2199,20 @@ def test_frontmatter_formatting_enforces_order_quoting_and_license_name(
     with pytest.raises(AssertionError, match="requires a non-empty license_name"):
         card.assert_frontmatter_formatting(readme, missing_name)
 
+    legacy_review_needed = valid.replace(
+        'license_name: "upstream-license-review-needed"',
+        'license_name: "review-needed"',
+    )
+    with pytest.raises(AssertionError, match="upstream-license-review-needed"):
+        card.assert_frontmatter_formatting(readme, legacy_review_needed)
+
+    non_kebab_license_name = valid.replace(
+        'license_name: "upstream-license-review-needed"',
+        'license_name: "Custom_License"',
+    )
+    with pytest.raises(AssertionError, match="lowercase kebab-case"):
+        card.assert_frontmatter_formatting(readme, non_kebab_license_name)
+
     missing_link = (
         "---\n"
         "language:\n  - en\n"
@@ -2223,6 +2237,23 @@ def test_frontmatter_formatting_enforces_order_quoting_and_license_name(
     )
     with pytest.raises(AssertionError, match="requires a license_link URL"):
         card.assert_frontmatter_formatting(readme, non_url_link)
+
+    unquoted_tag = valid.replace('  - "mvanet"\n', "  - mvanet\n")
+    with pytest.raises(
+        AssertionError, match="frontmatter tag must be non-empty and double-quoted"
+    ):
+        card.assert_frontmatter_formatting(readme, unquoted_tag)
+
+    uppercase_tag = valid.replace('  - "image-segmentation"\n', '  - "DIS5K"\n')
+    with pytest.raises(AssertionError, match="frontmatter tag must be lowercase"):
+        card.assert_frontmatter_formatting(readme, uppercase_tag)
+
+    wrong_first_tag = valid.replace(
+        '  - "mvanet"\n  - "image-segmentation"\n',
+        '  - "image-segmentation"\n  - "mvanet"\n',
+    )
+    with pytest.raises(AssertionError, match="must start with the package slug"):
+        card.assert_frontmatter_formatting(readme, wrong_first_tag)
 
 
 def test_model_card_h1_rejects_hub_repo_id(tmp_path: Path) -> None:
