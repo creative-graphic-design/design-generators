@@ -38,13 +38,13 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package implements BASNet as a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-style salient object detection model that predicts foreground saliency maps from RGB images.
+BASNet is a salient object detection model that predicts boundary-aware foreground saliency maps from RGB images, exposed through [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible model and image-processor classes.
 
 ## Model Details
 
 ### Model Description
 
-BASNet predicts foreground saliency maps from RGB images. The package exposes `BASNetModel`, `BASNetConfig`, and `BASNetImageProcessor` so downstream packages can load a converted checkpoint with `from_pretrained`, preprocess content images, and postprocess saliency tensors at the source image size.
+BASNet uses a predict-refine encoder-decoder architecture to localize salient foreground regions and sharpen object boundaries in RGB images. It exposes `BASNetModel`, `BASNetConfig`, and `BASNetImageProcessor` to load converted checkpoints with `from_pretrained` and return saliency maps aligned to the input image size.
 
 - **Developed by:** Xuebin Qin, Zichen Zhang, Chenyang Huang, Masood Dehghan, Osmar R. Zaiane, and Martin Jagersand.
 - **Shared by:** creative-graphic-design.
@@ -67,7 +67,7 @@ BASNet predicts foreground saliency maps from RGB images. The package exposes `B
 
 ### Direct Use
 
-Use this package for saliency inference over RGB content images after converting a local BASNet checkpoint.
+Use BASNet to estimate foreground saliency maps from RGB content images for graphic design, background analysis, or text-placement workflows.
 
 ```python
 import torch
