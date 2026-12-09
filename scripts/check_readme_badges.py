@@ -19,28 +19,18 @@ BADGE_RE = re.compile(
     r"(?P<linked>\[)?!\[(?P<alt>[^\]]*)\]\((?P<url>https://(?:img\.shields\.io|codecov\.io)/[^)]+)\)"
     r"(?:\]\((?P<link>[^)]+)\))?"
 )
-VENUE_COLOR_RE = re.compile(r"[0-9a-fA-F]{6}")
-CSS_NAMED_COLORS = frozenset(
-    """aliceblue antiquewhite aqua aquamarine azure beige bisque black
-    blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate
-    coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod
-    darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange
-    darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray
-    darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey
-    dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold
-    goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory
-    khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral
-    lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink
-    lightsalmon lightseagreen lightskyblue lightslategray lightslategrey
-    lightsteelblue lightyellow lime limegreen linen magenta maroon
-    mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen
-    mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue
-    mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange
-    orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip
-    peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue
-    saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue
-    slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise
-    violet wheat white whitesmoke yellow yellowgreen transparent""".split()  # noqa: SIM905  # Keep the shared CSS color vocabulary compact.
+PERCENT_ENCODED_RE = re.compile(r"%([0-9A-Fa-f]{2})")
+UNRESERVED_URI_CHAR_RE = re.compile(r"[A-Za-z0-9._~-]")
+VENUE_YEAR_RE = re.compile(r".+ (?:19|20)\d{2}")
+FRONTMATTER_SPDX_BADGE_MESSAGES = {
+    "mit": "MIT",
+    "apache-2.0": "Apache-2.0",
+    "gpl-3.0": "GPL-3.0",
+    "agpl-3.0": "AGPL-3.0",
+    "cc-by-nc-4.0": "CC-BY-NC-4.0",
+}
+REVIEW_NEEDED_LICENSE_NAMES = frozenset(
+    {"upstream-license-review-needed", "lama-checkpoint-terms-not-stated"}
 )
 BADGE_DOCS = [
     REPO_ROOT / "README.md",
@@ -190,7 +180,7 @@ PAPER_LINKS = {
         "paper",
         "CVPR 2025",
     ): "https://openaccess.thecvf.com/content/CVPR2025/html/Hsu_PosterO_Structuring_Layout_Trees_to_Enable_Language_Models_in_Generalized_CVPR_2025_paper.html",
-    ("paper", "AAAI"): "https://ojs.aaai.org/index.php/AAAI/article/view/19994",
+    ("paper", "AAAI 2022"): "https://ojs.aaai.org/index.php/AAAI/article/view/19994",
     (
         "paper",
         "CVPR 2021",
@@ -226,7 +216,7 @@ PAPER_LINKS = {
     ("arXiv", "2003.06988"): "https://arxiv.org/abs/2003.06988",
     ("DOI", "10.1145/3474085.3475497"): "https://doi.org/10.1145/3474085.3475497",
     ("DOI", "10.1145/3721250.3743023"): "https://doi.org/10.1145/3721250.3743023",
-    ("paper", "TMM 2021"): "https://ieeexplore.ieee.org/document/9520053",
+    ("paper", "IEEE TMM 2021"): "https://ieeexplore.ieee.org/document/9520053",
 }
 HUB_LINKS = {
     "coarse-to-fine": "https://huggingface.co/creative-graphic-design/coarse-to-fine-rico25",
@@ -285,9 +275,9 @@ def _allowed_logos(path: Path, label: str, message: str | None) -> set[str | Non
         if message and message.startswith("CC-"):
             return {"creativecommons"}
 
-        if message == "review-needed":
-            return {None}
-        return {"opensourceinitiative"}
+        if message in {"MIT", "GPL-3.0", "AGPL-3.0"}:
+            return {"opensourceinitiative"}
+        return {None}
 
     if label == "python":
         return {"python"}
@@ -365,6 +355,8 @@ def _expected_color(path: Path, label: str, message: str | None) -> str | None:
             return "orange"
         if message == "review-needed":
             return "yellow"
+        if message:
+            return "orange"
 
     if label in {"python", "package", "paper", "OpenReview", "DOI"}:
         return "blue"
@@ -416,7 +408,7 @@ def _expected_color(path: Path, label: str, message: str | None) -> str | None:
         return (
             ROOT_VENUE_BADGE_COLORS.get(message, "purple")
             if _is_root_readme(path)
-            else None
+            else "purple"
         )
 
     if label == "models":
@@ -546,30 +538,9 @@ def _iter_badges(path: Path) -> list[Badge]:
             raise AssertionError(f"{path}: badge logoColor must be white: {url}")
 
         expected_color = _expected_color(path, label, message)
-        model_venue_brand_color = label == "venue" and not _is_root_readme(path)
-        if (
-            expected_color is not None
-            and color != expected_color
-            and not model_venue_brand_color
-        ):
+        if expected_color is not None and color != expected_color:
             raise AssertionError(
                 f"{path}: badge {label!r} color {color!r} != {expected_color!r}: {url}"
-            )
-
-        if (
-            label == "venue"
-            and not _is_root_readme(path)
-            and (
-                color is None
-                or (
-                    VENUE_COLOR_RE.fullmatch(color) is None
-                    and color.lower() not in CSS_NAMED_COLORS
-                )
-            )
-        ):
-            raise AssertionError(
-                f"{path}:{line}: model venue badge color must be a color name "
-                f"or six-digit hexadecimal: {color!r}: {url}"
             )
 
         badges.append(
@@ -669,16 +640,33 @@ def _assert_prefix(path: Path, expected: list[str]) -> None:
 MODEL_BADGE_QUERY_ORDER = ("label", "message", "color", "style", "logo", "logoColor")
 
 
-def _assert_model_badge_format(path: Path, badges: list[Badge]) -> None:
+def _frontmatter_scalar(text: str, key: str) -> str | None:
+    if not text.startswith("---\n"):
+        return None
+
+    end = text.find("\n---\n", 4)
+    if end == -1:
+        return None
+
+    frontmatter = text[4:end]
+    match = re.search(
+        rf"^{re.escape(key)}:\s*[\"']?([^\"'\n]+)[\"']?\s*$", frontmatter, re.MULTILINE
+    )
+    return match.group(1) if match else None
+
+
+def _assert_package_badge_format(
+    path: Path, badges: list[Badge], *, is_model: bool = True
+) -> None:
     for badge in badges:
-        if badge.label == "framework":
+        if is_model and badge.label == "framework":
             raise AssertionError(
                 f"{path}:{badge.line}: model README must use 'base' instead of 'framework' badge: {badge.url}"
             )
 
         if ":" in badge.alt or badge.alt != badge.label:
             raise AssertionError(
-                f"{path}:{badge.line}: model README badge alt text must be label-only and match label {badge.label!r}, got {badge.alt!r}"
+                f"{path}:{badge.line}: package README badge alt text must be label-only and match label {badge.label!r}, got {badge.alt!r}"
             )
 
         parsed = urlparse(badge.url)
@@ -687,14 +675,22 @@ def _assert_model_badge_format(path: Path, badges: list[Badge]) -> None:
 
         if "%20" in parsed.query:
             raise AssertionError(
-                f"{path}:{badge.line}: model README badge query must use '+' instead of '%20': {badge.url}"
+                f"{path}:{badge.line}: package README badge query must use '+' instead of '%20': {badge.url}"
             )
+
+        for match in PERCENT_ENCODED_RE.finditer(parsed.query):
+            decoded = chr(int(match.group(1), 16))
+            if UNRESERVED_URI_CHAR_RE.fullmatch(decoded):
+                raise AssertionError(
+                    f"{path}:{badge.line}: package README badge query must not "
+                    f"percent-encode unreserved character {decoded!r} ({match.group(0)}): {badge.url}"
+                )
 
         query_pairs = parse_qsl(parsed.query, keep_blank_values=True)
         query_label = dict(query_pairs).get("label")
         if query_label is not None and badge.alt != query_label:
             raise AssertionError(
-                f"{path}:{badge.line}: model README badge alt text must match label {query_label!r}, got {badge.alt!r}"
+                f"{path}:{badge.line}: package README badge alt text must match label {query_label!r}, got {badge.alt!r}"
             )
 
         keys = [key for key, _ in query_pairs]
@@ -702,13 +698,86 @@ def _assert_model_badge_format(path: Path, badges: list[Badge]) -> None:
         expected = sorted(known, key=MODEL_BADGE_QUERY_ORDER.index)
         if known != expected:
             raise AssertionError(
-                f"{path}:{badge.line}: model README badge query order {known} != {expected}: {badge.url}"
+                f"{path}:{badge.line}: package README badge query order {known} != {expected}: {badge.url}"
             )
 
 
+def _assert_model_badge_format(path: Path, badges: list[Badge]) -> None:
+    _assert_package_badge_format(path, badges, is_model=True)
+
+
+def _assert_venue_and_paper_naming(path: Path, badges: list[Badge]) -> None:
+    for badge in badges:
+        if badge.label not in {"venue", "paper"} or badge.message is None:
+            continue
+
+        message = badge.message
+        if VENUE_YEAR_RE.fullmatch(message) is None:
+            raise AssertionError(
+                f"{path}:{badge.line}: {badge.label} badge {message!r} must include a 4-digit year (e.g., 'arXiv 2024')"
+            )
+
+        if "ACMMM" in message:
+            raise AssertionError(
+                f"{path}:{badge.line}: {badge.label} badge {message!r} must use 'ACM MM' instead of 'ACMMM'"
+            )
+
+        if message.startswith("TMM "):
+            raise AssertionError(
+                f"{path}:{badge.line}: {badge.label} badge {message!r} must use 'IEEE TMM' instead of 'TMM'"
+            )
+
+
+def _assert_license_badge_matches_frontmatter(
+    path: Path, text: str, badges: list[Badge]
+) -> None:
+    frontmatter_license = _frontmatter_scalar(text, "license")
+    if frontmatter_license is None:
+        return
+
+    license_badges = [badge for badge in badges if badge.label == "license"]
+    if len(license_badges) != 1:
+        return
+
+    badge = license_badges[0]
+    if frontmatter_license == "other":
+        license_name = _frontmatter_scalar(text, "license_name")
+        if not license_name:
+            return
+
+        expected = (
+            "review-needed"
+            if license_name in REVIEW_NEEDED_LICENSE_NAMES
+            else license_name
+        )
+    else:
+        expected = FRONTMATTER_SPDX_BADGE_MESSAGES.get(frontmatter_license)
+        if expected is None:
+            return
+
+    if badge.message != expected:
+        raise AssertionError(
+            f"{path}:{badge.line}: license badge {badge.message!r} does not match "
+            f"frontmatter license ({frontmatter_license!r}); expected {expected!r}"
+        )
+
+
+def _assert_lib_badges(path: Path, expected: list[str]) -> None:
+    badges = _iter_badges(path)
+    _assert_package_badge_format(path, badges, is_model=False)
+    labels = [badge.label for badge in badges]
+    if labels[: len(expected)] != expected:
+        raise AssertionError(
+            f"{path}: badge order {labels[: len(expected)]} != {expected}"
+        )
+
+
 def _assert_model_order(path: Path) -> None:
+    text = path.read_text(encoding="utf-8")
     badges = _iter_badges(path)
     _assert_model_badge_format(path, badges)
+    _assert_venue_and_paper_naming(path, badges)
+    _assert_license_badge_matches_frontmatter(path, text, badges)
     labels = [badge.label for badge in badges]
     if not labels:
         raise AssertionError(f"{path}: no badges found")
@@ -721,13 +790,10 @@ def _assert_model_order(path: Path) -> None:
             if label in aliases
         ]
         if not positions:
-            if aliases == ("venue",):
-                continue
             raise AssertionError(f"{path}: missing badge for {aliases}")
 
         cursor = positions[-1] + 1 if aliases[0] == "dataset" else positions[0] + 1
 
-    text = path.read_text(encoding="utf-8")
     h1 = re.search(r"^# .+$", text, re.MULTILINE)
     if h1 is None:
         raise AssertionError(f"{path}: missing H1")
@@ -739,10 +805,10 @@ def _assert_model_order(path: Path) -> None:
 
 def check() -> None:
     _assert_prefix(REPO_ROOT / "README.md", ROOT_ORDER)
-    _assert_prefix(REPO_ROOT / "lib" / "laygen" / "README.md", LAYGEN_ORDER)
-    _assert_prefix(REPO_ROOT / "lib" / "posgen" / "README.md", POSGEN_ORDER)
-    _assert_prefix(REPO_ROOT / "lib" / "traingen" / "README.md", TRAINGEN_ORDER)
-    _assert_prefix(
+    _assert_lib_badges(REPO_ROOT / "lib" / "laygen" / "README.md", LAYGEN_ORDER)
+    _assert_lib_badges(REPO_ROOT / "lib" / "posgen" / "README.md", POSGEN_ORDER)
+    _assert_lib_badges(REPO_ROOT / "lib" / "traingen" / "README.md", TRAINGEN_ORDER)
+    _assert_lib_badges(
         REPO_ROOT / "lib" / "traingen-parity" / "README.md", TRAINGEN_PARITY_ORDER
     )
     for path in sorted((REPO_ROOT / "models").glob("*/README.md")):

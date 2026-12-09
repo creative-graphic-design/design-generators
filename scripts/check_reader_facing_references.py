@@ -25,6 +25,8 @@ SENTENCE_END_RE = re.compile(
 # A sentence starting with a lowercase word joins the previous one and can make the check fail; reword it.
 INLINE_CODE_RE = re.compile(r"`+[^`]*`+")
 URL_RE = re.compile(r"(?:https?://|mailto:)\S*[^\s.!?]", re.IGNORECASE)
+UNFINISHED_MARKER_RE = re.compile(r"\b(?:TODO|TBD|FIXME)\b")
+VENDOR_PATH_RE = re.compile(r"(?<![A-Za-z0-9_.-])vendor/")
 SENTENCE_LIMIT = 200
 TRAILING_PUNCTUATION = ".!?;:,。！？；：、…"
 
@@ -115,6 +117,13 @@ def reader_facing_paths(root: Path = ROOT) -> list[Path]:
     paths = sorted((root / "docs").glob("*.md"))
     paths.extend(sorted((root / "models").glob("*/TRAINING.md")))
     return [path for path in paths if path.is_file()]
+
+
+def model_card_paths(root: Path = ROOT) -> list[Path]:
+    """Return published model-card README files."""
+    return [
+        path for path in sorted((root / "models").glob("*/README.md")) if path.is_file()
+    ]
 
 
 def hash_reader_facing_paths(root: Path = ROOT) -> list[Path]:
@@ -634,6 +643,34 @@ def violations_for_document(path: Path) -> list[ReferenceViolation]:
     return violations
 
 
+def model_card_violations_for_document(path: Path) -> list[SlopViolation]:
+    """Return unfinished markers and monorepo-internal vendor paths in a model card."""
+    text = path.read_text(encoding="utf-8")
+    definitions = reference_definitions(text)
+    violations: list[SlopViolation] = []
+    for line_number, line in _unfenced_lines(text):
+        if line is None or REFERENCE_DEFINITION_RE.match(line):
+            continue
+
+        prose = mask_markdown_links(line, definitions, preserve_labels=True)
+        for match in UNFINISHED_MARKER_RE.finditer(prose):
+            violations.append(
+                SlopViolation(path, line_number, "unfinished marker", match.group())
+            )
+
+        for match in VENDOR_PATH_RE.finditer(prose):
+            violations.append(
+                SlopViolation(
+                    path,
+                    line_number,
+                    "monorepo-internal vendor path",
+                    match.group(),
+                )
+            )
+
+    return violations
+
+
 def current_violations(
     root: Path = ROOT,
 ) -> list[ReferenceViolation | SlopViolation | HashViolation]:
@@ -644,6 +681,9 @@ def current_violations(
         violations.extend(slop_violations_for_document(path))
     for path in hash_reader_facing_paths(root):
         violations.extend(hash_violations_for_document(path))
+
+    for path in model_card_paths(root):
+        violations.extend(model_card_violations_for_document(path))
 
     return violations
 
