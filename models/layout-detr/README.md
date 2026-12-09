@@ -10,7 +10,7 @@ tags:
   - "content-image"
   - "ad-banner"
 datasets:
-  - "Ad Banner vendor distribution"
+  - "ad-banner"
 model-index:
   - name: "LayoutDETR"
     results:
@@ -18,7 +18,7 @@ model-index:
           type: "other"
           name: "Content-image layout generation"
         dataset:
-          type: "Ad Banner vendor distribution"
+          type: "ad-banner"
           name: "Ad Banner"
           split: "vendor parity fixture"
         metrics:
@@ -35,7 +35,7 @@ model-index:
 ![venue](https://img.shields.io/static/v1?label=venue&message=ECCV+2024&color=purple&style=flat-square)
 ![license](https://img.shields.io/static/v1?label=license&message=Apache-2.0&color=green&style=flat-square&logo=apache&logoColor=white)
 ![base](https://img.shields.io/static/v1?label=base&message=transformers&color=blue&style=flat-square&logo=huggingface&logoColor=white)
-![dataset](https://img.shields.io/static/v1?label=dataset&message=Ad+Banner+vendor+distribution&color=informational&style=flat-square)
+![dataset](https://img.shields.io/static/v1?label=dataset&message=Ad+Banner&color=informational&style=flat-square)
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
