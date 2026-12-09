@@ -1015,8 +1015,11 @@ _SPDX_LICENSE_PREFIX_RE = re.compile(
 )
 
 
+_LICENSE_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
 def assert_frontmatter_formatting(path: Path, text: str) -> None:
-    """Require canonical frontmatter key order, quoted scalars, and license_name."""
+    """Require canonical frontmatter key order, quoted scalars, license_name, and tags."""
     frontmatter = _frontmatter(text)
     if not frontmatter:
         raise AssertionError(f"{path}: missing YAML frontmatter")
@@ -1053,12 +1056,53 @@ def assert_frontmatter_formatting(path: Path, text: str) -> None:
                 f"{path}: frontmatter license 'other' requires a non-empty license_name"
             )
 
+        if license_name == "review-needed":
+            raise AssertionError(
+                f"{path}: frontmatter license_name must use 'upstream-license-review-needed' "
+                "or a specific custom license name instead of 'review-needed'"
+            )
+
+        if _LICENSE_NAME_RE.fullmatch(license_name) is None:
+            raise AssertionError(
+                f"{path}: frontmatter license_name must be lowercase kebab-case, got {license_name!r}"
+            )
+
         license_link = _frontmatter_scalar(frontmatter, "license_link")
         if not license_link or not (
             license_link == "LICENSE" or license_link.startswith("https://")
         ):
             raise AssertionError(
                 f"{path}: frontmatter license 'other' requires a license_link URL starting with 'https://' (or 'LICENSE'), got {license_link!r}"
+            )
+
+    tags_match = re.search(r"^tags:\s*\n((?:  - .+\n?)*)", body, re.MULTILINE)
+    if tags_match is not None:
+        raw_tags = [
+            line.split("-", 1)[1].strip()
+            for line in tags_match.group(1).splitlines()
+            if line.strip().startswith("- ")
+        ]
+        parsed_tags: list[str] = []
+        for raw_tag in raw_tags:
+            if not (
+                raw_tag.startswith('"') and raw_tag.endswith('"') and len(raw_tag) > 2
+            ):
+                raise AssertionError(
+                    f"{path}: frontmatter tag must be non-empty and double-quoted, got {raw_tag!r}"
+                )
+
+            tag = raw_tag[1:-1]
+            if tag != tag.lower():
+                raise AssertionError(
+                    f"{path}: frontmatter tag must be lowercase, got {tag!r}"
+                )
+
+            parsed_tags.append(tag)
+
+        slug = path.parent.name
+        if parsed_tags and parsed_tags[0] != slug:
+            raise AssertionError(
+                f"{path}: frontmatter tags must start with the package slug {slug!r}, got {parsed_tags!r}"
             )
 
 
