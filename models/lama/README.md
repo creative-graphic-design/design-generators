@@ -32,6 +32,7 @@ model-index:
 # Model Card for LaMa
 
 [![arXiv](https://img.shields.io/static/v1?label=arXiv&message=2109.07161&color=b31b1b&style=flat-square&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2109.07161)
+![venue](https://img.shields.io/static/v1?label=venue&message=WACV+2022&color=purple&style=flat-square)
 ![license](https://img.shields.io/static/v1?label=license&message=review-needed&color=yellow&style=flat-square)
 ![base](https://img.shields.io/static/v1?label=base&message=transformers&color=blue&style=flat-square&logo=huggingface&logoColor=white)
 ![task](https://img.shields.io/static/v1?label=task&message=image-to-image&color=purple&style=flat-square)
@@ -48,6 +49,7 @@ The pipeline fills masked RGB regions, preserves unmasked pixels, pads inputs to
 
 - **Shared by:** creative-graphic-design.
 - **Model type:** image generation; task: image-to-image; conditioning: layers.
+- **Language(s) (NLP):** not applicable.
 - **License:** The source repository code is Apache-2.0. The upstream repository does not state a separate checkpoint license; see the [open upstream license question](https://github.com/advimman/lama/issues/368).
 
 ### Model Sources

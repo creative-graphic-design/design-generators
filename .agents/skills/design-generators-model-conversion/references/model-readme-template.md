@@ -258,7 +258,7 @@ Reproduce agreement with the original implementation using [REPRODUCING.md](http
 
 ## Glossary [optional]
 
-<project-terms-such as-xywh-mask-tokenizer-or-parity>
+<project-terms-such-as-xywh-mask-tokenizer-or-parity>
 
 ## More Information [optional]
 

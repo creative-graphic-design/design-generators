@@ -9,7 +9,7 @@ tags:
   - "saliency-detection"
   - "content-image"
 datasets:
-  - "SmartText demo"
+  - "smarttext-demo"
 model-index:
   - name: "BASNet"
     results:
@@ -17,7 +17,7 @@ model-index:
           type: "other"
           name: "Saliency detection"
         dataset:
-          type: "SmartText demo"
+          type: "smarttext-demo"
           name: "SmartText vendor demo assets"
           split: "vendor parity fixture"
         metrics:

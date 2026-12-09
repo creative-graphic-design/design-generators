@@ -14,14 +14,16 @@ Use `traingen` for generic training infrastructure such as [LightningCLI](https:
 
 ## Install
 
-```bash
-uv sync --package traingen
-```
-
 Install from outside the workspace with pip's direct-reference subdirectory form:
 
 ```bash
 pip install "traingen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/traingen"
+```
+
+From a workspace checkout:
+
+```bash
+uv sync --package traingen
 ```
 
 ## API

@@ -19,6 +19,7 @@ datasets:
 # Model Card for PosterO
 
 [![paper](https://img.shields.io/static/v1?label=paper&message=CVPR+2025&color=blue&style=flat-square)](https://openaccess.thecvf.com/content/CVPR2025/html/Hsu_PosterO_Structuring_Layout_Trees_to_Enable_Language_Models_in_Generalized_CVPR_2025_paper.html)
+![venue](https://img.shields.io/static/v1?label=venue&message=CVPR+2025&color=purple&style=flat-square)
 ![license](https://img.shields.io/static/v1?label=license&message=Apache-2.0&color=green&style=flat-square&logo=apache&logoColor=white)
 ![base](https://img.shields.io/static/v1?label=base&message=pydantic-ai&color=blue&style=flat-square&logo=pydantic&logoColor=white)
 [![dataset](https://img.shields.io/static/v1?label=dataset&message=PKU&color=informational&style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co/datasets/creative-graphic-design/PKU-PosterLayout)
@@ -35,6 +36,8 @@ This package exposes [PosterO](https://openaccess.thecvf.com/content/CVPR2025/ht
 PosterO is a CVPR 2025 method for generalized content-aware poster layout generation with structured layout-tree prompts. This package stores prompt/parser configuration and returns `bbox`, `labels`, `mask`, and `id2label` through `laygen.modeling_outputs.LayoutGenerationOutput`.
 
 - **Model type:** content-aware; task: single-task; conditioning: retrieval.
+- **Language(s) (NLP):** English.
+- **License:** Apache-2.0.
 
 ### Model Sources
 
