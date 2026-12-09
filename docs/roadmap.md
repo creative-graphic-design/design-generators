@@ -97,6 +97,7 @@ The roadmap includes non-generative models that support graphic-design workflows
 | Target | Stable identity                                                                                | Package                                                    | Planned scope                                  | Tracking issue                                                                                                  |
 | ------ | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | MVANet | CVPR 2024 Highlight, dichotomous image segmentation, [paper](https://arxiv.org/abs/2404.07445) | [:octicons-package-16:models/mvanet](api/models/mvanet.md) | Convert `Model_80.pth` and reproduce inference | [:octicons-issue-opened-16:issue #591](https://github.com/creative-graphic-design/design-generators/issues/591) |
+| BiRefNet-V2 | 2026 research method, dichotomous image segmentation, [paper](https://arxiv.org/abs/2611.11272) | [:octicons-package-16:models/birefnet-v2](api/models/birefnet-v2.md) | DINOv3-L DIS5K checkpoint conversion and inference parity | [:octicons-issue-opened-16:issue #690](https://github.com/creative-graphic-design/design-generators/issues/690) |
 
 ## Existing owners for policy and interface decisions
 
