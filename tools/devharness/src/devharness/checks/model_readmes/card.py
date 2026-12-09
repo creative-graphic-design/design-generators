@@ -952,7 +952,8 @@ def assert_lib_readme_structure(path: Path, text: str) -> None:
     """Require canonical H1 and ordered H2 sections in shared library READMEs."""
     package = path.parent.name
     expected_h1 = f"# {package}"
-    h1_match = re.search(r"^# .+$", text, re.MULTILINE)
+    body = without_frontmatter_and_code(text)
+    h1_match = re.search(r"^# .+$", body, re.MULTILINE)
     if h1_match is None or h1_match.group(0).strip() != expected_h1:
         actual = h1_match.group(0).strip() if h1_match else None
         raise AssertionError(
@@ -970,7 +971,7 @@ def assert_lib_readme_structure(path: Path, text: str) -> None:
         matches = [
             match
             for heading in slot
-            for match in re.finditer(rf"^{re.escape(heading)}\s*$", text, re.MULTILINE)
+            for match in re.finditer(rf"^{re.escape(heading)}\s*$", body, re.MULTILINE)
             if match.start() > cursor
         ]
         if not matches:
@@ -1000,8 +1001,17 @@ _QUOTED_FRONTMATTER_SCALARS = (
     "library_name",
     "pipeline_tag",
 )
-_LOWERCASE_SPDX_LICENSE_RE = re.compile(
-    r"^(?:mit|apache-2\.0|gpl-3\.0|agpl-3\.0|cc-by-nc-4\.0|bsd-3-clause)\b"
+_CANONICAL_SPDX_LICENSES = {
+    "mit": "MIT",
+    "apache-2.0": "Apache-2.0",
+    "gpl-3.0": "GPL-3.0",
+    "agpl-3.0": "AGPL-3.0",
+    "cc-by-nc-4.0": "CC-BY-NC-4.0",
+    "bsd-3-clause": "BSD-3-Clause",
+}
+_SPDX_LICENSE_PREFIX_RE = re.compile(
+    r"^(mit|apache-2\.0|gpl-3\.0|agpl-3\.0|cc-by-nc-4\.0|bsd-3-clause)\b",
+    re.IGNORECASE,
 )
 
 
@@ -1030,12 +1040,10 @@ def assert_frontmatter_formatting(path: Path, text: str) -> None:
 
         raw_value = match.group(1)
         if not (
-            raw_value.startswith('"')
-            and raw_value.endswith('"')
-            and len(raw_value) >= 2
+            raw_value.startswith('"') and raw_value.endswith('"') and len(raw_value) > 2
         ):
             raise AssertionError(
-                f"{path}: frontmatter scalar {key!r} must be double-quoted, got {raw_value!r}"
+                f"{path}: frontmatter scalar {key!r} must be non-empty and double-quoted, got {raw_value!r}"
             )
 
     if _frontmatter_scalar(frontmatter, "license") == "other":
@@ -1046,9 +1054,11 @@ def assert_frontmatter_formatting(path: Path, text: str) -> None:
             )
 
         license_link = _frontmatter_scalar(frontmatter, "license_link")
-        if not license_link:
+        if not license_link or not (
+            license_link == "LICENSE" or license_link.startswith("https://")
+        ):
             raise AssertionError(
-                f"{path}: frontmatter license 'other' requires a non-empty license_link"
+                f"{path}: frontmatter license 'other' requires a license_link URL starting with 'https://' (or 'LICENSE'), got {license_link!r}"
             )
 
 
@@ -1078,12 +1088,23 @@ def assert_model_details_bullets(path: Path, text: str) -> None:
             f"{path}: Model Details must use '- **License:**' instead of '- **Code license:**'"
         )
 
+    if not re.search(r"^- \*\*Language\(s\) \(NLP\):\*\*", details, re.MULTILINE):
+        raise AssertionError(
+            f"{path}: Model Details must include '- **Language(s) (NLP):**'"
+        )
+
     license_match = re.search(r"^- \*\*License:\*\*\s*(.+)$", details, re.MULTILINE)
-    if license_match is not None:
-        value = license_match.group(1).strip()
-        if _LOWERCASE_SPDX_LICENSE_RE.match(value):
+    if license_match is None:
+        raise AssertionError(f"{path}: Model Details must include '- **License:**'")
+
+    value = license_match.group(1).strip()
+    spdx_match = _SPDX_LICENSE_PREFIX_RE.match(value)
+    if spdx_match is not None:
+        matched = spdx_match.group(1)
+        canonical = _CANONICAL_SPDX_LICENSES[matched.lower()]
+        if matched != canonical:
             raise AssertionError(
-                f"{path}: Model Details License must use canonical SPDX casing, got {value!r}"
+                f"{path}: Model Details License must use canonical SPDX casing ({canonical!r}), got {value!r}"
             )
 
 
