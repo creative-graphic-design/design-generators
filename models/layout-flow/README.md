@@ -40,7 +40,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package ports [LayoutFlow](https://arxiv.org/abs/2403.18187), the ECCV 2024 flow-matching model for layout generation, into a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-style package.
+[LayoutFlow](https://arxiv.org/abs/2403.18187) (ECCV 2024) is a continuous flow-matching model that generates RICO25 mobile UI and PubLayNet document layouts via ODE integration, exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
 
 ## Model Details
 
@@ -72,7 +72,7 @@ LayoutFlow is a continuous-flow `diffusers` pipeline that predicts layout vector
 
 ### Direct Use
 
-Use this package for research inference, conversion checks, and agreement checks against the original implementation for generated layouts.
+Use LayoutFlow to generate unconditional or conditional RICO25 mobile UI and PubLayNet document layouts with flow matching.
 
 The original method models layouts as continuous flow-matching trajectories over normalized boxes and analog-bit category labels, then solves the generation path with an increasing-time ODE from `t=0` to `t=1`.
 
@@ -82,11 +82,11 @@ Generated layouts may feed rendering, design tooling, layout evaluation, or down
 
 ### Out-of-Scope Use
 
-Do not treat generated layouts as production accessibility annotations, OCR output, semantic scene understanding, or license-cleared design assets without separate review.
+Do not use LayoutFlow for content-aware poster placement over images, pixel-level rendering, or production UI layouts without accessibility and visual review.
 
 ## Bias, Risks, and Limitations
 
-The converted behavior follows the upstream checkpoints, prompt fixtures, and datasets. Dataset coverage, label vocabularies, and layout quality inherit the limits of those sources.
+Generated layouts inherit the label vocabularies, element distributions, and annotation limits of RICO25 and PubLayNet.
 
 ### Recommendations
 
