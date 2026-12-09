@@ -137,7 +137,7 @@ pipe = LayoutDetrPipeline.from_pretrained(
 
 ### Training Data
 
-The released checkpoint was trained on the original Ad Banner distribution, which contains 7,672 samples according to the original README. The data path is isolated behind the package processor and dataset adapter, with a TODO to switch to an org dataset when available.
+The released checkpoint was trained on the original Ad Banner distribution, which contains 7,672 samples according to the original README. The data path is isolated behind the package processor and dataset adapter so an organization-hosted dataset mirror can be adopted once available.
 
 ### Training Procedure
 

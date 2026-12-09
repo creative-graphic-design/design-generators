@@ -7,16 +7,16 @@ language:
 license: "<license-id>"
 # Choose a Hub-recognized license id; use `other` only with license_name/license_link below.
 license_name: "<custom-license-name>"
-# Fill only when `license: other`; otherwise remove this key.
+# Fill only when `license: other` using lowercase kebab-case (e.g., `upstream-license-review-needed` or a specific custom license name, never bare `review-needed`); otherwise remove this key.
 license_link: "<license-file-or-url>"
-# Fill only when `license: other`; otherwise remove this key.
+# Fill only when `license: other` with an `https://` URL (or `LICENSE`); otherwise remove this key.
 library_name: "<diffusers-or-transformers>"
 # Match the runtime integration used by the package.
 pipeline_tag: "<hub-task-tag>"
 # Choose the closest Hub task tag; document layout-generation specificity in tags.
 tags:
-  # Include method, package, dataset, and `layout-generation` or `poster-generation`.
-  - "<method-tag>"
+  # Double-quoted, lowercase tags starting with the package directory slug (`models/<slug>`), followed by task and dataset tags.
+  - "<package-slug>"
   - "<layout-generation-or-poster-generation>"
 datasets:
   # Use canonical dataset ids. RICO25 uses the Rico Hub dataset with config
@@ -49,7 +49,8 @@ model-index:
 <!-- --8<-- [start:card] -->
 
 <!-- Replace <ModelName> with the canonical display name (matching `EXPECTED_MODEL_NAMES`, not a Hub repo ID). -->
-<!-- Badge order: paper (arXiv, OpenReview, or DOI), optional venue, license, base, dataset or task, vendor parity, Hub status. Use label-only alt text (no `:`), `+` for spaces in static/v1 query parameters, canonical query order (`label`, `message`, `color`, `style`, `logo`, `logoColor`), and `base` rather than `framework`. `scripts/check_readme_badges.py` validates these slots. -->
+<!-- Badge order: paper (arXiv, OpenReview, or DOI), venue (`color=purple`, `<VENUE>+<YEAR>` such as `ACM+MM+2021`, `IEEE+TMM+2024`, or `arXiv+2026`), license (must match frontmatter `license`/`license_name`), base, dataset or task, vendor parity, Hub status. Use label-only alt text (no `:`), `+` for spaces in static/v1 query parameters, no percent-encoding of unreserved URI characters, canonical query order (`label`, `message`, `color`, `style`, `logo`, `logoColor`), and `base` rather than `framework`. `scripts/check_readme_badges.py` validates these slots. -->
+<!-- Keep published model cards free of `TODO`/`TBD`/`FIXME` markers and monorepo-internal `vendor/` paths (put local reproduction details in `REPRODUCING.md`). -->
 <!-- Set the Hub badge using [Hub publication ownership](https://github.com/creative-graphic-design/design-generators/blob/main/docs/architecture.md#hub-publication-ownership). -->
 
 # Model Card for <ModelName>

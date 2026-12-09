@@ -7,9 +7,10 @@ license_link: "https://github.com/PosterLLaVA/PosterLLaVA"
 library_name: "transformers"
 pipeline_tag: "other"
 tags:
-  - layout-generation
-  - poster-layout
-  - llava
+  - "posterllava"
+  - "layout-generation"
+  - "poster-generation"
+  - "llava"
 datasets:
   - ad-banner
   - CGL
