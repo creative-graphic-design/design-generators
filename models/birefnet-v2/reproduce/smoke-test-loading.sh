@@ -9,16 +9,16 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd -- "$script_dir/../../.."
 
 # @description Save, reload, and compare the selected converted model weights.
-# @arg $1 converted checkpoint directory
-# @arg $2 round-trip output directory
+# @arg $1 checkpoint record name
 # @example
-#   bash models/birefnet-v2/reproduce/smoke-test-loading.sh .cache/birefnet-v2/converted/dis5k_l .cache/birefnet-v2/roundtrip/dis5k_l
+#   bash models/birefnet-v2/reproduce/smoke-test-loading.sh dis5k_l
 main() {
-  if [[ $# -ne 2 ]]; then
-    printf 'Usage: %s CONVERTED_DIR ROUNDTRIP_DIR\n' "$0" >&2
+  if [[ $# -ne 1 ]]; then
+    printf 'Usage: %s CHECKPOINT_NAME\n' "$0" >&2
     return 2
   fi
-  uv run --package birefnet-v2 --locked models/birefnet-v2/scripts/check_checkpoint_roundtrip.py "$1" "$2"
+  uv run --package birefnet-v2 --locked models/birefnet-v2/scripts/check_checkpoint_roundtrip.py \
+    ".cache/birefnet-v2/converted/$1" ".cache/birefnet-v2/roundtrip/$1"
 }
 
 main "$@"

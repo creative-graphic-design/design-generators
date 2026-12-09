@@ -62,7 +62,7 @@ Other record names are shown in the checkpoint table. Conversion stops on any mi
 ## Smoke-Test Loading
 
 ```bash
-bash models/birefnet-v2/reproduce/smoke-test-loading.sh "$CONVERTED_DIR" "$ROUNDTRIP_DIR"
+bash models/birefnet-v2/reproduce/smoke-test-loading.sh "$CHECKPOINT_NAME"
 ```
 
 ## Run Parity Checks
