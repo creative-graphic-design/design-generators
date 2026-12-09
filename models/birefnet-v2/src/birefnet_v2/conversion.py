@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import urllib.request
+from importlib.resources import files
 from pathlib import Path
 
 import torch
@@ -14,6 +15,7 @@ from .image_processing_birefnet_v2 import BiRefNetV2ImageProcessor
 from .modeling_birefnet_v2 import BiRefNetV2Model
 
 CHECKPOINT_FILENAME = "BiRefNet-V2-DIS-epoch_32.pth"
+DINOV3_LICENSE_FILENAME = "DINOV3-LICENSE.md"
 CHECKPOINT_URL = "https://github.com/ZhengPeng7/BiRefNet-V2/releases/download/weights/BiRefNet-V2-DIS-epoch_32.pth"
 CHECKPOINT_SHA256 = "bde8ef14d1ba75c37da4fdd5fde27c5bd42539936e4694d01b39a441742cbea0"
 
@@ -53,6 +55,9 @@ def convert_checkpoint(source_path: str | Path, output_dir: str | Path) -> Path:
     destination.mkdir(parents=True, exist_ok=True)
     model.save_pretrained(destination, safe_serialization=True)
     BiRefNetV2ImageProcessor().save_pretrained(destination)
+    license_text = files("birefnet_v2").joinpath(DINOV3_LICENSE_FILENAME).read_bytes()
+    (destination / DINOV3_LICENSE_FILENAME).write_bytes(license_text)
+
     return destination
 
 

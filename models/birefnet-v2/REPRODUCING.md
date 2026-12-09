@@ -45,7 +45,7 @@ bash models/birefnet-v2/reproduce/generate-references.sh
 
 ## Convert Checkpoints
 
-The converter checks the source checkpoint SHA-256, validates every model key and tensor shape, loads strictly, and writes `config.json`, `model.safetensors`, and `preprocessor_config.json`.
+The converter checks the source checkpoint SHA-256, validates every model key and tensor shape, loads strictly, and writes `config.json`, `model.safetensors`, `preprocessor_config.json`, and `DINOV3-LICENSE.md`.
 
 ```bash
 bash models/birefnet-v2/reproduce/convert-checkpoints.sh

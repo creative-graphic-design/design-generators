@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import subprocess
 import sys
+from importlib.resources import files
 from pathlib import Path
 from types import ModuleType
 
@@ -122,6 +123,11 @@ def test_conversion_validates_and_serializes_checkpoint(monkeypatch, tmp_path) -
     assert destination == tmp_path / "converted"
     assert (destination / "model.safetensors").is_file()
     assert (destination / "preprocessor_config.json").is_file()
+    license_file = destination / conversion.DINOV3_LICENSE_FILENAME
+    packaged_license = files("birefnet_v2").joinpath(conversion.DINOV3_LICENSE_FILENAME)
+
+    assert license_file.is_file()
+    assert license_file.read_bytes() == packaged_license.read_bytes()
 
 
 @pytest.mark.parametrize(

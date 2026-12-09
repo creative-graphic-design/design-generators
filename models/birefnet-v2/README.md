@@ -89,7 +89,7 @@ Inspect masks on representative images before using them in a production workflo
 
 ## How to Get Started with the Model
 
-Convert the released checkpoint locally by following [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet-v2/REPRODUCING.md). Install this package and its shared BiRefNet processor implementation directly from the repository:
+Convert the released checkpoint locally by following [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet-v2/REPRODUCING.md). The converted directory includes `DINOV3-LICENSE.md` alongside the model and processor files. Install this package and its shared BiRefNet processor implementation directly from the repository:
 
 ```bash
 pip install \
