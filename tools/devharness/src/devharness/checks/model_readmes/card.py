@@ -970,9 +970,7 @@ def assert_lib_readme_structure(path: Path, text: str) -> None:
         matches = [
             match
             for heading in slot
-            for match in re.finditer(
-                rf"^{re.escape(heading)}\s*$", text, re.MULTILINE
-            )
+            for match in re.finditer(rf"^{re.escape(heading)}\s*$", text, re.MULTILINE)
             if match.start() > cursor
         ]
         if not matches:
@@ -1031,7 +1029,11 @@ def assert_frontmatter_formatting(path: Path, text: str) -> None:
             continue
 
         raw_value = match.group(1)
-        if not (raw_value.startswith('"') and raw_value.endswith('"') and len(raw_value) >= 2):
+        if not (
+            raw_value.startswith('"')
+            and raw_value.endswith('"')
+            and len(raw_value) >= 2
+        ):
             raise AssertionError(
                 f"{path}: frontmatter scalar {key!r} must be double-quoted, got {raw_value!r}"
             )
@@ -1042,6 +1044,7 @@ def assert_frontmatter_formatting(path: Path, text: str) -> None:
             raise AssertionError(
                 f"{path}: frontmatter license 'other' requires a non-empty license_name"
             )
+
         license_link = _frontmatter_scalar(frontmatter, "license_link")
         if not license_link:
             raise AssertionError(
