@@ -5,8 +5,8 @@ license: "apache-2.0"
 library_name: "transformers"
 pipeline_tag: "other"
 tags:
-  - flex-dm
-  - layout-generation
+  - "flex-dm"
+  - "layout-generation"
 datasets:
   - cyberagent/crello
   - creative-graphic-design/Rico
