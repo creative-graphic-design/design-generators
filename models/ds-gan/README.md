@@ -43,7 +43,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package ports [DS-GAN](https://openaccess.thecvf.com/content/CVPR2023/html/Hsu_PosterLayout_A_New_Benchmark_and_Approach_for_Content-Aware_Visual-Textual_Presentation_CVPR_2023_paper.html), the content-aware poster layout generator from PosterLayout, into a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-style package.
+[DS-GAN](https://openaccess.thecvf.com/content/CVPR2023/html/Hsu_PosterLayout_A_New_Benchmark_and_Approach_for_Content-Aware_Visual-Textual_Presentation_CVPR_2023_paper.html) (Design Sequence GAN, from PosterLayout) generates content-aware poster layouts from an RGB canvas and saliency maps, exposed with a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
 
 ## Model Details
 
@@ -72,7 +72,7 @@ DS-GAN is a content-aware poster layout generator that predicts text, logo, and 
 
 ### Direct Use
 
-Use this package for research inference, conversion checks, and agreement checks against the original implementation for content-aware poster layout generation.
+Use DS-GAN to generate text, logo, and underlay bounding boxes over a poster canvas conditioned on an RGB image and saliency maps.
 
 Conditional generation accepts an RGB content image plus one saliency map, or PFPNet and BASNet saliency maps that are merged before resizing:
 
@@ -109,7 +109,7 @@ Generated layouts may feed rendering, design tooling, layout evaluation, or down
 
 ### Out-of-Scope Use
 
-Do not treat generated layouts as production accessibility annotations, OCR output, semantic scene understanding, or license-cleared design assets without separate review.
+Do not use DS-GAN for content-agnostic document layout generation, pixel-level rendering, or production poster publishing without reviewing visual quality and upstream license terms.
 
 ## Bias, Risks, and Limitations
 
