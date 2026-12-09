@@ -448,6 +448,45 @@ def test_ignores_slop_looking_text_in_fenced_examples(tmp_path: Path) -> None:
     assert checker.slop_violations_for_document(path) == []
 
 
+def test_model_cards_reject_unfinished_markers_and_vendor_paths(
+    tmp_path: Path,
+) -> None:
+    checker = load_checker()
+    card_path = write_doc(
+        tmp_path,
+        "models/example/README.md",
+        "# Model Card for Example\n\n"
+        "Switch dataset later (TODO).\n"
+        "Metrics are TBD and FIXME.\n"
+        "See `vendor/example/model.py`.\n\n"
+        "```text\n"
+        "TODO in fenced example\n"
+        "vendor/example/ignored.py\n"
+        "```\n",
+    )
+    write_doc(
+        tmp_path,
+        "models/example/REPRODUCING.md",
+        "Check out `vendor/example/model.py` locally.\n",
+    )
+    write_doc(
+        tmp_path,
+        "docs/data-sources.md",
+        "Record a TODO when a dataset mirror is pending.\n",
+    )
+
+    violations = checker.current_violations(tmp_path)
+
+    assert [
+        (item.path, item.line, item.category, item.marker) for item in violations
+    ] == [
+        (card_path, 3, "unfinished marker", "TODO"),
+        (card_path, 4, "unfinished marker", "TBD"),
+        (card_path, 4, "unfinished marker", "FIXME"),
+        (card_path, 5, "monorepo-internal vendor path", "vendor/"),
+    ]
+
+
 def test_current_reader_facing_documents_pass() -> None:
     checker = load_checker()
 

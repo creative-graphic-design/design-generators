@@ -176,64 +176,27 @@ def test_catalog_venue_badge_keeps_neutral_color() -> None:
     assert cikm_badge.color == "6b7280"
 
 
-def test_model_venue_badge_keeps_neutral_default_color() -> None:
+def test_model_venue_badge_uses_purple_color() -> None:
     check_readme_badges = _load_check_readme_badges()
     readme = REPO_ROOT / "models" / "radm" / "README.md"
 
     badges = check_readme_badges._iter_badges(readme)
 
     cikm_badge = next(badge for badge in badges if badge.message == "CIKM 2023")
-    assert cikm_badge.color == "6b7280"
+    assert cikm_badge.color == "purple"
 
 
-def test_model_venue_badge_accepts_alternate_brand_color(tmp_path: Path) -> None:
+@pytest.mark.parametrize("color", ["0066cc", "6b7280", "rebeccapurple", "notacolor"])
+def test_model_venue_badge_rejects_non_purple_color(tmp_path: Path, color: str) -> None:
     check_readme_badges = _load_check_readme_badges()
     readme = tmp_path / "README.md"
     readme.write_text(
-        "![venue: ICCV 2025](https://img.shields.io/static/v1?"
-        "label=venue&message=ICCV%202025&color=0066cc)\n",
+        "![venue](https://img.shields.io/static/v1?"
+        f"label=venue&message=ICCV+2025&color={color}&style=flat-square)\n",
         encoding="utf-8",
     )
 
-    badges = check_readme_badges._iter_badges(readme)
-
-    assert [(badge.label, badge.message, badge.color) for badge in badges] == [
-        ("venue", "ICCV 2025", "0066cc")
-    ]
-
-
-@pytest.mark.parametrize("color", ["rebeccapurple", "BLUEVIOLET"])
-def test_model_venue_badge_accepts_css_named_color(tmp_path: Path, color: str) -> None:
-    check_readme_badges = _load_check_readme_badges()
-    readme = tmp_path / "README.md"
-    readme.write_text(
-        "![venue: ICCV 2025](https://img.shields.io/static/v1?"
-        f"label=venue&message=ICCV%202025&color={color})\n",
-        encoding="utf-8",
-    )
-
-    badges = check_readme_badges._iter_badges(readme)
-
-    assert [(badge.label, badge.message, badge.color) for badge in badges] == [
-        ("venue", "ICCV 2025", color)
-    ]
-
-
-@pytest.mark.parametrize(
-    "color", ["%230066cc", "05a9c", "red!", "not_a_color", "not-a-color", "notacolor"]
-)
-def test_model_venue_badge_rejects_invalid_color_format(
-    tmp_path: Path, color: str
-) -> None:
-    check_readme_badges = _load_check_readme_badges()
-    readme = tmp_path / "README.md"
-    readme.write_text(
-        "![venue: ICCV 2025](https://img.shields.io/static/v1?"
-        f"label=venue&message=ICCV%202025&color={color})\n",
-        encoding="utf-8",
-    )
-
-    with pytest.raises(AssertionError, match="color name or six-digit hexadecimal"):
+    with pytest.raises(AssertionError, match="badge 'venue' color .* != 'purple'"):
         check_readme_badges._iter_badges(readme)
 
 
@@ -404,3 +367,86 @@ def test_model_badge_format_rejects_framework_colon_alt_percent20_and_query_orde
         check_readme_badges._assert_model_badge_format(
             readme, check_readme_badges._iter_badges(readme)
         )
+
+
+def test_package_badge_format_rejects_unnecessary_percent_encoding(
+    tmp_path: Path,
+) -> None:
+    check_readme_badges = _load_check_readme_badges()
+    readme = tmp_path / "README.md"
+    readme.write_text(
+        "![package](https://img.shields.io/static/v1?"
+        "label=package&message=traingen%2Dparity&color=blue&style=flat-square)\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(AssertionError, match="unreserved character '-'"):
+        check_readme_badges._assert_package_badge_format(
+            readme, check_readme_badges._iter_badges(readme), is_model=False
+        )
+
+    readme.write_text(
+        "![python](https://img.shields.io/static/v1?"
+        "label=python&message=%3E%3D3.11&color=blue&style=flat-square&logo=python&logoColor=white)\n",
+        encoding="utf-8",
+    )
+    check_readme_badges._assert_package_badge_format(
+        readme, check_readme_badges._iter_badges(readme), is_model=False
+    )
+
+
+@pytest.mark.parametrize(
+    ("label", "message", "color", "expected_error"),
+    [
+        ("venue", "arXiv", "purple", "must include a 4-digit year"),
+        ("paper", "AAAI", "blue", "must include a 4-digit year"),
+        ("venue", "ACMMM+2021", "purple", "must use 'ACM MM'"),
+        ("venue", "TMM+2021", "purple", "must use 'IEEE TMM'"),
+        ("paper", "TMM+2021", "blue", "must use 'IEEE TMM'"),
+    ],
+)
+def test_venue_and_paper_badge_naming_rejects_noncanonical_forms(
+    tmp_path: Path,
+    label: str,
+    message: str,
+    color: str,
+    expected_error: str,
+) -> None:
+    check_readme_badges = _load_check_readme_badges()
+    readme = tmp_path / "README.md"
+    readme.write_text(
+        f"![{label}](https://img.shields.io/static/v1?"
+        f"label={label}&message={message}&color={color}&style=flat-square)\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(AssertionError, match=expected_error):
+        check_readme_badges._assert_venue_and_paper_naming(
+            readme, check_readme_badges._iter_badges(readme)
+        )
+
+
+def test_license_badge_must_match_frontmatter(tmp_path: Path) -> None:
+    check_readme_badges = _load_check_readme_badges()
+    readme = tmp_path / "README.md"
+    mismatched = (
+        "---\n"
+        'license: "other"\n'
+        'license_name: "dinov3-license"\n'
+        "---\n"
+        "![license](https://img.shields.io/static/v1?"
+        "label=license&message=review-needed&color=yellow&style=flat-square)\n"
+    )
+    readme.write_text(mismatched, encoding="utf-8")
+    with pytest.raises(AssertionError, match="expected 'dinov3-license'"):
+        check_readme_badges._assert_license_badge_matches_frontmatter(
+            readme, mismatched, check_readme_badges._iter_badges(readme)
+        )
+
+    matching_custom = mismatched.replace(
+        "message=review-needed&color=yellow", "message=dinov3-license&color=orange"
+    )
+    readme.write_text(matching_custom, encoding="utf-8")
+    check_readme_badges._assert_license_badge_matches_frontmatter(
+        readme, matching_custom, check_readme_badges._iter_badges(readme)
+    )
