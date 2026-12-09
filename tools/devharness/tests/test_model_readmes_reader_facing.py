@@ -11,6 +11,8 @@ from devharness.checks.model_readmes.reader_facing import (
     assert_reader_facing_opening,
 )
 
+_README_PATH = Path("models") / "lama" / "README.md"
+
 _CLEAN_README = """---
 language:
   - en
@@ -45,12 +47,12 @@ Use LaMa to remove unwanted objects or artifacts from RGB images.
 
 
 def test_reader_facing_opening_accepts_model_subject() -> None:
-    assert_reader_facing_opening(Path("models/lama/README.md"), _CLEAN_README)
+    assert_reader_facing_opening(_README_PATH, _CLEAN_README)
 
 
 def test_reader_facing_handles_missing_frontmatter_and_sections() -> None:
     assert_reader_facing_model_readme(
-        Path("models/lama/README.md"),
+        _README_PATH,
         "Plain prose without frontmatter or headings.\n",
     )
 
@@ -72,11 +74,11 @@ def test_reader_facing_opening_rejects_wrapper_subject(opening: str) -> None:
         opening,
     )
     with pytest.raises(AssertionError, match="model-centric subject"):
-        assert_reader_facing_opening(Path("models/lama/README.md"), text)
+        assert_reader_facing_opening(_README_PATH, text)
 
 
 def test_reader_facing_model_readme_accepts_clean_readme() -> None:
-    assert_reader_facing_model_readme(Path("models/lama/README.md"), _CLEAN_README)
+    assert_reader_facing_model_readme(_README_PATH, _CLEAN_README)
 
 
 @pytest.mark.parametrize(
@@ -129,4 +131,4 @@ def test_reader_facing_model_readme_rejects_violations(
 ) -> None:
     text = _CLEAN_README.replace(target, replacement)
     with pytest.raises(AssertionError, match=match):
-        assert_reader_facing_model_readme(Path("models/lama/README.md"), text)
+        assert_reader_facing_model_readme(_README_PATH, text)

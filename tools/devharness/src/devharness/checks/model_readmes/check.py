@@ -113,7 +113,6 @@ def check() -> None:
         card.assert_model_card_h1(path, text)
         card.assert_model_details_bullets(path, text)
         install.assert_model_pip_install_snippet(path, text)
-        card.assert_model_summary_subject(path, text)
 
         card.assert_expected_repository_links(path, text)
         card.assert_prompt_only_readme(path, text)
