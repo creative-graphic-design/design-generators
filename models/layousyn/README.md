@@ -32,6 +32,7 @@ model-index:
 # Model Card for LayouSyn
 
 [![arXiv](https://img.shields.io/static/v1?label=arXiv&message=2505.04718&color=b31b1b&style=flat-square&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2505.04718)
+![venue](https://img.shields.io/static/v1?label=venue&message=arXiv+2025&color=purple&style=flat-square)
 ![license](https://img.shields.io/static/v1?label=license&message=CC-BY-NC-4.0&color=orange&style=flat-square&logo=creativecommons&logoColor=white)
 ![base](https://img.shields.io/static/v1?label=base&message=diffusers&color=blue&style=flat-square&logo=huggingface&logoColor=white)
 ![dataset](https://img.shields.io/static/v1?label=dataset&message=GRIT&color=informational&style=flat-square)
@@ -51,7 +52,7 @@ LayouSyn generates natural-scene object layouts from caption and concept embeddi
 - **Shared by:** creative-graphic-design.
 - **Model type:** content-agnostic; task: single-task; conditioning: text.
 - **Language(s) (NLP):** not applicable.
-- **License:** cc-by-nc-4.0.
+- **License:** CC-BY-NC-4.0.
 
 ### Model Sources
 

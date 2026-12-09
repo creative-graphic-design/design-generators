@@ -1,9 +1,9 @@
 ---
 language:
   - en
-license: apache-2.0
-library_name: diffusers
-pipeline_tag: text-to-image
+license: "apache-2.0"
+library_name: "diffusers"
+pipeline_tag: "text-to-image"
 tags:
   - tkg-dm
   - image-generation
@@ -13,7 +13,7 @@ datasets: []
 
 <!-- --8<-- [start:card] -->
 
-# Model Card for creative-graphic-design/tkg-dm
+# Model Card for TKG-DM
 
 [![arXiv](https://img.shields.io/static/v1?label=arXiv&message=2411.15580&color=b31b1b&style=flat-square&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2411.15580)
 ![venue](https://img.shields.io/static/v1?label=venue&message=CVPR+2025&color=purple&style=flat-square)
@@ -38,8 +38,8 @@ The pipeline shifts the positive-value ratio of two latent channels and blends t
 - **Developed by:** Ryugo Morita, Stanislav Frolov, Brian Bernhard Moser, Takahiro Shirakawa, Ko Watanabe, Andreas Dengel, and Jinjia Zhou.
 - **Shared by:** creative-graphic-design.
 - **Model type:** image generation; task: text-to-image; conditioning: text.
-- **Language(s):** English prompts.
-- **Code license:** Apache-2.0.
+- **Language(s) (NLP):** English prompts.
+- **License:** Apache-2.0.
 - **Reference implementation license:** The author repository does not declare a license. Its source code is used only as a temporary execution reference and is not included in this package.
 - **Base checkpoints:** Stable Diffusion 1.5 and SDXL retain their respective upstream licenses and terms.
 

@@ -2085,3 +2085,191 @@ def test_docs_index_model_table_accepts_image_generation_models(
         "api/models/<slug>/",
         tmp_path,
     ) == ["layout-dm"]
+
+
+def test_lib_readme_structure_accepts_scope_or_design_rules(tmp_path: Path) -> None:
+    readme = tmp_path / "traingen" / "README.md"
+    readme.parent.mkdir()
+    text = """# traingen
+
+## Install
+
+## API
+
+## Scope
+
+## Pointers
+"""
+    card.assert_lib_readme_structure(readme, text)
+
+    laygen_readme = tmp_path / "laygen" / "README.md"
+    laygen_readme.parent.mkdir()
+    card.assert_lib_readme_structure(
+        laygen_readme,
+        text.replace("# traingen", "# laygen").replace("## Scope", "## Design Rules"),
+    )
+
+    fenced = (
+        "# traingen\n\n## Install\n\n```bash\n# comment\n## not a heading\n```"
+        "\n\n## API\n\n## Scope\n\n## Pointers\n"
+    )
+    card.assert_lib_readme_structure(readme, fenced)
+
+
+def test_lib_readme_structure_rejects_wrong_h1_or_heading(tmp_path: Path) -> None:
+    readme = tmp_path / "posgen" / "README.md"
+    readme.parent.mkdir()
+    with pytest.raises(AssertionError, match="library README H1 must be '# posgen'"):
+        card.assert_lib_readme_structure(
+            readme,
+            "# wrong\n\n## Install\n\n## API\n\n## Scope\n\n## Pointers\n",
+        )
+
+    with pytest.raises(
+        AssertionError, match="missing required library heading '## API'"
+    ):
+        card.assert_lib_readme_structure(
+            readme,
+            "# posgen\n\n## Install\n\n## Current API\n\n## Scope\n\n## Pointers\n",
+        )
+
+
+def test_frontmatter_formatting_enforces_order_quoting_and_license_name(
+    tmp_path: Path,
+) -> None:
+    readme = tmp_path / "mvanet" / "README.md"
+    readme.parent.mkdir()
+    with pytest.raises(AssertionError, match="missing YAML frontmatter"):
+        card.assert_frontmatter_formatting(readme, "# Model Card for MVANet\n")
+
+    valid = (
+        "---\n"
+        "language:\n  - en\n"
+        'license: "other"\n'
+        'license_name: "upstream-license-review-needed"\n'
+        'license_link: "https://github.com/creative-graphic-design/design-generators"\n'
+        'library_name: "transformers"\n'
+        'pipeline_tag: "other"\n'
+        "tags:\n  - mvanet\n"
+        "---\n"
+    )
+    card.assert_frontmatter_formatting(readme, valid)
+
+    misordered = (
+        "---\n"
+        'license: "mit"\n'
+        "language:\n  - en\n"
+        'library_name: "transformers"\n'
+        'pipeline_tag: "other"\n'
+        "---\n"
+    )
+    with pytest.raises(AssertionError, match="canonical order"):
+        card.assert_frontmatter_formatting(readme, misordered)
+
+    unquoted = (
+        "---\n"
+        "language:\n  - en\n"
+        "license: mit\n"
+        'library_name: "transformers"\n'
+        'pipeline_tag: "other"\n'
+        "---\n"
+    )
+    with pytest.raises(AssertionError, match="double-quoted"):
+        card.assert_frontmatter_formatting(readme, unquoted)
+
+    empty_quoted = (
+        "---\n"
+        "language:\n  - en\n"
+        'license: ""\n'
+        'library_name: "transformers"\n'
+        'pipeline_tag: "other"\n'
+        "---\n"
+    )
+    with pytest.raises(AssertionError, match="non-empty and double-quoted"):
+        card.assert_frontmatter_formatting(readme, empty_quoted)
+
+    missing_name = (
+        "---\n"
+        "language:\n  - en\n"
+        'license: "other"\n'
+        'library_name: "transformers"\n'
+        'pipeline_tag: "other"\n'
+        "---\n"
+    )
+    with pytest.raises(AssertionError, match="requires a non-empty license_name"):
+        card.assert_frontmatter_formatting(readme, missing_name)
+
+    missing_link = (
+        "---\n"
+        "language:\n  - en\n"
+        'license: "other"\n'
+        'license_name: "upstream-license-review-needed"\n'
+        'library_name: "transformers"\n'
+        'pipeline_tag: "other"\n'
+        "---\n"
+    )
+    with pytest.raises(AssertionError, match="requires a license_link URL"):
+        card.assert_frontmatter_formatting(readme, missing_link)
+
+    non_url_link = (
+        "---\n"
+        "language:\n  - en\n"
+        'license: "other"\n'
+        'license_name: "upstream-license-review-needed"\n'
+        'license_link: "unknown"\n'
+        'library_name: "transformers"\n'
+        'pipeline_tag: "other"\n'
+        "---\n"
+    )
+    with pytest.raises(AssertionError, match="requires a license_link URL"):
+        card.assert_frontmatter_formatting(readme, non_url_link)
+
+
+def test_model_card_h1_rejects_hub_repo_id(tmp_path: Path) -> None:
+    readme = tmp_path / "mvanet" / "README.md"
+    readme.parent.mkdir()
+    card.assert_model_card_h1(readme, "# Model Card for MVANet\n")
+    with pytest.raises(AssertionError, match="must be '# Model Card for MVANet'"):
+        card.assert_model_card_h1(
+            readme, "# Model Card for creative-graphic-design/mvanet-dis5k\n"
+        )
+
+
+def test_model_details_bullets_enforce_labels_and_spdx_casing(tmp_path: Path) -> None:
+    readme = tmp_path / "sawna" / "README.md"
+    readme.parent.mkdir()
+    valid = (
+        "## Model Details\n\n"
+        "- **Language(s) (NLP):** English\n"
+        "- **License:** Apache-2.0.\n"
+    )
+    card.assert_model_details_bullets(readme, valid)
+
+    with pytest.raises(AssertionError, match=r"Language\(s\) \(NLP\)"):
+        card.assert_model_details_bullets(
+            readme, "## Model Details\n\n- **Language(s):** English\n"
+        )
+
+    with pytest.raises(AssertionError, match=r"instead of '- \*\*Code license:\*\*'"):
+        card.assert_model_details_bullets(
+            readme, "## Model Details\n\n- **Code license:** Apache-2.0.\n"
+        )
+
+    with pytest.raises(
+        AssertionError, match=r"must include '- \*\*Language\(s\) \(NLP\):\*\*'"
+    ):
+        card.assert_model_details_bullets(
+            readme, "## Model Details\n\n- **License:** MIT.\n"
+        )
+
+    with pytest.raises(AssertionError, match=r"must include '- \*\*License:\*\*'"):
+        card.assert_model_details_bullets(
+            readme, "## Model Details\n\n- **Language(s) (NLP):** English\n"
+        )
+
+    for bad_license in ("mit.", "Mit.", "Gpl-3.0"):
+        with pytest.raises(AssertionError, match="canonical SPDX casing"):
+            card.assert_model_details_bullets(
+                readme,
+                f"## Model Details\n\n- **Language(s) (NLP):** English\n- **License:** {bad_license}\n",
+            )

@@ -333,3 +333,74 @@ def test_root_readme_badges_do_not_use_label_arrow() -> None:
 
     assert "label=>" not in text
     assert "label=%3E" not in text
+
+
+def test_traingen_library_badge_orders_are_enforced() -> None:
+    check_readme_badges = _load_check_readme_badges()
+    assert (
+        check_readme_badges._badge_labels(REPO_ROOT / "lib" / "traingen" / "README.md")
+        == check_readme_badges.TRAINGEN_ORDER
+    )
+    assert (
+        check_readme_badges._badge_labels(
+            REPO_ROOT / "lib" / "traingen-parity" / "README.md"
+        )
+        == check_readme_badges.TRAINGEN_PARITY_ORDER
+    )
+
+
+def test_model_badge_format_rejects_framework_colon_alt_percent20_and_query_order(
+    tmp_path: Path,
+) -> None:
+    check_readme_badges = _load_check_readme_badges()
+    readme = tmp_path / "README.md"
+
+    readme.write_text(
+        "![framework](https://img.shields.io/static/v1?"
+        "label=framework&message=diffusers&color=red&style=flat-square&logo=huggingface&logoColor=white)\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(AssertionError, match="instead of 'framework'"):
+        check_readme_badges._assert_model_badge_format(
+            readme, check_readme_badges._iter_badges(readme)
+        )
+
+    readme.write_text(
+        "![hub: published-weights](https://img.shields.io/static/v1?"
+        "label=hub&message=published-weights&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(AssertionError, match="label-only"):
+        check_readme_badges._assert_model_badge_format(
+            readme, check_readme_badges._iter_badges(readme)
+        )
+
+    readme.write_text(
+        "![paper](https://img.shields.io/static/v1?"
+        "label=venue&message=CVPR+2025&color=blue&style=flat-square)\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(AssertionError, match="match label 'venue'"):
+        check_readme_badges._assert_model_badge_format(
+            readme, check_readme_badges._iter_badges(readme)
+        )
+
+    readme.write_text(
+        "![venue](https://img.shields.io/static/v1?"
+        "label=venue&message=CVPR%202023&color=purple&style=flat-square)\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(AssertionError, match="instead of '%20'"):
+        check_readme_badges._assert_model_badge_format(
+            readme, check_readme_badges._iter_badges(readme)
+        )
+
+    readme.write_text(
+        "![license](https://img.shields.io/static/v1?"
+        "label=license&message=Apache-2.0&color=green&logo=apache&logoColor=white&style=flat-square)\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(AssertionError, match="query order"):
+        check_readme_badges._assert_model_badge_format(
+            readme, check_readme_badges._iter_badges(readme)
+        )

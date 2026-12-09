@@ -49,7 +49,7 @@ LayoutVAE is a [`🤗transformers`](https://huggingface.co/docs/transformers/ind
 - **Shared by:** creative-graphic-design.
 - **Model type:** content-agnostic; task: single-task; conditioning: label.
 - **Language(s) (NLP):** not applicable.
-- **License:** mit.
+- **License:** MIT.
 
 ### Model Sources
 

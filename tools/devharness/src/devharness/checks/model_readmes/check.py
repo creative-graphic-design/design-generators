@@ -106,9 +106,12 @@ def check() -> None:
             publisher_modes,
         )
         card.assert_frontmatter(path, text)
+        card.assert_frontmatter_formatting(path, text)
         card.assert_expected_frontmatter(path, text)
         card.assert_runtime_contract(path, text)
         card.assert_heading_order(path, text)
+        card.assert_model_card_h1(path, text)
+        card.assert_model_details_bullets(path, text)
         install.assert_model_pip_install_snippet(path, text)
         card.assert_model_summary_subject(path, text)
 
@@ -152,10 +155,9 @@ def check() -> None:
         card.assert_banned_patterns(path, text)
 
     for path in LIB_READMES:
-        install.assert_lib_readme_install_contract(
-            path,
-            path.read_text(encoding="utf-8"),
-        )
+        text = path.read_text(encoding="utf-8")
+        card.assert_lib_readme_structure(path, text)
+        install.assert_lib_readme_install_contract(path, text)
 
 
 def main(argv: list[str] | None = None) -> int:

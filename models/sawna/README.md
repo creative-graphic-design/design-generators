@@ -1,9 +1,9 @@
 ---
 language:
   - en
-license: apache-2.0
-library_name: diffusers
-pipeline_tag: text-to-image
+license: "apache-2.0"
+library_name: "diffusers"
+pipeline_tag: "text-to-image"
 tags:
   - sawna
   - image-generation
@@ -13,21 +13,15 @@ datasets: []
 
 <!-- --8<-- [start:card] -->
 
-# Model Card for creative-graphic-design/sawna
+# Model Card for SAWNA
 
-[![DOI: 10.1145/3721250.3743023](https://img.shields.io/static/v1?label=DOI&message=10.1145%2F3721250.3743023&color=blue&style=flat-square&logo=doi&logoColor=white)](https://doi.org/10.1145/3721250.3743023)
-
-![venue: SIGGRAPH Posters 2025](https://img.shields.io/static/v1?label=venue&message=SIGGRAPH+Posters+2025&color=purple&style=flat-square)
-
-![license: Apache-2.0](https://img.shields.io/static/v1?label=license&message=Apache-2.0&color=green&style=flat-square&logo=apache&logoColor=white)
-
-![base: diffusers](https://img.shields.io/static/v1?label=base&message=diffusers&color=blue&style=flat-square&logo=huggingface&logoColor=white)
-
-![task: text-to-image](https://img.shields.io/static/v1?label=task&message=text-to-image&color=purple&style=flat-square)
-
+[![DOI](https://img.shields.io/static/v1?label=DOI&message=10.1145%2F3721250.3743023&color=blue&style=flat-square&logo=doi&logoColor=white)](https://doi.org/10.1145/3721250.3743023)
+![venue](https://img.shields.io/static/v1?label=venue&message=SIGGRAPH+Posters+2025&color=purple&style=flat-square)
+![license](https://img.shields.io/static/v1?label=license&message=Apache-2.0&color=green&style=flat-square&logo=apache&logoColor=white)
+![base](https://img.shields.io/static/v1?label=base&message=diffusers&color=blue&style=flat-square&logo=huggingface&logoColor=white)
+![task](https://img.shields.io/static/v1?label=task&message=text-to-image&color=purple&style=flat-square)
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
-
-[![hub: published-code-only](https://img.shields.io/static/v1?label=hub&message=published-code-only&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co/creative-graphic-design/sawna)
+[![hub](https://img.shields.io/static/v1?label=hub&message=published-code-only&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co/creative-graphic-design/sawna)
 
 This package applies SAWNA to reserve image regions for later design elements such as a headline or logo. It blends ordinary initial noise with TKG-DM-shifted noise inside selected regions before denoising begins.
 
@@ -42,8 +36,8 @@ SAWNA converts normalized `(x1, y1, x2, y2)` boxes to a binary latent-space mask
 - **Developed by:** Ryugo Morita, Sho Kuno, Ryunosuke Tanaka, Rongzhi Li, Hoang Dai Dinh, and Issey Sukeda.
 - **Shared by:** creative-graphic-design.
 - **Model type:** image generation; task: text-to-image; conditioning: text.
-- **Language(s):** English prompts.
-- **Code license:** Apache-2.0, following the public Space license.
+- **Language(s) (NLP):** English prompts.
+- **License:** Apache-2.0, following the public Space license.
 - **Base checkpoints:** Each checkpoint retains its upstream license and access terms.
 - **Training:** No training or fine-tuning is performed by this method.
 

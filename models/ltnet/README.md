@@ -3,7 +3,7 @@ language:
   - en
 license: "other"
 license_name: "review-needed"
-license_link: "unknown"
+license_link: "https://github.com/davidhalladay/LayoutTransformer"
 library_name: "transformers"
 pipeline_tag: "other"
 tags:

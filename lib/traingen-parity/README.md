@@ -14,10 +14,6 @@ The repository-wide methodology for S0-S5 training reproduction, topology guards
 
 ## Install
 
-```bash
-uv sync --package traingen-parity
-```
-
 Install from outside the workspace with pip's direct-reference subdirectory form. Install [`traingen`](https://github.com/creative-graphic-design/design-generators/tree/main/lib/traingen) alongside this package when using the shared training CLI.
 
 ```bash
@@ -25,7 +21,13 @@ pip install "traingen @ git+https://github.com/creative-graphic-design/design-ge
 pip install "traingen-parity @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/traingen-parity"
 ```
 
-## API Entry Points
+From a workspace checkout:
+
+```bash
+uv sync --package traingen-parity
+```
+
+## API
 
 Compare exact tensor traces for a single training step.
 

@@ -1,19 +1,20 @@
 ---
-license: other
-license_name: upstream-license-review-needed
-library_name: transformers
-pipeline_tag: other
+language:
+  - en
+license: "other"
+license_name: "upstream-license-review-needed"
+license_link: "https://github.com/PosterLLaVA/PosterLLaVA"
+library_name: "transformers"
+pipeline_tag: "other"
 tags:
   - layout-generation
   - poster-layout
   - llava
 datasets:
-  - Ad Banner
+  - ad-banner
   - CGL
   - PosterLayout
   - QB-Poster
-language:
-  - en
 model-index:
   - name: PosterLLaVA
     results:
@@ -21,7 +22,7 @@ model-index:
           type: other
           name: Content-image layout generation
         dataset:
-          type: QB-Poster original distribution
+          type: QB-Poster
           name: QB-Poster
           split: vendor parity fixture
         metrics:
@@ -54,6 +55,8 @@ This package contains a PosterLLaVA processor and inference pipeline for parsing
 PosterLLaVA is a LLaVA-style multimodal recipe for generating poster layout JSON from a background image and layout instructions. The public output uses the shared layout schema with normalized center `xywh` boxes.
 
 - **Model type:** content-aware; task: single-task; conditioning: none.
+- **Language(s) (NLP):** English.
+- **License:** Upstream license review needed; see the [PosterLLaVA source repository](https://github.com/PosterLLaVA/PosterLLaVA).
 
 ### Model Sources
 

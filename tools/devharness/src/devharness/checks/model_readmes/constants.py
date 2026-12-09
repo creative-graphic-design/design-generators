@@ -226,7 +226,7 @@ EXPECTED_FRONTMATTER = {
     },
     "layout-detr": {
         "license": "apache-2.0",
-        "datasets": ["Ad Banner vendor distribution"],
+        "datasets": ["ad-banner"],
     },
     "layout-dm": {
         "license": "apache-2.0",
@@ -303,7 +303,7 @@ EXPECTED_FRONTMATTER = {
     },
     "posterllava": {
         "license": "other",
-        "datasets": ["Ad Banner", "CGL", "PosterLayout", "QB-Poster"],
+        "datasets": ["ad-banner", "CGL", "PosterLayout", "QB-Poster"],
     },
     "postero": {
         "license": "apache-2.0",
@@ -323,8 +323,8 @@ EXPECTED_FRONTMATTER = {
             "creative-graphic-design/PKU-PosterLayout",
         ],
     },
-    "smarttext": {"license": "other", "datasets": ["SmartText demo"]},
-    "basnet": {"license": "apache-2.0", "datasets": ["SmartText demo"]},
+    "smarttext": {"license": "other", "datasets": ["smarttext-demo"]},
+    "basnet": {"license": "apache-2.0", "datasets": ["smarttext-demo"]},
     "structure-diffusion": {"license": "apache-2.0", "datasets": []},
     "tkg-dm": {"license": "apache-2.0", "datasets": []},
     "sawna": {"license": "apache-2.0", "datasets": []},

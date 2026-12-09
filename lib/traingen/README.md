@@ -14,17 +14,19 @@ Use `traingen` for generic training infrastructure such as [LightningCLI](https:
 
 ## Install
 
-```bash
-uv sync --package traingen
-```
-
 Install from outside the workspace with pip's direct-reference subdirectory form:
 
 ```bash
 pip install "traingen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/traingen"
 ```
 
-## API Entry Points
+From a workspace checkout:
+
+```bash
+uv sync --package traingen
+```
+
+## API
 
 Run a model-agnostic LightningCLI from a training YAML that declares
 `model.class_path` and `data.class_path`.

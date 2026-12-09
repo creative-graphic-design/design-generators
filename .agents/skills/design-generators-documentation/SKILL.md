@@ -12,6 +12,7 @@ Write for a first-time package user or contributor. State the intended reader be
 | Document being changed          | Read when needed                                                                                                               |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | Model README or Hub card        | `.agents/skills/design-generators-model-conversion/references/model-readme-template.md`, package metadata and measured results |
+| Shared library README           | `.agents/skills/design-generators-documentation/references/lib-readme-template.md` and the library's public API                |
 | Inference reproduction commands | Package `REPRODUCING.md`, scripts and CLI help for the commands being documented                                               |
 | Training procedure or result    | `design-generators-training-reproduction` skill, `docs/training-reproduction.md`, and `docs/templates/TRAINING.template.md`    |
 | Shared API or ownership         | `docs/conventions.md`, `docs/architecture.md`, and the implementation being described                                          |

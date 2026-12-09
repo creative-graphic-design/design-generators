@@ -2,6 +2,8 @@
 language:
   - en
 license: "other"
+license_name: "upstream-license-review-needed"
+license_link: "https://github.com/ZhengPeng7/BiRefNet"
 library_name: "transformers"
 pipeline_tag: "other"
 tags:
