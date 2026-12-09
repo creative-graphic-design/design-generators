@@ -30,7 +30,7 @@ Read the model issue and amendments when changing its scope, interface, or evide
 - For every sentence with an issue, PR, comment, or amendment link or reference, inspect each clause; count it as issue-first if a linked or referenced clause presents the issue, PR, comment, or amendment as setting, defining, authorizing, pinning, or limiting information the reader needs, even when the value is stated first. For example, `PR #N pins the value X` is in the class; `Value X. PR #N tracks follow-up status.` is not.
 - Put a section where its subject belongs; do not grow a section merely where related work happened.
 - Give every issue or pull-request reference a descriptive Markdown link, including references in headings.
-- The reader-facing checker validates linked references, selected intro/conclusion wording, and duplicate headings in `docs/*.md` and model `TRAINING.md` files.
+- The reader-facing checker validates linked references, selected intro/conclusion wording, and duplicate headings in `docs/*.md` and model `TRAINING.md` files, and rejects `TODO`/`TBD`/`FIXME` markers and monorepo-internal `vendor/` paths in published `models/*/README.md` model cards.
 - Treat excessive emotional intensity, redundant enumeration, and hedging as model-review targets for the slop review (the review of reader-facing text for machine-writing patterns); do not add them to this checker.
 - An exact result is agreement from explicitly matched inputs, evaluator, checkpoint-selection rule, and a comparison criterion of bitwise or token-identical equality, with the criterion met; a tolerance criterion supports a within-tolerance claim, not an exact one.
 - A confirmatory p-value is the result of a test and threshold named in the model issue plan or an amendment before the run.
@@ -69,7 +69,7 @@ Every `docs/**/*.md` page outside `docs/plans/` needs `icon: lucide/...` and non
 
 Package documents (`lib/*/README.md`, `models/*/README.md`, `models/*/TRAINING.md`, and `models/*/REPRODUCING.md`) link repository files with absolute GitHub URLs under the repository's `blob/main/` or `tree/main/` prefix because the same text is read on GitHub, included on the docs site, and reused on the Hub. The root README and skills use repo-root-relative links.
 
-Model README conference badges use the venue's official brand color. The root README and docs catalog use the fixed venue colors maintained by `scripts/check_readme_badges.py`.
+Model README `venue` badges use `color=purple` with `<VENUE>+<YEAR>` naming (for example `ACM+MM+2021`, `IEEE+TMM+2024`, `arXiv+2026`), and `license` badges must match YAML frontmatter (`license`/`license_name`). The root README and docs catalog use the fixed venue colors maintained by `scripts/check_readme_badges.py`.
 
 ## Verification
 
