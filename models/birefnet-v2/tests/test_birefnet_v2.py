@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import importlib.util
+import hashlib
 import re
 import subprocess
 import sys
 from importlib.resources import files
 from pathlib import Path
+from dataclasses import replace
+from types import MappingProxyType
 from types import ModuleType
 from urllib.parse import urlparse
 
@@ -175,17 +178,24 @@ def test_conversion_rejects_invalid_checkpoint(
 
 
 def test_download_and_convert_verifies_checkpoint(monkeypatch, tmp_path) -> None:
-    record = CHECKPOINTS["dis5k_l"]
+    checkpoint = b"checkpoint contents"
+    record = replace(
+        CHECKPOINTS["dis5k_l"],
+        name="fixture",
+        sha256=hashlib.sha256(checkpoint).hexdigest(),
+    )
+    monkeypatch.setattr(
+        conversion, "CHECKPOINTS", MappingProxyType({record.name: record})
+    )
     downloaded: list[Path] = []
 
     def retrieve(url: str, destination: str | Path) -> None:
         assert url == record.url
         path = Path(destination)
-        path.write_bytes(b"checkpoint contents")
+        path.write_bytes(checkpoint)
         downloaded.append(path)
 
     monkeypatch.setattr(conversion.urllib.request, "urlretrieve", retrieve)
-    monkeypatch.setattr(conversion, "_sha256", lambda _path: record.sha256)
     monkeypatch.setattr(
         conversion,
         "convert_checkpoint",
@@ -201,15 +211,19 @@ def test_download_and_convert_verifies_checkpoint(monkeypatch, tmp_path) -> None
 
 
 def test_download_and_convert_rejects_checksum_mismatch(monkeypatch, tmp_path) -> None:
+    record = replace(CHECKPOINTS["dis5k_l"], name="bad_fixture", sha256="0" * 64)
+    monkeypatch.setattr(
+        conversion, "CHECKPOINTS", MappingProxyType({record.name: record})
+    )
+
     def retrieve(url: str, destination: str | Path) -> None:
         Path(destination).write_bytes(b"invalid checkpoint")
 
     monkeypatch.setattr(conversion.urllib.request, "urlretrieve", retrieve)
-    monkeypatch.setattr(conversion, "_sha256", lambda _path: "0" * 64)
 
     with pytest.raises(ValueError, match="Checkpoint checksum mismatch"):
         conversion.download_and_convert(
-            "dis5k_l", tmp_path / "converted", tmp_path / "cache"
+            record.name, tmp_path / "converted", tmp_path / "cache"
         )
 
 

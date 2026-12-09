@@ -30,7 +30,7 @@ model-index:
 
 <!-- --8<-- [start:card] -->
 
-# Model Card for BiRefNet-V2
+# Model Card for BiRefNet-V2 DIS5K
 
 [![arXiv](https://img.shields.io/static/v1?label=arXiv&message=2611.11272&color=b31b1b&style=flat-square&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2611.11272)
 ![license](https://img.shields.io/static/v1?label=license&message=review-needed&color=yellow&style=flat-square)
@@ -61,6 +61,8 @@ The model accepts RGB images, resizes them to 1024×1024 by default, and returns
 
 ## Supported Checkpoints
 
+The checkpoint records follow the [pinned upstream model zoo](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/README.md#L278-L300).
+
 | Record name    | Task       | Backbone  | Hub ID         | Status        |
 | -------------- | ---------- | --------- | -------------- | ------------- |
 | `dis5k_l`      | DIS5K      | DINOv3-L  | not configured | not-published |
@@ -88,7 +90,7 @@ The output is not a ground-truth annotation or a guarantee of performance on dom
 
 ## Bias, Risks, and Limitations
 
-The parity results below apply only to `dis5k_l`. The other seven records have no recorded conversion or parity runs. Training datasets have separate terms; this package makes no claim about their licensing. The code and weights have distinct license obligations as stated above.
+This package supports eight checkpoint records. CPU float32 parity against the pinned reference passed for the DINOv3-L DIS5K checkpoint on three fixed synthetic inputs. Parity for the other seven checkpoints has not been run. The upstream CUDA BF16 autocast path has not been verified. Training datasets have separate terms; this package makes no claim about their licensing. The code and weights have distinct license obligations as stated above.
 
 ### Recommendations
 
