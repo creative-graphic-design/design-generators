@@ -2255,6 +2255,40 @@ def test_frontmatter_formatting_enforces_order_quoting_and_license_name(
     with pytest.raises(AssertionError, match="must start with the package slug"):
         card.assert_frontmatter_formatting(readme, wrong_first_tag)
 
+    commented_valid = valid.replace(
+        'tags:\n  - "mvanet"\n',
+        'tags:\n  # Package slug first\n  - "mvanet"\n',
+    )
+    card.assert_frontmatter_formatting(readme, commented_valid)
+
+    commented_bad_tag = valid.replace(
+        'tags:\n  - "mvanet"\n  - "image-segmentation"\n',
+        'tags:\n  # Package slug first\n  - "mvanet"\n  - "DIS5K"\n',
+    )
+    with pytest.raises(AssertionError, match="frontmatter tag must be lowercase"):
+        card.assert_frontmatter_formatting(readme, commented_bad_tag)
+
+    flow_tags = valid.replace(
+        'tags:\n  - "mvanet"\n  - "image-segmentation"\n',
+        'tags: ["mvanet", "image-segmentation"]\n',
+    )
+    with pytest.raises(AssertionError, match="non-empty block-style YAML list"):
+        card.assert_frontmatter_formatting(readme, flow_tags)
+
+    empty_tags = valid.replace(
+        'tags:\n  - "mvanet"\n  - "image-segmentation"\n',
+        "tags:\n",
+    )
+    with pytest.raises(AssertionError, match="non-empty block-style YAML list"):
+        card.assert_frontmatter_formatting(readme, empty_tags)
+
+    bad_indent_tags = valid.replace(
+        '  - "mvanet"\n',
+        '    - "mvanet"\n',
+    )
+    with pytest.raises(AssertionError, match="two-space '- ' indentation"):
+        card.assert_frontmatter_formatting(readme, bad_indent_tags)
+
 
 def test_model_card_h1_rejects_hub_repo_id(tmp_path: Path) -> None:
     readme = tmp_path / "mvanet" / "README.md"

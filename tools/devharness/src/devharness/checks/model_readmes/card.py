@@ -1075,35 +1075,67 @@ def assert_frontmatter_formatting(path: Path, text: str) -> None:
                 f"{path}: frontmatter license 'other' requires a license_link URL starting with 'https://' (or 'LICENSE'), got {license_link!r}"
             )
 
-    tags_match = re.search(r"^tags:\s*\n((?:  - .+\n?)*)", body, re.MULTILINE)
-    if tags_match is not None:
-        raw_tags = [
-            line.split("-", 1)[1].strip()
-            for line in tags_match.group(1).splitlines()
-            if line.strip().startswith("- ")
-        ]
-        parsed_tags: list[str] = []
-        for raw_tag in raw_tags:
-            if not (
-                raw_tag.startswith('"') and raw_tag.endswith('"') and len(raw_tag) > 2
-            ):
-                raise AssertionError(
-                    f"{path}: frontmatter tag must be non-empty and double-quoted, got {raw_tag!r}"
-                )
+    _assert_frontmatter_tags(path, body)
 
-            tag = raw_tag[1:-1]
-            if tag != tag.lower():
-                raise AssertionError(
-                    f"{path}: frontmatter tag must be lowercase, got {tag!r}"
-                )
 
-            parsed_tags.append(tag)
+def _assert_frontmatter_tags(path: Path, body: str) -> None:
+    """Require block-style, double-quoted, lowercase tags starting with the package slug."""
+    lines = body.splitlines()
+    start_index: int | None = None
+    inline_value = ""
+    for index, line in enumerate(lines):
+        match = re.match(r"^tags:\s*(.*)$", line)
+        if match is not None:
+            start_index = index
+            inline_value = _strip_yaml_comment(match.group(1)).strip()
+            break
 
-        slug = path.parent.name
-        if parsed_tags and parsed_tags[0] != slug:
+    if start_index is None:
+        return
+
+    if inline_value:
+        raise AssertionError(
+            f"{path}: frontmatter tags must be a non-empty block-style YAML list, got {inline_value!r}"
+        )
+
+    parsed_tags: list[str] = []
+    for line in lines[start_index + 1 :]:
+        if line.strip() and not line[0].isspace():
+            break
+
+        uncommented = _strip_yaml_comment(line)
+        if not uncommented.strip():
+            continue
+
+        if not uncommented.startswith("  - "):
             raise AssertionError(
-                f"{path}: frontmatter tags must start with the package slug {slug!r}, got {parsed_tags!r}"
+                f"{path}: frontmatter tags entries must use two-space '- ' indentation, got {line!r}"
             )
+
+        raw_tag = uncommented[4:].strip()
+        if not (raw_tag.startswith('"') and raw_tag.endswith('"') and len(raw_tag) > 2):
+            raise AssertionError(
+                f"{path}: frontmatter tag must be non-empty and double-quoted, got {raw_tag!r}"
+            )
+
+        tag = raw_tag[1:-1]
+        if tag != tag.lower():
+            raise AssertionError(
+                f"{path}: frontmatter tag must be lowercase, got {tag!r}"
+            )
+
+        parsed_tags.append(tag)
+
+    if not parsed_tags:
+        raise AssertionError(
+            f"{path}: frontmatter tags must be a non-empty block-style YAML list"
+        )
+
+    slug = path.parent.name
+    if parsed_tags[0] != slug:
+        raise AssertionError(
+            f"{path}: frontmatter tags must start with the package slug {slug!r}, got {parsed_tags!r}"
+        )
 
 
 def assert_model_card_h1(path: Path, text: str) -> None:

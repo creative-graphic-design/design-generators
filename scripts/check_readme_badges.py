@@ -21,13 +21,14 @@ BADGE_RE = re.compile(
 )
 PERCENT_ENCODED_RE = re.compile(r"%([0-9A-Fa-f]{2})")
 UNRESERVED_URI_CHAR_RE = re.compile(r"[A-Za-z0-9._~-]")
-VENUE_YEAR_RE = re.compile(r".+ (?:19|20)\d{2}")
+VENUE_YEAR_RE = re.compile(r"\S.* (?:19|20)\d{2}")
 FRONTMATTER_SPDX_BADGE_MESSAGES = {
     "mit": "MIT",
     "apache-2.0": "Apache-2.0",
     "gpl-3.0": "GPL-3.0",
     "agpl-3.0": "AGPL-3.0",
     "cc-by-nc-4.0": "CC-BY-NC-4.0",
+    "bsd-3-clause": "BSD-3-Clause",
 }
 REVIEW_NEEDED_LICENSE_NAMES = frozenset(
     {"upstream-license-review-needed", "lama-checkpoint-terms-not-stated"}
@@ -275,7 +276,7 @@ def _allowed_logos(path: Path, label: str, message: str | None) -> set[str | Non
         if message and message.startswith("CC-"):
             return {"creativecommons"}
 
-        if message in {"MIT", "GPL-3.0", "AGPL-3.0"}:
+        if message in {"MIT", "GPL-3.0", "AGPL-3.0", "BSD-3-Clause"}:
             return {"opensourceinitiative"}
         return {None}
 
@@ -349,7 +350,7 @@ def _expected_color(path: Path, label: str, message: str | None) -> str | None:
         return None
 
     if label == "license":
-        if message in {"Apache-2.0", "MIT"}:
+        if message in {"Apache-2.0", "MIT", "BSD-3-Clause"}:
             return "green"
         if message in {"AGPL-3.0", "CC-BY-NC-4.0", "GPL-3.0"}:
             return "orange"

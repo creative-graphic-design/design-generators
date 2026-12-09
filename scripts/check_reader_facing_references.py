@@ -653,6 +653,7 @@ def model_card_violations_for_document(path: Path) -> list[SlopViolation]:
             continue
 
         prose = mask_markdown_links(line, definitions, preserve_labels=True)
+        prose = URL_RE.sub(lambda match: " " * len(match.group()), prose)
         for match in UNFINISHED_MARKER_RE.finditer(prose):
             violations.append(
                 SlopViolation(path, line_number, "unfinished marker", match.group())
