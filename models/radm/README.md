@@ -40,7 +40,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=not-verified&color=lightgrey&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package ports [RADM](https://arxiv.org/abs/2306.09086), the CIKM 2023 relation-aware diffusion method for controllable poster layout generation, into a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-style package.
+[RADM](https://arxiv.org/abs/2306.09086) (Relation-Aware Diffusion Model) generates content-aware poster layouts conditioned on a background image and optional text features, exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
 
 ## Model Details
 
@@ -71,7 +71,7 @@ RADM is a proposal-box diffusion pipeline for content-aware poster layout genera
 
 ### Direct Use
 
-Use this package for local RADM conversion experiments, CPU smoke tests, and gated original-code parity preparation after a user-supplied local checkpoint and license terms have been confirmed.
+Use RADM to generate content-aware poster layouts from a background image and optional text features after supplying a locally trained or converted checkpoint.
 
 The first public condition is `content_image`. `images` or `content["image"]` is required; `text_features` and `text_mask` are auxiliary payload fields under the same content-image condition.
 
@@ -81,11 +81,11 @@ Generated poster layouts may feed research evaluation, poster composition studie
 
 ### Out-of-Scope Use
 
-Do not use synthetic RADM smoke artifacts as release checkpoints, claim original-code agreement without generated references, or redistribute converted weights before local checkpoint provenance and license status are resolved.
+Do not use RADM for content-agnostic document layout generation, pixel-level poster rendering, or weight redistribution before checkpoint provenance and upstream license terms are confirmed.
 
 ## Bias, Risks, and Limitations
 
-The checked RADM README publishes dataset and testing-feature assets only; no public RADM checkpoint is published. The checked source has no license file, so weight redistribution is blocked until maintainers verify the source license, checkpoint provenance, and dataset terms.
+The upstream RADM repository publishes dataset and testing-feature assets only; no public checkpoint or source license file is provided. Users must train or supply local checkpoints and verify upstream license and dataset terms before redistribution.
 
 ### Recommendations
 
@@ -142,7 +142,7 @@ data. Data provenance and the CGL-v2 license remain unresolved; see
 
 ### Training Procedure
 
-The CGL LightningCLI recipe predicts four classes while preserving the five-entry source vocabulary in its captured class mapping. It initializes ResNet-50 from Detectron2’s torchvision ImageNet checkpoint, which the Model Zoo lists under [CC BY-SA 3.0](https://github.com/facebookresearch/detectron2/blob/main/MODEL_ZOO.md#imagenet-pretrained-models). The three-seed, 1,500-step production runs verify the configured training path only. The 250,000-step CGL S5 retrain has not been rerun, so no trained-checkpoint reproduction is claimed; see [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/TRAINING.md).
+The CGL LightningCLI recipe predicts four classes while preserving the five-entry source vocabulary in its captured class mapping. It initializes ResNet-50 from Detectron2’s torchvision ImageNet checkpoint, which the Model Zoo lists under [CC BY-SA 3.0](https://github.com/facebookresearch/detectron2/blob/main/MODEL_ZOO.md#imagenet-pretrained-models). The three-seed, 1,500-step production runs verify the configured training path only. The full 250,000-step CGL training run has not been reproduced, so no trained-checkpoint reproduction is claimed; see [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/TRAINING.md).
 
 ## Evaluation
 

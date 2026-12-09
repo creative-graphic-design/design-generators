@@ -42,13 +42,13 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package ports [LayoutGAN++](https://doi.org/10.1145/3474085.3475497), the [Const-layout](https://github.com/ktrk115/const_layout) generator method, into a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-style package under the literature method name. The package includes training infrastructure and measured S0-S4 staged evidence for the cached Magazine fixture; S5 full-run reproduction is not claimed and remains a separate decision for all datasets.
+[LayoutGAN++](https://doi.org/10.1145/3474085.3475497) is a Transformer-based GAN that generates 2D graphic and UI layouts from element-label constraints, exposed with a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
 
 ## Model Details
 
 ### Model Description
 
-LayoutGAN++ is a `transformers`-style wrapper around the Const-layout generator for RICO13, PubLayNet, and Magazine layouts. It generates element boxes from label prompts with the converted generator and processor while keeping original-implementation-specific label and coordinate handling behind the package boundary. Public outputs use normalized center `xywh` boxes in `[0, 1]`, dataset-local integer labels, a valid-element `mask`, and `id2label`.
+LayoutGAN++ (also known as Const-layout) generates bounding boxes for document, magazine, and mobile UI layouts conditioned on requested element labels for RICO13, PubLayNet, and Magazine. Its `LayoutGANPPPipeline` returns normalized center `xywh` boxes in `[0, 1]`, dataset-local integer labels, a valid-element `mask`, and `id2label`.
 
 - **Developed by:** Kotaro Kikuchi et al.
 - **Shared by:** creative-graphic-design.
@@ -73,7 +73,7 @@ LayoutGAN++ is a `transformers`-style wrapper around the Const-layout generator 
 
 ### Direct Use
 
-Use this package for research inference, conversion checks, and agreement checks against the original implementation for generated layouts.
+Use LayoutGAN++ to generate mobile UI, document, and magazine layouts conditioned on a list of element labels.
 
 Conditional generation accepts label prompts for the converted generator:
 
@@ -109,11 +109,11 @@ Generated layouts may feed rendering, design tooling, layout evaluation, or down
 
 ### Out-of-Scope Use
 
-Do not treat generated layouts as production accessibility annotations, OCR output, semantic scene understanding, or license-cleared design assets without separate review.
+Do not use LayoutGAN++ for content-aware poster placement over images, pixel-level rendering, or production UI layouts without accessibility and visual review.
 
 ## Bias, Risks, and Limitations
 
-The converted behavior follows the upstream checkpoints, prompt fixtures, and datasets. Dataset coverage, label vocabularies, and layout quality inherit the limits of those sources.
+Generated layouts inherit the label vocabularies, element distributions, and annotation limits of RICO13, PubLayNet, and Magazine.
 
 ### Recommendations
 
@@ -165,7 +165,7 @@ The LayoutGAN++ `rico` checkpoint uses the original 13-class RICO label space (`
 
 ### Training Procedure
 
-This package ports released behavior and includes package-local training infrastructure. S0-S4 staged evidence is complete for the cached Magazine fixture; S5 full-run training and evaluation are not claimed.
+This package includes package-local training infrastructure; staged training checks for Magazine are documented in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutganpp/TRAINING.md). Full-run training reproduction is not claimed.
 
 #### Preprocessing
 
@@ -173,7 +173,7 @@ Inputs and outputs are normalized to the public layout schema at package boundar
 
 #### Training Hyperparameters
 
-- **Training regime:** original upstream recipe represented by package-local configs; S0-S4 staged evidence is available for Magazine, while S5 full-run training is not claimed.
+- **Training regime:** original upstream recipe represented by package-local configs; staged training evidence is available for Magazine, while full-run training reproduction is not claimed.
 
 #### Speeds, Sizes, Times
 
@@ -209,7 +209,7 @@ See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generator
 
 ## Environmental Impact
 
-No S5 full-run model training is claimed by this package. Conversion, staged training checks, and agreement-check costs depend on the selected dataset and local hardware.
+No full-run model training is claimed by this package. Conversion, staged training checks, and agreement-check costs depend on the selected dataset and local hardware.
 
 ## Technical Specifications
 

@@ -24,7 +24,7 @@ datasets:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=n%2Fa&color=lightgrey&style=flat-square)
 
-This package exposes [LayoutGPT](https://arxiv.org/abs/2305.15393) as a [`🤖pydantic-ai`](https://ai.pydantic.dev/) agent for prompt-based text-to-layout generation, including the original prompt format, exemplar-selection modes, and output parser.
+[LayoutGPT](https://arxiv.org/abs/2305.15393) generates 2D scene layouts from natural-language descriptions by prompting language models with in-context CSS-style exemplars, exposed as a [`🤖pydantic-ai`](https://ai.pydantic.dev/) agent.
 
 ## Model Details
 
@@ -53,7 +53,7 @@ LayoutGPT is a prompt-based layout agent that turns natural-language scene descr
 
 ### Direct Use
 
-Use this package for research inference, prompt-serialization checks, and agreement checks against the original implementation for generated layouts.
+Use LayoutGPT to generate 2D object layouts from natural-language scene descriptions via in-context LLM prompting under `counting` or `spatial` settings.
 
 LayoutGPT builds the same in-context prompts as the original 2D script, calls any `pydantic-ai` compatible chat model, and parses CSS-style layout lines into typed Python objects and the shared layout output schema. The supported settings are `counting` and `spatial`; exemplar selection supports `fixed-random` and `k-similar`.
 
@@ -65,7 +65,7 @@ Generated layouts may feed rendering, design tooling, layout evaluation, or down
 
 ### Out-of-Scope Use
 
-Do not treat generated layouts as production accessibility annotations, OCR output, semantic scene understanding, or license-cleared design assets without separate review.
+Do not use LayoutGPT for pixel-level image rendering, content-aware poster layout over images, or safety-critical spatial reasoning without human review.
 
 ## Bias, Risks, and Limitations
 

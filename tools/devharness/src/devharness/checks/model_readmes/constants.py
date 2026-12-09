@@ -148,6 +148,28 @@ BANNED_PATTERNS = [
     r"this README describes",
 ]
 
+MODEL_README_DIRECT_USE_BANNED_PATTERNS = [
+    r"\bconversion checks?\b",
+    r"\bconversion experiments?\b",
+    r"\bagreement checks?\b",
+    r"\bparity preparation\b",
+    r"\bcpu smoke tests?\b",
+    r"\bvendor-parity validation\b",
+]
+
+MODEL_README_DEV_NOTE_BANNED_PATTERNS = [
+    r"\bfirst package (?:scope|version)\b",
+    r"\buntil maintainers\b",
+    r"\buntil an org-hosted dataset\b",
+    r"\bordinary tests use synthetic\b",
+    r"\breturns HTTP 404\b",
+]
+
+MODEL_README_STAGE_CODE_PATTERNS = [
+    r"\bS[0-5](?:-S[0-5])?\b",
+    r"(?i)\bs5-practical-reproduction\b",
+]
+
 LINK_REQUIRED_DATASET_IDS = [
     "creative-graphic-design/Rico",
     "creative-graphic-design/PubLayNet",

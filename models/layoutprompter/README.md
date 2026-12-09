@@ -28,7 +28,7 @@ datasets:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=n%2Fa&color=lightgrey&style=flat-square)
 
-This package exposes [LayoutPrompter](https://arxiv.org/abs/2311.06495) as a [`🤖pydantic-ai`](https://ai.pydantic.dev/) agent for few-shot layout generation from prompt exemplars and structured parser output.
+[LayoutPrompter](https://arxiv.org/abs/2311.06495) generates 2D layouts via training-free few-shot LLM prompting with dynamic exemplar selection and structured output parsing, exposed as a [`🤖pydantic-ai`](https://ai.pydantic.dev/) agent.
 
 ## Model Details
 
@@ -57,7 +57,7 @@ LayoutPrompter is a prompt-based layout agent that selects in-context exemplars 
 
 ### Direct Use
 
-Use this package for research inference, prompt-serialization checks, and agreement checks against the original implementation for generated layouts.
+Use LayoutPrompter to generate graphic and UI layouts via few-shot LLM prompting under label, label-size, relation, completion, refinement, or text conditions.
 
 Pass any `pydantic-ai` model object through `LayoutPrompterConfig.model`. If `model` is omitted, the agent checks `LAYOUTPROMPTER_MODEL`, then `PYDANTIC_AI_MODEL`, and finally falls back to `openai:gpt-4o-mini`.
 
@@ -71,7 +71,7 @@ Generated layouts may feed rendering, design tooling, layout evaluation, or down
 
 ### Out-of-Scope Use
 
-Do not treat generated layouts as production accessibility annotations, OCR output, semantic scene understanding, or license-cleared design assets without separate review.
+Do not use LayoutPrompter for pixel-level image rendering, offline weight-based inference without an LLM provider, or production designs without accessibility and visual review.
 
 ## Bias, Risks, and Limitations
 

@@ -42,7 +42,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package ports [RALF](https://arxiv.org/abs/2311.13602), the CVPR 2024 retrieval-augmented content-aware layout generator, into a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-style package.
+[RALF](https://arxiv.org/abs/2311.13602) (Retrieval-Augmented Layout Transformer, CVPR 2024) generates content-aware poster layouts from background images, saliency maps, and retrieved exemplars. It uses a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
 
 ## Model Details
 
@@ -83,7 +83,7 @@ RALF combines retrieved layout examples with content images and saliency maps fo
 
 ### Direct Use
 
-Use this package for research inference, conversion checks, and vendor-parity validation of content-aware generated layouts.
+Use RALF to generate content-aware poster layouts on CGL or PKU PosterLayout canvases with optional retrieval exemplars and structural constraints.
 
 Generation accepts optional content images, saliency maps, explicit retrieval examples, and task constraints through `condition_type="unconditional"`, `"label"`, `"label_size"`, `"completion"`, `"refinement"`, `"relation"`, `"retrieval"`, or `"content_image"`. Selected retrieval indexes are returned in `intermediates["retrieval"]` when `return_intermediates=True`.
 
@@ -97,7 +97,7 @@ Generated layouts may feed poster rendering, design tooling, layout evaluation, 
 
 ### Out-of-Scope Use
 
-Do not treat generated layouts as production accessibility annotations, OCR output, semantic scene understanding, saliency evaluation, or license-cleared design assets without separate review.
+Do not use RALF for content-agnostic document layout generation, pixel-level rendering, saliency estimation, or production publishing without visual and license review.
 
 ## Bias, Risks, and Limitations
 
@@ -151,7 +151,7 @@ print(out.mask)
 
 ### Training Procedure
 
-Converted checkpoints port the released weights unchanged. The package also carries a training path for all twelve dataset/condition combinations listed in [models/ralf/TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/ralf/TRAINING.md): six CGL conditions and six PKU conditions. Each campaign has S0-S5 evidence. CGL unconditional uses `training-seed n=3` per system; the other eleven conditions use `training-seed n=5` per system. The other eleven evaluations use inference seeds `0/1/2`; CGL unconditional uses its recorded per-run evaluation seed. The document records the condition-specific recipes, evaluator settings, evidence populations, and both-direction range verdicts.
+Converted checkpoints port the released weights unchanged. The package also includes training recipes for all twelve CGL and PKU dataset/condition combinations; see [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/ralf/TRAINING.md) for staged verification evidence, seed counts, and evaluation results.
 
 #### Preprocessing
 

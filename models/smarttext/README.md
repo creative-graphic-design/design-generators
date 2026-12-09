@@ -42,7 +42,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package ports SmartText, the TMM 2021 content-aware text placement method, into a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-style package for content-aware text placement.
+SmartText (TMM 2021) predicts content-aware text placement regions on natural images using saliency detection, candidate boxes, and a ShuffleNetV2 scorer. It is exposed as a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
 
 ## Model Details
 
@@ -71,7 +71,7 @@ SmartText places text on natural images with a BASNet/GDI saliency model, determ
 
 ### Direct Use
 
-Use this package for research inference, conversion checks, and agreement checks against the original implementation for SmartText text placement over natural images.
+Use SmartText to find uncluttered, visually balanced text placement boxes over natural images given an RGB image and text string.
 
 Conditional generation accepts an RGB content image and prompt text:
 
@@ -99,11 +99,7 @@ The package is not intended for text-only layout generation, document page layou
 
 ## Bias, Risks, and Limitations
 
-The original SmartText training data is not distributed in this repository, and converted-weight redistribution needs upstream license review. The ordinary tests use synthetic images and optional original demo assets.
-
-The RoI/RoD alignment modules are PyTorch ports of the original forward kernels. The original compiled extensions do not build against the current PyTorch extension API, so the reference harness imports the original `smtModel.py` with the same PyTorch RoI/RoD shim instead of editing `vendor/`.
-
-The shim follows the original CUDA kernel formulas directly: RoIAlign samples the scaled box lattice with `+1` width/height and bilinear interpolation, RoDAlign samples the whole feature lattice with `(height - 1.001)/(aligned_height - 1)` and zeroes samples inside the scaled box, and both `Avg` modules apply the original 2x2 stride-1 average pooling. Equivalence to the unavailable compiled extension is source-level rather than binary-verified.
+The original SmartText training data is not distributed here, and weight redistribution requires upstream license review. Because the original CUDA extensions do not build on modern PyTorch, RoI/RoD alignment uses a pure-PyTorch port with source-level equivalence. See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/smarttext/REPRODUCING.md) for details.
 
 ### Recommendations
 

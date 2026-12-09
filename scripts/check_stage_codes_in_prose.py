@@ -1,8 +1,12 @@
-"""Reject training-reproduction stage codes in source-code prose.
+"""Reject training-reproduction stage codes in source-code and model-README prose.
 
-The checker scans comments and module, class, and function docstrings only.
-Ordinary string literals, such as JSON data values, skip reasons, and
-argparse help, are deliberately outside its scope.
+For Python files, the checker scans comments and module, class, and function
+docstrings only. Ordinary string literals, such as JSON data values, skip
+reasons, and argparse help, are deliberately outside its scope.
+
+For model READMEs (`models/*/README.md`), the checker scans YAML frontmatter
+and Markdown prose outside fenced code blocks so internal protocol codes stay
+in `TRAINING.md` rather than reader-facing model cards.
 """
 
 from __future__ import annotations
@@ -19,6 +23,8 @@ from typing import cast
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_DIRS = ("lib", "models")
 STAGE_CODE_RE = re.compile(r"\bS[0-5](?:-S[0-5])?\b")
+STAGE_SLUG_RE = re.compile(r"\bs5-practical-reproduction\b", re.IGNORECASE)
+FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 DOCSTRING_OWNERS = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -37,6 +43,15 @@ def python_targets(root: Path) -> list[Path]:
         )
 
     return sorted(targets)
+
+
+def model_readme_targets(root: Path) -> list[Path]:
+    """Return model README files covered by the reader-facing stage-code check."""
+    models_dir = root / "models"
+    if not models_dir.is_dir():
+        return []
+
+    return sorted(path for path in models_dir.glob("*/README.md") if path.is_file())
 
 
 def _character_column(source_lines: list[str], line: int, byte_column: int) -> int:
@@ -116,11 +131,48 @@ def check_file(root: Path, path: Path) -> list[tuple[Path, int, str]]:
     return reports
 
 
+def check_model_readme_file(root: Path, path: Path) -> list[tuple[Path, int, str]]:
+    """Return stage-code matches in model README frontmatter and unfenced prose."""
+    text = path.read_text(encoding="utf-8")
+    reports: list[tuple[Path, int, str]] = []
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+
+    for line_number, line in enumerate(text.splitlines(), start=1):
+        fence_match = FENCE_RE.match(line)
+        if fence_match:
+            marker = fence_match.group(1)
+            if not in_fence:
+                in_fence = True
+                fence_char = marker[0]
+                fence_len = len(marker)
+            elif marker[0] == fence_char and len(marker) >= fence_len:
+                in_fence = False
+                fence_char = ""
+                fence_len = 0
+            continue
+
+        if in_fence:
+            continue
+
+        for pattern in (STAGE_CODE_RE, STAGE_SLUG_RE):
+            for match in pattern.finditer(line):
+                reports.append((path.relative_to(root), line_number, match.group()))
+
+    return reports
+
+
 def check_stage_codes_in_prose(root: Path) -> int:
-    """Run the source-code prose stage-code check."""
+    """Run the source-code and model-README prose stage-code check."""
     reports = [
         report for path in python_targets(root) for report in check_file(root, path)
     ]
+    reports.extend(
+        report
+        for path in model_readme_targets(root)
+        for report in check_model_readme_file(root, path)
+    )
     if not reports:
         return 0
 
@@ -132,7 +184,8 @@ def check_stage_codes_in_prose(root: Path) -> int:
     ]
     if stage_code_reports:
         print(
-            "Training-reproduction stage codes in source-code prose:", file=sys.stderr
+            "Training-reproduction stage codes in source-code or model-README prose:",
+            file=sys.stderr,
         )
 
     for path, line, match in stage_code_reports:
@@ -145,7 +198,7 @@ def check_stage_codes_in_prose(root: Path) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run the source-code prose stage-code checker."""
+    """Run the source-code and model-README prose stage-code checker."""
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--root",

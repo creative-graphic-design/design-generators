@@ -41,7 +41,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package is a [`🤗transformers`](https://huggingface.co/docs/transformers/index) port of the layout-fid FIDNet/LayoutNet evaluator. It exposes feature extraction and Frechet-statistics scoring for generated layouts through the repository layout schema.
+Layout FID (FIDNet/LayoutNet) extracts layout features and computes Fréchet Inception Distance (FID) for generated 2D layouts, exposed with a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible interface.
 
 ## Model Details
 

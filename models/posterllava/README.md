@@ -46,13 +46,13 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=cpu-contract&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=n/a&color=lightgrey&style=flat-square)
 
-This package contains a PosterLLaVA processor and inference pipeline for parsing generated poster-layout JSON into normalized center `xywh` boxes, integer labels, valid-element masks, and `id2label`.
+PosterLLaVA is a LLaVA-style multimodal model that generates content-aware poster layouts as JSON from a background image and layout instructions.
 
 ## Model Details
 
 ### Model Description
 
-PosterLLaVA is a LLaVA-style multimodal recipe for generating poster layout JSON from a background image and layout instructions. The public output uses the shared layout schema with normalized center `xywh` boxes.
+PosterLLaVA conditions a vision-language model on a poster background image and element constraints to emit structured layout JSON. `PosterLLaVAProcessor` parses that JSON into normalized center `xywh` boxes, integer labels, a valid-element `mask`, and `id2label`.
 
 - **Model type:** content-aware; task: single-task; conditioning: none.
 - **Language(s) (NLP):** English.
@@ -87,7 +87,7 @@ Do not use this package as an image renderer, OCR model, accessibility verifier,
 
 ## Bias, Risks, and Limitations
 
-The Hugging Face metadata for `posterllava/posterllava_v0` advertises Apache-2.0, while the original implementation license and usage note are CC-BY-NC-4.0 and non-commercial. Until maintainers resolve that discrepancy, this package does not upload or redistribute weights under the `creative-graphic-design` org.
+The Hugging Face metadata for `posterllava/posterllava_v0` lists Apache-2.0, whereas the upstream repository specifies CC-BY-NC-4.0 and non-commercial use. Because of this license discrepancy, weights are not redistributed under `creative-graphic-design`; review upstream terms before downloading or using the checkpoint.
 
 ### Recommendations
 

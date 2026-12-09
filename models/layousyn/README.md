@@ -40,7 +40,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package wraps [LayouSyn](https://arxiv.org/abs/2505.04718), the [Lay-Your-Scene](https://github.com/mlpc-ucsd/Lay-Your-Scene) natural-scene layout method, in a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-style pipeline with normalized public layout outputs.
+[LayouSyn](https://arxiv.org/abs/2505.04718) (from [Lay-Your-Scene](https://github.com/mlpc-ucsd/Lay-Your-Scene)) is a diffusion-transformer model that generates natural-scene object layouts from text captions and concept embeddings, exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
 
 ## Model Details
 
@@ -71,7 +71,7 @@ LayouSyn generates natural-scene object layouts from caption and concept embeddi
 
 ### Direct Use
 
-Use this package for research inference, conversion checks, and agreement checks against the original implementation for generated layouts.
+Use LayouSyn to predict natural-scene object bounding boxes from a scene caption, concept labels, and precomputed caption/concept embeddings.
 
 The public pipeline supports `condition_type="text"` with a caption, concept labels, and caption/concept embeddings. Other canonical condition names raise `NotImplementedError`.
 
@@ -86,11 +86,11 @@ Generated layouts may feed rendering, design tooling, layout evaluation, or down
 
 ### Out-of-Scope Use
 
-Do not treat generated layouts as production accessibility annotations, OCR output, semantic scene understanding, or license-cleared design assets without separate review.
+Do not use LayouSyn for document or UI layout synthesis, image pixel rendering, or safety-critical spatial reasoning without human review.
 
 ## Bias, Risks, and Limitations
 
-The converted behavior follows the upstream checkpoints, prompt fixtures, and datasets. Dataset coverage, label vocabularies, and layout quality inherit the limits of those sources.
+Generated scene layouts inherit the object vocabularies, spatial biases, and caption distributions of GRIT and COCO-grounded training data.
 
 ### Recommendations
 
