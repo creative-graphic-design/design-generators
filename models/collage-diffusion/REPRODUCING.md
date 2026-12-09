@@ -70,7 +70,7 @@ The comparison images, latents, metrics, input assets, and private Hub location 
 
 For an external notebook comparison, check runtime and memory needs before starting, then stop the session after uploading outputs and verify that it has ended.
 
-## Base Checkpoint Provenance and Integrity
+### Base Checkpoint Provenance and Integrity
 
 The authors' notebook names `stabilityai/stable-diffusion-2-1-base`, but that Hub repository returns HTTP 404. The comparison and package examples use `sd2-community/stable-diffusion-2-1-base` at the [pinned checkpoint revision](https://huggingface.co/sd2-community/stable-diffusion-2-1-base/commit/4e63672c03103b6c636b8fb4119ba982469b2955). The model card declares the CreativeML Open RAIL++-M license; users must review and follow those terms.
 

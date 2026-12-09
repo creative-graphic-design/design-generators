@@ -21,6 +21,9 @@ tags:
 
 # Model Card for LaMa
 
+<!-- comment before badges -->
+![badge](https://img.shields.io/static/v1?label=test&message=ok)
+
 LaMa fills masked regions of RGB images using fast Fourier convolutions.
 
 ## Model Details
@@ -28,6 +31,10 @@ LaMa fills masked regions of RGB images using fast Fourier convolutions.
 ### Model Description
 
 LaMa reconstructs missing structures across large masks.
+
+```text
+S0-S5 inside a fenced code block is ignored.
+```
 
 ## Uses
 
@@ -39,6 +46,13 @@ Use LaMa to remove unwanted objects or artifacts from RGB images.
 
 def test_reader_facing_opening_accepts_model_subject() -> None:
     assert_reader_facing_opening(Path("models/lama/README.md"), _CLEAN_README)
+
+
+def test_reader_facing_handles_missing_frontmatter_and_sections() -> None:
+    assert_reader_facing_model_readme(
+        Path("models/lama/README.md"),
+        "Plain prose without frontmatter or headings.\n",
+    )
 
 
 @pytest.mark.parametrize(
@@ -80,7 +94,7 @@ def test_reader_facing_model_readme_accepts_clean_readme() -> None:
         ),
         (
             "Use LaMa to remove unwanted objects or artifacts from RGB images.",
-            "Use this package for conversion checks and agreement checks against the original implementation.",
+            "Use this package for conversion checks and agreement checks.",
             "Direct Use contains maintainer/verification wording",
         ),
         (
