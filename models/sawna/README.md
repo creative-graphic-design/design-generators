@@ -23,15 +23,13 @@ datasets: []
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 [![hub](https://img.shields.io/static/v1?label=hub&message=published-code-only&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co/creative-graphic-design/sawna)
 
-This package applies SAWNA to reserve image regions for later design elements such as a headline or logo. It blends ordinary initial noise with TKG-DM-shifted noise inside selected regions before denoising begins.
-
-The method is training-free and retains the usual [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) output interface. This package supports Stable Diffusion 1.5, Stable Diffusion 2.1, and Stable Diffusion XL. It includes no base-model weights.
+SAWNA (Space-Aware Noise Adjustment) is a training-free [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) method that reserves clean regions inside generated images for later design elements such as headlines or logos. It supports Stable Diffusion 1.5, Stable Diffusion 2.1, and Stable Diffusion XL without additional model weights.
 
 ## Model Details
 
 ### Model Description
 
-SAWNA converts normalized `(x1, y1, x2, y2)` boxes to a binary latent-space mask and applies a separable Gaussian blur. It blends the shifted noise with `epsilon_masked = epsilon + mask_blurred * (epsilon_shifted - epsilon)`. Automatic blur uses two percent of the shorter latent-grid side. The [pinned Space implementation](https://huggingface.co/spaces/EQUES/Space-Aware_Text-to-Image_Generation/blob/e0a8f843a0b4e62c0650b03d5f335271ecb36d0b/tkg_dm.py#L111-L113) sets this default.
+SAWNA steers diffusion sampling away from user-specified bounding boxes by blending standard initial noise with shifted noise inside softly blurred latent masks before denoising begins. Normalized `(x1, y1, x2, y2)` regions control where uncluttered negative space is encouraged while preserving the standard `diffusers` pipeline interface.
 
 - **Developed by:** Ryugo Morita, Sho Kuno, Ryunosuke Tanaka, Rongzhi Li, Hoang Dai Dinh, and Issey Sukeda.
 - **Shared by:** creative-graphic-design.

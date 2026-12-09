@@ -24,13 +24,13 @@ base_model: CompVis/stable-diffusion-v1-4
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=published-code-only&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)
 
-This package implements [StructureDiffusion](https://arxiv.org/abs/2212.05032), a training-free text-to-image method from ICLR 2023. It parses a prompt into noun phrases, encodes the full prompt and each phrase, then combines cross-attention keys and values to improve object and attribute binding. The [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline uses the [Stable Diffusion 1.4 checkpoint](https://huggingface.co/CompVis/stable-diffusion-v1-4).
+[StructureDiffusion](https://arxiv.org/abs/2212.05032) (ICLR 2023) is a training-free text-to-image method that improves multi-object and attribute binding in Stable Diffusion. It guides cross-attention with linguistic phrase structure in a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline.
 
 ## Model Details
 
 ### Model Description
 
-`StructureDiffusionPipeline` subclasses [`diffusers.StableDiffusionPipeline`](https://huggingface.co/docs/diffusers/api/pipelines/stable_diffusion/text2img), so it uses the framework's standard loading, device placement, callbacks, scheduler, and image output behavior. `parser_type` selects constituency parsing or optional scene-graph parsing. `conjunction=True` uses phrase-specific keys with one combined value; the default uses the full prompt as the key and the full prompt plus phrase encodings as values.
+StructureDiffusion parses each English prompt into noun phrases via constituency or scene-graph parsing. It encodes both the full prompt and individual phrases, combining their cross-attention keys and values during denoising. `StructureDiffusionPipeline` extends [`diffusers.StableDiffusionPipeline`](https://huggingface.co/docs/diffusers/api/pipelines/stable_diffusion/text2img) with `parser_type` and `conjunction` options on top of the [Stable Diffusion 1.4 checkpoint](https://huggingface.co/CompVis/stable-diffusion-v1-4).
 
 - **Developed by:** Weixi Feng et al.
 - **Shared by:** creative-graphic-design.
