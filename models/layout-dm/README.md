@@ -40,7 +40,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package ports [LayoutDM](https://openaccess.thecvf.com/content/CVPR2023/html/Inoue_LayoutDM_Discrete_Diffusion_Model_for_Controllable_Layout_Generation_CVPR_2023_paper.html), the CVPR 2023 discrete diffusion model for controllable layout generation, into a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-style package.
+[LayoutDM](https://openaccess.thecvf.com/content/CVPR2023/html/Inoue_LayoutDM_Discrete_Diffusion_Model_for_Controllable_Layout_Generation_CVPR_2023_paper.html) (CVPR 2023) is a discrete diffusion model for controllable UI and document layout generation, exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
 
 ## Model Details
 
@@ -72,7 +72,7 @@ LayoutDM is a discrete diffusion layout generator for controllable UI and docume
 
 ### Direct Use
 
-Use this package for research inference, conversion checks, and agreement checks against the original implementation for generated layouts.
+Use LayoutDM to generate, complete, or refine RICO25 mobile UI and PubLayNet document layouts under unconditional, label, label-size, completion, or refinement conditions.
 
 LayoutDM supports controllable discrete diffusion over layout tokens. The converted checkpoints follow the original release for RICO25 mobile UI layouts and PubLayNet document page layouts, both with at most 25 elements.
 
@@ -91,11 +91,11 @@ Generated layouts may feed rendering, design tooling, layout evaluation, or down
 
 ### Out-of-Scope Use
 
-Do not treat generated layouts as production accessibility annotations, OCR output, semantic scene understanding, or license-cleared design assets without separate review.
+Do not use LayoutDM for content-aware poster placement over images, layouts exceeding 25 elements, or production UI layouts without accessibility and visual review.
 
 ## Bias, Risks, and Limitations
 
-The converted behavior follows the upstream checkpoints, prompt fixtures, and datasets. Dataset coverage, label vocabularies, and layout quality inherit the limits of those sources.
+Generated layouts inherit the label vocabularies, 25-element cap, and annotation limits of RICO25 and PubLayNet.
 
 ### Recommendations
 
