@@ -92,7 +92,6 @@ The output is not a ground-truth annotation or a guarantee of performance on dom
 
 This package supports eight checkpoint records. CPU float32 parity against the pinned reference passed for the DINOv3-L DIS5K checkpoint on three fixed synthetic inputs. Seven more passed CPU float32 parity; see [results](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet-v2/REPRODUCING.md#results-and-limitations). The upstream CUDA BF16 autocast path has not been verified. Training datasets have separate terms; this package makes no claim about their licensing. The code and weights have distinct license obligations as stated above.
 
-The seven additional parity runs used Intel(R) Xeon(R) CPU @ 2.20GHz, Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27.
 
 
 ### Recommendations
