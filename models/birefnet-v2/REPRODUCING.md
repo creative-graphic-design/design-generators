@@ -88,7 +88,17 @@ Set `CHECKPOINT_NAME`, `CHECKPOINT_PATH`, and `CONVERTED_DIR` for one record.
 
 ## Results and Limitations
 
-The seven new records have no conversion or parity results recorded.
+The seven additional records passed CPU float32 parity on three fixed inputs each. Runs used Intel(R) Xeon(R) CPU @ 2.20GHz, Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. Times are rounded to 0.1 second; errors are rounded to five significant digits.
+
+| Checkpoint | Maximum absolute probability-mask error | Thresholded pixel agreement | Conversion time | Parity time |
+| ---------- | ---------------------------------------: | --------------------------: | --------------: | ----------: |
+| `cod_l` | `5.2452e-6` | `100%` | 21.3 s | 614.0 s |
+| `hrsod_duts_l` | `3.6955e-6` | `100%` | 33.4 s | 640.1 s |
+| `hrsod_hu_l` | `5.4836e-6` | `100%` | 23.5 s | 643.2 s |
+| `hrsod_dhu_l` | `4.0829e-6` | `100%` | 25.8 s | 652.0 s |
+| `dis5k_s_plus` | `9.4175e-6` | `100%` | 8.3 s | 147.1 s |
+| `dis5k_b` | `8.3447e-6` | `100%` | 11.1 s | 237.4 s |
+| `dis5k_h_plus` | `2.3931e-5` | `100%` | 47.6 s | 1185.3 s |
 
 The three fixed inputs passed on Colab CPU High-RAM with Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. The parity runner enabled PyTorch deterministic algorithms and used one CPU thread. Both models ran in float32 without autocast. The checkpoint stores BF16 weights, which were loaded into float32 model parameters. Preprocessing tensors matched exactly.
 

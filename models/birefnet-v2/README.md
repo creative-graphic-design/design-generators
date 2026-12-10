@@ -90,7 +90,19 @@ The output is not a ground-truth annotation or a guarantee of performance on dom
 
 ## Bias, Risks, and Limitations
 
-This package supports eight checkpoint records. CPU float32 parity against the pinned reference passed for the DINOv3-L DIS5K checkpoint on three fixed synthetic inputs. Parity for the other seven checkpoints has not been run. The upstream CUDA BF16 autocast path has not been verified. Training datasets have separate terms; this package makes no claim about their licensing. The code and weights have distinct license obligations as stated above.
+This package supports eight checkpoint records. CPU float32 parity against the pinned reference passed for the DINOv3-L DIS5K checkpoint on three fixed synthetic inputs. The seven additional checkpoint records also passed CPU float32 parity on three fixed synthetic inputs each. The upstream CUDA BF16 autocast path has not been verified. Training datasets have separate terms; this package makes no claim about their licensing. The code and weights have distinct license obligations as stated above.
+
+The seven additional parity runs used Intel(R) Xeon(R) CPU @ 2.20GHz, Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. Times are rounded to 0.1 second; errors are rounded to five significant digits.
+
+| Checkpoint | Maximum absolute probability-mask error | Thresholded pixel agreement | Conversion time | Parity time |
+| ---------- | ---------------------------------------: | --------------------------: | --------------: | ----------: |
+| `cod_l` | `5.2452e-6` | `100%` | 21.3 s | 614.0 s |
+| `hrsod_duts_l` | `3.6955e-6` | `100%` | 33.4 s | 640.1 s |
+| `hrsod_hu_l` | `5.4836e-6` | `100%` | 23.5 s | 643.2 s |
+| `hrsod_dhu_l` | `4.0829e-6` | `100%` | 25.8 s | 652.0 s |
+| `dis5k_s_plus` | `9.4175e-6` | `100%` | 8.3 s | 147.1 s |
+| `dis5k_b` | `8.3447e-6` | `100%` | 11.1 s | 237.4 s |
+| `dis5k_h_plus` | `2.3931e-5` | `100%` | 47.6 s | 1185.3 s |
 
 ### Recommendations
 
