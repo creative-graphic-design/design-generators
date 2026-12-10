@@ -29,6 +29,21 @@ from birefnet_v2 import conversion
 from birefnet_v2.conversion import CHECKPOINTS
 
 
+RELEASE_ASSET_BASE_URL = (
+    "https://github.com/ZhengPeng7/BiRefNet-V2" + "/releases/download/weights"
+)
+EXPECTED_CHECKPOINTS = (
+    ("dis5k_l", "BiRefNet-V2-DIS-epoch_32.pth"),
+    ("cod_l", "BiRefNet-V2-COD-epoch_12.pth"),
+    ("hrsod_duts_l", "BiRefNet-V2-HRSOD_DUTS-epoch_10.pth"),
+    ("hrsod_hu_l", "BiRefNet-V2-HRSOD_HU-epoch_16.pth"),
+    ("hrsod_dhu_l", "BiRefNet-V2-HRSOD_DHU-epoch_16.pth"),
+    ("dis5k_s_plus", "BiRefNet-V2-DIS-bb_dino_v3_s_plus-epoch_36.pth"),
+    ("dis5k_b", "BiRefNet-V2-DIS-bb_dino_v3_b-epoch_32.pth"),
+    ("dis5k_h_plus", "BiRefNet-V2-DIS-bb_dino_v3_h_plus-epoch_30.pth"),
+)
+
+
 def load_vendor_parity_runner() -> ModuleType:
     """Load the parity script for its checkpoint-free revision checks."""
     script = Path(__file__).resolve().parents[1] / "scripts" / "run_vendor_parity.py"
@@ -177,11 +192,13 @@ def test_conversion_rejects_invalid_checkpoint(
         conversion.convert_checkpoint(checkpoint, tmp_path / "converted", "dis5k_l")
 
 
-def test_download_and_convert_verifies_checkpoint(monkeypatch, tmp_path) -> None:
+@pytest.mark.parametrize("checkpoint_name, expected_filename", EXPECTED_CHECKPOINTS)
+def test_download_and_convert_verifies_checkpoint(
+    checkpoint_name, expected_filename, monkeypatch, tmp_path
+) -> None:
     checkpoint = b"checkpoint contents"
     record = replace(
-        CHECKPOINTS["dis5k_l"],
-        name="fixture",
+        CHECKPOINTS[checkpoint_name],
         sha256=hashlib.sha256(checkpoint).hexdigest(),
     )
     monkeypatch.setattr(
@@ -190,7 +207,7 @@ def test_download_and_convert_verifies_checkpoint(monkeypatch, tmp_path) -> None
     downloaded: list[Path] = []
 
     def retrieve(url: str, destination: str | Path) -> None:
-        assert url == record.url
+        assert url == f"{RELEASE_ASSET_BASE_URL}/{expected_filename}"
         path = Path(destination)
         path.write_bytes(checkpoint)
         downloaded.append(path)
@@ -207,7 +224,7 @@ def test_download_and_convert_verifies_checkpoint(monkeypatch, tmp_path) -> None
     )
 
     assert result == tmp_path / "converted"
-    assert downloaded == [tmp_path / "cache" / record.filename]
+    assert downloaded == [tmp_path / "cache" / expected_filename]
 
 
 def test_download_and_convert_rejects_checksum_mismatch(monkeypatch, tmp_path) -> None:

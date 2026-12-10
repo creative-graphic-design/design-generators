@@ -15,18 +15,13 @@ cd -- "$script_dir/../../.."
 main() {
   local reference_dir=".cache/birefnet-v2/reference"
   local reference_revision="48156c6d3e6966f61755604aa681a423e2e68d49"
-  if [[ ! -d "$reference_dir/.git" ]]; then
-    mkdir -p "${reference_dir%/*}"
-    git clone --no-checkout https://github.com/ZhengPeng7/BiRefNet-V2 "$reference_dir"
-  else
-    if ! git -C "$reference_dir" remote get-url origin >/dev/null 2>&1; then
-      git -C "$reference_dir" remote add origin https://github.com/ZhengPeng7/BiRefNet-V2.git
-    fi
-    if ! git -C "$reference_dir" cat-file -e "$reference_revision^{commit}" 2>/dev/null; then
-      git -C "$reference_dir" fetch origin "$reference_revision"
-    fi
+  mkdir -p "$reference_dir"
+  git -C "$reference_dir" init
+  if ! git -C "$reference_dir" remote get-url origin >/dev/null 2>&1; then
+    git -C "$reference_dir" remote add origin https://github.com/ZhengPeng7/BiRefNet-V2.git
   fi
-  git -C "$reference_dir" checkout --detach "$reference_revision"
+  git -C "$reference_dir" fetch --depth=1 origin "$reference_revision"
+  git -C "$reference_dir" checkout --detach FETCH_HEAD
 
   uv lock
   uv lock --check
