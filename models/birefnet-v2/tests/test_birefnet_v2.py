@@ -270,8 +270,7 @@ def test_checkpoint_records_are_immutable_and_well_formed() -> None:
         assert parsed_url.path.startswith(
             "/ZhengPeng7/BiRefNet-V2/releases/download/weights/"
         )
-    with pytest.raises(TypeError):
-        CHECKPOINTS["other"] = CHECKPOINTS["dis5k_l"]
+    assert isinstance(CHECKPOINTS, MappingProxyType)
 
 
 def test_parity_inputs_are_reproducible(tmp_path) -> None:
