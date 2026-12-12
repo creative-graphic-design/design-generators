@@ -253,8 +253,38 @@ class FlexDmTfrecordDataset(Dataset[dict[str, Shaped[torch.Tensor, "..."]]]):
         record_path, record_index, _offset = self._records[index]
         return f"{record_path.name}:{record_index}"
 
-    def __getitem__(self, index: int) -> dict[str, Shaped[torch.Tensor, "..."]]:
-        """Decode and preprocess one SequenceExample record."""
+    def fingerprint_index(self) -> dict[str, int]:
+        """Map original FarmHash64 fingerprints to rows, rejecting collisions."""
+        try:
+            import tensorflow as tf
+        except ImportError as exc:
+            raise RuntimeError(
+                "paired replay fingerprinting requires the flex-dm convert extra"
+            ) from exc
+
+        indices: dict[str, int] = {}
+        for start in range(0, len(self), 256):
+            end = min(start + 256, len(self))
+            payloads = [self._record_payload(index) for index in range(start, end)]
+            fingerprints = tf.raw_ops.Fingerprint(
+                data=tf.constant(payloads, dtype=tf.string), method="farmhash64"
+            ).numpy()
+            for offset, (payload, encoded) in enumerate(
+                zip(payloads, fingerprints, strict=True)
+            ):
+                index = start + offset
+                fingerprint = bytes(encoded).hex()
+                previous = indices.get(fingerprint)
+                if previous is not None and self._record_payload(previous) != payload:
+                    raise ValueError(
+                        f"FarmHash64 collision has different payloads in {self.split}"
+                    )
+
+                indices.setdefault(fingerprint, index)
+
+        return indices
+
+    def _record_payload(self, index: int) -> bytes:
         record_path, _record_index, offset = self._records[index]
         with record_path.open("rb") as record_file:
             record_file.seek(offset)
@@ -265,6 +295,11 @@ class FlexDmTfrecordDataset(Dataset[dict[str, Shaped[torch.Tensor, "..."]]]):
                 f"missing TFRecord at byte offset {offset} in {record_path}"
             )
 
+        return payload
+
+    def __getitem__(self, index: int) -> dict[str, Shaped[torch.Tensor, "..."]]:
+        """Decode and preprocess one SequenceExample record."""
+        payload = self._record_payload(index)
         example = example_pb2.SequenceExample()
         example.ParseFromString(payload)
         typename_mapping = {

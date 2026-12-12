@@ -100,12 +100,13 @@ def test_datamodule_replays_recorded_train_and_validation_orders(
 
 
 def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
     pytest.importorskip("lightning")
     pytest.importorskip("traingen")
     from flex_dm.training import lightning_module as training_module
     from traingen.optim import KerasAdam
+    from safetensors.torch import save_file
 
     columns = {
         "length": {
@@ -164,6 +165,17 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
         lambda config: TinyModel(),
     )
     module = training_module.FlexDmTrainingModule("tiny", "imp", "elem")
+    initializer = tmp_path / "model.safetensors"
+    save_file({"weight": torch.tensor(5.0)}, initializer)
+    paired = training_module.FlexDmTrainingModule(
+        "tiny",
+        "imp",
+        "elem",
+        paired_replay=True,
+        paired_initializer_path=str(initializer),
+    )
+    assert paired.model.weight.item() == 5.0
+
     logged: list[str] = []
     log_options: dict[str, dict[str, bool | int]] = {}
 
@@ -173,10 +185,24 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
         log_options[name] = kwargs
 
     monkeypatch.setattr(module, "log", record_log)
+
     batch = {
         "length": torch.tensor([[1], [1]]),
         "type": torch.tensor([[[1], [2]], [[2], [1]]]),
     }
+    paired_batch = {**batch, "_paired_replay_task_ids": torch.tensor([0, 0])}
+    paired_batch.update(
+        {
+            "_paired_replay_mask_type": torch.tensor([[True, False], [False, True]]),
+            "_paired_replay_mask_length": torch.ones(2, dtype=torch.bool),
+        }
+    )
+    _labels, modified, masks, tasks = paired.prepare_batch(paired_batch)
+    assert tasks.tolist() == [0, 0]
+    assert modified["task"].tolist() == [[0], [0]]
+    assert masks["type"].tolist() == [[True, False], [False, True]]
+    with pytest.raises(RuntimeError, match="paired replay requires corruption deltas"):
+        paired.on_fit_start()
 
     loss = module.training_step(batch, 0)
     assert loss.item() == 4.0
