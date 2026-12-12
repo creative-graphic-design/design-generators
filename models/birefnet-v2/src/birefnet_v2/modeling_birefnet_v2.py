@@ -840,7 +840,7 @@ class BiRefNetV2Model(BiRefNetV2PreTrainedModel):
     """Predict full-resolution foreground segmentation logits."""
 
     def __init__(self, config: BiRefNetV2Config) -> None:
-        """Initialize the DINOv3-L feature encoder and V2 decoder."""
+        """Initialize the configured DINOv3 feature encoder and V2 decoder."""
         super().__init__(config)
         self.bb = create_dinov3_backbone(
             config.backbone_name, config.backbone_out_indices

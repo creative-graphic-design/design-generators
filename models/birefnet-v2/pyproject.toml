@@ -33,7 +33,7 @@ datasets = []
 
 [tool.pytest.ini_options]
 markers = [
-    "vendor_parity: requires the pinned BiRefNet-V2 reference code, DIS5K checkpoint, and fixed image assets",
+    "vendor_parity: requires the pinned BiRefNet-V2 reference code, a selected checkpoint, and fixed image assets",
 ]
 
 [tool.coverage.run]
