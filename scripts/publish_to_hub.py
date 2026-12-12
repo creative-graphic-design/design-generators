@@ -5,6 +5,7 @@ import hashlib
 import importlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -121,6 +122,14 @@ def _run_package_script(
     )
 
 
+def _log_free_disk_space(path: Path, phase: str) -> None:
+    free_bytes = shutil.disk_usage(path).free
+    print(
+        f"Weight preparation disk space ({phase}, {path}): "
+        f"{free_bytes} bytes free"
+    )
+
+
 def prepare_weight_files(
     package_directory: Path,
     config: PublisherConfig,
@@ -184,6 +193,8 @@ def prepare_weight_files(
         child_environment["HF_HUB_OFFLINE"] = "1"
         child_environment["TRANSFORMERS_OFFLINE"] = "1"
         prepared_files: set[str] = set()
+        _log_free_disk_space(prepared_directory, "before")
+
         for source in sources:
             parsed_url = urlparse(source["source-url"])
             source_name = Path(parsed_url.path).name
@@ -252,10 +263,13 @@ def prepare_weight_files(
                 ["--model-path", str(model_directory)],
                 child_environment,
             )
+            checkpoint_path.unlink()
             prepared_files.update(
                 (Path(source["output-directory"]) / filename).as_posix()
                 for filename in source["output-files"]
             )
+
+        _log_free_disk_space(prepared_directory, "after")
 
         return prepared_files
 
