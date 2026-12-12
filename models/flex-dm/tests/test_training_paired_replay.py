@@ -27,7 +27,7 @@ def _row(
     epoch: int = 1,
     index: int = 0,
     ids: Sequence[int] = range(256),
-    tasks: list[int] | None = None,
+    tasks: list[int | float] | None = None,
 ) -> dict[str, object]:
     masks = {"type": {"shape": [1, 1], "bits": "AQ=="}} if phase == "validation" else {}
     return {
@@ -69,6 +69,7 @@ def test_cursor_keeps_batch_carry_and_fit_validation(tmp_path) -> None:
         (_row(epoch=2), [1000], "phase/epoch mismatch"),
         (_row(index=1), [1000], "batch index mismatch"),
         (_row(tasks=[]), [1000], "record/task count mismatch"),
+        *[(_row(tasks=[task] * 256), [1000], "bad task ID") for task in (True, 1.0)],
         (_mask_row(""), [1000], "mask byte count mismatch"),
         (_mask_row("AQI="), [1000], "mask byte count mismatch"),
         (_mask_row("gA=="), [1000], "padding bits must be zero"),

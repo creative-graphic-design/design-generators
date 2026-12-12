@@ -100,10 +100,10 @@ class PairedReplayCursor:
             fingerprints, tasks = row["record_fingerprints_farmhash64"], row["task_ids"]
             if (
                 not isinstance(fingerprints, list)
-                or not isinstance(tasks, list)
+                or (type(tasks) is not list or not all(type(t) is int for t in tasks))
                 or len(fingerprints) != len(tasks)
             ):
-                raise ValueError("tape record/task count mismatch")
+                raise ValueError("record/task count mismatch; bad task ID")
 
             size = len(self._datasets[phase]) - index * _BATCH_SIZE
             expected_size = _BATCH_SIZE if phase == "train" else min(_BATCH_SIZE, size)
