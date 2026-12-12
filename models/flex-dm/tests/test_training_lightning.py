@@ -229,9 +229,10 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
         for name in ("multinomial", "rand", "randint", "randn"):
             no_draws.setattr(masking_module, name, unexpected_draw)
 
-        modified, _, masks, tasks = paired.prepare_batch(paired_batch)
+        modified, targets, masks, tasks = paired.prepare_batch(paired_batch)
         assert tasks.tolist() == [0, 0]
         assert modified["task"].tolist() == [[0], [0]]
+        torch.testing.assert_close(targets["type"], paired_batch["type"])
         assert modified["type"].squeeze(-1).tolist() == [[3, 4], [2, 7]]
         torch.testing.assert_close(
             modified["left"].squeeze(-1),
