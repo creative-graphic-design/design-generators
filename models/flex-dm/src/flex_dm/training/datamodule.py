@@ -106,10 +106,7 @@ class FlexDmDataModule(LightningDataModule):
             if self.paired_replay and self.replay_cursor is None:
                 self.replay_cursor = PairedReplayCursor(
                     cast(Path, self.paired_replay_tape_path),
-                    {
-                        "train": self.datasets["train"],
-                        "validation": self.datasets["val"],
-                    },
+                    dict(train=self.datasets["train"], validation=self.datasets["val"]),
                 )
 
         if stage in {None, "test"}:

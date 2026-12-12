@@ -1,7 +1,5 @@
 """Stream taped Flex-DM batches and join their record fingerprints."""
 
-from __future__ import annotations
-
 import base64
 import gzip
 import json
@@ -23,9 +21,7 @@ MASK_KEY_PREFIX = "_paired_replay_mask_"
 _DatasetSplits = Mapping[str, FlexDmTfrecordDataset]
 
 
-class _PackedMask(TypedDict):
-    shape: list[int]
-    bits: str
+_PackedMask = TypedDict("_PackedMask", {"shape": list[int], "bits": str})
 
 
 class _TapeRow(TypedDict):
@@ -37,47 +33,40 @@ class _TapeRow(TypedDict):
     masks: dict[str, _PackedMask]
 
 
-def _decode_masks(
-    value: Mapping[str, _PackedMask],
-) -> dict[str, Shaped[Tensor, "..."]]:
-    masks = {}
-    for key, raw in value.items():
-        shape = tuple(raw["shape"])
-        packed = base64.b64decode(raw["bits"], validate=True)
-        masks[key] = torch.from_numpy(
-            np.unpackbits(np.frombuffer(packed, dtype=np.uint8), bitorder="little")[
-                : prod(shape)
-            ]
-            .astype(bool)
-            .reshape(shape)
-        )
+def _decode_mask(raw: _PackedMask) -> Shaped[Tensor, "..."]:
+    shape = tuple(raw["shape"])
+    packed = np.frombuffer(base64.b64decode(raw["bits"], validate=True), dtype=np.uint8)
+    size = prod(shape)
+    if packed.size != (size + 7) // 8:
+        raise ValueError("tape mask byte count mismatch")
+    elif size % 8 and packed[-1] >> (size % 8):
+        raise ValueError("tape mask padding bits must be zero")
 
-    return masks
+    mask = np.unpackbits(packed, bitorder="little")[:size]
+    return torch.from_numpy(mask.astype(bool).reshape(shape))
+
+
+def _decode_masks(value: Mapping[str, _PackedMask]) -> dict[str, Shaped[Tensor, "..."]]:
+    return {f"{MASK_KEY_PREFIX}{key}": _decode_mask(raw) for key, raw in value.items()}
 
 
 class PairedReplayCursor:
     """Join each split once and retain only the next tape row while streaming."""
 
     def __init__(self, path: Path, datasets: _DatasetSplits) -> None:
+        """Open the tape and index both dataset splits."""
         if set(datasets) != {"train", "validation"}:
             raise ValueError("paired replay requires train and validation datasets")
 
         self._stream = gzip.open(path, "rt", encoding="utf-8")
         self._pending: _TapeRow | None = None
         self._datasets = datasets
-        self._indices = {
-            phase: dataset.fingerprint_index() for phase, dataset in datasets.items()
-        }
-        train, validation = self._indices["train"], self._indices["validation"]
-        if train.keys() & validation.keys():
+        self._indices = {name: ds.fingerprint_index() for name, ds in datasets.items()}
+        if self._indices["train"].keys() & self._indices["validation"].keys():
             raise ValueError("FarmHash64 fingerprints overlap across splits")
 
     def _peek(self) -> _TapeRow | None:
-        if self._pending is None:
-            line = self._stream.readline()
-            if not line:
-                return None
-
+        if self._pending is None and (line := self._stream.readline()):
             self._pending = cast(_TapeRow, json.loads(line))
 
         return self._pending
@@ -85,18 +74,19 @@ class PairedReplayCursor:
     def batches(
         self, phase: Literal["train", "validation"], epoch: int
     ) -> Iterator[dict[str, Shaped[Tensor, "..."]]]:
+        """Yield the recorded batches for one trainer epoch."""
         index = 0
         split = self._indices[phase]
         seen: set[str] = set()
-        expected = (len(self._datasets[phase]) + _BATCH_SIZE - 1) // _BATCH_SIZE
+        expected = (len(self._datasets[phase]) + 255) // _BATCH_SIZE
         while (row := self._peek()) is not None:
             row_phase, row_epoch = row.get("phase"), row.get("epoch_1based")
 
             if (row_phase, row_epoch) != (phase, epoch):
-                if (phase, row_phase, row_epoch) in {
-                    ("train", "validation", epoch),
-                    ("validation", "train", epoch + 1),
-                }:
+                following = (
+                    ("validation", epoch) if phase == "train" else ("train", epoch + 1)
+                )
+                if (row_phase, row_epoch) == following:
                     if index != expected or seen != split.keys():
                         raise ValueError(f"tape {phase} batch count mismatch")
 
@@ -115,33 +105,22 @@ class PairedReplayCursor:
             ):
                 raise ValueError("tape record/task count mismatch")
 
-            expected_size = (
-                _BATCH_SIZE
-                if phase == "train"
-                else min(_BATCH_SIZE, len(self._datasets[phase]) - index * _BATCH_SIZE)
-            )
+            size = len(self._datasets[phase]) - index * _BATCH_SIZE
+            expected_size = _BATCH_SIZE if phase == "train" else min(_BATCH_SIZE, size)
             if len(fingerprints) != expected_size:
                 raise ValueError("tape batch boundary mismatch")
 
-            indices = [
-                split[fingerprint]
-                for fingerprint in fingerprints
-                if isinstance(fingerprint, str) and fingerprint in split
-            ]
-            if len(indices) != len(fingerprints):
-                raise ValueError(f"tape fingerprints do not join to {phase}")
+            try:
+                indices = [split[fingerprint] for fingerprint in fingerprints]
+            except (KeyError, TypeError) as exc:
+                raise ValueError(f"tape fingerprints do not join to {phase}") from exc
 
             seen.update(fingerprints)
             batch: dict[str, Shaped[Tensor, "..."]] = self._datasets[phase].collate_fn(
                 [self._datasets[phase][record] for record in indices]
             )
             batch[TASK_IDS_KEY] = torch.tensor(tasks, dtype=torch.long)
-            batch.update(
-                {
-                    f"{MASK_KEY_PREFIX}{key}": mask
-                    for key, mask in _decode_masks(row["masks"]).items()
-                }
-            )
+            batch.update(_decode_masks(row["masks"]))
             self._pending = None
             index += 1
             yield batch
