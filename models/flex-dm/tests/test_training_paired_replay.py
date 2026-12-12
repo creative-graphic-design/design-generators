@@ -1,16 +1,21 @@
+import base64
 import gzip
 import json
 from collections.abc import Sequence
-
+from typing import cast
 import pytest
 import torch
 
 from flex_dm.training.paired_replay import PairedReplayCursor
 
-_FailureCase = tuple[dict[str, object] | None, list[int] | None, str]
+_MISSING = object()
+_UNJOINABLE = object()
 
 
 class Dataset(list[int]):
+    dataset_name = "crello"
+    _features_description = {"type": "int"}
+
     def fingerprint_index(self) -> dict[str, int]:
         return {f"{value:016x}": i for i, value in enumerate(self)}
 
@@ -18,8 +23,21 @@ class Dataset(list[int]):
         return {"id": torch.tensor(rows)}
 
 
+class DifferentDataset(Dataset):
+    dataset_name = "rico"
+
+
 def _write_tape(path, rows) -> None:
     path.write_bytes(gzip.compress("\n".join(map(json.dumps, rows)).encode()))
+
+
+def _mask(batch_size: int) -> dict[str, object]:
+    packed = bytearray((batch_size + 7) // 8)
+    packed[0] = 1
+    return {
+        "shape": [batch_size, 1],
+        "bits": base64.b64encode(packed).decode("ascii"),
+    }
 
 
 def _row(
@@ -27,21 +45,17 @@ def _row(
     epoch: int = 1,
     index: int = 0,
     ids: Sequence[int] = range(256),
-    tasks: list[int | float] | None = None,
+    tasks: list[object] | None = None,
 ) -> dict[str, object]:
-    masks = {"type": {"shape": [1, 1], "bits": "AQ=="}} if phase == "validation" else {}
+    fingerprints = [f"{value:016x}" for value in ids]
     return {
         "phase": phase,
         "epoch_1based": epoch,
         "batch_0based": index,
-        "record_fingerprints_farmhash64": [f"{value:016x}" for value in ids],
-        "task_ids": [1] * len(ids) if tasks is None else tasks,
-        "masks": masks,
+        "record_fingerprints_farmhash64": fingerprints,
+        "task_ids": [1] * len(fingerprints) if tasks is None else tasks,
+        "masks": {"type": _mask(len(fingerprints))},
     }
-
-
-def _mask_row(bits: str) -> dict[str, object]:
-    return {**_row(), "masks": {"type": {"shape": [1], "bits": bits}}}
 
 
 def test_cursor_keeps_batch_carry_and_fit_validation(tmp_path) -> None:
@@ -62,30 +76,199 @@ def test_cursor_keeps_batch_carry_and_fit_validation(tmp_path) -> None:
 
 
 @pytest.mark.parametrize(
-    "case",
+    ("field", "value", "error", "phase", "after_first"),
     [
-        (_row(), None, "requires train and validation"),
-        (_row(), [0], "overlap across splits"),
-        (_row(epoch=2), [1000], "phase/epoch mismatch"),
-        (_row(index=1), [1000], "batch index mismatch"),
-        (_row(tasks=[]), [1000], "record/task count mismatch"),
-        *[(_row(tasks=[task] * 256), [1000], "bad task ID") for task in (True, 1.0)],
-        (_mask_row(""), [1000], "mask byte count mismatch"),
-        (_mask_row("AQI="), [1000], "mask byte count mismatch"),
-        (_mask_row("gA=="), [1000], "padding bits must be zero"),
-        (_row(ids=[0, 2]), [1000], "batch boundary mismatch"),
-        (_row(ids=range(1000, 1256)), [1000], "fingerprints do not join"),
-        (None, [1000], "batch count mismatch"),
-        (_row("validation", ids=[1000]), [1000], "batch count mismatch"),
+        ("phase", True, "invalid paired replay tape row", "train", False),
+        ("phase", _MISSING, "invalid paired replay tape row", "train", False),
+        ("phase", 1, "invalid paired replay tape row", "train", False),
+        ("phase", "test", "invalid paired replay tape row", "train", False),
+        ("epoch_1based", True, "invalid paired replay tape row", "train", False),
+        ("epoch_1based", _MISSING, "invalid paired replay tape row", "train", False),
+        ("epoch_1based", 1.0, "invalid paired replay tape row", "train", False),
+        ("epoch_1based", 0, "invalid paired replay tape row", "train", False),
+        ("epoch_1based", -1, "invalid paired replay tape row", "train", False),
+        ("epoch_1based", 2, "phase/epoch mismatch", "train", False),
+        ("batch_0based", True, "invalid paired replay tape row", "train", False),
+        ("batch_0based", _MISSING, "invalid paired replay tape row", "train", False),
+        ("batch_0based", 1.0, "invalid paired replay tape row", "train", False),
+        ("batch_0based", -1, "invalid paired replay tape row", "train", False),
+        ("batch_0based", 1, "out of range", "train", False),
+        ("batch_0based", 0, "batch index mismatch", "train", True),
+        (
+            "record_fingerprints_farmhash64",
+            {},
+            "invalid paired replay tape row",
+            "train",
+            False,
+        ),
+        (
+            "record_fingerprints_farmhash64",
+            _MISSING,
+            "invalid paired replay tape row",
+            "train",
+            False,
+        ),
+        (
+            "record_fingerprints_farmhash64",
+            ["0000000000000000"] * 255,
+            "batch boundary mismatch",
+            "train",
+            False,
+        ),
+        (
+            "record_fingerprints_farmhash64",
+            ["000000000000000"] * 256,
+            "invalid paired replay tape row",
+            "train",
+            False,
+        ),
+        (
+            "record_fingerprints_farmhash64",
+            ["000000000000000G"] * 256,
+            "invalid paired replay tape row",
+            "train",
+            False,
+        ),
+        (
+            "record_fingerprints_farmhash64",
+            ["000000000000000A"] * 256,
+            "invalid paired replay tape row",
+            "train",
+            False,
+        ),
+        (
+            "record_fingerprints_farmhash64",
+            [0] * 256,
+            "invalid paired replay tape row",
+            "train",
+            False,
+        ),
+        (
+            "record_fingerprints_farmhash64",
+            _UNJOINABLE,
+            "fingerprints do not join",
+            "train",
+            False,
+        ),
+        ("task_ids", {}, "invalid paired replay tape row", "train", False),
+        ("task_ids", _MISSING, "invalid paired replay tape row", "train", False),
+        ("task_ids", [True] * 256, "invalid paired replay tape row", "train", False),
+        ("task_ids", [1.0] * 256, "invalid paired replay tape row", "train", False),
+        (
+            "task_ids",
+            [-1] + [1] * 255,
+            "invalid paired replay tape row",
+            "train",
+            False,
+        ),
+        ("task_ids", [7] + [1] * 255, "out of range", "train", False),
+        ("task_ids", [1] * 255, "batch boundary mismatch", "train", False),
+        ("masks", [], "invalid paired replay tape row", "train", False),
+        ("masks", _MISSING, "invalid paired replay tape row", "train", False),
+        ("masks", {}, "features do not match", "train", False),
+        ("masks", {"unknown": _mask(256)}, "features do not match", "train", False),
+        ("masks.type", [], "invalid paired replay tape row", "train", False),
+        (
+            "masks.type",
+            {"shape": [256, 1], "bits": "", "extra": 1},
+            "invalid paired replay tape row",
+            "train",
+            False,
+        ),
+        (
+            "masks.type",
+            {"shape": [256, 1]},
+            "invalid paired replay tape row",
+            "train",
+            False,
+        ),
+        ("masks.type.shape", [], "invalid paired replay tape row", "train", False),
+        ("masks.type.shape", 256, "invalid paired replay tape row", "train", False),
+        (
+            "masks.type.shape",
+            _MISSING,
+            "invalid paired replay tape row",
+            "train",
+            False,
+        ),
+        (
+            "masks.type.shape",
+            [True, 1],
+            "invalid paired replay tape row",
+            "train",
+            False,
+        ),
+        (
+            "masks.type.shape",
+            [256.0, 1],
+            "invalid paired replay tape row",
+            "train",
+            False,
+        ),
+        ("masks.type.shape", [0, 1], "invalid paired replay tape row", "train", False),
+        ("masks.type.shape", [-1, 1], "invalid paired replay tape row", "train", False),
+        ("masks.type.shape", [255, 1], "batch size mismatch", "train", False),
+        ("masks.type.bits", 1, "invalid paired replay tape row", "train", False),
+        ("masks.type.bits", _MISSING, "invalid paired replay tape row", "train", False),
+        ("masks.type.bits", "%%%", "invalid base64", "train", False),
+        ("masks.type.bits", "", "byte count mismatch", "train", False),
+        ("masks.type.bits", "gA==", "padding bits", "validation", False),
+        ("stream", "empty", "batch count mismatch", "train", False),
+        ("stream", "early next phase", "batch count mismatch", "train", False),
+        (
+            "constructor",
+            "missing split",
+            "requires train and validation",
+            "train",
+            False,
+        ),
+        ("constructor", "dataset mismatch", "same dataset", "train", False),
+        ("constructor", "overlap", "fingerprints overlap", "train", False),
     ],
 )
-def test_cursor_rejects_inconsistent_tape(case: _FailureCase, tmp_path) -> None:
-    row, validation, error = case
-    datasets = {"train": Dataset(range(256))}
-    if validation is not None:
-        datasets["validation"] = Dataset(validation)
+def test_cursor_rejects_inconsistent_tape(
+    field: str, value: object, error: str, phase: str, after_first: bool, tmp_path
+) -> None:
+    ids = [1000] if phase == "validation" else list(range(256))
+    row = _row(phase, ids=ids)
+    if field not in {"constructor", "stream"}:
+        parts = field.split(".")
+        target = row
+        for part in parts[:-1]:
+            target = cast(dict[str, object], target[part])
+
+        if value is _MISSING:
+            del target[parts[-1]]
+        elif value is _UNJOINABLE:
+            target[parts[-1]] = [f"{item:016x}" for item in range(1000, 1256)]
+        else:
+            target[parts[-1]] = value
+
+    rows = [_row(), row] if after_first else [row]
+    if field == "stream":
+        rows = [] if value == "empty" else [_row("validation", ids=[1000])]
+    datasets = {"train": Dataset(range(256)), "validation": Dataset([1000])}
+
+    if field == "constructor":
+        if value == "missing split":
+            datasets.pop("validation")
+        elif value == "dataset mismatch":
+            datasets["validation"] = DifferentDataset([1000])
+        else:
+            datasets["train"] = Dataset([1000])
 
     path = tmp_path / "bad-tape.jsonl.gz"
-    _write_tape(path, [] if row is None else [row])
+    _write_tape(path, rows)
+    if field == "constructor":
+        with pytest.raises(ValueError, match=error):
+            PairedReplayCursor(path, datasets)
+
+        return
+
+    cursor = PairedReplayCursor(path, datasets)
+    batches = cursor.batches(phase, 1)
+    if after_first:
+        next(batches)
+
     with pytest.raises(ValueError, match=error):
-        next(PairedReplayCursor(path, datasets).batches("train", 1))
+        list(batches)
