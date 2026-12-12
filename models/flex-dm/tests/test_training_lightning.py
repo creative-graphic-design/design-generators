@@ -113,12 +113,13 @@ def test_datamodule_replays_recorded_train_and_validation_orders(
 
 
 def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
     pytest.importorskip("lightning")
     pytest.importorskip("traingen")
     from flex_dm.training import lightning_module as training_module
     from flex_dm.training import masking as masking_module
+    from safetensors.torch import save_file
     from traingen.optim import KerasAdam
 
     columns = {
@@ -188,8 +189,14 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
         lambda config: TinyModel(),
     )
     module = training_module.FlexDmTrainingModule("tiny", "imp", "elem")
+    initializer = tmp_path / "model.safetensors"
+    save_file({"weight": torch.tensor(2.0)}, initializer)
     paired = training_module.FlexDmTrainingModule(
-        "tiny", "imp", "elem", paired_replay=True
+        "tiny",
+        "imp",
+        "elem",
+        paired_replay=True,
+        paired_initializer_path=str(initializer),
     )
     logged: list[str] = []
     log_options: dict[str, dict[str, bool | int]] = {}
@@ -242,8 +249,8 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
         assert paired.training_step(paired_batch, 0).item() == 4.0
         assert paired.validation_step(paired_batch, 0).item() == 4.0
 
-    with pytest.raises(RuntimeError, match="requires strict IMP initialization"):
-        paired.on_fit_start()
+    monkeypatch.setenv("NVIDIA_TF32_OVERRIDE", "0")
+    paired.on_fit_start()
 
     loss = module.training_step(batch, 0)
     assert loss.item() == 4.0
