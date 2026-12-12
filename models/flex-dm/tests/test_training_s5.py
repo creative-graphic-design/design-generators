@@ -176,6 +176,18 @@ def test_paired_initializer_loads_strictly_and_records_resolved_metadata(
         paired.hparams["paired_initializer_sha256"] == paired.paired_initializer_sha256
     )
 
+    metadata = tmp_path / "paired-run"
+    FlexDmCheckpoint().on_fit_start(SimpleNamespace(default_root_dir=metadata), paired)
+    paired_run_config = json.loads(
+        (metadata / "run-config.json").read_text(encoding="utf-8")
+    )
+    assert paired_run_config["resolved_paired_initializer_path"] == str(
+        initializer.resolve()
+    )
+    assert paired_run_config["paired_initializer_sha256"] == (
+        paired.paired_initializer_sha256
+    )
+
     monkeypatch.setenv("NVIDIA_TF32_OVERRIDE", "0")
     paired.on_fit_start()
 
