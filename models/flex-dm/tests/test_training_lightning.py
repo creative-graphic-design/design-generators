@@ -118,6 +118,7 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
     pytest.importorskip("lightning")
     pytest.importorskip("traingen")
     from flex_dm.training import lightning_module as training_module
+    from flex_dm.training import masking as masking_module
     from traingen.optim import KerasAdam
 
     columns = {
@@ -135,12 +136,20 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
             "is_sequence": True,
             "primary_label": 0,
         },
+        "left": {
+            "type": "numerical",
+            "input_dim": None,
+            "shape": (1,),
+            "is_sequence": True,
+            "primary_label": None,
+        },
     }
 
     class TinyModel(nn.Module):
         def __init__(self) -> None:
             super().__init__()
             self.weight = nn.Parameter(torch.tensor(2.0))
+            self.seen_inputs = None
             self.config = SimpleNamespace(
                 dataset_name="crello",
                 task_names=("elem",),
@@ -151,7 +160,8 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
             )
 
         def forward(self, *, inputs, labels, masks, task_ids):
-            del inputs, masks, task_ids
+            self.seen_inputs = inputs
+            del masks, task_ids
             loss = self.weight.square()
             return SimpleNamespace(
                 loss=loss,
@@ -160,7 +170,8 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
                 logits={
                     "type": torch.nn.functional.one_hot(
                         labels["type"].long(), num_classes=3
-                    ).float()
+                    ).float(),
+                    "left": inputs["left"],
                 },
             )
 
@@ -180,7 +191,6 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
     paired = training_module.FlexDmTrainingModule(
         "tiny", "imp", "elem", paired_replay=True
     )
-
     logged: list[str] = []
     log_options: dict[str, dict[str, bool | int]] = {}
 
@@ -194,18 +204,44 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
     batch = {
         "length": torch.tensor([[1], [1]]),
         "type": torch.tensor([[[1], [2]], [[2], [1]]]),
+        "left": torch.tensor([[[0.1], [0.2]], [[0.3], [0.4]]]),
     }
     paired_batch = {
         **batch,
+        "length": torch.tensor([[0], [2]]),
         "_paired_replay_task_ids": torch.tensor([0, 0]),
         "_paired_replay_mask_type": torch.tensor([[True, False], [False, True]]),
-        "_paired_replay_mask_length": torch.ones(2, dtype=torch.bool),
+        "_paired_replay_mask_left": torch.tensor([[True, False], [False, True]]),
+        "_paired_replay_mask_length": torch.ones(2, 1, dtype=torch.bool),
+        "_paired_replay_actions_type": torch.tensor([1, 2], dtype=torch.uint8),
+        "_paired_replay_random_type": torch.tensor([[7]], dtype=torch.long),
+        "_paired_replay_actions_left": torch.tensor([1, 2], dtype=torch.uint8),
+        "_paired_replay_random_left": torch.tensor([[0.25]], dtype=torch.float32),
     }
-    _, modified, masks, tasks = paired.prepare_batch(paired_batch)
-    assert tasks.tolist() == [0, 0]
-    assert modified["task"].tolist() == [[0], [0]]
-    assert masks["type"].tolist() == [[True, False], [False, True]]
-    with pytest.raises(RuntimeError, match="paired replay requires corruption deltas"):
+
+    def unexpected_draw(*args, **kwargs):
+        raise AssertionError("paired replay must not draw masking randomness")
+
+    paired.log = lambda *args, **kwargs: None
+    with monkeypatch.context() as no_draws:
+        no_draws.setattr(training_module, "sample_training_tasks", unexpected_draw)
+        no_draws.setattr(training_module, "prepare_training_batch", unexpected_draw)
+        for name in ("multinomial", "rand", "randint", "randn"):
+            no_draws.setattr(masking_module, name, unexpected_draw)
+
+        modified, _, masks, tasks = paired.prepare_batch(paired_batch)
+        assert tasks.tolist() == [0, 0]
+        assert modified["task"].tolist() == [[0], [0]]
+        assert modified["type"].squeeze(-1).tolist() == [[3, 4], [2, 7]]
+        torch.testing.assert_close(
+            modified["left"].squeeze(-1),
+            torch.tensor([[10.0, 0.0], [0.3, 0.25]]),
+        )
+        assert masks["type"].tolist() == [[True, False], [False, True]]
+        assert paired.training_step(paired_batch, 0).item() == 4.0
+        assert paired.validation_step(paired_batch, 0).item() == 4.0
+
+    with pytest.raises(RuntimeError, match="requires strict IMP initialization"):
         paired.on_fit_start()
 
     loss = module.training_step(batch, 0)

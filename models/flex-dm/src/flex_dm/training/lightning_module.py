@@ -25,7 +25,12 @@ from ..modeling_flex_dm import (
     _sort_indices,
 )
 from .masking import prepare_training_batch, sample_training_tasks
-from .paired_replay import MASK_KEY_PREFIX, TASK_IDS_KEY
+from .paired_replay import (
+    DELTA_ACTION_PREFIX,
+    DELTA_RANDOM_PREFIX,
+    MASK_KEY_PREFIX,
+    TASK_IDS_KEY,
+)
 
 
 def _checkpoint_digest(path: Path) -> str:
@@ -185,7 +190,7 @@ class FlexDmTrainingModule(LightningModule):
     def on_fit_start(self) -> None:
         """Disable TF32 before the first training or validation step."""
         if self.paired_replay:
-            raise RuntimeError("paired replay requires corruption deltas")
+            raise RuntimeError("paired replay requires strict IMP initialization")
 
         torch.backends.cuda.matmul.allow_tf32 = False
         torch.backends.cudnn.allow_tf32 = False
@@ -211,7 +216,10 @@ class FlexDmTrainingModule(LightningModule):
         replay_keys = [
             key
             for key in batch
-            if key == TASK_IDS_KEY or key.startswith(MASK_KEY_PREFIX)
+            if key == TASK_IDS_KEY
+            or key.startswith(
+                (MASK_KEY_PREFIX, DELTA_ACTION_PREFIX, DELTA_RANDOM_PREFIX)
+            )
         ]
         if self.paired_replay:
             if TASK_IDS_KEY not in replay_keys:
@@ -226,9 +234,26 @@ class FlexDmTrainingModule(LightningModule):
                 for key in replay_keys
                 if key.startswith(MASK_KEY_PREFIX)
             }
+            replay_actions = {
+                key[len(DELTA_ACTION_PREFIX) :]: batch[key]
+                for key in replay_keys
+                if key.startswith(DELTA_ACTION_PREFIX)
+            }
+            replay_random_values = {
+                key[len(DELTA_RANDOM_PREFIX) :]: batch[key]
+                for key in replay_keys
+                if key.startswith(DELTA_RANDOM_PREFIX)
+            }
             tasks = batch[TASK_IDS_KEY]
-            if set(replay_masks) != set(columns):
-                raise ValueError("taped task or mask features do not match the model")
+            sequence_columns = {
+                key: column for key, column in columns.items() if column["is_sequence"]
+            }
+            if (
+                set(replay_masks) != set(columns)
+                or set(replay_actions) != set(sequence_columns)
+                or set(replay_random_values) != set(sequence_columns)
+            ):
+                raise ValueError("taped fields do not match the model inputs")
 
             inputs = {
                 key: value for key, value in batch.items() if key not in replay_keys
@@ -240,14 +265,51 @@ class FlexDmTrainingModule(LightningModule):
                 expected = (
                     inputs[key].shape[:-1]
                     if column["is_sequence"]
-                    else inputs[key].shape[:1]
+                    else inputs[key].shape
                 )
                 if replay_masks[key].shape != expected:
                     raise ValueError(f"taped mask shape mismatch for {key}")
 
+            sequence_key = next(iter(sequence_columns))
+            sequence_mask = get_seq_mask(
+                inputs["length"], maxlen=inputs[sequence_key].shape[1]
+            )
             modified = dict(inputs)
+            for key, column in sequence_columns.items():
+                invalid = ~sequence_mask
+                condition = column.get("loss_condition")
+                if condition is not None:
+                    labels = inputs[condition["key"]].squeeze(-1)
+                    valid = torch.as_tensor(condition["mask"], device=labels.device)[
+                        labels
+                    ]
+                    invalid = invalid | ~valid
+
+                unused_token = (
+                    column["input_dim"] + 1 if column["type"] == "categorical" else 0.0
+                )
+                modified[key] = torch.where(
+                    invalid.unsqueeze(-1),
+                    torch.full_like(inputs[key], unused_token),
+                    inputs[key],
+                )
+
+                candidate_mask = replay_masks[key]
+                actions = replay_actions[key].to(inputs[key].device)
+                random_values = replay_random_values[key].to(
+                    device=inputs[key].device, dtype=inputs[key].dtype
+                )
+                candidate_values = modified[key][candidate_mask].clone()
+                random_mask = actions == 2
+                candidate_values[actions == 1] = (
+                    column["input_dim"] if column["type"] == "categorical" else 10.0
+                )
+                candidate_values[random_mask] = random_values
+                modified[key] = modified[key].clone()
+                modified[key][candidate_mask] = candidate_values
+
             modified["task"] = tasks.to(inputs["length"].device).unsqueeze(-1)
-            return inputs, modified, replay_masks, tasks.to(inputs["length"].device)
+            return modified, inputs, replay_masks, tasks.to(inputs["length"].device)
 
         if replay_keys:
             raise ValueError("a replay tape batch requires paired_replay=True")

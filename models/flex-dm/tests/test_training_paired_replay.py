@@ -1,6 +1,7 @@
 import base64
 import gzip
 import json
+import struct
 from collections.abc import Sequence
 from typing import cast
 import pytest
@@ -15,6 +16,14 @@ _UNJOINABLE = object()
 class Dataset(list[int]):
     dataset_name = "crello"
     _features_description = {"type": "int"}
+    _columns = {
+        "type": {
+            "type": "categorical",
+            "shape": (1,),
+            "is_sequence": True,
+            "input_dim": 8,
+        }
+    }
 
     def fingerprint_index(self) -> dict[str, int]:
         return {f"{value:016x}": i for i, value in enumerate(self)}
@@ -40,6 +49,16 @@ def _mask(batch_size: int) -> dict[str, object]:
     }
 
 
+def _delta() -> dict[str, object]:
+    return {
+        "dtype": "<i4",
+        "trailing_shape": [1],
+        "candidate_count": 1,
+        "actions_2bit_lsb_first_b64": "AA==",
+        "random_values_c_order_little_endian_b64": "",
+    }
+
+
 def _row(
     phase: str = "train",
     epoch: int = 1,
@@ -55,6 +74,7 @@ def _row(
         "record_fingerprints_farmhash64": fingerprints,
         "task_ids": [1] * len(fingerprints) if tasks is None else tasks,
         "masks": {"type": _mask(len(fingerprints))},
+        "modified_input_deltas": {"type": _delta()},
     }
 
 
@@ -65,14 +85,62 @@ def test_cursor_keeps_batch_carry_and_fit_validation(tmp_path) -> None:
         _row("validation", 1, 0, [1000]),
         _row("train", 2, 0, list(range(44, 300))),
     ]
+    rows[0]["modified_input_deltas"] = {
+        "type": {
+            **_delta(),
+            "actions_2bit_lsb_first_b64": base64.b64encode(b"\x02").decode(),
+            "random_values_c_order_little_endian_b64": base64.b64encode(
+                struct.pack("<i", 42)
+            ).decode(),
+        }
+    }
     path = tmp_path / "tape.jsonl.gz"
     _write_tape(path, rows)
     cursor = PairedReplayCursor(
         path, {"train": Dataset(range(468)), "validation": Dataset([1000])}
     )
-    list(cursor.batches("train", 1))
+    train_batches = list(cursor.batches("train", 1))
+    assert train_batches[0]["_paired_replay_actions_type"].tolist() == [2]
+    assert train_batches[0]["_paired_replay_random_type"].tolist() == [[42]]
     assert next(cursor.batches("validation", 1))["_paired_replay_mask_type"].item()
     assert next(cursor.batches("train", 2))["id"].tolist()[:2] == [44, 45]
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "error"),
+    [
+        ("descriptor", {"dtype": "<i8"}, "invalid tape input delta"),
+        ("dtype", "<f4", "invalid tape input delta"),
+        ("trailing_shape", [2], "invalid tape input delta"),
+        ("candidate_count", True, "invalid tape input delta"),
+        ("candidate_count", 2, "invalid tape input delta"),
+        ("actions_2bit_lsb_first_b64", "%%%", "invalid base64"),
+        ("actions_2bit_lsb_first_b64", "", "action byte count mismatch"),
+        ("actions_2bit_lsb_first_b64", "BA==", "padding bits"),
+        ("actions_2bit_lsb_first_b64", "Aw==", "invalid action"),
+        ("random_values_c_order_little_endian_b64", "AA==", "byte count"),
+        ("features", {}, "features do not match"),
+    ],
+)
+def test_cursor_rejects_invalid_input_deltas(
+    field: str, value: object, error: str, tmp_path
+) -> None:
+    row = _row()
+    deltas = cast(dict[str, object], row["modified_input_deltas"])
+    if field == "features":
+        row["modified_input_deltas"] = value
+    elif field == "descriptor":
+        deltas["type"] = value
+    else:
+        cast(dict[str, object], deltas["type"])[field] = value
+
+    path = tmp_path / "bad-delta.jsonl.gz"
+    _write_tape(path, [row])
+    cursor = PairedReplayCursor(
+        path, {"train": Dataset(range(256)), "validation": Dataset([1000])}
+    )
+    with pytest.raises(ValueError, match=error):
+        next(cursor.batches("train", 1))
 
 
 @pytest.mark.parametrize(

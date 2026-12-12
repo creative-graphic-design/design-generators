@@ -13,12 +13,15 @@ import numpy as np
 import torch
 from torch import Tensor
 
+from ..configuration_flex_dm import FlexDmColumnSpec
 from ..data_specs import attribute_groups_for_dataset
 from .dataset import FlexDmTfrecordDataset
 
 _BATCH_SIZE = 256
 TASK_IDS_KEY = "_paired_replay_task_ids"
 MASK_KEY_PREFIX = "_paired_replay_mask_"
+DELTA_ACTION_PREFIX = "_paired_replay_actions_"
+DELTA_RANDOM_PREFIX = "_paired_replay_random_"
 _DatasetSplits = Mapping[str, FlexDmTfrecordDataset]
 _JSONValue: TypeAlias = (
     str | int | float | bool | None | list["_JSONValue"] | dict[str, "_JSONValue"]
@@ -26,6 +29,16 @@ _JSONValue: TypeAlias = (
 
 
 _PackedMask = TypedDict("_PackedMask", {"shape": list[int], "bits": str})
+_PackedDelta = TypedDict(
+    "_PackedDelta",
+    {
+        "dtype": str,
+        "trailing_shape": list[int],
+        "candidate_count": int,
+        "actions_2bit_lsb_first_b64": str,
+        "random_values_c_order_little_endian_b64": str,
+    },
+)
 
 
 class _TapeRow(TypedDict):
@@ -35,6 +48,7 @@ class _TapeRow(TypedDict):
     record_fingerprints_farmhash64: list[str]
     task_ids: list[int]
     masks: dict[str, _PackedMask]
+    modified_input_deltas: dict[str, _PackedDelta]
 
 
 def _decode_mask(raw: _JSONValue, batch_size: int) -> Shaped[Tensor, "..."]:
@@ -78,13 +92,13 @@ def _decode_mask(raw: _JSONValue, batch_size: int) -> Shaped[Tensor, "..."]:
 
 
 def _decode_masks(
-    value: _JSONValue, batch_size: int, sequence_features: set[str]
+    value: _JSONValue, batch_size: int, mask_features: set[str]
 ) -> dict[str, Shaped[Tensor, "..."]]:
     if type(value) is not dict or any(type(key) is not str for key in value):
         raise ValueError("invalid paired replay tape row")
 
     masks = cast(dict[str, _JSONValue], value)
-    if set(masks) != sequence_features:
+    if set(masks) != mask_features:
         raise ValueError("tape mask features do not match the dataset")
 
     return {
@@ -93,12 +107,98 @@ def _decode_masks(
     }
 
 
+def _decode_modified_input_deltas(
+    value: _JSONValue,
+    sequence_features: set[str],
+    columns: Mapping[str, FlexDmColumnSpec],
+    masks: Mapping[str, Shaped[Tensor, "..."]],
+) -> dict[str, Shaped[Tensor, "..."]]:
+    if type(value) is not dict or any(type(key) is not str for key in value):
+        raise ValueError("invalid paired replay tape row")
+
+    deltas = cast(dict[str, _JSONValue], value)
+    if set(deltas) != sequence_features:
+        raise ValueError("tape input-delta features do not match the dataset")
+
+    decoded: dict[str, Shaped[Tensor, "..."]] = {}
+    fields = {
+        "dtype",
+        "trailing_shape",
+        "candidate_count",
+        "actions_2bit_lsb_first_b64",
+        "random_values_c_order_little_endian_b64",
+    }
+    for key, raw in deltas.items():
+        if type(raw) is not dict or set(raw) != fields:
+            raise ValueError("invalid tape input delta")
+
+        descriptor = cast(dict[str, _JSONValue], raw)
+        column = columns[key]
+        dtype = descriptor["dtype"]
+        shape_value = descriptor["trailing_shape"]
+        count = descriptor["candidate_count"]
+        actions_value = descriptor["actions_2bit_lsb_first_b64"]
+        random_value = descriptor["random_values_c_order_little_endian_b64"]
+        expected_dtype = "<i4" if column["type"] == "categorical" else "<f4"
+        expected_shape = column["shape"]
+        if (
+            type(dtype) is not str
+            or dtype != expected_dtype
+            or type(shape_value) is not list
+            or any(type(size) is not int or size < 1 for size in shape_value)
+            or tuple(shape_value) != expected_shape
+            or type(count) is not int
+            or count < 0
+            or count != int(masks[key].sum().item())
+            or type(actions_value) is not str
+            or type(random_value) is not str
+        ):
+            raise ValueError("invalid tape input delta")
+
+        try:
+            action_bytes = base64.b64decode(actions_value, validate=True)
+            random_bytes = base64.b64decode(random_value, validate=True)
+        except ValueError as exc:
+            raise ValueError("invalid base64 in tape input delta") from exc
+
+        packed = np.frombuffer(action_bytes, dtype=np.uint8)
+        if packed.size != (count + 3) // 4:
+            raise ValueError("tape input-delta action byte count mismatch")
+
+        if count % 4 and packed[-1] >> (2 * (count % 4)):
+            raise ValueError("tape input-delta padding bits must be zero")
+
+        positions = np.arange(count)
+        actions = (packed[positions // 4] >> (2 * (positions % 4))) & 0x03
+        if np.any(actions == 3):
+            raise ValueError("tape input delta contains an invalid action")
+
+        random_count = int(np.count_nonzero(actions == 2))
+        wire_dtype = np.dtype(expected_dtype)
+        random_shape = (random_count, *expected_shape)
+        if len(random_bytes) != prod(random_shape) * wire_dtype.itemsize:
+            raise ValueError("tape input-delta random-value byte count mismatch")
+
+        random_array = np.frombuffer(random_bytes, dtype=wire_dtype).reshape(
+            random_shape
+        )
+        decoded[f"{DELTA_ACTION_PREFIX}{key}"] = torch.from_numpy(actions.copy())
+        decoded[f"{DELTA_RANDOM_PREFIX}{key}"] = torch.from_numpy(random_array.copy())
+
+    return decoded
+
+
 def _validate_row(
     value: _JSONValue,
     lengths: Mapping[str, int],
     sequence_features: Mapping[str, set[str]],
+    columns: Mapping[str, Mapping[str, FlexDmColumnSpec]],
     task_count: int,
-) -> tuple[_TapeRow, dict[str, Shaped[Tensor, "..."]]]:
+) -> tuple[
+    _TapeRow,
+    dict[str, Shaped[Tensor, "..."]],
+    dict[str, Shaped[Tensor, "..."]],
+]:
     """Check each JSON field before joining, decoding, or tensor conversion."""
     if type(value) is not dict:
         raise ValueError("invalid paired replay tape row")
@@ -156,10 +256,17 @@ def _validate_row(
     if len(fingerprints) != batch_size or len(tasks) != batch_size:
         raise ValueError("tape batch boundary mismatch")
 
-    decoded_masks = _decode_masks(
-        row.get("masks"), batch_size, sequence_features[phase]
+    decoded_masks = _decode_masks(row.get("masks"), batch_size, set(columns[phase]))
+    decoded_deltas = _decode_modified_input_deltas(
+        row.get("modified_input_deltas"),
+        sequence_features[phase],
+        columns[phase],
+        {
+            key: decoded_masks[f"{MASK_KEY_PREFIX}{key}"]
+            for key in sequence_features[phase]
+        },
     )
-    return cast(_TapeRow, value), decoded_masks
+    return cast(_TapeRow, value), decoded_masks, decoded_deltas
 
 
 class PairedReplayCursor:
@@ -170,7 +277,14 @@ class PairedReplayCursor:
         if set(datasets) != {"train", "validation"}:
             raise ValueError("paired replay requires train and validation datasets")
 
-        self._pending: tuple[_TapeRow, dict[str, Shaped[Tensor, "..."]]] | None = None
+        self._pending: (
+            tuple[
+                _TapeRow,
+                dict[str, Shaped[Tensor, "..."]],
+                dict[str, Shaped[Tensor, "..."]],
+            ]
+            | None
+        ) = None
         self._datasets = datasets
         self._lengths = {name: len(dataset) for name, dataset in datasets.items()}
         self._indices = {name: ds.fingerprint_index() for name, ds in datasets.items()}
@@ -182,13 +296,26 @@ class PairedReplayCursor:
             name: set(dataset._features_description)
             for name, dataset in datasets.items()
         }
+        self._columns = {
+            name: cast(Mapping[str, FlexDmColumnSpec], dataset._columns)
+            for name, dataset in datasets.items()
+        }
         self._task_count = 2 + len(attribute_groups_for_dataset(train.dataset_name))
         if self._indices["train"].keys() & self._indices["validation"].keys():
             raise ValueError("FarmHash64 fingerprints overlap across splits")
 
         self._stream = gzip.open(path, "rt", encoding="utf-8")
 
-    def _peek(self) -> tuple[_TapeRow, dict[str, Shaped[Tensor, "..."]]] | None:
+    def _peek(
+        self,
+    ) -> (
+        tuple[
+            _TapeRow,
+            dict[str, Shaped[Tensor, "..."]],
+            dict[str, Shaped[Tensor, "..."]],
+        ]
+        | None
+    ):
         if self._pending is None and (line := self._stream.readline()):
             try:
                 value = cast(_JSONValue, json.loads(line))
@@ -199,6 +326,7 @@ class PairedReplayCursor:
                 value,
                 self._lengths,
                 self._sequence_features,
+                self._columns,
                 self._task_count,
             )
 
@@ -213,7 +341,7 @@ class PairedReplayCursor:
         seen: set[str] = set()
         expected = (self._lengths[phase] + 255) // _BATCH_SIZE
         while (pending := self._peek()) is not None:
-            row, masks = pending
+            row, masks, deltas = pending
             if (row["phase"], row["epoch_1based"]) != (phase, epoch):
                 following = (
                     ("validation", epoch) if phase == "train" else ("train", epoch + 1)
@@ -242,6 +370,7 @@ class PairedReplayCursor:
             )
             batch[TASK_IDS_KEY] = torch.tensor(tasks, dtype=torch.long)
             batch.update(masks)
+            batch.update(deltas)
             self._pending = None
             index += 1
             yield batch
