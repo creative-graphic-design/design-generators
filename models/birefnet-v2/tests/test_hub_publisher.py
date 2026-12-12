@@ -21,12 +21,18 @@ def test_hub_sources_match_verified_records_and_include_dinov3_license() -> None
     assert config["repo-id"] == "creative-graphic-design/birefnet-v2-dis"
     assert {source["name"] for source in sources} == set(CHECKPOINTS)
     assert len(sources) == 8
+    expected_output_files = {
+        "config.json",
+        "model.safetensors",
+        "preprocessor_config.json",
+        DINOV3_LICENSE_FILENAME,
+    }
     for source in sources:
         checkpoint = CHECKPOINTS[source["name"]]
         assert source["source-url"] == checkpoint.url
         assert source["source-sha256"] == checkpoint.sha256
         assert source["output-directory"] == f"checkpoints/{checkpoint.name}"
-        assert DINOV3_LICENSE_FILENAME in source["output-files"]
+        assert set(source["output-files"]) == expected_output_files
 
 
 def test_hub_converter_forwards_cli_arguments(monkeypatch: pytest.MonkeyPatch) -> None:
