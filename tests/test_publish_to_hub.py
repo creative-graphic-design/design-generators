@@ -154,7 +154,7 @@ def test_multiple_weight_sources_verify_and_run_package_gates_without_hub_token(
         **_: object,
     ) -> None:
         calls.append(command)
-        assert env.get("HF_TOKEN") is None
+        assert "HF_TOKEN" not in env  # Publisher children receive no credentials.
         assert env["HF_HUB_OFFLINE"] == "1"
         assert env["TRANSFORMERS_OFFLINE"] == "1"
         if command[1].endswith("convert.py"):
