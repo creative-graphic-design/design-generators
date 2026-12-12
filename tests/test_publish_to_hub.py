@@ -158,9 +158,7 @@ def test_multiple_weight_sources_verify_and_run_package_gates_without_hub_token(
         assert env["HF_HUB_OFFLINE"] == "1"
         assert env["TRANSFORMERS_OFFLINE"] == "1"
         if command[1].endswith("convert.py"):
-            source_paths.append(
-                Path(command[command.index("--source-checkpoint") + 1])
-            )
+            source_paths.append(Path(command[command.index("--source-checkpoint") + 1]))
             output_directory = Path(command[command.index("--output-dir") + 1])
             name = command[command.index("--checkpoint") + 1]
             (output_directory / output_name).write_bytes(f"converted-{name}".encode())
@@ -213,8 +211,7 @@ def test_multiple_weight_sources_verify_and_run_package_gates_without_hub_token(
     assert capsys.readouterr().out.splitlines() == [
         f"Weight preparation disk space (before, {prepared_directory}): "
         "1234 bytes free",
-        f"Weight preparation disk space (after, {prepared_directory}): "
-        "1234 bytes free",
+        f"Weight preparation disk space (after, {prepared_directory}): 1234 bytes free",
     ]
     config["weights"]["sources"][0]["source-sha256"] = "0" * 64
     downloads = iter(sources.values())

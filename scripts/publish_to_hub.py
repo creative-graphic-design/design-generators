@@ -124,10 +124,7 @@ def _run_package_script(
 
 def _log_free_disk_space(path: Path, phase: str) -> None:
     free_bytes = shutil.disk_usage(path).free
-    print(
-        f"Weight preparation disk space ({phase}, {path}): "
-        f"{free_bytes} bytes free"
-    )
+    print(f"Weight preparation disk space ({phase}, {path}): {free_bytes} bytes free")
 
 
 def prepare_weight_files(

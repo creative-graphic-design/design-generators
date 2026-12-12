@@ -33,11 +33,9 @@ def test_hub_converter_forwards_cli_arguments(monkeypatch: pytest.MonkeyPatch) -
     namespace = run_path(str(PACKAGE / "scripts" / "convert_for_hub.py"))
     calls: list[tuple[Path, Path, str]] = []
     monkeypatch.setitem(
-        namespace,
+        namespace["main"].__globals__,
         "convert_checkpoint",
-        lambda source, output, checkpoint: calls.append(
-            (source, output, checkpoint)
-        ),
+        lambda source, output, checkpoint: calls.append((source, output, checkpoint)),
     )
 
     result = namespace["main"](
@@ -61,18 +59,14 @@ def test_hub_smoke_test_loads_model_and_processor(
     namespace = run_path(str(PACKAGE / "scripts" / "smoke_test_for_hub.py"))
     calls: list[tuple[str, Path]] = []
     monkeypatch.setitem(
-        namespace,
+        namespace["main"].__globals__,
         "BiRefNetV2Model",
-        SimpleNamespace(
-            from_pretrained=lambda path: calls.append(("model", path))
-        ),
+        SimpleNamespace(from_pretrained=lambda path: calls.append(("model", path))),
     )
     monkeypatch.setitem(
-        namespace,
+        namespace["main"].__globals__,
         "BiRefNetV2ImageProcessor",
-        SimpleNamespace(
-            from_pretrained=lambda path: calls.append(("processor", path))
-        ),
+        SimpleNamespace(from_pretrained=lambda path: calls.append(("processor", path))),
     )
 
     result = namespace["main"](["--model-path", "converted"])
