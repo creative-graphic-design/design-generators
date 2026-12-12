@@ -31,6 +31,73 @@ task = "saliency-detection"
 conditions = ["content_image"]
 datasets = []
 
+[tool.design-generators.hub-publisher]
+repo-id = "creative-graphic-design/birefnet-v2-dis"
+archive-url-count = 0
+
+[tool.design-generators.hub-publisher.files]
+"README.md" = "README.md"
+
+[tool.design-generators.hub-publisher.weights]
+converter = "scripts/convert_for_hub.py"
+smoke-test = "scripts/smoke_test_for_hub.py"
+
+[[tool.design-generators.hub-publisher.weights.sources]]
+name = "dis5k_l"
+source-url = "https://github.com/ZhengPeng7/BiRefNet-V2/releases/download/weights/BiRefNet-V2-DIS-epoch_32.pth"
+source-sha256 = "bde8ef14d1ba75c37da4fdd5fde27c5bd42539936e4694d01b39a441742cbea0"
+output-directory = "checkpoints/dis5k_l"
+output-files = ["config.json", "model.safetensors", "preprocessor_config.json", "DINOV3-LICENSE.md"]
+
+[[tool.design-generators.hub-publisher.weights.sources]]
+name = "cod_l"
+source-url = "https://github.com/ZhengPeng7/BiRefNet-V2/releases/download/weights/BiRefNet-V2-COD-epoch_12.pth"
+source-sha256 = "df1bd1229151df4b5d135f0eb0268286b69970c811bf65370f855ae00c775028"
+output-directory = "checkpoints/cod_l"
+output-files = ["config.json", "model.safetensors", "preprocessor_config.json", "DINOV3-LICENSE.md"]
+
+[[tool.design-generators.hub-publisher.weights.sources]]
+name = "hrsod_duts_l"
+source-url = "https://github.com/ZhengPeng7/BiRefNet-V2/releases/download/weights/BiRefNet-V2-HRSOD_DUTS-epoch_10.pth"
+source-sha256 = "4f46bdb8ae9e882ba2cfbc57fd274a9e7907d8231a78477ac4b010aa8efaa84f"
+output-directory = "checkpoints/hrsod_duts_l"
+output-files = ["config.json", "model.safetensors", "preprocessor_config.json", "DINOV3-LICENSE.md"]
+
+[[tool.design-generators.hub-publisher.weights.sources]]
+name = "hrsod_hu_l"
+source-url = "https://github.com/ZhengPeng7/BiRefNet-V2/releases/download/weights/BiRefNet-V2-HRSOD_HU-epoch_16.pth"
+source-sha256 = "b5fa4bc7e76ef5f78adad99edb6abd3b69ddb8e45e593efcd02ded436b8100d5"
+output-directory = "checkpoints/hrsod_hu_l"
+output-files = ["config.json", "model.safetensors", "preprocessor_config.json", "DINOV3-LICENSE.md"]
+
+[[tool.design-generators.hub-publisher.weights.sources]]
+name = "hrsod_dhu_l"
+source-url = "https://github.com/ZhengPeng7/BiRefNet-V2/releases/download/weights/BiRefNet-V2-HRSOD_DHU-epoch_16.pth"
+source-sha256 = "38a90374aa444603de609617f618b7d16dc4ed2f9ef509d57a28f8118c1b6643"
+output-directory = "checkpoints/hrsod_dhu_l"
+output-files = ["config.json", "model.safetensors", "preprocessor_config.json", "DINOV3-LICENSE.md"]
+
+[[tool.design-generators.hub-publisher.weights.sources]]
+name = "dis5k_s_plus"
+source-url = "https://github.com/ZhengPeng7/BiRefNet-V2/releases/download/weights/BiRefNet-V2-DIS-bb_dino_v3_s_plus-epoch_36.pth"
+source-sha256 = "18415a7b73bb019ea53a034100d6395df85ac3bda5bfb4893c3830db675a1100"
+output-directory = "checkpoints/dis5k_s_plus"
+output-files = ["config.json", "model.safetensors", "preprocessor_config.json", "DINOV3-LICENSE.md"]
+
+[[tool.design-generators.hub-publisher.weights.sources]]
+name = "dis5k_b"
+source-url = "https://github.com/ZhengPeng7/BiRefNet-V2/releases/download/weights/BiRefNet-V2-DIS-bb_dino_v3_b-epoch_32.pth"
+source-sha256 = "59d5835ab43f095a49af28a6f7fa3603b07a46ff555014db260dc7f567e5cd5a"
+output-directory = "checkpoints/dis5k_b"
+output-files = ["config.json", "model.safetensors", "preprocessor_config.json", "DINOV3-LICENSE.md"]
+
+[[tool.design-generators.hub-publisher.weights.sources]]
+name = "dis5k_h_plus"
+source-url = "https://github.com/ZhengPeng7/BiRefNet-V2/releases/download/weights/BiRefNet-V2-DIS-bb_dino_v3_h_plus-epoch_30.pth"
+source-sha256 = "7ff5629ab167e07effa1a672e38e2d5fae6514f50be2aca24a0a151217d93e6c"
+output-directory = "checkpoints/dis5k_h_plus"
+output-files = ["config.json", "model.safetensors", "preprocessor_config.json", "DINOV3-LICENSE.md"]
+
 [tool.pytest.ini_options]
 markers = [
     "vendor_parity: requires the pinned BiRefNet-V2 reference code, a selected checkpoint, and fixed image assets",
