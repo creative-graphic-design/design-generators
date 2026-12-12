@@ -78,6 +78,7 @@ def test_cursor_keeps_batch_carry_and_fit_validation(tmp_path) -> None:
 @pytest.mark.parametrize(
     ("field", "value", "error", "phase", "after_first"),
     [
+        ("row", [], "invalid paired replay tape row", "train", False),
         ("phase", True, "invalid paired replay tape row", "train", False),
         ("phase", _MISSING, "invalid paired replay tape row", "train", False),
         ("phase", 1, "invalid paired replay tape row", "train", False),
@@ -230,10 +231,12 @@ def test_cursor_rejects_inconsistent_tape(
     field: str, value: object, error: str, phase: str, after_first: bool, tmp_path
 ) -> None:
     ids = [1000] if phase == "validation" else list(range(256))
-    row = _row(phase, ids=ids)
-    if field not in {"constructor", "stream"}:
+    row: object = _row(phase, ids=ids)
+    if field == "row":
+        row = value
+    elif field not in {"constructor", "stream"}:
         parts = field.split(".")
-        target = row
+        target = cast(dict[str, object], row)
         for part in parts[:-1]:
             target = cast(dict[str, object], target[part])
 

@@ -11,7 +11,6 @@ dependencies = [
     "laygen",
     "numpy>=1.24",
     "posgen",
-    "pydantic>=2.0",
     "safetensors>=0.4",
     "torch>=2.1",
     "transformers[torch]>=5.0.0",
