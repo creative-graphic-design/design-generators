@@ -1223,6 +1223,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+drive = [
+    { name = "gdown" },
+]
 vendor = [
     { name = "kornia" },
     { name = "tqdm" },
@@ -1232,6 +1235,7 @@ vendor = [
 requires-dist = [
     { name = "birefnet", editable = "models/birefnet" },
     { name = "einops", specifier = ">=0.8" },
+    { name = "gdown", marker = "extra == 'drive'", specifier = ">=5.2" },
     { name = "huggingface-hub", specifier = ">=0.24" },
     { name = "jaxtyping", specifier = ">=0.3" },
     { name = "kornia", marker = "extra == 'vendor'", specifier = ">=0.7" },
@@ -1245,7 +1249,7 @@ requires-dist = [
     { name = "tqdm", marker = "extra == 'vendor'", specifier = ">=4.65" },
     { name = "transformers", extras = ["torch", "vision"], specifier = ">=5.0.0" },
 ]
-provides-extras = ["vendor"]
+provides-extras = ["vendor", "drive"]
 
 [[package]]
 name = "bitsandbytes"

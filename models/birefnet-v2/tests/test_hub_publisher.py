@@ -19,7 +19,7 @@ def test_hub_sources_match_verified_records_and_include_dinov3_license() -> None
     sources = config["weights"]["sources"]
 
     assert config["repo-id"] == "creative-graphic-design/birefnet-v2-dis"
-    assert {source["name"] for source in sources} == set(CHECKPOINTS)
+    assert {source["name"] for source in sources} == set(CHECKPOINTS) - {"dis5k_7b"}
     assert len(sources) == 8
     expected_output_files = {
         "config.json",

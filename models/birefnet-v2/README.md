@@ -62,7 +62,7 @@ The model accepts RGB images, resizes them to 1024×1024 by default, and returns
 
 ## Supported Checkpoints
 
-The eight converted checkpoint directories are published in the [BiRefNet-V2 Hub repository](https://huggingface.co/creative-graphic-design/birefnet-v2-dis). The checkpoint records follow the [pinned upstream model zoo](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/README.md#L278-L300).
+Eight converted checkpoint directories are published in the [BiRefNet-V2 Hub repository](https://huggingface.co/creative-graphic-design/birefnet-v2-dis). The ninth record, `dis5k_7b`, is available for local conversion and has not been converted or measured. Checkpoint metadata follows the [pinned upstream model zoo](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/README.md#L278-L300).
 
 | Record name    | Task       | Backbone  | Hub path                   | Status            |
 | -------------- | ---------- | --------- | -------------------------- | ----------------- |
@@ -74,6 +74,7 @@ The eight converted checkpoint directories are published in the [BiRefNet-V2 Hub
 | `dis5k_s_plus` | DIS5K      | DINOv3-S+ | `checkpoints/dis5k_s_plus` | published-weights |
 | `dis5k_b`      | DIS5K      | DINOv3-B  | `checkpoints/dis5k_b`      | published-weights |
 | `dis5k_h_plus` | DIS5K      | DINOv3-H+ | `checkpoints/dis5k_h_plus` | published-weights |
+| `dis5k_7b`     | DIS5K      | DINOv3-7B | local conversion only      | not yet measured  |
 
 ## Uses
 
@@ -91,7 +92,7 @@ The output is not a ground-truth annotation or a guarantee of performance on dom
 
 ## Bias, Risks, and Limitations
 
-This package supports eight checkpoint records. CPU float32 parity against the pinned reference passed for the DINOv3-L DIS5K checkpoint on three fixed synthetic inputs. Seven more passed CPU float32 parity; see [results](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet-v2/REPRODUCING.md#results-and-limitations). The upstream CUDA BF16 autocast path has not been verified. Training datasets have separate terms; this package makes no claim about their licensing. The code and weights have distinct license obligations as stated above.
+This package supports nine checkpoint records. CPU float32 parity against the pinned reference passed for the first eight records on three fixed synthetic inputs. The DINOv3-7B record has not been converted or measured; it requires a CPU High-RAM runtime with at least 51 GiB RAM and approximately 70 GB free disk for the source, converted model, and round-trip artifact. See [results](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet-v2/REPRODUCING.md#results-and-limitations). The upstream CUDA BF16 autocast path has not been verified. Training datasets have separate terms; this package makes no claim about their licensing. The code and weights have distinct license obligations as stated above.
 
 ### Recommendations
 

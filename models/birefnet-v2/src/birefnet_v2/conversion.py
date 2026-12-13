@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import gc
 import urllib.request
 from dataclasses import dataclass
 from importlib.resources import files
@@ -19,6 +20,8 @@ from .modeling_birefnet_v2 import BiRefNetV2Model
 
 DINOV3_LICENSE_FILENAME = "DINOV3-LICENSE.md"
 UPSTREAM_REPOSITORY_URL = "https://github.com/ZhengPeng7/BiRefNet-V2"
+DIS5K_7B_DRIVE_FOLDER_ID = "1L1tbFVygoH4Yck_9W9L29aSZ4Kr9DGeo"
+DIS5K_7B_SHA256 = "UNSET_AFTER_FIRST_MEASURED_DOWNLOAD"
 
 
 @dataclass(frozen=True)
@@ -35,6 +38,7 @@ class CheckpointRecord:
     image_size: tuple[int, int]
     backbone_channels: int
     backbone_out_indices: tuple[int, int, int, int]
+    drive_folder_id: str | None = None
 
     def create_config(self) -> BiRefNetV2Config:
         """Create the Transformers configuration for this checkpoint."""
@@ -55,6 +59,7 @@ def _record(
     channels: int,
     indices: tuple[int, int, int, int],
     sha256: str,
+    drive_folder_id: str | None = None,
 ) -> CheckpointRecord:
     return CheckpointRecord(
         name=name,
@@ -62,11 +67,16 @@ def _record(
         task=task,
         backbone=backbone,
         reference_backbone=reference_backbone,
-        url=f"{UPSTREAM_REPOSITORY_URL}/releases/download/weights/{filename}",
+        url=(
+            f"https://drive.google.com/drive/folders/{drive_folder_id}"
+            if drive_folder_id
+            else f"{UPSTREAM_REPOSITORY_URL}/releases/download/weights/{filename}"
+        ),
         sha256=sha256,
         image_size=(1024, 1024),
         backbone_channels=channels,
         backbone_out_indices=indices,
+        drive_folder_id=drive_folder_id,
     )
 
 
@@ -154,6 +164,17 @@ CHECKPOINTS: Mapping[str, CheckpointRecord] = MappingProxyType(
                 (7, 15, 23, 31),
                 "7ff5629ab167e07effa1a672e38e2d5fae6514f50be2aca24a0a151217d93e6c",
             ),
+            _record(
+                "dis5k_7b",
+                "BiRefNet-V2-DIS-bb_dino_v3_7b-epoch_32.pth",
+                "DIS5K",
+                "vit_7b_patch16_dinov3.lvd1689m",
+                "dino_v3_7b",
+                4096,
+                (9, 19, 29, 39),
+                DIS5K_7B_SHA256,
+                DIS5K_7B_DRIVE_FOLDER_ID,
+            ),
         )
     }
 )
@@ -205,9 +226,11 @@ def convert_checkpoint(
         )
 
     model.load_state_dict(source, strict=True)
+    del source
+    gc.collect()
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
-    model.save_pretrained(destination, safe_serialization=True)
+    model.save_pretrained(destination, max_shard_size="50GB")
     BiRefNetV2ImageProcessor().save_pretrained(destination)
     license_text = files("birefnet_v2").joinpath(DINOV3_LICENSE_FILENAME).read_bytes()
     (destination / DINOV3_LICENSE_FILENAME).write_bytes(license_text)
@@ -247,13 +270,63 @@ def download_and_convert(
     cache = Path(cache_dir)
     cache.mkdir(parents=True, exist_ok=True)
     checkpoint_path = cache / checkpoint.filename
-    if not checkpoint_path.is_file() or _sha256(checkpoint_path) != checkpoint.sha256:
-        urllib.request.urlretrieve(checkpoint.url, checkpoint_path)
+    if not checkpoint_path.is_file() or (
+        checkpoint.sha256 != DIS5K_7B_SHA256
+        and _sha256(checkpoint_path) != checkpoint.sha256
+    ):
+        if checkpoint.drive_folder_id is not None:
+            download_from_drive(checkpoint, checkpoint_path)
+        else:
+            urllib.request.urlretrieve(checkpoint.url, checkpoint_path)
 
-    if _sha256(checkpoint_path) != checkpoint.sha256:
+    actual_sha256 = _sha256(checkpoint_path)
+    if checkpoint.sha256 == DIS5K_7B_SHA256:
+        raise ValueError(
+            "SHA-256 is not recorded for dis5k_7b. The measured download has "
+            f"SHA-256 {actual_sha256}; set DIS5K_7B_SHA256 to this value and rerun."
+        )
+
+    if actual_sha256 != checkpoint.sha256:
         raise ValueError(f"Checkpoint checksum mismatch: {checkpoint_path}")
 
     return convert_checkpoint(checkpoint_path, output_dir, checkpoint_name)
+
+
+def download_from_drive(checkpoint: CheckpointRecord, destination: Path) -> None:
+    """Resolve an exact Google Drive filename and download only that file."""
+    try:
+        import gdown
+    except ImportError as error:
+        raise RuntimeError(
+            "Google Drive acquisition requires the package 'drive' extra: "
+            "uv sync --package birefnet-v2 --extra drive --extra vendor"
+        ) from error
+
+    discovered = gdown.download_folder(
+        id=checkpoint.drive_folder_id,
+        output=str(destination.parent),
+        quiet=True,
+        skip_download=True,
+    )
+    matches = [
+        item
+        for item in discovered
+        if not isinstance(item, str) and Path(item.path).name == checkpoint.filename
+    ]
+    if len(matches) != 1:
+        raise ValueError(
+            f"Expected exactly one Google Drive file named {checkpoint.filename!r}; "
+            f"found {len(matches)}"
+        )
+
+    downloaded_path = gdown.download(
+        id=matches[0].id,
+        output=str(destination),
+        quiet=False,
+        resume=True,
+    )
+    if downloaded_path is None:
+        raise RuntimeError(f"Google Drive download failed for {checkpoint.filename}")
 
 
 def _sha256(path: Path) -> str:

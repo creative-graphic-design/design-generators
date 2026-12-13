@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import gc
 import os
 import importlib
 import json
 import platform
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -29,6 +30,59 @@ SOURCE_REVISION = "48156c6d3e6966f61755604aa681a423e2e68d49"
 MAX_MASK_ERROR = 1e-4
 MIN_BINARY_AGREEMENT = 0.9999
 VendorRevisionReader = Callable[[Path], tuple[str, bool]]
+
+
+def run_sequential_predictions(
+    reference_factory: Callable[[], torch.nn.Module],
+    candidate_factory: Callable[[], torch.nn.Module],
+    inputs: Sequence[
+        tuple[
+            Path,
+            Float[torch.Tensor, "1 3 height width"],
+            Float[torch.Tensor, "1 3 height width"],
+            float,
+        ]
+    ],
+    reference_predict: Callable[
+        [torch.nn.Module, Float[torch.Tensor, "1 3 height width"]],
+        Float[torch.Tensor, "1 1 height width"],
+    ],
+    candidate_predict: Callable[
+        [torch.nn.Module, Float[torch.Tensor, "1 3 height width"]],
+        Float[torch.Tensor, "1 1 height width"],
+    ],
+) -> list[dict[str, float | bool | str]]:
+    """Run each model separately and retain only CPU predictions and metadata."""
+    reference_model = reference_factory()
+    reference_outputs = [
+        reference_predict(reference_model, reference_input).detach().float().cpu()
+        for _, reference_input, _, _ in inputs
+    ]
+    del reference_model
+    gc.collect()
+
+    candidate_model = candidate_factory()
+    results: list[dict[str, float | bool | str]] = []
+    for (path, reference_input, candidate_input, input_error), reference_output in zip(
+        inputs, reference_outputs, strict=True
+    ):
+        candidate_output = (
+            candidate_predict(candidate_model, candidate_input).detach().float().cpu()
+        )
+        result = compare(reference_output, candidate_output)
+        results.append(
+            {
+                "input": path.name,
+                "input_sha256": sha256(path),
+                "preprocess_max_absolute_error": input_error,
+                "preprocess_exact": input_error == 0.0,
+                **result,
+            }
+        )
+
+    del candidate_model
+    gc.collect()
+    return results
 
 
 def read_vendor_revision(vendor_root: Path) -> tuple[str, bool]:
@@ -186,16 +240,16 @@ def main() -> None:
     config = config_module.config
     config.bb = checkpoint.reference_backbone
     config.lateral_channels_in_collection = [checkpoint.backbone_channels] * 4
-    reference_model = (
-        reference_module.BiRefNetV2(bb_pretrained=False).to(args.device).eval()
-    )
-    source_state = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
-    state = reference_state_dict(source_state)
-    reference_model.load_state_dict(state, strict=True)
-    candidate = BiRefNetV2Model.from_pretrained(args.converted).to(args.device).eval()
     processor = BiRefNetV2ImageProcessor.from_pretrained(args.converted)
     height, width = config.size[1], config.size[0]
-    results = []
+    prepared_inputs: list[
+        tuple[
+            Path,
+            Float[torch.Tensor, "1 3 height width"],
+            Float[torch.Tensor, "1 3 height width"],
+            float,
+        ]
+    ] = []
     for path in args.inputs:
         source_tensor = reference_tensor(path, (config.size[0], config.size[1])).to(
             args.device
@@ -204,39 +258,62 @@ def main() -> None:
             Image.open(path).convert("RGB"), return_tensors="pt"
         ).pixel_values.to(args.device)
         input_error = float((source_tensor - candidate_tensor).abs().max())
-        is_cuda = str(args.device).startswith("cuda")
-        capability = (
-            torch.cuda.get_device_capability(args.device) if is_cuda else (0, 0)
-        )
-        use_bfloat16 = is_cuda and capability[0] >= 8
-        autocast = (
-            torch.autocast(device_type="cuda", dtype=torch.bfloat16)
-            if use_bfloat16
-            else nullcontext()
-        )
+        prepared_inputs.append((path, source_tensor, candidate_tensor, input_error))
+
+    is_cuda = str(args.device).startswith("cuda")
+    capability = torch.cuda.get_device_capability(args.device) if is_cuda else (0, 0)
+    use_bfloat16 = is_cuda and capability[0] >= 8
+    autocast = (
+        torch.autocast(device_type="cuda", dtype=torch.bfloat16)
+        if use_bfloat16
+        else nullcontext()
+    )
+
+    def reference_predict(
+        model: torch.nn.Module, tensor: Float[torch.Tensor, "1 3 height width"]
+    ) -> Float[torch.Tensor, "1 1 height width"]:
         with torch.inference_mode(), autocast:
-            reference_logits = reference_model(source_tensor)[-1]
-            candidate_logits = candidate(pixel_values=candidate_tensor).logits
-        reference_mask = reference_logits.float().sigmoid()
-        candidate_mask = candidate_logits.float().sigmoid()
-        if reference_mask.shape[-2:] != (height, width):
-            reference_mask = F.interpolate(
-                reference_mask,
-                size=(height, width),
-                mode="bilinear",
-                align_corners=True,
+            logits = model(tensor)[-1]
+        mask = logits.float().sigmoid()
+        if mask.shape[-2:] != (height, width):
+            mask = F.interpolate(
+                mask, size=(height, width), mode="bilinear", align_corners=True
             )
-        result = compare(reference_mask, candidate_mask)
-        results.append(
-            {
-                "input": str(path.name),
-                "input_sha256": sha256(path),
-                "preprocess_max_absolute_error": input_error,
-                "preprocess_exact": input_error == 0.0,
-                "autocast_dtype": "bfloat16" if use_bfloat16 else "none",
-                **result,
-            }
+        return mask
+
+    def candidate_predict(
+        model: torch.nn.Module, tensor: Float[torch.Tensor, "1 3 height width"]
+    ) -> Float[torch.Tensor, "1 1 height width"]:
+        with torch.inference_mode(), autocast:
+            logits = model(pixel_values=tensor).logits
+        return logits.float().sigmoid()
+
+    def reference_factory() -> torch.nn.Module:
+        source_state = torch.load(
+            args.checkpoint, map_location="cpu", weights_only=True
         )
+        state = reference_state_dict(source_state)
+        del source_state
+        model = reference_module.BiRefNetV2(bb_pretrained=False).to(args.device).eval()
+        model.load_state_dict(state, strict=True)
+        del state
+        gc.collect()
+        return model
+
+    def candidate_factory() -> torch.nn.Module:
+        return BiRefNetV2Model.from_pretrained(args.converted).to(args.device).eval()
+
+    results = run_sequential_predictions(
+        reference_factory,
+        candidate_factory,
+        prepared_inputs,
+        reference_predict,
+        candidate_predict,
+    )
+    results = [
+        {"autocast_dtype": "bfloat16" if use_bfloat16 else "none", **case}
+        for case in results
+    ]
 
     report = {
         "source_revision": source_revision,
