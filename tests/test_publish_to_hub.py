@@ -4,6 +4,7 @@ from io import BytesIO
 from pathlib import Path
 from runpy import run_path
 from types import SimpleNamespace
+from typing import NamedTuple
 
 import pytest
 
@@ -16,6 +17,12 @@ REVISION = "a" * 40
 class FakeResponse(BytesIO):
     def geturl(self) -> str:
         return "https://cdn.example.com/checkpoint.pt?signature=temporary"
+
+
+class DiskUsage(NamedTuple):
+    total: int
+    used: int
+    free: int
 
 
 @pytest.mark.parametrize(
@@ -114,6 +121,7 @@ def test_collage_preserves_source_asset_file_set(
 def test_multiple_weight_sources_verify_and_run_package_gates_without_hub_token(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     package_directory = tmp_path / "model"
     scripts_directory = package_directory / "scripts"
@@ -123,7 +131,21 @@ def test_multiple_weight_sources_verify_and_run_package_gates_without_hub_token(
     sources = {"model-a": b"public-checkpoint-a", "model-b": b"public-checkpoint-b"}
     output_name = "model.safetensors"
     calls: list[list[str]] = []
+    source_paths: list[Path] = []
+    disk_paths: list[Path] = []
     downloads = iter(sources.values())
+
+    def open_source(source_url: str, *, timeout: int) -> FakeResponse:
+        assert source_url.startswith("https://example.com/")
+        assert timeout == 60
+        if source_paths:
+            assert not source_paths[-1].exists()
+
+        return FakeResponse(next(downloads))
+
+    def disk_usage(path: Path) -> DiskUsage:
+        disk_paths.append(path)
+        return DiskUsage(total=4000, used=2766, free=1234)
 
     def run(
         command: list[str],
@@ -132,20 +154,24 @@ def test_multiple_weight_sources_verify_and_run_package_gates_without_hub_token(
         **_: object,
     ) -> None:
         calls.append(command)
-        assert "HF_TOKEN" not in env
+        assert "HF_TOKEN" not in env  # Publisher children receive no credentials.
         assert env["HF_HUB_OFFLINE"] == "1"
         assert env["TRANSFORMERS_OFFLINE"] == "1"
         if command[1].endswith("convert.py"):
+            source_paths.append(Path(command[command.index("--source-checkpoint") + 1]))
             output_directory = Path(command[command.index("--output-dir") + 1])
             name = command[command.index("--checkpoint") + 1]
             (output_directory / output_name).write_bytes(f"converted-{name}".encode())
+        else:
+            assert source_paths[-1].is_file()
 
     monkeypatch.setenv("HF_TOKEN", "test-secret")
     monkeypatch.setitem(
         publisher.prepare_weight_files.__globals__,
         "urlopen",
-        lambda *_args, **_kwargs: FakeResponse(next(downloads)),
+        open_source,
     )
+    monkeypatch.setattr(publisher.shutil, "disk_usage", disk_usage)
     monkeypatch.setattr(publisher.subprocess, "run", run)
     prepared_directory = tmp_path / "prepared"
     prepared_directory.mkdir()
@@ -179,6 +205,14 @@ def test_multiple_weight_sources_verify_and_run_package_gates_without_hub_token(
     } == {name: f"converted-{name}".encode() for name in sources}
     assert len(calls) == 4
     assert all(call[1].endswith("smoke.py") for call in calls[1::2])
+    assert len(source_paths) == len(sources)
+    assert all(not path.exists() for path in source_paths)
+    assert disk_paths == [prepared_directory, prepared_directory]
+    assert capsys.readouterr().out.splitlines() == [
+        f"Weight preparation disk space (before, {prepared_directory}): "
+        "1234 bytes free",
+        f"Weight preparation disk space (after, {prepared_directory}): 1234 bytes free",
+    ]
     config["weights"]["sources"][0]["source-sha256"] = "0" * 64
     downloads = iter(sources.values())
     failed_directory = tmp_path / "failed"

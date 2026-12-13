@@ -16,6 +16,7 @@ pytestmark = pytest.mark.vendor_parity
 def test_dis5k_outputs_match_reference(tmp_path: Path) -> None:
     """Require the three fixed images to pass source and package comparisons."""
     asset_paths = {
+        "BIREFNET_V2_CHECKPOINT_NAME": os.environ.get("BIREFNET_V2_CHECKPOINT_NAME"),
         "BIREFNET_V2_VENDOR_ROOT": os.environ.get("BIREFNET_V2_VENDOR_ROOT"),
         "BIREFNET_V2_CHECKPOINT": os.environ.get("BIREFNET_V2_CHECKPOINT"),
         "BIREFNET_V2_CONVERTED": os.environ.get("BIREFNET_V2_CONVERTED"),
@@ -69,6 +70,8 @@ def test_dis5k_outputs_match_reference(tmp_path: Path) -> None:
             str(asset_paths["BIREFNET_V2_VENDOR_ROOT"]),
             "--checkpoint",
             str(asset_paths["BIREFNET_V2_CHECKPOINT"]),
+            "--checkpoint-name",
+            str(asset_paths["BIREFNET_V2_CHECKPOINT_NAME"]),
             "--converted",
             str(asset_paths["BIREFNET_V2_CONVERTED"]),
             "--inputs",
@@ -89,6 +92,7 @@ def test_dis5k_outputs_match_reference(tmp_path: Path) -> None:
     report = json.loads(result_path.read_text(encoding="utf-8"))
     cases = report["cases"]
     assert report["source_revision"] == "48156c6d3e6966f61755604aa681a423e2e68d49"
+    assert report["checkpoint_name"] == asset_paths["BIREFNET_V2_CHECKPOINT_NAME"]
     assert {case["input"] for case in cases} == {
         "subject.png",
         "fine-edges.png",

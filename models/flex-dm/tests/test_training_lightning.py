@@ -58,6 +58,38 @@ def test_datamodule_creates_splits_and_lazy_loaders(monkeypatch, tmp_path) -> No
         )
         assert next(iter(getattr(lazy_data, loader_name)()))["value"].numel() == 2
 
+    requests = []
+
+    def batch_requests(phase, epoch):
+        requests.append((phase, epoch))
+        return iter(
+            [
+                SimpleNamespace(
+                    phase=phase,
+                    indices=(0,),
+                    tasks=torch.tensor([epoch]),
+                    masks={},
+                    deltas={},
+                )
+            ]
+        )
+
+    cursor = SimpleNamespace(batch_requests=batch_requests)
+    monkeypatch.setattr(datamodule_module, "PairedReplayCursor", lambda *_: cursor)
+    paired_data = datamodule_module.FlexDmDataModule(
+        data_dir=str(tmp_path),
+        dataset_name="crello",
+        paired_replay=True,
+        paired_replay_tape_path=str(tmp_path / "tape.jsonl.gz"),
+    )
+    paired_data.setup("fit")
+    paired_data.trainer = SimpleNamespace(current_epoch=2, sanity_checking=False)
+    assert [batch["value"].tolist() for batch in paired_data.val_dataloader()] == [[0]]
+    assert [batch["value"].tolist() for batch in paired_data.train_dataloader()] == [
+        [0]
+    ]
+    assert requests == [("validation", 3), ("train", 3)]
+
 
 def test_datamodule_replays_recorded_train_and_validation_orders(
     monkeypatch, tmp_path
@@ -100,11 +132,13 @@ def test_datamodule_replays_recorded_train_and_validation_orders(
 
 
 def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
     pytest.importorskip("lightning")
     pytest.importorskip("traingen")
     from flex_dm.training import lightning_module as training_module
+    from flex_dm.training import masking as masking_module
+    from safetensors.torch import save_file
     from traingen.optim import KerasAdam
 
     columns = {
@@ -122,12 +156,20 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
             "is_sequence": True,
             "primary_label": 0,
         },
+        "left": {
+            "type": "numerical",
+            "input_dim": None,
+            "shape": (1,),
+            "is_sequence": True,
+            "primary_label": None,
+        },
     }
 
     class TinyModel(nn.Module):
         def __init__(self) -> None:
             super().__init__()
             self.weight = nn.Parameter(torch.tensor(2.0))
+            self.seen_inputs = None
             self.config = SimpleNamespace(
                 dataset_name="crello",
                 task_names=("elem",),
@@ -138,7 +180,8 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
             )
 
         def forward(self, *, inputs, labels, masks, task_ids):
-            del inputs, masks, task_ids
+            self.seen_inputs = inputs
+            del masks, task_ids
             loss = self.weight.square()
             return SimpleNamespace(
                 loss=loss,
@@ -147,7 +190,8 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
                 logits={
                     "type": torch.nn.functional.one_hot(
                         labels["type"].long(), num_classes=3
-                    ).float()
+                    ).float(),
+                    "left": inputs["left"],
                 },
             )
 
@@ -164,6 +208,15 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
         lambda config: TinyModel(),
     )
     module = training_module.FlexDmTrainingModule("tiny", "imp", "elem")
+    initializer = tmp_path / "model.safetensors"
+    save_file({"weight": torch.tensor(2.0)}, initializer)
+    paired = training_module.FlexDmTrainingModule(
+        "tiny",
+        "imp",
+        "elem",
+        paired_replay=True,
+        paired_initializer_path=str(initializer),
+    )
     logged: list[str] = []
     log_options: dict[str, dict[str, bool | int]] = {}
 
@@ -173,10 +226,50 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
         log_options[name] = kwargs
 
     monkeypatch.setattr(module, "log", record_log)
+
     batch = {
         "length": torch.tensor([[1], [1]]),
         "type": torch.tensor([[[1], [2]], [[2], [1]]]),
+        "left": torch.tensor([[[0.1], [0.2]], [[0.3], [0.4]]]),
     }
+    paired_batch = {
+        **batch,
+        "length": torch.tensor([[0], [2]]),
+        "_paired_replay_task_ids": torch.tensor([0, 0]),
+        "_paired_replay_mask_type": torch.tensor([[True, False], [False, True]]),
+        "_paired_replay_mask_left": torch.tensor([[True, False], [False, True]]),
+        "_paired_replay_mask_length": torch.ones(2, 1, dtype=torch.bool),
+        "_paired_replay_actions_type": torch.tensor([1, 2], dtype=torch.uint8),
+        "_paired_replay_random_type": torch.tensor([[7]], dtype=torch.long),
+        "_paired_replay_actions_left": torch.tensor([1, 2], dtype=torch.uint8),
+        "_paired_replay_random_left": torch.tensor([[0.25]], dtype=torch.float32),
+    }
+
+    def unexpected_draw(*args, **kwargs):
+        raise AssertionError("paired replay must not draw masking randomness")
+
+    paired.log = lambda *args, **kwargs: None
+    with monkeypatch.context() as no_draws:
+        no_draws.setattr(training_module, "sample_training_tasks", unexpected_draw)
+        no_draws.setattr(training_module, "prepare_training_batch", unexpected_draw)
+        for name in ("multinomial", "rand", "randint", "randn"):
+            no_draws.setattr(masking_module, name, unexpected_draw)
+
+        modified, targets, masks, tasks = paired.prepare_batch(paired_batch)
+        assert tasks.tolist() == [0, 0]
+        assert modified["task"].tolist() == [[0], [0]]
+        torch.testing.assert_close(targets["type"], paired_batch["type"])
+        assert modified["type"].squeeze(-1).tolist() == [[3, 4], [2, 7]]
+        torch.testing.assert_close(
+            modified["left"].squeeze(-1),
+            torch.tensor([[10.0, 0.0], [0.3, 0.25]]),
+        )
+        assert masks["type"].tolist() == [[True, False], [False, True]]
+        assert paired.training_step(paired_batch, 0).item() == 4.0
+        assert paired.validation_step(paired_batch, 0).item() == 4.0
+
+    monkeypatch.setenv("NVIDIA_TF32_OVERRIDE", "0")
+    paired.on_fit_start()
 
     loss = module.training_step(batch, 0)
     assert loss.item() == 4.0

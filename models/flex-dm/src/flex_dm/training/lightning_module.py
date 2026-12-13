@@ -25,6 +25,12 @@ from ..modeling_flex_dm import (
     _sort_indices,
 )
 from .masking import prepare_training_batch, sample_training_tasks
+from .paired_replay import (
+    DELTA_ACTION_PREFIX,
+    DELTA_RANDOM_PREFIX,
+    MASK_KEY_PREFIX,
+    TASK_IDS_KEY,
+)
 
 
 def _checkpoint_digest(path: Path) -> str:
@@ -120,6 +126,8 @@ class FlexDmTrainingModule(LightningModule):
         recipe: Literal["imp", "exp_ft"],
         masking_method: str,
         initializer_checkpoint_path: str | None = None,
+        paired_replay: bool = False,
+        paired_initializer_path: str | None = None,
     ) -> None:
         """Initialize the selected recipe and record its seed initializer."""
         super().__init__()
@@ -134,6 +142,13 @@ class FlexDmTrainingModule(LightningModule):
                 "initializer_checkpoint_path is required for exp_ft recipe"
             )
 
+        if paired_replay and recipe != "imp":
+            raise ValueError("paired replay is IMP-only")
+
+        if paired_replay != (paired_initializer_path is not None):
+            raise ValueError("paired replay requires a paired IMP initializer")
+
+        self.paired_replay = paired_replay
         config = FlexDmConfig.from_pretrained(
             model_config_name_or_path, masking_method=masking_method
         )
@@ -141,6 +156,8 @@ class FlexDmTrainingModule(LightningModule):
         self.model.train()
         self.resolved_initializer_checkpoint_path: Path | None = None
         self.initializer_checkpoint_sha256: str | None = None
+        self.resolved_paired_initializer_path: Path | None = None
+        self.paired_initializer_sha256: str | None = None
         if initializer_checkpoint_path is not None:
             initializer_path = (
                 Path(initializer_checkpoint_path).expanduser().resolve(strict=True)
@@ -165,6 +182,21 @@ class FlexDmTrainingModule(LightningModule):
             self.resolved_initializer_checkpoint_path = initializer_path
             self.initializer_checkpoint_sha256 = _checkpoint_digest(initializer_path)
 
+        if paired_initializer_path is not None:
+            paired_path = (
+                Path(paired_initializer_path).expanduser().resolve(strict=True)
+            )
+            if paired_path.name != "model.safetensors" or not paired_path.is_file():
+                raise ValueError("paired initializer must be model.safetensors")
+
+            from safetensors.torch import load_file
+
+            self.model.load_state_dict(
+                load_file(str(paired_path), device="cpu"), strict=True
+            )
+            self.resolved_paired_initializer_path = paired_path
+            self.paired_initializer_sha256 = _checkpoint_digest(paired_path)
+
         self.save_hyperparameters()
         self.hparams["resolved_initializer_checkpoint_path"] = (
             str(self.resolved_initializer_checkpoint_path)
@@ -174,6 +206,12 @@ class FlexDmTrainingModule(LightningModule):
         self.hparams["initializer_checkpoint_sha256"] = (
             self.initializer_checkpoint_sha256
         )
+        self.hparams["resolved_paired_initializer_path"] = (
+            str(self.resolved_paired_initializer_path)
+            if self.resolved_paired_initializer_path is not None
+            else None
+        )
+        self.hparams["paired_initializer_sha256"] = self.paired_initializer_sha256
         self.latest_step_trace: dict[str, Shaped[Tensor, "..."]] = {}
 
     def on_fit_start(self) -> None:
@@ -199,6 +237,107 @@ class FlexDmTrainingModule(LightningModule):
         Int[Tensor, "batch"],
     ]:
         """Sample a task and prepare its inputs, labels, and masks."""
+        replay_keys = [
+            key
+            for key in batch
+            if key == TASK_IDS_KEY
+            or key.startswith(
+                (MASK_KEY_PREFIX, DELTA_ACTION_PREFIX, DELTA_RANDOM_PREFIX)
+            )
+        ]
+        if self.paired_replay:
+            if TASK_IDS_KEY not in replay_keys:
+                raise ValueError("paired replay requires a tape batch")
+
+            columns = self.model.config.input_columns
+            if columns is None:
+                raise RuntimeError("paired replay requires model input columns")
+
+            replay_masks = {
+                key[len(MASK_KEY_PREFIX) :]: batch[key]
+                for key in replay_keys
+                if key.startswith(MASK_KEY_PREFIX)
+            }
+            replay_actions = {
+                key[len(DELTA_ACTION_PREFIX) :]: batch[key]
+                for key in replay_keys
+                if key.startswith(DELTA_ACTION_PREFIX)
+            }
+            replay_random_values = {
+                key[len(DELTA_RANDOM_PREFIX) :]: batch[key]
+                for key in replay_keys
+                if key.startswith(DELTA_RANDOM_PREFIX)
+            }
+            tasks = batch[TASK_IDS_KEY]
+            sequence_columns = {
+                key: column for key, column in columns.items() if column["is_sequence"]
+            }
+            if (
+                set(replay_masks) != set(columns)
+                or set(replay_actions) != set(sequence_columns)
+                or set(replay_random_values) != set(sequence_columns)
+            ):
+                raise ValueError("taped fields do not match the model inputs")
+
+            inputs = {
+                key: value for key, value in batch.items() if key not in replay_keys
+            }
+            if tasks.ndim != 1 or tasks.shape[0] != inputs["length"].shape[0]:
+                raise ValueError("taped task count does not match the input batch")
+
+            for key, column in columns.items():
+                expected = (
+                    inputs[key].shape[:-1]
+                    if column["is_sequence"]
+                    else inputs[key].shape
+                )
+                if replay_masks[key].shape != expected:
+                    raise ValueError(f"taped mask shape mismatch for {key}")
+
+            sequence_key = next(iter(sequence_columns))
+            sequence_mask = get_seq_mask(
+                inputs["length"], maxlen=inputs[sequence_key].shape[1]
+            )
+            modified = dict(inputs)
+            for key, column in sequence_columns.items():
+                invalid = ~sequence_mask
+                condition = column.get("loss_condition")
+                if condition is not None:
+                    labels = inputs[condition["key"]].squeeze(-1)
+                    valid = torch.as_tensor(condition["mask"], device=labels.device)[
+                        labels
+                    ]
+                    invalid = invalid | ~valid
+
+                unused_token = (
+                    column["input_dim"] + 1 if column["type"] == "categorical" else 0.0
+                )
+                modified[key] = torch.where(
+                    invalid.unsqueeze(-1),
+                    torch.full_like(inputs[key], unused_token),
+                    inputs[key],
+                )
+
+                candidate_mask = replay_masks[key]
+                actions = replay_actions[key].to(inputs[key].device)
+                random_values = replay_random_values[key].to(
+                    device=inputs[key].device, dtype=inputs[key].dtype
+                )
+                candidate_values = modified[key][candidate_mask].clone()
+                random_mask = actions == 2
+                candidate_values[actions == 1] = (
+                    column["input_dim"] if column["type"] == "categorical" else 10.0
+                )
+                candidate_values[random_mask] = random_values
+                modified[key] = modified[key].clone()
+                modified[key][candidate_mask] = candidate_values
+
+            modified["task"] = tasks.to(inputs["length"].device).unsqueeze(-1)
+            return modified, inputs, replay_masks, tasks.to(inputs["length"].device)
+
+        if replay_keys:
+            raise ValueError("a replay tape batch requires paired_replay=True")
+
         task_ids = sample_training_tasks(
             self.model.config.task_names,
             self.model.config.masking_method,

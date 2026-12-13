@@ -2,15 +2,23 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal, cast
 
 from jaxtyping import Shaped
 from lightning.pytorch import LightningDataModule
 from torch import Tensor
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Dataset, Sampler
 
 from ..configuration_flex_dm import FlexDmDatasetName
 from .dataset import FlexDmTfrecordDataset
+from .paired_replay import (
+    PairedReplayCursor,
+    _ReplayBatchRequest,
+    materialize_replay_batch,
+)
 
 
 def _read_sample_order(path: Path | None) -> tuple[int, ...] | None:
@@ -18,6 +26,45 @@ def _read_sample_order(path: Path | None) -> tuple[int, ...] | None:
         return None
 
     return tuple(int(value) for value in path.read_text(encoding="utf-8").splitlines())
+
+
+@dataclass(slots=True)
+class _ReplayBatchDataset(Dataset[dict[str, Shaped[Tensor, "..."]]]):
+    dataset: FlexDmTfrecordDataset
+    phase: Literal["train", "validation"]
+
+    def __len__(self) -> int:
+        return len(self.dataset)
+
+    def __getitem__(
+        self, index: _ReplayBatchRequest
+    ) -> dict[str, Shaped[Tensor, "..."]]:
+        if index.phase != self.phase:
+            raise ValueError("paired replay request phase does not match its loader")
+
+        return materialize_replay_batch(self.dataset, index)
+
+
+@dataclass(slots=True)
+class _ReplayRequestSampler(Sampler[_ReplayBatchRequest]):
+    owner: FlexDmDataModule
+    phase: Literal["train", "validation"]
+
+    def __iter__(self) -> Iterator[_ReplayBatchRequest]:
+        if self.owner.trainer is None or self.owner.replay_cursor is None:
+            raise RuntimeError("paired replay requires an attached Lightning trainer")
+
+        if self.phase == "validation" and self.owner.trainer.sanity_checking:
+            # The pre-fit sanity pass has no corresponding tape batch.
+            return
+
+        yield from self.owner.replay_cursor.batch_requests(
+            self.phase, self.owner.trainer.current_epoch + 1
+        )
+
+    def __len__(self) -> int:
+        split = "val" if self.phase == "validation" else "train"
+        return (len(self.owner.datasets[split]) + 255) // 256
 
 
 class FlexDmDataModule(LightningDataModule):
@@ -33,6 +80,8 @@ class FlexDmDataModule(LightningDataModule):
         shuffle_train: bool = True,
         train_order_path: str | None = None,
         val_order_path: str | None = None,
+        paired_replay: bool = False,
+        paired_replay_tape_path: str | None = None,
     ) -> None:
         """Store the data location and loader settings."""
         super().__init__()
@@ -43,6 +92,24 @@ class FlexDmDataModule(LightningDataModule):
         self.shuffle_train = shuffle_train
         self.train_order_path = Path(train_order_path) if train_order_path else None
         self.val_order_path = Path(val_order_path) if val_order_path else None
+        if paired_replay != (paired_replay_tape_path is not None):
+            raise ValueError("paired replay requires exactly one tape path")
+
+        if paired_replay and (
+            self.train_order_path
+            or self.val_order_path
+            or batch_size != 256
+            or num_workers < 0
+        ):
+            raise ValueError(
+                "paired replay requires 256-record batches, nonnegative workers, and tape order"
+            )
+
+        self.paired_replay = paired_replay
+        self.paired_replay_tape_path = (
+            Path(paired_replay_tape_path) if paired_replay_tape_path else None
+        )
+        self.replay_cursor: PairedReplayCursor | None = None
         self.datasets: dict[str, FlexDmTfrecordDataset] = {}
 
     def setup(self, stage: str | None = None) -> None:
@@ -60,6 +127,12 @@ class FlexDmDataModule(LightningDataModule):
                 "val",
                 sample_order=_read_sample_order(self.val_order_path),
             )
+
+            if self.paired_replay and self.replay_cursor is None:
+                self.replay_cursor = PairedReplayCursor(
+                    cast(Path, self.paired_replay_tape_path),
+                    dict(train=self.datasets["train"], validation=self.datasets["val"]),
+                )
 
         if stage in {None, "test"}:
             self.datasets["test"] = FlexDmTfrecordDataset(
@@ -94,6 +167,19 @@ class FlexDmDataModule(LightningDataModule):
     def _loader(
         self, split: str, *, shuffle: bool
     ) -> DataLoader[dict[str, Shaped[Tensor, "..."]]]:
+        if self.paired_replay and split in {"train", "val"}:
+            phase = "validation" if split == "val" else "train"
+            loader = DataLoader(
+                _ReplayBatchDataset(self.datasets[split], phase),
+                batch_size=None,
+                sampler=_ReplayRequestSampler(self, phase),
+                num_workers=self.num_workers,
+                prefetch_factor=2 if self.num_workers else None,
+                persistent_workers=self.num_workers > 0,
+                in_order=True,
+            )
+            return loader
+
         dataset = self.datasets[split]
         return DataLoader(
             dataset,
