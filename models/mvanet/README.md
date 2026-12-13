@@ -38,7 +38,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=published-weights&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)
 
-This package ports MVANet into a [`🤗transformers`](https://huggingface.co/docs/transformers/index) model, image processor, and segmentation pipeline. It converts the released `Model_80.pth` checkpoint for foreground-mask inference.
+This package implements MVANet (Multi-View Aggregation Network) to predict high-resolution foreground masks from RGB images. It provides a [`🤗transformers`](https://huggingface.co/docs/transformers/index) model, image processor, and segmentation pipeline.
 
 ## Model Details
 

@@ -67,7 +67,7 @@ All converted checkpoints use the Hub repository [`creative-graphic-design/biref
 
 ### Direct Use
 
-Load a converted local checkpoint and prepare an RGB image as normalized model input:
+Use BiRefNet to extract foreground masks from RGB images for background removal, cutout workflows, and dichotomous or salient object segmentation. Load a converted checkpoint and run inference on an RGB image:
 
 ```python
 from PIL import Image
