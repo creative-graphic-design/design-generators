@@ -3,6 +3,8 @@ import gzip
 import json
 import struct
 from collections.abc import Sequence
+from math import prod
+from types import SimpleNamespace
 from typing import cast
 import pytest
 import torch
@@ -36,6 +38,54 @@ class DifferentDataset(Dataset):
     dataset_name = "rico"
 
 
+class ReplayLoaderDataset:
+    dataset_name = "crello"
+    _features_description = {"type": "int", "left": "float"}
+    _columns = {
+        "length": {
+            "type": "categorical",
+            "shape": (1,),
+            "is_sequence": False,
+            "input_dim": 4,
+        },
+        "type": {
+            "type": "categorical",
+            "shape": (1,),
+            "is_sequence": True,
+            "input_dim": 8,
+        },
+        "left": {
+            "type": "numerical",
+            "shape": (1,),
+            "is_sequence": True,
+            "input_dim": None,
+        },
+    }
+
+    def __init__(self, data_dir, dataset_name, split, sample_order=None) -> None:
+        del data_dir, dataset_name, sample_order
+        self.values = tuple(range(468)) if split == "train" else (1000,)
+
+    def __len__(self) -> int:
+        return len(self.values)
+
+    def fingerprint_index(self) -> dict[str, int]:
+        return {f"{value:016x}": index for index, value in enumerate(self.values)}
+
+    def __getitem__(self, index: int) -> dict[str, torch.Tensor]:
+        value = self.values[index]
+        return {
+            "length": torch.tensor([1]),
+            "type": torch.tensor([[value % 8], [(value + 1) % 8]]),
+            "left": torch.tensor([[value / 1000], [(value + 1) / 1000]]),
+        }
+
+    def collate_fn(
+        self, rows: Sequence[dict[str, torch.Tensor]]
+    ) -> dict[str, torch.Tensor]:
+        return {key: torch.stack([row[key] for row in rows]) for key in self._columns}
+
+
 def _write_tape(path, rows) -> None:
     path.write_bytes(gzip.compress("\n".join(map(json.dumps, rows)).encode()))
 
@@ -56,6 +106,50 @@ def _delta() -> dict[str, object]:
         "candidate_count": 1,
         "actions_2bit_lsb_first_b64": "AA==",
         "random_values_c_order_little_endian_b64": "",
+    }
+
+
+def _loader_mask(shape: tuple[int, ...], positions: set[int]) -> dict[str, object]:
+    bits = bytearray((prod(shape) + 7) // 8)
+    for position in positions:
+        bits[position // 8] |= 1 << (position % 8)
+
+    return {"shape": list(shape), "bits": base64.b64encode(bits).decode("ascii")}
+
+
+def _loader_delta(
+    dtype: str, action: int, random_values: bytes = b""
+) -> dict[str, object]:
+    return {
+        "dtype": dtype,
+        "trailing_shape": [1],
+        "candidate_count": 1,
+        "actions_2bit_lsb_first_b64": base64.b64encode(bytes([action])).decode("ascii"),
+        "random_values_c_order_little_endian_b64": base64.b64encode(
+            random_values
+        ).decode("ascii"),
+    }
+
+
+def _loader_row(
+    phase: str, epoch: int, index: int, ids: Sequence[int]
+) -> dict[str, object]:
+    batch_size = len(ids)
+    return {
+        "phase": phase,
+        "epoch_1based": epoch,
+        "batch_0based": index,
+        "record_fingerprints_farmhash64": [f"{value:016x}" for value in ids],
+        "task_ids": [value % 7 for value in ids],
+        "masks": {
+            "length": _loader_mask((batch_size, 1), set()),
+            "type": _loader_mask((batch_size, 2), {0}),
+            "left": _loader_mask((batch_size, 2), {3 if batch_size > 1 else 1}),
+        },
+        "modified_input_deltas": {
+            "type": _loader_delta("<i4", 2, struct.pack("<i", 7)),
+            "left": _loader_delta("<f4", 1),
+        },
     }
 
 
@@ -343,3 +437,89 @@ def test_cursor_rejects_inconsistent_tape(
 
     with pytest.raises(ValueError, match=error):
         list(batches)
+
+
+def test_paired_loaders_preserve_batches_and_corruption_with_workers(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    from flex_dm.training import datamodule as datamodule_module
+    from flex_dm.training.lightning_module import FlexDmTrainingModule
+
+    rows = [
+        _loader_row("train", 1, 0, list(range(256))),
+        _loader_row("train", 1, 1, list(range(256, 468)) + list(range(44))),
+        _loader_row("validation", 1, 0, [1000]),
+        _loader_row("train", 2, 0, list(range(44, 300))),
+        _loader_row("train", 2, 1, list(range(300, 468)) + list(range(88))),
+    ]
+    path = tmp_path / "workers-tape.jsonl.gz"
+    _write_tape(path, rows)
+    monkeypatch.setattr(datamodule_module, "FlexDmTfrecordDataset", ReplayLoaderDataset)
+
+    training = object.__new__(FlexDmTrainingModule)
+    torch.nn.Module.__init__(training)
+    training.paired_replay = True
+    training.model = SimpleNamespace(
+        config=SimpleNamespace(input_columns=ReplayLoaderDataset._columns)
+    )
+
+    def capture(num_workers: int) -> list[dict[str, object]]:
+        data = datamodule_module.FlexDmDataModule(
+            data_dir=str(tmp_path),
+            dataset_name="crello",
+            num_workers=num_workers,
+            paired_replay=True,
+            paired_replay_tape_path=str(path),
+        )
+        data.setup("fit")
+        data.trainer = SimpleNamespace(current_epoch=0, sanity_checking=False)
+        train_loader = data.train_dataloader()
+        val_loader = data.val_dataloader()
+        observed = []
+        for batch in train_loader:
+            observed.append(_capture_prepared_batch(training, batch))
+
+        for batch in val_loader:
+            observed.append(_capture_prepared_batch(training, batch))
+
+        data.trainer.current_epoch = 1
+        for batch in train_loader:
+            observed.append(_capture_prepared_batch(training, batch))
+
+        return observed
+
+    single_worker = capture(0)
+    multiple_workers = capture(2)
+    assert len(single_worker) == len(multiple_workers) == 5
+    for first, second in zip(single_worker, multiple_workers, strict=True):
+        _assert_tensor_mappings_equal(first, second)
+
+    assert single_worker[0]["modified"]["type"][0, 0, 0].item() == 7
+    assert single_worker[0]["modified"]["left"][1, 1, 0].item() == 10.0
+
+
+def _capture_prepared_batch(
+    training, batch: dict[str, torch.Tensor]
+) -> dict[str, object]:
+    modified, targets, masks, tasks = training.prepare_batch(batch)
+    return {
+        "batch": {key: value.clone() for key, value in batch.items()},
+        "modified": {key: value.clone() for key, value in modified.items()},
+        "targets": {key: value.clone() for key, value in targets.items()},
+        "masks": {key: value.clone() for key, value in masks.items()},
+        "tasks": tasks.clone(),
+    }
+
+
+def _assert_tensor_mappings_equal(
+    first: dict[str, object], second: dict[str, object]
+) -> None:
+    assert first.keys() == second.keys()
+    for key in first:
+        left, right = first[key], second[key]
+        if isinstance(left, dict) and isinstance(right, dict):
+            _assert_tensor_mappings_equal(left, right)
+        else:
+            assert isinstance(left, torch.Tensor)
+            assert isinstance(right, torch.Tensor)
+            assert torch.equal(left, right)

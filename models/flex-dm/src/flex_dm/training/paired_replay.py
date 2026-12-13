@@ -4,6 +4,7 @@ import base64
 import gzip
 import json
 from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
 from math import prod
 from pathlib import Path
 from typing import Literal, TypeAlias, TypedDict, cast
@@ -49,6 +50,26 @@ class _TapeRow(TypedDict):
     task_ids: list[int]
     masks: dict[str, _PackedMask]
     modified_input_deltas: dict[str, _PackedDelta]
+
+
+@dataclass(frozen=True, slots=True)
+class _ReplayBatchRequest:
+    phase: Literal["train", "validation"]
+    indices: tuple[int, ...]
+    tasks: Shaped[Tensor, "batch"]
+    masks: dict[str, Shaped[Tensor, "..."]]
+    deltas: dict[str, Shaped[Tensor, "..."]]
+
+
+def materialize_replay_batch(
+    dataset: FlexDmTfrecordDataset, request: _ReplayBatchRequest
+) -> dict[str, Shaped[Tensor, "..."]]:
+    """Decode and collate one cursor request in its assigned process."""
+    batch = dataset.collate_fn([dataset[index] for index in request.indices])
+    batch[TASK_IDS_KEY] = request.tasks
+    batch.update(request.masks)
+    batch.update(request.deltas)
+    return batch
 
 
 def _decode_mask(raw: _JSONValue, batch_size: int) -> Shaped[Tensor, "..."]:
@@ -332,10 +353,10 @@ class PairedReplayCursor:
 
         return self._pending
 
-    def batches(
+    def batch_requests(
         self, phase: Literal["train", "validation"], epoch: int
-    ) -> Iterator[dict[str, Shaped[Tensor, "..."]]]:
-        """Yield the recorded batches for one trainer epoch."""
+    ) -> Iterator[_ReplayBatchRequest]:
+        """Yield ordered tape requests while the cursor stays in this process."""
         index = 0
         split = self._indices[phase]
         seen: set[str] = set()
@@ -365,15 +386,23 @@ class PairedReplayCursor:
                 raise ValueError(f"tape fingerprints do not join to {phase}") from exc
 
             seen.update(fingerprints)
-            batch: dict[str, Shaped[Tensor, "..."]] = self._datasets[phase].collate_fn(
-                [self._datasets[phase][record] for record in indices]
+            request = _ReplayBatchRequest(
+                phase=phase,
+                indices=tuple(indices),
+                tasks=torch.tensor(tasks, dtype=torch.long),
+                masks=masks,
+                deltas=deltas,
             )
-            batch[TASK_IDS_KEY] = torch.tensor(tasks, dtype=torch.long)
-            batch.update(masks)
-            batch.update(deltas)
             self._pending = None
             index += 1
-            yield batch
+            yield request
 
         if index != expected or seen != split.keys():
             raise ValueError(f"tape {phase} batch count mismatch")
+
+    def batches(
+        self, phase: Literal["train", "validation"], epoch: int
+    ) -> Iterator[dict[str, Shaped[Tensor, "..."]]]:
+        """Yield recorded batches synchronously for direct cursor consumers."""
+        for request in self.batch_requests(phase, epoch):
+            yield materialize_replay_batch(self._datasets[phase], request)

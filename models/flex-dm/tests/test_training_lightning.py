@@ -58,7 +58,23 @@ def test_datamodule_creates_splits_and_lazy_loaders(monkeypatch, tmp_path) -> No
         )
         assert next(iter(getattr(lazy_data, loader_name)()))["value"].numel() == 2
 
-    cursor = SimpleNamespace(batches=lambda phase, epoch: iter([(phase, epoch)]))
+    requests = []
+
+    def batch_requests(phase, epoch):
+        requests.append((phase, epoch))
+        return iter(
+            [
+                SimpleNamespace(
+                    phase=phase,
+                    indices=(0,),
+                    tasks=torch.tensor([epoch]),
+                    masks={},
+                    deltas={},
+                )
+            ]
+        )
+
+    cursor = SimpleNamespace(batch_requests=batch_requests)
     monkeypatch.setattr(datamodule_module, "PairedReplayCursor", lambda *_: cursor)
     paired_data = datamodule_module.FlexDmDataModule(
         data_dir=str(tmp_path),
@@ -68,8 +84,11 @@ def test_datamodule_creates_splits_and_lazy_loaders(monkeypatch, tmp_path) -> No
     )
     paired_data.setup("fit")
     paired_data.trainer = SimpleNamespace(current_epoch=2, sanity_checking=False)
-    assert list(paired_data.val_dataloader()) == [["validation", 3]]
-    assert list(paired_data.train_dataloader()) == [["train", 3]]
+    assert [batch["value"].tolist() for batch in paired_data.val_dataloader()] == [[0]]
+    assert [batch["value"].tolist() for batch in paired_data.train_dataloader()] == [
+        [0]
+    ]
+    assert requests == [("validation", 3), ("train", 3)]
 
 
 def test_datamodule_replays_recorded_train_and_validation_orders(
