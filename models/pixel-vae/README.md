@@ -21,7 +21,7 @@ model-index:
           type: "cyberagent/crello"
           name: "Crello v1"
           config: "crello-dataset-v1.zip"
-          split: "one 250-epoch run completed; S5 test evaluation not claimed"
+          split: "one 250-epoch run completed; full test evaluation not claimed"
         metrics:
           - type: "vendor-parity"
             value: "CPU parity passed; all 17 held-out metrics met frozen limits"
@@ -40,11 +40,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package implements PixelVAE as a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-style image encoder and decoder. PixelVAE is the image encoder used by CanvasVAE; its MobileNetV2 maps each 256 × 256 RGBA image element to the 256-value posterior mean consumed by the layout model.
-
-CPU parity compares the original TensorFlow implementation with the PyTorch package on one deterministic, untrained state. A separate CPU check compared 17 values with limits fixed in advance; all 17 passed. State mapping, image decoding, and encoder save/load checks passed.
-
-The original and package each completed one 250-epoch Crello v1 run. Their validation values were `184.70` with deterministic posterior means and `193.7491` with sampled-posterior validation; they are references only and are not comparable. The planned three-seed training and test evaluations for both systems were deferred because the estimate exceeded the available compute limit. PixelVAE training reproduction is not verified. The CanvasVAE comparison uses a shared cache made with untrained original PixelVAE weights. It does not evaluate package PixelVAE training. See [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/TRAINING.md).
+PixelVAE is a variational image encoder and decoder that maps 256 × 256 RGBA graphic elements to 256-dimensional latent embeddings for CanvasVAE, exposed with a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible interface. No pretrained checkpoint is published; see [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/TRAINING.md) for local training status and [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/REPRODUCING.md) for conversion and verification details.
 
 ## Model Details
 
@@ -84,7 +80,7 @@ CanvasVAE may consume embeddings in the order recorded by its document manifest.
 
 ### Out-of-Scope Use
 
-The seed-0 untrained encoder does not provide meaningful visual similarity, semantic understanding, or a quality-ranked embedding space. The package does not render vector documents or clear Crello designs for redistribution.
+Do not use PixelVAE as a general-purpose visual-similarity encoder, for arbitrary image resolutions without resizing to 256 × 256 RGBA, or to redistribute Crello designs and derived embeddings.
 
 ## Bias, Risks, and Limitations
 
@@ -148,7 +144,7 @@ Original-code parity uses [crello-dataset-v1.zip](https://storage.googleapis.com
 
 ### Training Procedure
 
-This package includes a Lightning training module and a `traingen` configuration. The original and package Crello v1 training runs each completed 250 epochs. The package's recorded `193.7491` validation value was sampled-posterior; the original's `184.70` used deterministic posterior means. These values are not comparable. The epoch-249 best checkpoint used sampled-posterior validation, unlike the original's deterministic-mean selection. The exported encoder depends on that choice. The encoder was re-exported on CPU; its SHA-256 is listed in the artifact summary table. The existing cache came from the epoch-250 `last.ckpt` encoder, not the best encoder. No cache was regenerated from the best encoder. CanvasVAE uses a separate untrained-original cache. See [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/TRAINING.md) for the PixelVAE training status.
+This package includes a PyTorch Lightning training module and `traingen` configuration for Crello v1. Full multi-seed training reproduction has not been verified; see [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/TRAINING.md) for the 250-epoch run log, validation methodology, and checkpoint export notes.
 
 | File                                   | SHA-256                                                            |
 | -------------------------------------- | ------------------------------------------------------------------ |
@@ -188,7 +184,7 @@ The source and package receive identical PNG bytes decoded to RGBA uint8 values,
 
 #### Metrics
 
-Compare maximum absolute error for posterior means, posterior log variances, decoder logits, reconstruction, KL, total loss, gradients, Keras Adam moments, updated parameters, and the three-step trace. Calibration uses three independent CPU processes on distinct train image groups and freezes `max(L, ceil2(1.5 × max))` per metric. Limits round upward to two significant figures while preserving per-metric floor `L`. The per-metric floors are listed in [parity-limit-floors.json](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/parity-limit-floors.json). The held-out run uses a fresh normal-mode CPU process. Image decode and structural S0/S4 gates require exact equality.
+Compare maximum absolute error for posterior means, log variances, decoder logits, losses, gradients, Keras Adam moments, updated parameters, and the three-step trace. Calibration uses three independent CPU processes on distinct train image groups and freezes `max(L, ceil2(1.5 × max))` per metric. Limits round upward to two significant figures while preserving per-metric floor `L`. The per-metric floors are listed in [parity-limit-floors.json](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/parity-limit-floors.json). The held-out run uses a fresh normal-mode CPU process. Image decode and structural state-mapping and serialization gates require exact equality.
 
 ### Parity Results
 
@@ -196,11 +192,11 @@ The CPU acceptance passed against one deterministic, untrained TensorFlow state 
 
 | Check                                 |                                                                      Cases | Criterion                                                                                         | Result                                        |
 | ------------------------------------- | -------------------------------------------------------------------------: | ------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| S0 state mapping                      |                         1 untrained TensorFlow state; all mapped variables | exact config, one-to-one keys, and bitwise transformed tensors                                    | pass; all checks exact                        |
-| S1 forward and losses                 |                                                         6 held-out metrics | each metric within its frozen absolute bound; posterior mean `atol=1.4e-10`                       | pass; 6/6 metrics                             |
-| S2 gradients and optimizer            |                                                         6 held-out metrics | each metric within its frozen absolute bound                                                      | pass; 6/6 metrics                             |
-| S3 three-step trace                   |                                                         4 held-out metrics | each metric within its frozen absolute bound                                                      | pass; 4/4 metrics                             |
-| S4 archive, decode, and serialization | 23,361 documents; 5 element types; 1 encoder round trip; 1 held-out metric | all archive PNGs valid at 256 × 256; exact RGBA decode and round trip; metric within frozen bound | pass; full audit and exact checks; 1/1 metric |
+| State mapping                         |                         1 untrained TensorFlow state; all mapped variables | exact config, one-to-one keys, and bitwise transformed tensors                                    | pass; all checks exact                        |
+| Forward and losses                    |                                                         6 held-out metrics | each metric within its frozen absolute bound; posterior mean `atol=1.4e-10`                       | pass; 6/6 metrics                             |
+| Gradients and optimizer               |                                                         6 held-out metrics | each metric within its frozen absolute bound                                                      | pass; 6/6 metrics                             |
+| Three-step trace                      |                                                         4 held-out metrics | each metric within its frozen absolute bound                                                      | pass; 4/4 metrics                             |
+| Archive, decode, and serialization    | 23,361 documents; 5 element types; 1 encoder round trip; 1 held-out metric | all archive PNGs valid at 256 × 256; exact RGBA decode and round trip; metric within frozen bound | pass; full audit and exact checks; 1/1 metric |
 
 ## Reproducibility
 

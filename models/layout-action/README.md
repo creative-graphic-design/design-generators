@@ -43,7 +43,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package ports [LayoutAction](https://ojs.aaai.org/index.php/AAAI/article/view/26277), the AAAI 2023 action-sequence layout generator, into a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-style package.
+[LayoutAction](https://ojs.aaai.org/index.php/AAAI/article/view/26277) (AAAI 2023) is an autoregressive Transformer that generates 2D graphic and UI layouts by predicting discrete element-placement action sequences, exposed with a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
 
 ## Model Details
 
@@ -75,7 +75,7 @@ LayoutAction is an autoregressive GPT-style model over synthetic action tokens. 
 
 ### Direct Use
 
-Use this package for research inference, conversion checks, and agreement checks against the original implementation for action-token layout generation.
+Use LayoutAction to generate unconditional or label-conditioned document, slide, and mobile UI layouts via action-token sequences.
 
 ```python
 from layout_action import LayoutActionPipeline
@@ -97,7 +97,7 @@ The package does not publish converted weights while the original LayoutAction l
 
 ## Bias, Risks, and Limitations
 
-Layout quality follows the original checkpoints and datasets. RICO uses the original RICO13 subset and label order, PubLayNet uses the original document labels, and InfoPPT remains available only through the original distribution until an org-hosted dataset exists.
+Layout quality follows the original checkpoints and datasets. RICO uses the 13-label RICO13 subset, PubLayNet uses the standard document labels, and InfoPPT is available only through its upstream distribution.
 
 ### Recommendations
 

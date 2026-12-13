@@ -42,7 +42,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package ports [LACE](https://openreview.net/forum?id=kJ0qp9Xdsh), an ICLR 2024 layout diffusion editor, into a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-style package for PubLayNet and RICO checkpoints.
+[LACE](https://openreview.net/forum?id=kJ0qp9Xdsh) (Layout Aesthetic Constraint Editing, ICLR 2024) is a continuous diffusion model that generates and refines layouts under aesthetic constraints. It is exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
 
 ## Model Details
 
@@ -73,7 +73,7 @@ LACE is a `diffusers`-style layout generator that samples layouts under learned 
 
 ### Direct Use
 
-Use this package for research inference, conversion checks, and agreement checks against the original implementation for generated layouts.
+Use LACE to generate, complete, or refine PubLayNet document and RICO mobile UI layouts with optional aesthetic post-optimization (`beautify=True`).
 
 LACE runs unconditional, label-conditioned, label-size-conditioned, completion, and refinement generation from converted PubLayNet and RICO checkpoints. `beautify=True` applies the aesthetic-constraint post-optimization used by the package.
 
@@ -100,11 +100,11 @@ Generated layouts may feed rendering, design tooling, layout evaluation, or down
 
 ### Out-of-Scope Use
 
-Do not treat generated layouts as production accessibility annotations, OCR output, semantic scene understanding, or license-cleared design assets without separate review.
+Do not use LACE for content-aware poster placement over images, pixel-level rendering, or production UI layouts without accessibility and visual review.
 
 ## Bias, Risks, and Limitations
 
-The converted behavior follows the upstream checkpoints, prompt fixtures, and datasets. Dataset coverage, label vocabularies, and layout quality inherit the limits of those sources.
+Generated layouts inherit the label vocabularies, element distributions, and annotation limits of PubLayNet and RICO.
 
 ### Recommendations
 

@@ -38,7 +38,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=not-verified&color=lightgrey&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=published-weights&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)
 
-This package implements BiRefNet foreground-mask prediction for image cutout, dichotomous image segmentation, salient object detection, and related tasks. It supports 16 official checkpoints through [`🤗transformers`](https://huggingface.co/docs/transformers/index) model and image-processor classes listed in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md).
+BiRefNet predicts high-resolution foreground masks for image cutout, dichotomous image segmentation, and salient object detection. It supports 16 official checkpoints through [`🤗transformers`](https://huggingface.co/docs/transformers/index) model and image-processor classes listed in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md).
 
 ## Model Details
 
@@ -67,7 +67,7 @@ All converted checkpoints use the Hub repository [`creative-graphic-design/biref
 
 ### Direct Use
 
-Load a converted local checkpoint and prepare an RGB image as normalized model input:
+Use BiRefNet to extract foreground masks from RGB images for background removal, cutout workflows, and dichotomous or salient object segmentation. Load a converted checkpoint and run inference on an RGB image:
 
 ```python
 from PIL import Image

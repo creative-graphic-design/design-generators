@@ -40,7 +40,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package ports [LayoutFormer++](https://arxiv.org/abs/2208.08037), the autoregressive layout transformer method, into a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-style pipeline.
+[LayoutFormer++](https://arxiv.org/abs/2208.08037) is an autoregressive layout Transformer that generates RICO25 mobile UI and PubLayNet document layouts under diverse user constraints, exposed with a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
 
 ## Model Details
 
@@ -82,7 +82,7 @@ Public outputs omit generated elements whose labels cannot be mapped to the sele
 
 ### Direct Use
 
-Use this package for research inference, conversion checks, and agreement checks against the original implementation for generated layouts.
+Use LayoutFormer++ to generate, complete, or refine RICO25 and PubLayNet layouts under unconditional, label, label-size, relation, completion, or refinement constraints.
 
 Each released task has an incompatible task-specific checkpoint, so Hub ids include the task suffix. Supported public conditions map to tasks in the original implementation as follows: `gen_t` -> `label`, `gen_ts` -> `label_size`, `gen_r` -> `relation`, `refinement` -> `refinement`, `completion` -> `completion`, and `ugen` -> `unconditional`.
 
@@ -95,11 +95,11 @@ Generated layouts may feed rendering, design tooling, layout evaluation, or down
 
 ### Out-of-Scope Use
 
-Do not treat generated layouts as production accessibility annotations, OCR output, semantic scene understanding, or license-cleared design assets without separate review.
+Do not use LayoutFormer++ for content-aware poster placement over images, pixel-level rendering, or production UI layouts without accessibility and visual review.
 
 ## Bias, Risks, and Limitations
 
-The converted behavior follows the upstream checkpoints, prompt fixtures, and datasets. Dataset coverage, label vocabularies, and layout quality inherit the limits of those sources.
+Generated layouts inherit the task-specific token vocabularies, label coverage, and annotation limits of RICO25 and PubLayNet.
 
 ### Recommendations
 

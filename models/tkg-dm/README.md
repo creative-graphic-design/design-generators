@@ -23,17 +23,13 @@ datasets: []
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=published-code-only&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)
 
-This package implements TKG-DM to generate foreground assets on a green chroma-key background, so you can key out the background and composite the subject into another design.
-
-Choose either public checkpoint: `stable-diffusion-v1-5/stable-diffusion-v1-5` or `stabilityai/stable-diffusion-xl-base-1.0`. Provide a text prompt; the pipeline returns an RGB image with a green chroma-key background. This package fixes positive shifts to latent channels 2 and 3, producing green. The paper describes changing channels and shift directions to target other colors, which this package does not expose. `target_shift` controls how much the positive-value ratio of two initial-noise channels increases; the pipeline uses `0.07` for SD 1.5 and `0.11` for SDXL.
-
-This package contains no TKG-DM weights; it loads the selected public Stable Diffusion checkpoint. The pinned SDXL comparison with the [author's implementation](https://github.com/ryugo417/TKG-DM) has zero measured image error (PSNR ∞ dB, MAE 0).
+TKG-DM (Training-free Chroma-Key Generation with Diffusion Models) generates foreground assets on a green chroma-key background for compositing. It is exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline.
 
 ## Model Details
 
 ### Model Description
 
-The pipeline shifts the positive-value ratio of two latent channels and blends the result with the original noise through a centered Gaussian mask before denoising. It keeps the standard [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) loading and generation interfaces and supports DDIM schedulers.
+TKG-DM is a training-free sampling method for Stable Diffusion 1.5 (`stable-diffusion-v1-5/stable-diffusion-v1-5`) and SDXL (`stabilityai/stable-diffusion-xl-base-1.0`). It shifts initial latent noise through a centered Gaussian mask before denoising to produce a green chroma-key background. `target_shift` controls shift strength (`0.07` for SD 1.5, `0.11` for SDXL) while keeping standard `diffusers` loading and DDIM generation interfaces.
 
 - **Developed by:** Ryugo Morita, Stanislav Frolov, Brian Bernhard Moser, Takahiro Shirakawa, Ko Watanabe, Andreas Dengel, and Jinjia Zhou.
 - **Shared by:** creative-graphic-design.

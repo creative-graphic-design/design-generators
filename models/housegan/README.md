@@ -38,7 +38,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package ports [House-GAN](https://arxiv.org/abs/2003.06988), a graph-constrained floorplan layout generator, into a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-style package.
+[House-GAN](https://arxiv.org/abs/2003.06988) is a graph-constrained GAN that generates residential floorplan room masks and bounding boxes from a room-adjacency bubble diagram, exposed with a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
 
 ## Model Details
 
@@ -71,7 +71,7 @@ House-GAN predicts room masks from a room-relation graph and decodes those masks
 
 ### Direct Use
 
-Use this package for research inference, conversion checks, and agreement checks against the original implementation for relation-conditioned floorplan generation.
+Use House-GAN to generate residential floorplan room layouts conditioned on a room-relation bubble diagram specifying room types and adjacency edges.
 
 Conditional generation accepts a scene graph with room nodes and adjacency relations:
 
@@ -241,7 +241,7 @@ Use `uv run --package housegan ...` from the repository root so workspace depend
 
 ## License
 
-Repository code is licensed under Apache-2.0. Upstream House-GAN code and checkpoint redistribution follow the upstream GPL-3.0 license posture, and converted weights should not be uploaded until maintainers approve publication.
+Repository code is licensed under Apache-2.0. Upstream House-GAN code and checkpoints are governed by GPL-3.0, so converted weights are not redistributed on the Hub.
 
 ## Citation
 

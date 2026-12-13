@@ -39,13 +39,13 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 [![hub](https://img.shields.io/static/v1?label=hub&message=published-weights&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co/creative-graphic-design/lama)
 
-This package loads the converted `big-lama` checkpoint and fills masked RGB image regions with fast Fourier convolutions.
+LaMa (Large Mask Inpainting) fills masked regions of RGB images using fast Fourier convolutions, preserving unmasked pixels even across large or high-resolution holes.
 
 ## Model Details
 
 ### Model Description
 
-The pipeline fills masked RGB regions, preserves unmasked pixels, pads inputs to a multiple of eight, and crops predictions to the input size. It uses the [`🤗transformers`](https://huggingface.co/docs/transformers/index) model and image-processor interfaces.
+LaMa uses fast Fourier convolutions with an image-wide receptive field to reconstruct missing structures and repeating textures across large masks. It exposes [`🤗transformers`](https://huggingface.co/docs/transformers/index) model and image-processor interfaces (`LamaPipeline`) that preserve unmasked pixels and automatically handle input padding and cropping.
 
 - **Shared by:** creative-graphic-design.
 - **Model type:** image generation; task: image-to-image; conditioning: layers.
@@ -68,7 +68,7 @@ The pipeline fills masked RGB regions, preserves unmasked pixels, pads inputs to
 
 ### Direct Use
 
-Use the pipeline for image inpainting with an RGB image and grayscale mask. Check that input-image terms fit the intended use.
+Use LaMa to remove unwanted objects, text, or artifacts from RGB images by supplying a grayscale mask over the regions to fill.
 
 ### Downstream Use
 
@@ -76,7 +76,7 @@ Image-editing applications can call the pipeline with an RGB image and a mask.
 
 ### Out-of-Scope Use
 
-Input-image terms are separate from this package and checkpoint.
+Do not use LaMa for prompt-guided image editing, semantic outpainting beyond the masked canvas, or commercial redistribution without verifying the upstream checkpoint and input-image license terms.
 
 ## Bias, Risks, and Limitations
 

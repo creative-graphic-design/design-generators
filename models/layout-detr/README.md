@@ -39,7 +39,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package ports LayoutDETR, the ECCV 2024 content-image ad-banner layout generator, into a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-style package.
+LayoutDETR (ECCV 2024) generates content-aware ad-banner layouts by placing foreground text elements over a background image, exposed with a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
 
 ## Model Details
 
@@ -68,7 +68,7 @@ LayoutDETR generates normalized center `xywh` foreground text boxes for a backgr
 
 ### Direct Use
 
-Use this package for research inference and local conversion checks after converting the released Ad Banner pickle.
+Use LayoutDETR to place foreground text elements (such as headers and buttons) on an ad-banner background image given per-element text strings and semantic labels.
 
 ```python
 from PIL import Image
@@ -95,9 +95,7 @@ The package is not intended for text-only layout generation, document layout syn
 
 ## Bias, Risks, and Limitations
 
-The Ad Banner data remains on the original Google Drive distribution until an org-hosted dataset exists. Ordinary tests use synthetic images and local fixtures, so they do not measure model quality.
-
-The converted runtime avoids StyleGAN CUDA custom ops. Extracting `G_ema` from the original pickle is a conversion-time operation against the original implementation and records whether `torch_utils.ops` was imported while unpickling.
+The Ad Banner dataset is distributed via the upstream Google Drive release rather than hosted in this organization. Generated layouts inherit the ad-banner visual style and label vocabulary of that dataset; see [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-detr/REPRODUCING.md) for checkpoint conversion details.
 
 ### Recommendations
 

@@ -180,3 +180,22 @@ Use the [documentation skill](https://github.com/creative-graphic-design/design-
 README reproducibility follows the [documentation skill](https://github.com/creative-graphic-design/design-generators/blob/main/.agents/skills/design-generators-documentation/SKILL.md). Package `TRAINING.md` files follow the separate [training reproduction protocol](training-reproduction.md).
 
 Follow the [documentation skill's public API docstring guidance](https://github.com/creative-graphic-design/design-generators/blob/main/.agents/skills/design-generators-documentation/SKILL.md#api-and-docs-site).
+
+#### Model documentation boundaries
+
+Each model directory separates reader-facing documentation from verification and training logs:
+
+| Document | Audience | What belongs here |
+| --- | --- | --- |
+| `models/<name>/README.md` | Model users and researchers | Model-centric overview, task-oriented `Direct Use`, minimal inference code, checkpoint and license summary, model-specific limitations, and links to `REPRODUCING.md` or `TRAINING.md`. |
+| `models/<name>/REPRODUCING.md` | Verifiers and contributors | Checkpoint conversion commands, parity metrics and runtime differences, upstream 404 or mirror provenance with SHA-256 tables, synthetic test-fixture notes, and `vendor/` path references. |
+| `models/<name>/TRAINING.md` | Trainers and maintainers | `S0`–`S5` stage evidence, seed-variance diagnostics, and training-run post-mortems such as `best.ckpt` versus `last.ckpt` selection and validation-metric caveats. |
+
+Model `README.md` files follow these writing rules:
+
+- Open with the model as the subject rather than wrapper phrasing such as `This package ports`, `This package loads`, or `This package exposes`.
+- Write `### Direct Use` around the user's inference or research task; keep conversion checks, agreement checks, parity preparation, and CPU smoke tests in `REPRODUCING.md`.
+- Keep internal training-reproduction stage codes (`S0`–`S5`, `s5-practical-reproduction`) out of `README.md` prose and YAML frontmatter; explain training status in plain language and link to `TRAINING.md`.
+- Omit development-timeline or PR-review notes (`first package version`, `until maintainers`, `Ordinary tests use synthetic`, upstream HTTP 404 logs) from `README.md`.
+- Lead `### Model Description` with what the model does before package or implementation details, and link to [Public Outputs](#public-outputs) rather than repeating boilerplate schema text.
+- Write model-specific `### Out-of-Scope Use` and `## Bias, Risks, and Limitations` entries without copy-pasting unrelated claims such as OCR output or prompt fixtures on non-prompt models.

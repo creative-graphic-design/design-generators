@@ -40,13 +40,13 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=published-weights&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)
 
-This package converts released BiRefNet-V2 benchmark checkpoints to [`🤗transformers`](https://huggingface.co/docs/transformers/index) models for foreground-mask prediction.
+[BiRefNet-V2](https://arxiv.org/abs/2611.11272) is an arXiv 2026 model that combines DINOv3 semantic features with fine local details to predict high-resolution foreground masks for dichotomous image segmentation. The How to Get Started section below shows how to load one of its eight published checkpoints from the Hugging Face Hub with [`🤗transformers`](https://huggingface.co/docs/transformers/index) `from_pretrained`.
 
 ## Model Details
 
 ### Model Description
 
-The model accepts RGB images, resizes them to 1024×1024 by default, and returns a full-resolution mask logit map. The processor applies ImageNet channel normalization and converts logits to probability masks.
+BiRefNet-V2 pairs a DINOv3-L backbone with bilateral reference refinement to separate intricate foreground subjects from complex backgrounds. Its processor normalizes RGB images (resizing to 1024×1024 by default) and converts output logits into full-resolution probability masks.
 
 - **Developed by:** Zheng Peng and contributors.
 - **Shared by:** creative-graphic-design.
@@ -91,7 +91,7 @@ The output is not a ground-truth annotation or a guarantee of performance on dom
 
 ## Bias, Risks, and Limitations
 
-This package supports eight checkpoint records. CPU float32 parity against the pinned reference passed for the DINOv3-L DIS5K checkpoint on three fixed synthetic inputs. Seven more passed CPU float32 parity; see [results](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet-v2/REPRODUCING.md#results-and-limitations). The upstream CUDA BF16 autocast path has not been verified. Training datasets have separate terms; this package makes no claim about their licensing. The code and weights have distinct license obligations as stated above.
+CPU float32 parity against the pinned reference passed on three fixed synthetic inputs for the DINOv3-L DIS5K checkpoint and seven additional checkpoint records; see [results](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet-v2/REPRODUCING.md#results-and-limitations). The upstream CUDA BF16 autocast path has not been verified. Training datasets have separate terms; their licensing is not assessed here. The code and weights have distinct license obligations, as described above.
 
 ### Recommendations
 

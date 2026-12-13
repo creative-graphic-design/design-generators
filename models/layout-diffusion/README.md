@@ -42,7 +42,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package ports [LayoutDiffusion](https://arxiv.org/abs/2303.11589), the ICCV 2023 discrete layout diffusion model, into a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-style package for RICO25 and PubLayNet.
+[LayoutDiffusion](https://arxiv.org/abs/2303.11589) (ICCV 2023) is a discrete diffusion model that generates and refines RICO25 mobile UI and PubLayNet document layouts, exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
 
 ## Model Details
 
@@ -72,7 +72,7 @@ LayoutDiffusion is a discrete `diffusers` pipeline for RICO25 and PubLayNet layo
 
 ### Direct Use
 
-Use this package for research inference, conversion checks, and agreement checks against the original implementation for generated layouts.
+Use LayoutDiffusion for unconditional, label-conditioned, or refinement-based layout generation on RICO25 and PubLayNet.
 
 | `condition_type`                                                                             | Required inputs                   | Effect                                  |
 | -------------------------------------------------------------------------------------------- | --------------------------------- | --------------------------------------- |
@@ -87,11 +87,11 @@ Generated layouts may feed rendering, design tooling, layout evaluation, or down
 
 ### Out-of-Scope Use
 
-Do not treat generated layouts as production accessibility annotations, OCR output, semantic scene understanding, or license-cleared design assets without separate review.
+Do not use LayoutDiffusion for content-aware poster placement over images, pixel-level rendering, or production UI layouts without accessibility and visual review.
 
 ## Bias, Risks, and Limitations
 
-The converted behavior follows the upstream checkpoints, prompt fixtures, and datasets. Dataset coverage, label vocabularies, and layout quality inherit the limits of those sources.
+Generated layouts inherit the label vocabularies, coordinate discretization, and annotation limits of RICO25 and PubLayNet.
 
 ### Recommendations
 
