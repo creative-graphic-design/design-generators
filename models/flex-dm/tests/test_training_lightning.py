@@ -84,8 +84,10 @@ def test_datamodule_creates_splits_and_lazy_loaders(monkeypatch, tmp_path) -> No
     )
     paired_data.setup("fit")
     paired_data.trainer = SimpleNamespace(current_epoch=2, sanity_checking=False)
-    assert next(iter(paired_data.val_dataloader()))["value"].tolist() == [0]
-    assert next(iter(paired_data.train_dataloader()))["value"].tolist() == [0]
+    assert [batch["value"].tolist() for batch in paired_data.val_dataloader()] == [[0]]
+    assert [batch["value"].tolist() for batch in paired_data.train_dataloader()] == [
+        [0]
+    ]
     assert requests == [("validation", 3), ("train", 3)]
 
 
