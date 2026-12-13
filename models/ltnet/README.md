@@ -2,7 +2,7 @@
 language:
   - en
 license: "other"
-license_name: "review-needed"
+license_name: "upstream-license-review-needed"
 license_link: "https://github.com/davidhalladay/LayoutTransformer"
 library_name: "transformers"
 pipeline_tag: "other"
@@ -60,7 +60,6 @@ LT-Net is a scene-graph-to-layout model for natural-image scene layouts. It enco
 
 - **Repository:** [LayoutTransformer repository](https://github.com/davidhalladay/LayoutTransformer)
 - **Paper:** [CVPR 2021 paper page](https://openaccess.thecvf.com/content/CVPR2021/html/Yang_LayoutTransformer_Scene_Layout_Generation_With_Conceptual_and_Spatial_Diversity_CVPR_2021_paper.html)
-- **Vendored source:** `vendor/layout-transformer`
 
 ## Supported Checkpoints
 

@@ -34,8 +34,8 @@ model-index:
 
 # Model Card for SmartText
 
-[![paper](https://img.shields.io/static/v1?label=paper&message=TMM+2021&color=blue&style=flat-square)](https://ieeexplore.ieee.org/document/9520053)
-![venue](https://img.shields.io/static/v1?label=venue&message=TMM+2021&color=purple&style=flat-square)
+[![paper](https://img.shields.io/static/v1?label=paper&message=IEEE+TMM+2021&color=blue&style=flat-square)](https://ieeexplore.ieee.org/document/9520053)
+![venue](https://img.shields.io/static/v1?label=venue&message=IEEE+TMM+2021&color=purple&style=flat-square)
 ![license](https://img.shields.io/static/v1?label=license&message=review-needed&color=yellow&style=flat-square)
 ![base](https://img.shields.io/static/v1?label=base&message=transformers&color=blue&style=flat-square&logo=huggingface&logoColor=white)
 ![dataset](https://img.shields.io/static/v1?label=dataset&message=SmartText+demo&color=informational&style=flat-square)
@@ -101,7 +101,7 @@ The package is not intended for text-only layout generation, document page layou
 
 The original SmartText training data is not distributed in this repository, and converted-weight redistribution needs upstream license review. The ordinary tests use synthetic images and optional original demo assets.
 
-The RoI/RoD alignment modules are PyTorch ports of the original forward kernels. The original compiled extensions do not build against the current PyTorch extension API, so the reference harness imports the original `smtModel.py` with the same PyTorch RoI/RoD shim instead of editing `vendor/`.
+The RoI/RoD alignment modules are PyTorch ports of the original forward kernels. Because the compiled extensions do not build against the current PyTorch extension API, the reference harness imports `smtModel.py` with the same PyTorch shim without modifying upstream source files.
 
 The shim follows the original CUDA kernel formulas directly: RoIAlign samples the scaled box lattice with `+1` width/height and bilinear interpolation, RoDAlign samples the whole feature lattice with `(height - 1.001)/(aligned_height - 1)` and zeroes samples inside the scaled box, and both `Avg` modules apply the original 2x2 stride-1 average pooling. Equivalence to the unavailable compiled extension is source-level rather than binary-verified.
 
@@ -168,7 +168,7 @@ See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generator
 
 ## License
 
-The wrapper code follows this repository's license. Upstream SmartText code and converted-weight redistribution need review because the visible MIT file in `vendor/smarttext/LICENSE` names SSD authors rather than the SmartText authors.
+The wrapper code follows this repository's license. Upstream SmartText code and converted-weight redistribution need review because the visible MIT file in the upstream SmartText repository `LICENSE` file names SSD authors rather than the SmartText authors.
 
 ## Citation
 

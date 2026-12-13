@@ -69,7 +69,7 @@ Every `docs/**/*.md` page outside `docs/plans/` needs `icon: lucide/...` and non
 
 Package documents (`lib/*/README.md`, `models/*/README.md`, `models/*/TRAINING.md`, and `models/*/REPRODUCING.md`) link repository files with absolute GitHub URLs under the repository's `blob/main/` or `tree/main/` prefix because the same text is read on GitHub, included on the docs site, and reused on the Hub. The root README and skills use repo-root-relative links.
 
-Model README conference badges use the venue's official brand color. The root README and docs catalog use the fixed venue colors maintained by `scripts/check_readme_badges.py`.
+Model README `venue` badges use `color=purple` with `<VENUE>+<YEAR>` naming (for example `ACM+MM+2021`, `IEEE+TMM+2024`, `arXiv+2026`), and `license` badges must match YAML frontmatter (`license`/`license_name`). The root README and docs catalog use the fixed venue colors maintained by `scripts/check_readme_badges.py`.
 
 ## Verification
 

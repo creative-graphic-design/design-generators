@@ -7,9 +7,9 @@ license_link: "https://github.com/jaepoong/PosterLlama"
 library_name: "transformers"
 pipeline_tag: "other"
 tags:
+  - "posterllama"
   - "layout-generation"
   - "poster-generation"
-  - "posterllama"
 datasets:
   - "creative-graphic-design/CGL-Dataset"
 model-index:

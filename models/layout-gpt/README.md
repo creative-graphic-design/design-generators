@@ -40,7 +40,7 @@ LayoutGPT is a prompt-based layout agent that turns natural-language scene descr
 
 ### Model Sources
 
-- **Repository:** [LayoutGPT repository](https://github.com/UCSB-AI/LayoutGPT). The `vendor/layout-gpt` submodule tracks this repository.
+- **Repository:** [LayoutGPT repository](https://github.com/UCSB-AI/LayoutGPT)
 - **Paper:** [arXiv 2305.15393](https://arxiv.org/abs/2305.15393)
 
 ## Supported Checkpoints
@@ -129,7 +129,7 @@ tensor([[[0.5000, 0.5000, 0.5000, 0.5000]]])
 
 | Dataset | Dataset ID                         | Notes        |
 | ------- | ---------------------------------- | ------------ |
-| NSR-1K  | vendor/layout-gpt dataset metadata | not mirrored |
+| NSR-1K  | upstream LayoutGPT dataset metadata | not mirrored |
 
 NSR-1K examples are loaded from the original dataset JSON files. `layout_output.bbox` is normalized center `xywh` in `[0, 1]`; `layout_output.labels` are request-local integer ids, and `layout_output.id2label` maps those ids back to object names.
 

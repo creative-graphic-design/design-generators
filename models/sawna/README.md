@@ -5,9 +5,9 @@ license: "apache-2.0"
 library_name: "diffusers"
 pipeline_tag: "text-to-image"
 tags:
-  - sawna
-  - image-generation
-  - text-to-image
+  - "sawna"
+  - "image-generation"
+  - "text-to-image"
 datasets: []
 ---
 

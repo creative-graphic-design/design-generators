@@ -5,9 +5,10 @@ license: "apache-2.0"
 library_name: "diffusers"
 pipeline_tag: "text-to-image"
 tags:
-  - structured-diffusion-guidance
-  - text-to-image
-  - image-generation
+  - "structure-diffusion"
+  - "structured-diffusion-guidance"
+  - "image-generation"
+  - "text-to-image"
 datasets: []
 base_model: CompVis/stable-diffusion-v1-4
 ---

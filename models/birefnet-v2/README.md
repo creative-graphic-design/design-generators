@@ -9,7 +9,7 @@ pipeline_tag: "other"
 tags:
   - "birefnet-v2"
   - "image-segmentation"
-  - "DIS5K"
+  - "dis5k"
 datasets:
   - "DIS5K"
 model-index:
@@ -33,7 +33,8 @@ model-index:
 # Model Card for BiRefNet-V2
 
 [![arXiv](https://img.shields.io/static/v1?label=arXiv&message=2611.11272&color=b31b1b&style=flat-square&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2611.11272)
-![license](https://img.shields.io/static/v1?label=license&message=review-needed&color=yellow&style=flat-square)
+![venue](https://img.shields.io/static/v1?label=venue&message=arXiv+2026&color=purple&style=flat-square)
+![license](https://img.shields.io/static/v1?label=license&message=dinov3-license&color=orange&style=flat-square)
 ![base](https://img.shields.io/static/v1?label=base&message=transformers&color=blue&style=flat-square&logo=huggingface&logoColor=white)
 ![dataset](https://img.shields.io/static/v1?label=dataset&message=DIS5K&color=informational&style=flat-square)
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)

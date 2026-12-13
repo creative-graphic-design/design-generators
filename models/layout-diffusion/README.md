@@ -2,7 +2,7 @@
 language:
   - en
 license: "other"
-license_name: "review-needed"
+license_name: "upstream-license-review-needed"
 license_link: "https://github.com/microsoft/LayoutGeneration/tree/main/LayoutDiffusion"
 library_name: "diffusers"
 pipeline_tag: "other"
@@ -58,7 +58,7 @@ LayoutDiffusion is a discrete `diffusers` pipeline for RICO25 and PubLayNet layo
 
 ### Model Sources
 
-- **Repository:** [Microsoft LayoutGeneration LayoutDiffusion](https://github.com/microsoft/LayoutGeneration/tree/main/LayoutDiffusion) is the vendored source under `vendor/ms-layout-generation/LayoutDiffusion`; original checkpoint assets are downloaded from [Junyi42/layoutdiffusion](https://huggingface.co/Junyi42/layoutdiffusion).
+- **Repository:** [Microsoft LayoutGeneration LayoutDiffusion](https://github.com/microsoft/LayoutGeneration/tree/main/LayoutDiffusion); original checkpoint assets are downloaded from [Junyi42/layoutdiffusion](https://huggingface.co/Junyi42/layoutdiffusion).
 - **Paper:** [arXiv 2303.11589](https://arxiv.org/abs/2303.11589)
 
 ## Supported Checkpoints

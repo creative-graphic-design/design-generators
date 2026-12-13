@@ -5,9 +5,9 @@ license: "mit"
 library_name: "transformers"
 pipeline_tag: "other"
 tags:
-  - MVANet
-  - image-segmentation
-  - DIS5K
+  - "mvanet"
+  - "image-segmentation"
+  - "dis5k"
 datasets:
   - DIS5K
 model-index:
@@ -31,7 +31,7 @@ model-index:
 # Model Card for MVANet
 
 [![arXiv](https://img.shields.io/static/v1?label=arXiv&message=2404.07445&color=b31b1b&style=flat-square&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2404.07445)
-![venue](https://img.shields.io/static/v1?label=venue&message=CVPR+2024&color=0076a8&style=flat-square)
+![venue](https://img.shields.io/static/v1?label=venue&message=CVPR+2024&color=purple&style=flat-square)
 ![license](https://img.shields.io/static/v1?label=license&message=MIT&color=green&style=flat-square&logo=opensourceinitiative&logoColor=white)
 ![base](https://img.shields.io/static/v1?label=base&message=transformers&color=blue&style=flat-square&logo=huggingface&logoColor=white)
 ![dataset](https://img.shields.io/static/v1?label=dataset&message=DIS5K&color=informational&style=flat-square)

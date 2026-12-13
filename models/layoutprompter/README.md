@@ -195,7 +195,7 @@ No new model training is performed by this prompt-only package. Parity costs dep
 
 LayoutPrompter serializes few-shot exemplars, calls a configured `pydantic-ai` model, and parses either `seq` or `html` layout text into normalized boxes and request-local labels. `save_pretrained` stores prompt configuration and parser settings rather than learned weights.
 
-The reference implementation is Microsoft LayoutGeneration, under `vendor/ms-layout-generation/LayoutPrompter` when the original source is available in this repository. The demo script uses a tiny synthetic WebUI-style example:
+The reference implementation is [Microsoft LayoutGeneration LayoutPrompter](https://github.com/microsoft/LayoutGeneration/tree/main/LayoutPrompter). The demo script uses a tiny synthetic WebUI-style example:
 
 ```bash
 uv run --package layoutprompter models/layoutprompter/scripts/demo.py

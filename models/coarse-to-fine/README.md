@@ -31,7 +31,7 @@ model-index:
 
 # Model Card for Coarse-to-Fine
 
-[![paper](https://img.shields.io/static/v1?label=paper&message=AAAI&color=blue&style=flat-square)](https://ojs.aaai.org/index.php/AAAI/article/view/19994)
+[![paper](https://img.shields.io/static/v1?label=paper&message=AAAI+2022&color=blue&style=flat-square)](https://ojs.aaai.org/index.php/AAAI/article/view/19994)
 ![venue](https://img.shields.io/static/v1?label=venue&message=AAAI+2022&color=purple&style=flat-square)
 ![license](https://img.shields.io/static/v1?label=license&message=MIT&color=green&style=flat-square&logo=opensourceinitiative&logoColor=white)
 ![base](https://img.shields.io/static/v1?label=base&message=transformers&color=blue&style=flat-square&logo=huggingface&logoColor=white)

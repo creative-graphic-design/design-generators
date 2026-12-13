@@ -1,5 +1,7 @@
 # <package-name>
 
+<!-- Badge format: label-only alt text, `+` for spaces, no percent-encoding of unreserved URI characters (e.g., use `-` instead of `%2D`), and canonical query order (`label`, `message`, `color`, `style`, `logo`, `logoColor`). `scripts/check_readme_badges.py` validates these rules. -->
+
 ![package](https://img.shields.io/static/v1?label=package&message=<package-name>&color=blue&style=flat-square)
 ![license](https://img.shields.io/static/v1?label=license&message=Apache-2.0&color=green&style=flat-square&logo=apache&logoColor=white)
 ![python](https://img.shields.io/static/v1?label=python&message=%3E%3D3.11&color=blue&style=flat-square&logo=python&logoColor=white)
