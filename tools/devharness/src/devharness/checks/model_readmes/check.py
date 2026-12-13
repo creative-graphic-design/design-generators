@@ -111,6 +111,7 @@ def check() -> None:
         card.assert_runtime_contract(path, text)
         card.assert_heading_order(path, text)
         card.assert_model_card_h1(path, text)
+        card.assert_model_summary_subject(path, text)
         card.assert_model_details_bullets(path, text)
         install.assert_model_pip_install_snippet(path, text)
 

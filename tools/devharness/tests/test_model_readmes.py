@@ -1662,8 +1662,14 @@ def test_card_contracts_require_expected_source_and_summary_subject() -> None:
     with pytest.raises(AssertionError, match="first prose line"):
         card.assert_model_summary_subject(
             Path("models") / "layout-dm" / "README.md",
-            "# Model Card for LayoutDM\nLayoutDM ports layouts.\n",
+            "# Model Card for LayoutDM\nThis package implements LayoutDM.\n",
         )
+
+    card.assert_model_summary_subject(
+        Path("models") / "layout-dm" / "README.md",
+        "# Model Card for LayoutDM\n"
+        "LayoutDM (CVPR 2023) is a discrete diffusion model for layout generation.\n",
+    )
 
 
 def test_library_name_style_accepts_linked_first_and_plain_later_mentions(

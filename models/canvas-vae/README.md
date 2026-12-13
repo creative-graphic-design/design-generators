@@ -38,7 +38,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package implements CanvasVAE, a Transformer-based variational autoencoder for encoding and generating vector graphic and UI layouts from RICO and Crello. It exposes a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible interface. No pretrained checkpoints are published; see [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/TRAINING.md) for local training instructions and evaluation results.
+CanvasVAE is a Transformer-based variational autoencoder for encoding and generating vector graphic and UI layouts from RICO and Crello. It exposes a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible interface. No pretrained checkpoints are published; see [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/TRAINING.md) for local training instructions and evaluation results.
 
 ## Model Details
 

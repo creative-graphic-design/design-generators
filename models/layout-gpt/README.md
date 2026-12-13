@@ -24,7 +24,7 @@ datasets:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=n%2Fa&color=lightgrey&style=flat-square)
 
-This package implements LayoutGPT to generate 2D scene layouts from natural-language descriptions by prompting language models with in-context CSS-style exemplars. It provides a [`🤖pydantic-ai`](https://ai.pydantic.dev/) agent.
+LayoutGPT generates 2D scene layouts from natural-language descriptions by prompting language models with in-context CSS-style exemplars. It provides a [`🤖pydantic-ai`](https://ai.pydantic.dev/) agent.
 
 ## Model Details
 

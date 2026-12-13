@@ -1273,7 +1273,7 @@ def assert_runtime_contract(path: Path, text: str) -> None:
 
 
 def assert_model_summary_subject(path: Path, text: str) -> None:
-    """Require the first model-card prose sentence to use the package subject."""
+    """Require the first model-card prose sentence to use the model name as subject."""
     model_name = EXPECTED_MODEL_NAMES[path.parent.name]
     body = without_frontmatter_and_code(text)
     h1 = re.search(r"^# Model Card for .+$", body, re.MULTILINE)
@@ -1285,16 +1285,13 @@ def assert_model_summary_subject(path: Path, text: str) -> None:
         if not stripped or stripped.startswith("![") or stripped.startswith("[!["):
             continue
 
-        if not stripped.startswith("This package "):
-            raise AssertionError(
-                f"{path}: first prose line must use package subject, got {stripped!r}"
-            )
-
-        if re.search(
-            rf"^{re.escape(model_name)}\s+(ports|wraps|implements)\b", stripped
+        if not re.match(
+            rf"^{re.escape(model_name)}(?=\s|[.,:;!?])",
+            stripped,
         ):
             raise AssertionError(
-                f"{path}: method name must not be the subject of {model_name} summary"
+                f"{path}: first prose line must start with model name "
+                f"{model_name!r} as the subject, got {stripped!r}"
             )
 
         break

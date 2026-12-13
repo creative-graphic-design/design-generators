@@ -47,7 +47,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=cpu-contract&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=n/a&color=lightgrey&style=flat-square)
 
-This package implements PosterLLaVA, a LLaVA-style multimodal model that generates content-aware poster layouts as JSON from a background image and layout instructions.
+PosterLLaVA is a LLaVA-style multimodal model that generates content-aware poster layouts as JSON from a background image and layout instructions.
 
 ## Model Details
 

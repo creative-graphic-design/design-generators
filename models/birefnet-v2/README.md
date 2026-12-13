@@ -40,7 +40,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=published-weights&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)
 
-This package implements BiRefNet-V2, an arXiv 2026 model that combines DINOv3 semantic features with fine local details to predict high-resolution foreground masks for dichotomous image segmentation. The How to Get Started section below shows how to load one of its eight published checkpoints from the Hugging Face Hub with [`🤗transformers`](https://huggingface.co/docs/transformers/index) `from_pretrained`.
+BiRefNet-V2 (arXiv 2026) combines DINOv3 semantic features with fine local details to predict high-resolution foreground masks for dichotomous image segmentation. The How to Get Started section below shows how to load one of its eight published checkpoints from the Hugging Face Hub with [`🤗transformers`](https://huggingface.co/docs/transformers/index) `from_pretrained`.
 
 ## Model Details
 

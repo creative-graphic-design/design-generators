@@ -193,7 +193,7 @@ Each model directory separates reader-facing documentation from verification and
 
 Model `README.md` files follow these writing rules:
 
-- Open with `This package implements <model name>` and state the method and task; keep repository and conversion workflow details out of the summary.
+- Open with the model or method name as the grammatical subject, state what it is or does and the task, and keep repository and conversion workflow details out of the summary.
 - Write `### Direct Use` around the user's inference or research task; keep conversion checks, agreement checks, parity preparation, and CPU smoke tests in `REPRODUCING.md`.
 - Keep internal training-reproduction stage codes (`S0`–`S5`, `s5-practical-reproduction`) out of `README.md` prose and YAML frontmatter; explain training status in plain language and link to `TRAINING.md`.
 - Omit development-timeline or PR-review notes (`first package version`, `until maintainers`, `Ordinary tests use synthetic`, upstream HTTP 404 logs) from `README.md`.

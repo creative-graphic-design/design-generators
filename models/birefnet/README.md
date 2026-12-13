@@ -38,7 +38,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=not-verified&color=lightgrey&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=published-weights&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)
 
-This package implements BiRefNet foreground-mask prediction for image cutout, dichotomous image segmentation, salient object detection, and related tasks. It supports 16 official checkpoints through [`🤗transformers`](https://huggingface.co/docs/transformers/index) model and image-processor classes listed in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md).
+BiRefNet predicts foreground masks for image cutout, dichotomous image segmentation, salient object detection, and related tasks. It supports 16 official checkpoints through [`🤗transformers`](https://huggingface.co/docs/transformers/index) model and image-processor classes listed in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md).
 
 ## Model Details
 

@@ -25,7 +25,7 @@ base_model: CompVis/stable-diffusion-v1-4
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=published-code-only&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)
 
-This package implements StructureDiffusion (ICLR 2023), a training-free text-to-image method that improves multi-object and attribute binding in Stable Diffusion. It guides cross-attention with linguistic phrase structure in a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline.
+StructureDiffusion (ICLR 2023) is a training-free text-to-image method that improves multi-object and attribute binding in Stable Diffusion. It guides cross-attention with linguistic phrase structure in a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline.
 
 ## Model Details
 
