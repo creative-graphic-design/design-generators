@@ -20,6 +20,7 @@ from .dataset import FlexDmTfrecordDataset
 
 _BATCH_SIZE = 256
 TASK_IDS_KEY = "_paired_replay_task_ids"
+IDENTITY_KEY = "_paired_replay_identity"
 MASK_KEY_PREFIX = "_paired_replay_mask_"
 DELTA_ACTION_PREFIX = "_paired_replay_actions_"
 DELTA_RANDOM_PREFIX = "_paired_replay_random_"
@@ -55,6 +56,8 @@ class _TapeRow(TypedDict):
 @dataclass(frozen=True, slots=True)
 class _ReplayBatchRequest:
     phase: Literal["train", "validation"]
+    epoch: int
+    batch_index: int
     indices: tuple[int, ...]
     tasks: Shaped[Tensor, "batch"]
     masks: dict[str, Shaped[Tensor, "..."]]
@@ -67,6 +70,10 @@ def materialize_replay_batch(
     """Decode and collate one cursor request in its assigned process."""
     batch = dataset.collate_fn([dataset[index] for index in request.indices])
     batch[TASK_IDS_KEY] = request.tasks
+    batch[IDENTITY_KEY] = torch.tensor(
+        (0 if request.phase == "train" else 1, request.epoch, request.batch_index),
+        dtype=torch.long,
+    )
     batch.update(request.masks)
     batch.update(request.deltas)
     return batch
@@ -328,6 +335,8 @@ class PairedReplayCursor:
         # The reference repeats a shuffled split before batching, so epoch slices overlap.
         self._train_pass_fingerprints: set[str] = set()
         self._train_pass_records_seen = 0
+        self._issued: list[tuple[Literal["train", "validation"], int, int]] = []
+        self._acknowledged = 0
         self._stream = gzip.open(path, "rt", encoding="utf-8")
 
     def _peek(
@@ -372,13 +381,25 @@ class PairedReplayCursor:
 
     def finish_fit(self) -> None:
         """Require the fit to consume the complete tape."""
-        if self._peek() is not None:
-            raise ValueError("paired replay tape has rows after fit end")
+        if self._peek() is not None or self._acknowledged != len(self._issued):
+            raise ValueError("paired replay tape has unprocessed batches at fit end")
 
         if self._train_pass_records_seen != len(self._train_pass_fingerprints):
             raise ValueError("tape train pass contains repeated fingerprints")
 
         self._stream.close()
+
+    def acknowledge_batch(
+        self, phase: Literal["train", "validation"], epoch: int, batch_index: int
+    ) -> None:
+        """Accept only the next tape request completed by a Lightning step."""
+        identity = (phase, epoch, batch_index)
+        if self._issued[self._acknowledged : self._acknowledged + 1] != [identity]:
+            raise ValueError(
+                "paired replay batch acknowledgement is missing or out of order"
+            )
+
+        self._acknowledged += 1
 
     def batch_requests(
         self, phase: Literal["train", "validation"], epoch: int
@@ -436,11 +457,14 @@ class PairedReplayCursor:
 
             request = _ReplayBatchRequest(
                 phase=phase,
+                epoch=epoch,
+                batch_index=index,
                 indices=tuple(indices),
                 tasks=torch.tensor(tasks, dtype=torch.long),
                 masks=masks,
                 deltas=deltas,
             )
+            self._issued.append((phase, epoch, index))
             self._pending = None
             index += 1
             yield request
