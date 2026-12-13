@@ -1,9 +1,7 @@
 """Flex-DM training TFRecord reader tests."""
 
 import json
-import sys
 from io import BytesIO
-from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -106,10 +104,26 @@ def test_tfrecord_dataset_replays_ids_and_pads_variable_sequences(
         split="train",
         sample_order=(1, 0, 1),
     )
-    tensorflow = Mock(string=None, constant=lambda values, **_: values)
-    fingerprint_numpy = tensorflow.raw_ops.Fingerprint.return_value.numpy
-    fingerprint_numpy.return_value = [bytes([i]) * 8 for i in (0, 1, 0)]
-    monkeypatch.setitem(sys.modules, "tensorflow", tensorflow)
+
+    class CapturedInput(BytesIO):
+        def close(self) -> None:
+            pass
+
+    class FingerprintWorker:
+        def __init__(self, stdout) -> None:
+            self.stdin = CapturedInput()
+            self.stdout = stdout
+
+        def wait(self) -> int:
+            assert self.stdin.getvalue()[:4] == (3).to_bytes(4, "little")
+            self.stdout.write(b"".join(bytes([value]) * 8 for value in (0, 1, 0)))
+            return 0
+
+    monkeypatch.setattr(
+        dataset_module,
+        "Popen",
+        lambda _args, *, stdin, stdout: FingerprintWorker(stdout),
+    )
     assert len(replay) == 3
     assert len(replay.fingerprint_index()) == 2
     assert [replay.sample_id(index) for index in range(len(replay))] == [
