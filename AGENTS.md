@@ -121,12 +121,12 @@
 
 ### Documentation Checks
 
-- `devharness.checks.model_readmes` enforces README and model-card contracts, including Hub badge status derived from `[tool.design-generators.hub-publisher]`, through `devharness check model-readmes`.
+- `devharness.checks.model_readmes` enforces README and model-card contracts, including custom `license_name` and tag formatting and Hub badge status derived from `[tool.design-generators.hub-publisher]`, through `devharness check model-readmes`.
 - The model-readme check rejects CPU string literals and `.cpu()` calls in Python fences in READMEs, REPRODUCING files, and the model README template. Direct `torch.Generator(device="cpu")` and `torch.load(..., map_location="cpu")` arguments are allowed.
 - `devharness check scheduler-loading` rejects direct scheduler assignments whose right side calls `.from_config()` or `.from_pretrained()`.
 - `scripts/check_readme_badges.py` enforces README badge contracts, including Hub badge status derived from `[tool.design-generators.hub-publisher]`.
 - `scripts/check_readme_links.py` checks README, guide, and skill files: root and skill links are relative, while package-document links use absolute GitHub URLs.
-- `scripts/check_reader_facing_references.py` scans `docs/*.md` and `models/*/TRAINING.md` for unlinked references, selected reader-facing wording, and duplicate headings.
+- `scripts/check_reader_facing_references.py` scans `docs/*.md` and `models/*/TRAINING.md` for unlinked references, selected reader-facing wording, and duplicate headings, and rejects `TODO`/`TBD`/`FIXME` markers and monorepo-internal `vendor/` paths in `models/*/README.md`.
 - `scripts/check_training_doc_template.py` enforces training-document structure.
 - `scripts/check_training_stage_evidence.py` checks S5 evidence in `models/*/TRAINING.md` when its S5 detector identifies a claim.
 - `tests/test_docs_generation.py` checks `docs/**/*.md` pages outside `docs/plans/` for icon and tags frontmatter.
