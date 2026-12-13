@@ -66,6 +66,8 @@ def test_datamodule_creates_splits_and_lazy_loaders(monkeypatch, tmp_path) -> No
             [
                 SimpleNamespace(
                     phase=phase,
+                    epoch=3,
+                    batch_index=0,
                     indices=(0,),
                     tasks=torch.tensor([epoch]),
                     masks={},
@@ -236,6 +238,7 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
         **batch,
         "length": torch.tensor([[0], [2]]),
         "_paired_replay_task_ids": torch.tensor([0, 0]),
+        "_paired_replay_identity": torch.tensor([0, 1, 0]),
         "_paired_replay_mask_type": torch.tensor([[True, False], [False, True]]),
         "_paired_replay_mask_left": torch.tensor([[True, False], [False, True]]),
         "_paired_replay_mask_length": torch.ones(2, 1, dtype=torch.bool),
@@ -249,6 +252,10 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
         raise AssertionError("paired replay must not draw masking randomness")
 
     paired.log = lambda *args, **kwargs: None
+    acknowledgements = []
+    paired._paired_replay_cursor = lambda: SimpleNamespace(
+        acknowledge_batch=lambda *identity: acknowledgements.append(identity)
+    )
     with monkeypatch.context() as no_draws:
         no_draws.setattr(training_module, "sample_training_tasks", unexpected_draw)
         no_draws.setattr(training_module, "prepare_training_batch", unexpected_draw)
@@ -266,10 +273,13 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
         )
         assert masks["type"].tolist() == [[True, False], [False, True]]
         assert paired.training_step(paired_batch, 0).item() == 4.0
+        paired_batch["_paired_replay_identity"] = torch.tensor([1, 1, 0])
         assert paired.validation_step(paired_batch, 0).item() == 4.0
 
+    assert acknowledgements == [("train", 1, 0), ("validation", 1, 0)]
+
     monkeypatch.setenv("NVIDIA_TF32_OVERRIDE", "0")
-    paired.on_fit_start()
+    module.on_fit_start()
 
     loss = module.training_step(batch, 0)
     assert loss.item() == 4.0

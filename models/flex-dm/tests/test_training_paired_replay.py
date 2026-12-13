@@ -200,6 +200,138 @@ def test_cursor_keeps_batch_carry_and_fit_validation(tmp_path) -> None:
     assert next(cursor.batches("train", 2))["id"].tolist()[:2] == [44, 45]
 
 
+def test_cursor_accepts_consecutive_train_epochs_without_validation(tmp_path) -> None:
+    rows = [_row("train", 1), _row("train", 2)]
+    path = tmp_path / "train-without-validation.jsonl.gz"
+    _write_tape(path, rows)
+    cursor = PairedReplayCursor(
+        path, {"train": Dataset(range(256)), "validation": Dataset([1000])}
+    )
+
+    assert len(list(cursor.batches("train", 1))) == 1
+    assert len(list(cursor.batches("train", 2))) == 1
+
+
+def test_cursor_rejects_repeats_within_a_complete_train_pass(tmp_path) -> None:
+    path = tmp_path / "repeated-train-pass.jsonl.gz"
+    _write_tape(path, [_row("train", 1, ids=[0] * 256)])
+    cursor = PairedReplayCursor(
+        path, {"train": Dataset(range(256)), "validation": Dataset([1000])}
+    )
+
+    with pytest.raises(ValueError, match="train pass fingerprint coverage mismatch"):
+        list(cursor.batches("train", 1))
+
+
+def test_cursor_rejects_repeats_in_final_partial_train_pass(tmp_path) -> None:
+    path = tmp_path / "repeated-final-train-pass-fragment.jsonl.gz"
+    rows = [
+        _row("train", 1, 0, range(256)),
+        _row(
+            "train",
+            1,
+            1,
+            list(range(256, 300)) + list(range(150)) + list(range(149, 211)),
+        ),
+    ]
+    _write_tape(path, rows)
+    cursor = PairedReplayCursor(
+        path, {"train": Dataset(range(300)), "validation": Dataset([1000])}
+    )
+    list(cursor.batches("train", 1))
+    cursor.acknowledge_batch("train", 1, 0)
+    cursor.acknowledge_batch("train", 1, 1)
+
+    with pytest.raises(ValueError, match="train pass contains repeated fingerprints"):
+        cursor.finish_fit()
+
+
+def test_cursor_keeps_validation_coverage_strict(tmp_path) -> None:
+    train = list(range(256))
+    validation = list(range(1000, 1512))
+    rows = [
+        _row("train", 1, ids=train),
+        _row("validation", 1, 0, validation[:256]),
+        _row("validation", 1, 1, validation[256:300] + validation[:212]),
+        _row("train", 2, ids=train),
+    ]
+    path = tmp_path / "incomplete-validation-coverage.jsonl.gz"
+    _write_tape(path, rows)
+    cursor = PairedReplayCursor(
+        path, {"train": Dataset(train), "validation": Dataset(validation)}
+    )
+    list(cursor.batches("train", 1))
+
+    with pytest.raises(ValueError, match="validation fingerprint coverage mismatch"):
+        list(cursor.batches("validation", 1))
+
+
+@pytest.mark.parametrize(
+    ("rows", "next_phase", "next_epoch", "error"),
+    [
+        (
+            [_row("train", 1), _row("train", 2)],
+            "validation",
+            1,
+            "tape validation batch count mismatch",
+        ),
+        (
+            [_row("train", 1), _row("validation", 1, ids=[1000]), _row("train", 2)],
+            "train",
+            2,
+            "tape phase/epoch mismatch",
+        ),
+    ],
+)
+def test_cursor_rejects_validation_schedule_mismatch(
+    rows: list[dict[str, object]],
+    next_phase: str,
+    next_epoch: int,
+    error: str,
+    tmp_path,
+) -> None:
+    path = tmp_path / "wrong-validation-schedule.jsonl.gz"
+    _write_tape(path, rows)
+    cursor = PairedReplayCursor(
+        path, {"train": Dataset(range(256)), "validation": Dataset([1000])}
+    )
+    list(cursor.batches("train", 1))
+
+    with pytest.raises(ValueError, match=error):
+        list(cursor.batches(next_phase, next_epoch))
+
+
+def test_cursor_requires_fit_start_and_tape_end(tmp_path) -> None:
+    path = tmp_path / "bounded-fit-tape.jsonl.gz"
+    _write_tape(path, [_row("train", 1), _row("train", 2)])
+    cursor = PairedReplayCursor(
+        path, {"train": Dataset(range(256)), "validation": Dataset([1000])}
+    )
+    cursor.start_fit()
+    list(cursor.batches("train", 1))
+    with pytest.raises(ValueError, match="unprocessed batches"):
+        cursor.finish_fit()
+
+    _write_tape(path, [_row("validation", 1, ids=[1000])])
+    cursor = PairedReplayCursor(
+        path, {"train": Dataset(range(256)), "validation": Dataset([1000])}
+    )
+    with pytest.raises(ValueError, match="must start with train epoch 1"):
+        cursor.start_fit()
+
+
+def test_cursor_rejects_out_of_order_batch_acknowledgement(tmp_path) -> None:
+    path = tmp_path / "out-of-order-ack-tape.jsonl.gz"
+    _write_tape(path, [_row("train", 1), _row("train", 1, 1, range(256, 512))])
+    cursor = PairedReplayCursor(
+        path, {"train": Dataset(range(512)), "validation": Dataset([1000])}
+    )
+    list(cursor.batch_requests("train", 1))
+
+    with pytest.raises(ValueError, match="out of order"):
+        cursor.acknowledge_batch("train", 1, 1)
+
+
 @pytest.mark.parametrize(
     ("field", "value", "error"),
     [
@@ -250,7 +382,7 @@ def test_cursor_rejects_invalid_input_deltas(
         ("epoch_1based", 1.0, "invalid paired replay tape row", "train", False),
         ("epoch_1based", 0, "invalid paired replay tape row", "train", False),
         ("epoch_1based", -1, "invalid paired replay tape row", "train", False),
-        ("epoch_1based", 2, "phase/epoch mismatch", "train", False),
+        ("epoch_1based", 2, "batch count mismatch", "train", False),
         ("batch_0based", True, "invalid paired replay tape row", "train", False),
         ("batch_0based", _MISSING, "invalid paired replay tape row", "train", False),
         ("batch_0based", 1.0, "invalid paired replay tape row", "train", False),
@@ -496,6 +628,125 @@ def test_paired_loaders_preserve_batches_and_corruption_with_workers(
 
     assert single_worker[0]["modified"]["type"][0, 0, 0].item() == 7
     assert single_worker[0]["modified"]["left"][1, 1, 0].item() == 10.0
+
+
+@pytest.mark.parametrize("num_workers", [0, 2])
+def test_fit_end_rejects_a_prefetched_but_unprocessed_train_batch(
+    monkeypatch: pytest.MonkeyPatch, tmp_path, num_workers: int
+) -> None:
+    from flex_dm.training import datamodule as datamodule_module
+    from flex_dm.training.lightning_module import FlexDmTrainingModule
+
+    class Dataset512(ReplayLoaderDataset):
+        def __init__(self, data_dir, dataset_name, split, sample_order=None) -> None:
+            super().__init__(data_dir, dataset_name, split, sample_order)
+            if split == "train":
+                self.values = tuple(range(512))
+
+    path = tmp_path / "truncated-workers-tape.jsonl.gz"
+    _write_tape(
+        path,
+        [
+            _loader_row("train", 1, 0, list(range(256))),
+            _loader_row("train", 1, 1, list(range(256, 512))),
+        ],
+    )
+    monkeypatch.setattr(datamodule_module, "FlexDmTfrecordDataset", Dataset512)
+    data = datamodule_module.FlexDmDataModule(
+        data_dir=str(tmp_path),
+        dataset_name="crello",
+        num_workers=num_workers,
+        paired_replay=True,
+        paired_replay_tape_path=str(path),
+    )
+    data.setup("fit")
+    data.trainer = SimpleNamespace(current_epoch=0, sanity_checking=False)
+    data.replay_cursor.start_fit()
+    training = object.__new__(FlexDmTrainingModule)
+    torch.nn.Module.__init__(training)
+    training.paired_replay = True
+    training._trainer = SimpleNamespace(datamodule=data)
+
+    batch = next(iter(data.train_dataloader()))
+    training._acknowledge_replay_batch(batch, "train", 0)
+
+    with pytest.raises(ValueError):
+        training.on_fit_end()
+
+
+@pytest.mark.parametrize(("max_epochs", "validation_every"), [(2, 1), (4, 3)])
+def test_paired_loaders_follow_validation_cadence_with_workers(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+    max_epochs: int,
+    validation_every: int,
+) -> None:
+    from flex_dm.training import datamodule as datamodule_module
+    from flex_dm.training.lightning_module import FlexDmTrainingModule
+
+    train_ids = [
+        [((batch * 256) + offset) % 468 for offset in range(256)]
+        for batch in range(max_epochs * 2)
+    ]
+    rows = []
+    for epoch in range(1, max_epochs + 1):
+        rows.extend(
+            _loader_row("train", epoch, index, train_ids[(epoch - 1) * 2 + index])
+            for index in range(2)
+        )
+        if epoch % validation_every == 0:
+            rows.append(_loader_row("validation", epoch, 0, [1000]))
+
+    path = tmp_path / "scheduled-workers-tape.jsonl.gz"
+    _write_tape(path, rows)
+    monkeypatch.setattr(datamodule_module, "FlexDmTfrecordDataset", ReplayLoaderDataset)
+    monkeypatch.setenv("NVIDIA_TF32_OVERRIDE", "0")
+    training = object.__new__(FlexDmTrainingModule)
+    torch.nn.Module.__init__(training)
+    training.paired_replay = True
+    training.model = SimpleNamespace(
+        config=SimpleNamespace(input_columns=ReplayLoaderDataset._columns)
+    )
+
+    def capture(num_workers: int) -> list[dict[str, object]]:
+        data = datamodule_module.FlexDmDataModule(
+            data_dir=str(tmp_path),
+            dataset_name="crello",
+            num_workers=num_workers,
+            paired_replay=True,
+            paired_replay_tape_path=str(path),
+        )
+        data.setup("fit")
+        data.trainer = SimpleNamespace(current_epoch=0, sanity_checking=False)
+        training._trainer = SimpleNamespace(datamodule=data)
+        training.on_fit_start()
+        train_loader = data.train_dataloader()
+        val_loader = data.val_dataloader()
+        observed = []
+
+        def process(batch, phase: str, batch_index: int) -> None:
+            observed.append(_capture_prepared_batch(training, batch))
+            identity = batch["_paired_replay_identity"]
+            data.replay_cursor.acknowledge_batch(phase, *identity[1:].tolist())
+
+        for epoch in range(1, max_epochs + 1):
+            data.trainer.current_epoch = epoch - 1
+            for batch_index, batch in enumerate(train_loader):
+                process(batch, "train", batch_index)
+
+            if epoch % validation_every == 0:
+                for batch_index, batch in enumerate(val_loader):
+                    process(batch, "validation", batch_index)
+
+        training.on_fit_end()
+        return observed
+
+    single_worker = capture(0)
+    multiple_workers = capture(2)
+    assert len(single_worker) == len(multiple_workers)
+    assert len(single_worker) == max_epochs * 2 + max_epochs // validation_every
+    for first, second in zip(single_worker, multiple_workers, strict=True):
+        _assert_tensor_mappings_equal(first, second)
 
 
 def _capture_prepared_batch(
