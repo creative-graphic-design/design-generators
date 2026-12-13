@@ -6,19 +6,23 @@ import json
 from collections.abc import Iterator, Mapping
 from math import prod
 from pathlib import Path
-from typing import Literal, TypedDict, cast
+from typing import Literal, TypeAlias, TypedDict, cast
 
 from jaxtyping import Shaped
 import numpy as np
 import torch
 from torch import Tensor
 
+from ..data_specs import attribute_groups_for_dataset
 from .dataset import FlexDmTfrecordDataset
 
 _BATCH_SIZE = 256
 TASK_IDS_KEY = "_paired_replay_task_ids"
 MASK_KEY_PREFIX = "_paired_replay_mask_"
 _DatasetSplits = Mapping[str, FlexDmTfrecordDataset]
+_JSONValue: TypeAlias = (
+    str | int | float | bool | None | list["_JSONValue"] | dict[str, "_JSONValue"]
+)
 
 
 _PackedMask = TypedDict("_PackedMask", {"shape": list[int], "bits": str})
@@ -33,21 +37,129 @@ class _TapeRow(TypedDict):
     masks: dict[str, _PackedMask]
 
 
-def _decode_mask(raw: _PackedMask) -> Shaped[Tensor, "..."]:
-    shape = tuple(raw["shape"])
-    packed = np.frombuffer(base64.b64decode(raw["bits"], validate=True), dtype=np.uint8)
-    size = prod(shape)
+def _decode_mask(raw: _JSONValue, batch_size: int) -> Shaped[Tensor, "..."]:
+    if type(raw) is not dict or set(raw) != {"shape", "bits"}:
+        raise ValueError("invalid paired replay tape row")
+
+    descriptor = cast(dict[str, _JSONValue], raw)
+    shape_value, bits = descriptor["shape"], descriptor["bits"]
+    if type(shape_value) is not list or not shape_value:
+        raise ValueError("invalid paired replay tape row")
+
+    shape: list[int] = []
+    for dimension in shape_value:
+        if type(dimension) is not int or dimension < 1:
+            raise ValueError("invalid paired replay tape row")
+
+        shape.append(dimension)
+
+    if type(bits) is not str:
+        raise ValueError("invalid paired replay tape row")
+
+    if shape[0] != batch_size:
+        raise ValueError("tape mask batch size mismatch")
+
+    try:
+        encoded = base64.b64decode(bits, validate=True)
+    except ValueError as exc:
+        raise ValueError("invalid base64 in tape mask") from exc
+
+    shape_tuple = tuple(shape)
+    packed = np.frombuffer(encoded, dtype=np.uint8)
+    size = prod(shape_tuple)
     if packed.size != (size + 7) // 8:
         raise ValueError("tape mask byte count mismatch")
-    elif size % 8 and packed[-1] >> (size % 8):
+
+    if size % 8 and packed[-1] >> (size % 8):
         raise ValueError("tape mask padding bits must be zero")
 
     mask = np.unpackbits(packed, bitorder="little")[:size]
-    return torch.from_numpy(mask.astype(bool).reshape(shape))
+    return torch.from_numpy(mask.astype(bool).reshape(shape_tuple))
 
 
-def _decode_masks(value: Mapping[str, _PackedMask]) -> dict[str, Shaped[Tensor, "..."]]:
-    return {f"{MASK_KEY_PREFIX}{key}": _decode_mask(raw) for key, raw in value.items()}
+def _decode_masks(
+    value: _JSONValue, batch_size: int, sequence_features: set[str]
+) -> dict[str, Shaped[Tensor, "..."]]:
+    if type(value) is not dict or any(type(key) is not str for key in value):
+        raise ValueError("invalid paired replay tape row")
+
+    masks = cast(dict[str, _JSONValue], value)
+    if set(masks) != sequence_features:
+        raise ValueError("tape mask features do not match the dataset")
+
+    return {
+        f"{MASK_KEY_PREFIX}{key}": _decode_mask(raw, batch_size)
+        for key, raw in masks.items()
+    }
+
+
+def _validate_row(
+    value: _JSONValue,
+    lengths: Mapping[str, int],
+    sequence_features: Mapping[str, set[str]],
+    task_count: int,
+) -> tuple[_TapeRow, dict[str, Shaped[Tensor, "..."]]]:
+    """Check each JSON field before joining, decoding, or tensor conversion."""
+    if type(value) is not dict:
+        raise ValueError("invalid paired replay tape row")
+
+    row = cast(dict[str, _JSONValue], value)
+    phase, epoch, index = (
+        row.get("phase"),
+        row.get("epoch_1based"),
+        row.get("batch_0based"),
+    )
+    if type(phase) is not str or phase not in lengths:
+        raise ValueError("invalid paired replay tape row")
+
+    if type(epoch) is not int or epoch < 1:
+        raise ValueError("invalid paired replay tape row")
+
+    if type(index) is not int or index < 0:
+        raise ValueError("invalid paired replay tape row")
+
+    batch_count = (lengths[phase] + _BATCH_SIZE - 1) // _BATCH_SIZE
+    if index >= batch_count:
+        raise ValueError("tape batch index out of range")
+
+    batch_size = (
+        _BATCH_SIZE
+        if phase == "train"
+        else min(_BATCH_SIZE, lengths[phase] - index * _BATCH_SIZE)
+    )
+    fingerprint_values = row.get("record_fingerprints_farmhash64")
+    task_values = row.get("task_ids")
+    if type(fingerprint_values) is not list or type(task_values) is not list:
+        raise ValueError("invalid paired replay tape row")
+
+    fingerprints: list[str] = []
+    for fingerprint in fingerprint_values:
+        if (
+            type(fingerprint) is not str
+            or len(fingerprint) != 16
+            or any(character not in "0123456789abcdef" for character in fingerprint)
+        ):
+            raise ValueError("invalid paired replay tape row")
+
+        fingerprints.append(fingerprint)
+
+    tasks: list[int] = []
+    for task in task_values:
+        if type(task) is not int or task < 0:
+            raise ValueError("invalid paired replay tape row")
+
+        if task >= task_count:
+            raise ValueError("tape task ID out of range")
+
+        tasks.append(task)
+
+    if len(fingerprints) != batch_size or len(tasks) != batch_size:
+        raise ValueError("tape batch boundary mismatch")
+
+    decoded_masks = _decode_masks(
+        row.get("masks"), batch_size, sequence_features[phase]
+    )
+    return cast(_TapeRow, value), decoded_masks
 
 
 class PairedReplayCursor:
@@ -58,16 +170,37 @@ class PairedReplayCursor:
         if set(datasets) != {"train", "validation"}:
             raise ValueError("paired replay requires train and validation datasets")
 
-        self._stream = gzip.open(path, "rt", encoding="utf-8")
-        self._pending: _TapeRow | None = None
+        self._pending: tuple[_TapeRow, dict[str, Shaped[Tensor, "..."]]] | None = None
         self._datasets = datasets
+        self._lengths = {name: len(dataset) for name, dataset in datasets.items()}
         self._indices = {name: ds.fingerprint_index() for name, ds in datasets.items()}
+        train, validation = self._datasets["train"], self._datasets["validation"]
+        if train.dataset_name != validation.dataset_name:
+            raise ValueError("paired replay splits must use the same dataset")
+
+        self._sequence_features = {
+            name: set(dataset._features_description)
+            for name, dataset in datasets.items()
+        }
+        self._task_count = 2 + len(attribute_groups_for_dataset(train.dataset_name))
         if self._indices["train"].keys() & self._indices["validation"].keys():
             raise ValueError("FarmHash64 fingerprints overlap across splits")
 
-    def _peek(self) -> _TapeRow | None:
+        self._stream = gzip.open(path, "rt", encoding="utf-8")
+
+    def _peek(self) -> tuple[_TapeRow, dict[str, Shaped[Tensor, "..."]]] | None:
         if self._pending is None and (line := self._stream.readline()):
-            self._pending = cast(_TapeRow, json.loads(line))
+            try:
+                value = cast(_JSONValue, json.loads(line))
+            except json.JSONDecodeError as exc:
+                raise ValueError("invalid paired replay tape row") from exc
+
+            self._pending = _validate_row(
+                value,
+                self._lengths,
+                self._sequence_features,
+                self._task_count,
+            )
 
         return self._pending
 
@@ -78,15 +211,14 @@ class PairedReplayCursor:
         index = 0
         split = self._indices[phase]
         seen: set[str] = set()
-        expected = (len(self._datasets[phase]) + 255) // _BATCH_SIZE
-        while (row := self._peek()) is not None:
-            row_phase, row_epoch = row.get("phase"), row.get("epoch_1based")
-
-            if (row_phase, row_epoch) != (phase, epoch):
+        expected = (self._lengths[phase] + 255) // _BATCH_SIZE
+        while (pending := self._peek()) is not None:
+            row, masks = pending
+            if (row["phase"], row["epoch_1based"]) != (phase, epoch):
                 following = (
                     ("validation", epoch) if phase == "train" else ("train", epoch + 1)
                 )
-                if (row_phase, row_epoch) == following:
+                if (row["phase"], row["epoch_1based"]) == following:
                     if index != expected or seen != split.keys():
                         raise ValueError(f"tape {phase} batch count mismatch")
 
@@ -94,22 +226,11 @@ class PairedReplayCursor:
 
                 raise ValueError("tape phase/epoch mismatch")
 
-            if row.get("batch_0based") != index:
+            if row["batch_0based"] != index:
                 raise ValueError("tape batch index mismatch")
 
-            fingerprints, tasks = row["record_fingerprints_farmhash64"], row["task_ids"]
-            if (
-                not isinstance(fingerprints, list)
-                or (type(tasks) is not list or not all(type(t) is int for t in tasks))
-                or len(fingerprints) != len(tasks)
-            ):
-                raise ValueError("record/task count mismatch; bad task ID")
-
-            size = len(self._datasets[phase]) - index * _BATCH_SIZE
-            expected_size = _BATCH_SIZE if phase == "train" else min(_BATCH_SIZE, size)
-            if len(fingerprints) != expected_size:
-                raise ValueError("tape batch boundary mismatch")
-
+            fingerprints = row["record_fingerprints_farmhash64"]
+            tasks = row["task_ids"]
             try:
                 indices = [split[fingerprint] for fingerprint in fingerprints]
             except (KeyError, TypeError) as exc:
@@ -120,7 +241,7 @@ class PairedReplayCursor:
                 [self._datasets[phase][record] for record in indices]
             )
             batch[TASK_IDS_KEY] = torch.tensor(tasks, dtype=torch.long)
-            batch.update(_decode_masks(row["masks"]))
+            batch.update(masks)
             self._pending = None
             index += 1
             yield batch
