@@ -171,7 +171,6 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
         def __init__(self) -> None:
             super().__init__()
             self.weight = nn.Parameter(torch.tensor(2.0))
-            self.seen_inputs = None
             self.config = SimpleNamespace(
                 dataset_name="crello",
                 task_names=("elem",),
@@ -182,7 +181,6 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
             )
 
         def forward(self, *, inputs, labels, masks, task_ids):
-            self.seen_inputs = inputs
             del masks, task_ids
             loss = self.weight.square()
             return SimpleNamespace(
