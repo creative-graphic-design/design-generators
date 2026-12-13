@@ -353,6 +353,27 @@ class PairedReplayCursor:
 
         return self._pending
 
+    def start_fit(self) -> None:
+        """Require the tape to begin with the first training epoch."""
+        pending = self._peek()
+        if pending is None:
+            raise ValueError("paired replay tape must start with train epoch 1")
+
+        row = pending[0]
+        if (row["phase"], row["epoch_1based"], row["batch_0based"]) != (
+            "train",
+            1,
+            0,
+        ):
+            raise ValueError("paired replay tape must start with train epoch 1")
+
+    def finish_fit(self) -> None:
+        """Require the fit to consume the complete tape."""
+        if self._peek() is not None:
+            raise ValueError("paired replay tape has rows after fit end")
+
+        self._stream.close()
+
     def batch_requests(
         self, phase: Literal["train", "validation"], epoch: int
     ) -> Iterator[_ReplayBatchRequest]:
@@ -364,10 +385,11 @@ class PairedReplayCursor:
         while (pending := self._peek()) is not None:
             row, masks, deltas = pending
             if (row["phase"], row["epoch_1based"]) != (phase, epoch):
-                following = (
-                    ("validation", epoch) if phase == "train" else ("train", epoch + 1)
-                )
-                if (row["phase"], row["epoch_1based"]) == following:
+                following = {("train", epoch + 1)}
+                if phase == "train":
+                    following.add(("validation", epoch))
+
+                if (row["phase"], row["epoch_1based"]) in following:
                     if index != expected or seen != split.keys():
                         raise ValueError(f"tape {phase} batch count mismatch")
 

@@ -29,6 +29,7 @@ from .paired_replay import (
     DELTA_ACTION_PREFIX,
     DELTA_RANDOM_PREFIX,
     MASK_KEY_PREFIX,
+    PairedReplayCursor,
     TASK_IDS_KEY,
 )
 
@@ -216,6 +217,9 @@ class FlexDmTrainingModule(LightningModule):
 
     def on_fit_start(self) -> None:
         """Disable TF32 before the first training or validation step."""
+        if (cursor := self._paired_replay_cursor()) is not None:
+            cursor.start_fit()
+
         torch.backends.cuda.matmul.allow_tf32 = False
         torch.backends.cudnn.allow_tf32 = False
         if (
@@ -227,6 +231,22 @@ class FlexDmTrainingModule(LightningModule):
                 "Flex-DM training requires TF32 to be disabled; launch with "
                 "NVIDIA_TF32_OVERRIDE=0"
             )
+
+    def on_fit_end(self) -> None:
+        """Require paired replay to consume its complete tape."""
+        if (cursor := self._paired_replay_cursor()) is not None:
+            cursor.finish_fit()
+
+    def _paired_replay_cursor(self) -> PairedReplayCursor | None:
+        if not self.paired_replay or self._trainer is None:
+            return None
+
+        datamodule = getattr(self._trainer, "datamodule", None)
+        cursor = getattr(datamodule, "replay_cursor", None)
+        if not isinstance(cursor, PairedReplayCursor):
+            raise RuntimeError("paired replay requires an attached tape cursor")
+
+        return cursor
 
     def prepare_batch(
         self, batch: Mapping[str, Shaped[Tensor, "..."]]
