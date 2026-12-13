@@ -40,7 +40,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-[LayoutDM](https://openaccess.thecvf.com/content/CVPR2023/html/Inoue_LayoutDM_Discrete_Diffusion_Model_for_Controllable_Layout_Generation_CVPR_2023_paper.html) (CVPR 2023) is a discrete diffusion model for controllable UI and document layout generation, exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
+This package implements LayoutDM (CVPR 2023), a discrete diffusion model for controllable UI and document layout generation, exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
 
 ## Model Details
 

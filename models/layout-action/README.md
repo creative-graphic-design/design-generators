@@ -43,7 +43,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-[LayoutAction](https://ojs.aaai.org/index.php/AAAI/article/view/26277) (AAAI 2023) is an autoregressive Transformer that generates 2D graphic and UI layouts by predicting discrete element-placement action sequences, exposed with a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
+This package implements LayoutAction (AAAI 2023), an autoregressive Transformer that generates 2D graphic and UI layouts by predicting discrete element-placement action sequences, exposed with a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
 
 ## Model Details
 

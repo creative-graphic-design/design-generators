@@ -39,7 +39,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-LayoutDETR (ECCV 2024) generates content-aware ad-banner layouts by placing foreground text elements over a background image, exposed with a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
+This package implements LayoutDETR (ECCV 2024) to generate content-aware ad-banner layouts by placing foreground text elements over a background image, exposed with a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
 
 ## Model Details
 

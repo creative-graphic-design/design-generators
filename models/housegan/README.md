@@ -38,7 +38,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-[House-GAN](https://arxiv.org/abs/2003.06988) is a graph-constrained GAN that generates residential floorplan room masks and bounding boxes from a room-adjacency bubble diagram, exposed with a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
+This package implements House-GAN, a graph-constrained GAN that generates residential floorplan room masks and bounding boxes from a room-adjacency bubble diagram, exposed with a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
 
 ## Model Details
 

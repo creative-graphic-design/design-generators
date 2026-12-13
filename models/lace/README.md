@@ -42,7 +42,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-[LACE](https://openreview.net/forum?id=kJ0qp9Xdsh) (Layout Aesthetic Constraint Editing, ICLR 2024) is a continuous diffusion model that generates and refines layouts under aesthetic constraints. It is exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
+This package implements LACE (Layout Aesthetic Constraint Editing, ICLR 2024), a continuous diffusion model for generating and refining layouts under aesthetic constraints. It is exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
 
 ## Model Details
 

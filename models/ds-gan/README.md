@@ -43,7 +43,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-[DS-GAN](https://openaccess.thecvf.com/content/CVPR2023/html/Hsu_PosterLayout_A_New_Benchmark_and_Approach_for_Content-Aware_Visual-Textual_Presentation_CVPR_2023_paper.html) (Design Sequence GAN, from PosterLayout) generates content-aware poster layouts from an RGB canvas and saliency maps, exposed with a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
+This package implements DS-GAN (Design Sequence GAN, from PosterLayout) to generate content-aware poster layouts from an RGB canvas and saliency maps, exposed with a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
 
 ## Model Details
 

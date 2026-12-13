@@ -42,7 +42,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-CGB-DM (Content and Graphic Balance Diffusion Model, from LayoutDiT) generates content-aware poster layouts from background images, saliency maps, and layout constraints. It is exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
+This package implements CGB-DM (Content and Graphic Balance Diffusion Model, from LayoutDiT) to generate content-aware poster layouts from background images, saliency maps, and layout constraints, with a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
 
 ## Model Details
 

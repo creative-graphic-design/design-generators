@@ -42,7 +42,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-SmartText (TMM 2021) predicts content-aware text placement regions on natural images using saliency detection, candidate boxes, and a ShuffleNetV2 scorer. It is exposed as a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
+This package implements SmartText (TMM 2021) to predict content-aware text-placement regions on natural images using saliency detection, candidate boxes, and a ShuffleNetV2 scorer, exposed as a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
 
 ## Model Details
 

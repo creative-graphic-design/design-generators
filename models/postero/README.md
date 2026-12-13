@@ -27,7 +27,7 @@ datasets:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=n%2Fa&color=lightgrey&style=flat-square)
 
-[PosterO](https://openaccess.thecvf.com/content/CVPR2025/html/Hsu_PosterO_Structuring_Layout_Trees_to_Enable_Language_Models_in_Generalized_CVPR_2025_paper.html) (CVPR 2025) generates content-aware poster layouts by prompting language models with structured layout trees and parsing SVG outputs, exposed as a [`🤖pydantic-ai`](https://ai.pydantic.dev/) agent.
+This package implements PosterO (CVPR 2025) to generate content-aware poster layouts by prompting language models with structured layout trees and parsing SVG outputs, exposed as a [`🤖pydantic-ai`](https://ai.pydantic.dev/) agent.
 
 ## Model Details
 

@@ -39,7 +39,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=blocked&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-PosterLlama (ECCV 2024) generates content-aware poster layouts by conditioning a CodeLLaMA/LLaMA-family language model on a background image to emit HTML/SVG `<rect>` elements.
+This package implements PosterLlama (ECCV 2024) to generate content-aware poster layouts by conditioning a CodeLLaMA/LLaMA-family language model on a background image to emit HTML/SVG `<rect>` elements.
 
 ## Model Details
 

@@ -41,7 +41,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=practical-reproduction&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-[DLT](https://arxiv.org/abs/2303.03755) (Diffusion Layout Transformer) generates content-agnostic 2D layouts by jointly denoising continuous bounding boxes and discrete element categories, exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
+This package implements the Diffusion Layout Transformer (DLT) to generate content-agnostic 2D layouts by jointly denoising continuous bounding boxes and discrete element categories, exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
 
 ## Model Details
 

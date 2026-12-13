@@ -38,7 +38,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-BASNet is a salient object detection model that predicts boundary-aware foreground saliency maps from RGB images, exposed through [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible model and image-processor classes.
+This package implements BASNet as a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible salient object detection model that predicts boundary-aware foreground saliency maps from RGB images.
 
 ## Model Details
 

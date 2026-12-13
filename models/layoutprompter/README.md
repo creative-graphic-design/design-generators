@@ -28,7 +28,7 @@ datasets:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=n%2Fa&color=lightgrey&style=flat-square)
 
-[LayoutPrompter](https://arxiv.org/abs/2311.06495) generates 2D layouts via training-free few-shot LLM prompting with dynamic exemplar selection and structured output parsing, exposed as a [`🤖pydantic-ai`](https://ai.pydantic.dev/) agent.
+This package implements LayoutPrompter to generate 2D layouts via training-free few-shot LLM prompting with dynamic exemplar selection and structured output parsing. It provides a [`🤖pydantic-ai`](https://ai.pydantic.dev/) agent.
 
 ## Model Details
 
