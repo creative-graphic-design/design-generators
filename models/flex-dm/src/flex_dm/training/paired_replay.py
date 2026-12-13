@@ -325,6 +325,9 @@ class PairedReplayCursor:
         if self._indices["train"].keys() & self._indices["validation"].keys():
             raise ValueError("FarmHash64 fingerprints overlap across splits")
 
+        # The reference repeats a shuffled split before batching, so epoch slices overlap.
+        self._train_pass_fingerprints: set[str] = set()
+        self._train_pass_records_seen = 0
         self._stream = gzip.open(path, "rt", encoding="utf-8")
 
     def _peek(
@@ -372,6 +375,9 @@ class PairedReplayCursor:
         if self._peek() is not None:
             raise ValueError("paired replay tape has rows after fit end")
 
+        if self._train_pass_records_seen != len(self._train_pass_fingerprints):
+            raise ValueError("tape train pass contains repeated fingerprints")
+
         self._stream.close()
 
     def batch_requests(
@@ -390,8 +396,13 @@ class PairedReplayCursor:
                     following.add(("validation", epoch))
 
                 if (row["phase"], row["epoch_1based"]) in following:
-                    if index != expected or seen != split.keys():
+                    if index != expected:
                         raise ValueError(f"tape {phase} batch count mismatch")
+
+                    if phase == "validation" and seen != split.keys():
+                        raise ValueError(
+                            "tape validation fingerprint coverage mismatch"
+                        )
 
                     return
 
@@ -407,7 +418,22 @@ class PairedReplayCursor:
             except (KeyError, TypeError) as exc:
                 raise ValueError(f"tape fingerprints do not join to {phase}") from exc
 
-            seen.update(fingerprints)
+            if phase == "validation":
+                seen.update(fingerprints)
+            else:
+                # Check complete split-sized windows rather than individual epochs.
+                for fingerprint in fingerprints:
+                    self._train_pass_fingerprints.add(fingerprint)
+                    self._train_pass_records_seen += 1
+                    if self._train_pass_records_seen == self._lengths["train"]:
+                        if self._train_pass_fingerprints != split.keys():
+                            raise ValueError(
+                                "tape train pass fingerprint coverage mismatch"
+                            )
+
+                        self._train_pass_fingerprints.clear()
+                        self._train_pass_records_seen = 0
+
             request = _ReplayBatchRequest(
                 phase=phase,
                 indices=tuple(indices),
@@ -419,8 +445,11 @@ class PairedReplayCursor:
             index += 1
             yield request
 
-        if index != expected or seen != split.keys():
+        if index != expected:
             raise ValueError(f"tape {phase} batch count mismatch")
+
+        if phase == "validation" and seen != split.keys():
+            raise ValueError("tape validation fingerprint coverage mismatch")
 
     def batches(
         self, phase: Literal["train", "validation"], epoch: int

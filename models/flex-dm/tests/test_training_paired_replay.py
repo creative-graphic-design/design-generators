@@ -212,6 +212,58 @@ def test_cursor_accepts_consecutive_train_epochs_without_validation(tmp_path) ->
     assert len(list(cursor.batches("train", 2))) == 1
 
 
+def test_cursor_rejects_repeats_within_a_complete_train_pass(tmp_path) -> None:
+    path = tmp_path / "repeated-train-pass.jsonl.gz"
+    _write_tape(path, [_row("train", 1, ids=[0] * 256)])
+    cursor = PairedReplayCursor(
+        path, {"train": Dataset(range(256)), "validation": Dataset([1000])}
+    )
+
+    with pytest.raises(ValueError, match="train pass fingerprint coverage mismatch"):
+        list(cursor.batches("train", 1))
+
+
+def test_cursor_rejects_repeats_in_final_partial_train_pass(tmp_path) -> None:
+    path = tmp_path / "repeated-final-train-pass-fragment.jsonl.gz"
+    rows = [
+        _row("train", 1, 0, range(256)),
+        _row(
+            "train",
+            1,
+            1,
+            list(range(256, 300)) + list(range(150)) + list(range(149, 211)),
+        ),
+    ]
+    _write_tape(path, rows)
+    cursor = PairedReplayCursor(
+        path, {"train": Dataset(range(300)), "validation": Dataset([1000])}
+    )
+    list(cursor.batches("train", 1))
+
+    with pytest.raises(ValueError, match="train pass contains repeated fingerprints"):
+        cursor.finish_fit()
+
+
+def test_cursor_keeps_validation_coverage_strict(tmp_path) -> None:
+    train = list(range(256))
+    validation = list(range(1000, 1512))
+    rows = [
+        _row("train", 1, ids=train),
+        _row("validation", 1, 0, validation[:256]),
+        _row("validation", 1, 1, validation[256:300] + validation[:212]),
+        _row("train", 2, ids=train),
+    ]
+    path = tmp_path / "incomplete-validation-coverage.jsonl.gz"
+    _write_tape(path, rows)
+    cursor = PairedReplayCursor(
+        path, {"train": Dataset(train), "validation": Dataset(validation)}
+    )
+    list(cursor.batches("train", 1))
+
+    with pytest.raises(ValueError, match="validation fingerprint coverage mismatch"):
+        list(cursor.batches("validation", 1))
+
+
 @pytest.mark.parametrize(
     ("rows", "next_phase", "next_epoch", "error"),
     [
@@ -574,12 +626,15 @@ def test_paired_loaders_follow_validation_cadence_with_workers(
     from flex_dm.training import datamodule as datamodule_module
     from flex_dm.training.lightning_module import FlexDmTrainingModule
 
-    train_ids = [list(range(256)), list(range(256, 468)) + list(range(44))]
+    train_ids = [
+        [((batch * 256) + offset) % 468 for offset in range(256)]
+        for batch in range(max_epochs * 2)
+    ]
     rows = []
     for epoch in range(1, max_epochs + 1):
         rows.extend(
-            _loader_row("train", epoch, index, ids)
-            for index, ids in enumerate(train_ids)
+            _loader_row("train", epoch, index, train_ids[(epoch - 1) * 2 + index])
+            for index in range(2)
         )
         if epoch % validation_every == 0:
             rows.append(_loader_row("validation", epoch, 0, [1000]))
