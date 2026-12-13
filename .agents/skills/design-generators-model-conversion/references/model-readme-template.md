@@ -55,9 +55,9 @@ model-index:
 
 # Model Card for <ModelName>
 
-[<ModelName>](<paper-url>) is a <venue and key idea> model, available here as a <linked framework>-style package.
+This package implements <ModelName> as a <venue and key idea> model through a <linked framework>-style interface.
 
-<!-- Start with the model as the subject (avoid wrapper-first openings like `This package ports ...`). Include the literature method name, conference or journal if known, and a stable paper URL. -->
+<!-- Start with `This package implements <ModelName>`; name the literature method, conference or journal when known, and link a stable paper URL. Keep the opening about the model task rather than repository or conversion workflow. -->
 <!-- Link each library's first prose mention to its official documentation using the emoji code form; use plain code later to avoid repeated links. Examples: [`🤗transformers`](https://huggingface.co/docs/transformers/index), [`🧨diffusers`](https://huggingface.co/docs/diffusers/index), [`🤖pydantic-ai`](https://ai.pydantic.dev/). -->
 
 ## Model Details
