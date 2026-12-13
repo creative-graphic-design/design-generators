@@ -30,7 +30,7 @@ Read the model issue and amendments when changing its scope, interface, or evide
 - For every sentence with an issue, PR, comment, or amendment link or reference, inspect each clause; count it as issue-first if a linked or referenced clause presents the issue, PR, comment, or amendment as setting, defining, authorizing, pinning, or limiting information the reader needs, even when the value is stated first. For example, `PR #N pins the value X` is in the class; `Value X. PR #N tracks follow-up status.` is not.
 - Put a section where its subject belongs; do not grow a section merely where related work happened.
 - Give every issue or pull-request reference a descriptive Markdown link, including references in headings.
-- The reader-facing checker validates linked references, selected intro/conclusion wording, and duplicate headings in `docs/*.md` and model `TRAINING.md` files.
+- The reader-facing checker validates linked references, selected intro/conclusion wording, and duplicate headings in `docs/*.md` and model `TRAINING.md` files, and rejects `TODO`/`TBD`/`FIXME` markers and monorepo-internal `vendor/` paths in `models/*/README.md` model cards.
 - Treat excessive emotional intensity, redundant enumeration, and hedging as model-review targets for the slop review (the review of reader-facing text for machine-writing patterns); do not add them to this checker.
 - An exact result is agreement from explicitly matched inputs, evaluator, checkpoint-selection rule, and a comparison criterion of bitwise or token-identical equality, with the criterion met; a tolerance criterion supports a within-tolerance claim, not an exact one.
 - A confirmatory p-value is the result of a test and threshold named in the model issue plan or an amendment before the run.
