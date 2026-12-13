@@ -352,8 +352,6 @@ def _expected_color(path: Path, label: str, message: str | None) -> str | None:
     if label == "license":
         if message in {"Apache-2.0", "MIT", "BSD-3-Clause"}:
             return "green"
-        if message in {"AGPL-3.0", "CC-BY-NC-4.0", "GPL-3.0"}:
-            return "orange"
         if message == "review-needed":
             return "yellow"
         if message:
