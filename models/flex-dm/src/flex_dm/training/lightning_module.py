@@ -127,6 +127,7 @@ class FlexDmTrainingModule(LightningModule):
         masking_method: str,
         initializer_checkpoint_path: str | None = None,
         paired_replay: bool = False,
+        paired_initializer_path: str | None = None,
     ) -> None:
         """Initialize the selected recipe and record its seed initializer."""
         super().__init__()
@@ -144,6 +145,9 @@ class FlexDmTrainingModule(LightningModule):
         if paired_replay and recipe != "imp":
             raise ValueError("paired replay is IMP-only")
 
+        if paired_replay != (paired_initializer_path is not None):
+            raise ValueError("paired replay requires a paired IMP initializer")
+
         self.paired_replay = paired_replay
         config = FlexDmConfig.from_pretrained(
             model_config_name_or_path, masking_method=masking_method
@@ -152,6 +156,8 @@ class FlexDmTrainingModule(LightningModule):
         self.model.train()
         self.resolved_initializer_checkpoint_path: Path | None = None
         self.initializer_checkpoint_sha256: str | None = None
+        self.resolved_paired_initializer_path: Path | None = None
+        self.paired_initializer_sha256: str | None = None
         if initializer_checkpoint_path is not None:
             initializer_path = (
                 Path(initializer_checkpoint_path).expanduser().resolve(strict=True)
@@ -176,6 +182,21 @@ class FlexDmTrainingModule(LightningModule):
             self.resolved_initializer_checkpoint_path = initializer_path
             self.initializer_checkpoint_sha256 = _checkpoint_digest(initializer_path)
 
+        if paired_initializer_path is not None:
+            paired_path = (
+                Path(paired_initializer_path).expanduser().resolve(strict=True)
+            )
+            if paired_path.name != "model.safetensors" or not paired_path.is_file():
+                raise ValueError("paired initializer must be model.safetensors")
+
+            from safetensors.torch import load_file
+
+            self.model.load_state_dict(
+                load_file(str(paired_path), device="cpu"), strict=True
+            )
+            self.resolved_paired_initializer_path = paired_path
+            self.paired_initializer_sha256 = _checkpoint_digest(paired_path)
+
         self.save_hyperparameters()
         self.hparams["resolved_initializer_checkpoint_path"] = (
             str(self.resolved_initializer_checkpoint_path)
@@ -185,13 +206,16 @@ class FlexDmTrainingModule(LightningModule):
         self.hparams["initializer_checkpoint_sha256"] = (
             self.initializer_checkpoint_sha256
         )
+        self.hparams["resolved_paired_initializer_path"] = (
+            str(self.resolved_paired_initializer_path)
+            if self.resolved_paired_initializer_path is not None
+            else None
+        )
+        self.hparams["paired_initializer_sha256"] = self.paired_initializer_sha256
         self.latest_step_trace: dict[str, Shaped[Tensor, "..."]] = {}
 
     def on_fit_start(self) -> None:
         """Disable TF32 before the first training or validation step."""
-        if self.paired_replay:
-            raise RuntimeError("paired replay requires strict IMP initialization")
-
         torch.backends.cuda.matmul.allow_tf32 = False
         torch.backends.cudnn.allow_tf32 = False
         if (

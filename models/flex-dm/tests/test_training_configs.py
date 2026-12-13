@@ -117,3 +117,23 @@ def test_explicit_full_run_arguments_override_config_paths() -> None:
     assert resolved["seed_everything"] == 1
     assert resolved["trainer"]["default_root_dir"] == root
     assert resolved["model"]["init_args"]["initializer_checkpoint_path"] == initializer
+
+
+def test_paired_replay_options_are_available_through_lightning_cli() -> None:
+    tape = ".cache/flex-dm/paired/tape.jsonl.gz"
+    initializer = ".cache/flex-dm/paired/model.safetensors"
+    args = [sys.executable, "-m", "traingen.lightning.cli", "fit"]
+    args += ["--config", str(CONFIG_DIR / "flex_dm_rico_imp.yaml")]
+    args += ["--model.init_args.paired_replay=true"]
+    args += [f"--model.init_args.paired_initializer_path={initializer}"]
+    args += ["--data.init_args.paired_replay=true"]
+    args += [f"--data.init_args.paired_replay_tape_path={tape}"]
+    args += ["--print_config"]
+
+    result = subprocess.run(args, check=True, capture_output=True, text=True)
+    resolved = yaml.safe_load(result.stdout)
+
+    assert resolved["model"]["init_args"]["paired_replay"] is True
+    assert resolved["model"]["init_args"]["paired_initializer_path"] == initializer
+    assert resolved["data"]["init_args"]["paired_replay"] is True
+    assert resolved["data"]["init_args"]["paired_replay_tape_path"] == tape

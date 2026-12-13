@@ -129,3 +129,83 @@ def test_recipe_initialization_records_seed_checkpoint_and_requires_tf32_setup(
         run_config["initializer_checkpoint_sha256"]
         == exp_ft.initializer_checkpoint_sha256
     )
+
+
+def test_paired_initializer_loads_strictly_and_records_resolved_metadata(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from safetensors.torch import save_file
+
+    from flex_dm.training import lightning_module
+
+    class TinyModel(nn.Module):
+        def __init__(self, config) -> None:
+            super().__init__()
+            self.config = config
+            self.weight = nn.Parameter(torch.tensor(0.0))
+
+    monkeypatch.setattr(
+        lightning_module,
+        "FlexDmConfig",
+        SimpleNamespace(
+            from_pretrained=lambda path, **kwargs: SimpleNamespace(**kwargs)
+        ),
+    )
+    monkeypatch.setattr(lightning_module, "FlexDmForMaskedDocumentModeling", TinyModel)
+    initializer = tmp_path / "model.safetensors"
+    save_file({"weight": torch.tensor(7.0)}, initializer)
+
+    paired = FlexDmTrainingModule(
+        "tiny-config",
+        "imp",
+        "random",
+        paired_replay=True,
+        paired_initializer_path=str(initializer),
+    )
+
+    assert paired.model.weight.item() == 7.0
+    assert paired.resolved_paired_initializer_path == initializer.resolve()
+    assert (
+        paired.paired_initializer_sha256
+        == hashlib.sha256(initializer.read_bytes()).hexdigest()
+    )
+    assert paired.hparams["resolved_paired_initializer_path"] == str(
+        initializer.resolve()
+    )
+    assert (
+        paired.hparams["paired_initializer_sha256"] == paired.paired_initializer_sha256
+    )
+
+    metadata = tmp_path / "paired-run"
+    FlexDmCheckpoint().on_fit_start(SimpleNamespace(default_root_dir=metadata), paired)
+    paired_run_config = json.loads(
+        (metadata / "run-config.json").read_text(encoding="utf-8")
+    )
+    assert paired_run_config["resolved_paired_initializer_path"] == str(
+        initializer.resolve()
+    )
+    assert paired_run_config["paired_initializer_sha256"] == (
+        paired.paired_initializer_sha256
+    )
+
+    monkeypatch.setenv("NVIDIA_TF32_OVERRIDE", "0")
+    paired.on_fit_start()
+
+    invalid = tmp_path / "invalid" / "model.safetensors"
+    invalid.parent.mkdir()
+    save_file({"unexpected.weight": torch.tensor(7.0)}, invalid)
+    with pytest.raises(RuntimeError, match=r"Unexpected key\(s\)"):
+        FlexDmTrainingModule(
+            "tiny-config",
+            "imp",
+            "random",
+            paired_replay=True,
+            paired_initializer_path=str(invalid),
+        )
+
+    with pytest.raises(ValueError, match="paired replay requires"):
+        FlexDmTrainingModule("tiny-config", "imp", "random", paired_replay=True)
+    with pytest.raises(ValueError, match="paired replay requires"):
+        FlexDmTrainingModule(
+            "tiny-config", "imp", "random", paired_initializer_path=str(initializer)
+        )
