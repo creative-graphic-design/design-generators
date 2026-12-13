@@ -1282,7 +1282,7 @@ def assert_model_summary_subject(path: Path, text: str) -> None:
 
     for line in body[h1.end() :].splitlines():
         stripped = line.strip()
-        if not stripped or stripped.startswith("![") or stripped.startswith("[!["):
+        if not stripped or stripped.startswith(("![", "[![", "<!--")):
             continue
 
         if not re.match(

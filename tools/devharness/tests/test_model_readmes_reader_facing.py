@@ -8,7 +8,6 @@ import pytest
 
 from devharness.checks.model_readmes.reader_facing import (
     assert_reader_facing_model_readme,
-    assert_reader_facing_opening,
 )
 
 _README_PATH = Path("models") / "lama" / "README.md"
@@ -46,35 +45,11 @@ Use LaMa to remove unwanted objects or artifacts from RGB images.
 """
 
 
-def test_reader_facing_opening_accepts_model_subject() -> None:
-    assert_reader_facing_opening(_README_PATH, _CLEAN_README)
-
-
 def test_reader_facing_handles_missing_frontmatter_and_sections() -> None:
     assert_reader_facing_model_readme(
         _README_PATH,
         "Plain prose without frontmatter or headings.\n",
     )
-
-
-@pytest.mark.parametrize(
-    "opening",
-    [
-        "This package ports LaMa into a transformers pipeline.",
-        "This package loads the converted big-lama checkpoint.",
-        "This package exposes LaMa as a pipeline.",
-        "This package contains a LaMa processor.",
-        "This package wraps LaMa in a pipeline.",
-        "This package implements LaMa for inpainting.",
-    ],
-)
-def test_reader_facing_opening_rejects_wrapper_subject(opening: str) -> None:
-    text = _CLEAN_README.replace(
-        "LaMa fills masked regions of RGB images using fast Fourier convolutions.",
-        opening,
-    )
-    with pytest.raises(AssertionError, match="model-centric subject"):
-        assert_reader_facing_opening(_README_PATH, text)
 
 
 def test_reader_facing_model_readme_accepts_clean_readme() -> None:

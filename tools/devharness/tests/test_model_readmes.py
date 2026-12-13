@@ -1670,6 +1670,37 @@ def test_card_contracts_require_expected_source_and_summary_subject() -> None:
         "# Model Card for LayoutDM\n"
         "LayoutDM (CVPR 2023) is a discrete diffusion model for layout generation.\n",
     )
+    card.assert_model_summary_subject(
+        Path("models") / "lama" / "README.md",
+        "# Model Card for LaMa\n"
+        "<!-- intro comment -->\n"
+        "![badge](https://img.shields.io/badge/test-ok)\n"
+        "LaMa fills masked regions of RGB images using fast Fourier convolutions.\n",
+    )
+
+
+@pytest.mark.parametrize(
+    "opening",
+    [
+        "This package ports LaMa into a transformers pipeline.",
+        "This package loads the converted big-lama checkpoint.",
+        "This package exposes LaMa as a pipeline.",
+        "This package contains a LaMa processor.",
+        "This package wraps LaMa in a pipeline.",
+        "This package implements LaMa for inpainting.",
+    ],
+)
+def test_model_summary_subject_rejects_wrapper_openings(opening: str) -> None:
+    path = Path("models") / "lama" / "README.md"
+    text = (
+        "# Model Card for LaMa\n"
+        "<!-- intro comment -->\n"
+        "![badge](https://img.shields.io/badge/test-ok)\n"
+        f"{opening}\n"
+    )
+
+    with pytest.raises(AssertionError, match="first prose line"):
+        card.assert_model_summary_subject(path, text)
 
 
 def test_library_name_style_accepts_linked_first_and_plain_later_mentions(
