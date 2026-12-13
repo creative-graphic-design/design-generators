@@ -238,7 +238,7 @@ Repository wrapper code is Apache-2.0. The original implementation is MIT licens
 @InProceedings{lin2023parse,
   title={A Parse-Then-Place Approach for Generating Graphic Layouts from Textual Descriptions},
   author={Lin, Jiawei and Guo, Jiaqi and Sun, Shizhao and Xu, Weijiang and Liu, Ting and Lou, Jian-Guang and Zhang, Dongmei},
-  booktitle={Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (ICCV)},
+  booktitle={Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)},
   year={2023}
 }
 ```
