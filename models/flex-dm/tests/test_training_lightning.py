@@ -58,6 +58,19 @@ def test_datamodule_creates_splits_and_lazy_loaders(monkeypatch, tmp_path) -> No
         )
         assert next(iter(getattr(lazy_data, loader_name)()))["value"].numel() == 2
 
+    cursor = SimpleNamespace(batches=lambda phase, epoch: iter([(phase, epoch)]))
+    monkeypatch.setattr(datamodule_module, "PairedReplayCursor", lambda *_: cursor)
+    paired_data = datamodule_module.FlexDmDataModule(
+        data_dir=str(tmp_path),
+        dataset_name="crello",
+        paired_replay=True,
+        paired_replay_tape_path=str(tmp_path / "tape.jsonl.gz"),
+    )
+    paired_data.setup("fit")
+    paired_data.trainer = SimpleNamespace(current_epoch=2, sanity_checking=False)
+    assert list(paired_data.val_dataloader()) == [["validation", 3]]
+    assert list(paired_data.train_dataloader()) == [["train", 3]]
+
 
 def test_datamodule_replays_recorded_train_and_validation_orders(
     monkeypatch, tmp_path
@@ -164,6 +177,10 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
         lambda config: TinyModel(),
     )
     module = training_module.FlexDmTrainingModule("tiny", "imp", "elem")
+    paired = training_module.FlexDmTrainingModule(
+        "tiny", "imp", "elem", paired_replay=True
+    )
+
     logged: list[str] = []
     log_options: dict[str, dict[str, bool | int]] = {}
 
@@ -173,10 +190,23 @@ def test_lightning_module_prepares_batches_logs_losses_and_configures_optimizer(
         log_options[name] = kwargs
 
     monkeypatch.setattr(module, "log", record_log)
+
     batch = {
         "length": torch.tensor([[1], [1]]),
         "type": torch.tensor([[[1], [2]], [[2], [1]]]),
     }
+    paired_batch = {
+        **batch,
+        "_paired_replay_task_ids": torch.tensor([0, 0]),
+        "_paired_replay_mask_type": torch.tensor([[True, False], [False, True]]),
+        "_paired_replay_mask_length": torch.ones(2, dtype=torch.bool),
+    }
+    _, modified, masks, tasks = paired.prepare_batch(paired_batch)
+    assert tasks.tolist() == [0, 0]
+    assert modified["task"].tolist() == [[0], [0]]
+    assert masks["type"].tolist() == [[True, False], [False, True]]
+    with pytest.raises(RuntimeError, match="paired replay requires corruption deltas"):
+        paired.on_fit_start()
 
     loss = module.training_step(batch, 0)
     assert loss.item() == 4.0
