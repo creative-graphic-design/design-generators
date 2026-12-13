@@ -40,7 +40,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package implements LayoutFlow (ECCV 2024), a continuous flow-matching model that generates RICO25 mobile UI and PubLayNet document layouts via ODE integration, exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
+This package implements LayoutFlow (ECCV 2024), a flow-matching model for RICO25 mobile UI and PubLayNet document layouts. It generates boxes via ODE integration with a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
 
 ## Model Details
 

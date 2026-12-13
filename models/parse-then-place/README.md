@@ -40,7 +40,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package implements Parse-Then-Place (ICCV 2023) to generate UI and web layouts from text descriptions using a two-stage semantic parser and placement Transformer, exposed with a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
+This package implements Parse-Then-Place (ICCV 2023) for generating UI and web layouts from text descriptions. A semantic parser and placement Transformer form its two stages; it provides a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
 
 ## Model Details
 
