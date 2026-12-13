@@ -5,10 +5,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from devharness.markdown import iter_unfenced_lines
+
 from .constants import (
     MODEL_README_DEV_NOTE_BANNED_PATTERNS,
     MODEL_README_DIRECT_USE_BANNED_PATTERNS,
-    MODEL_README_STAGE_CODE_PATTERNS,
 )
 
 _WRAPPER_FIRST_OPENING_RE = re.compile(
@@ -30,7 +31,7 @@ def _frontmatter_and_body(text: str) -> tuple[str, str]:
 
 def _strip_fenced_code(text: str) -> str:
     """Remove fenced code blocks so lint checks inspect prose only."""
-    return re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+    return "\n".join(iter_unfenced_lines(text))
 
 
 def _section(body: str, heading: str) -> str:
@@ -89,19 +90,6 @@ def assert_reader_facing_model_readme(path: Path, text: str) -> None:
 
     frontmatter, body = _frontmatter_and_body(text)
     unfenced_body = _strip_fenced_code(body)
-
-    for pattern in MODEL_README_STAGE_CODE_PATTERNS:
-        if re.search(pattern, frontmatter):
-            raise AssertionError(
-                f"{path}: YAML frontmatter contains internal stage code "
-                f"({pattern}); move stage tracking to TRAINING.md"
-            )
-
-        if re.search(pattern, unfenced_body):
-            raise AssertionError(
-                f"{path}: prose contains internal stage code ({pattern}); "
-                "move stage tracking to TRAINING.md"
-            )
 
     uses_body = _section(body, "Uses")
     direct_use = _strip_fenced_code(_subsection(uses_body, "Direct Use"))

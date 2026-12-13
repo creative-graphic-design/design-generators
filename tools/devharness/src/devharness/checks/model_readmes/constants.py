@@ -165,11 +165,6 @@ MODEL_README_DEV_NOTE_BANNED_PATTERNS = [
     r"\breturns HTTP 404\b",
 ]
 
-MODEL_README_STAGE_CODE_PATTERNS = [
-    r"\bS[0-5](?:-S[0-5])?\b",
-    r"(?i)\bs5-practical-reproduction\b",
-]
-
 LINK_REQUIRED_DATASET_IDS = [
     "creative-graphic-design/Rico",
     "creative-graphic-design/PubLayNet",

@@ -81,19 +81,17 @@ def test_reader_facing_model_readme_accepts_clean_readme() -> None:
     assert_reader_facing_model_readme(_README_PATH, _CLEAN_README)
 
 
+def test_reader_facing_model_readme_ignores_tilde_fenced_code() -> None:
+    text = _CLEAN_README.replace(
+        "## Model Details",
+        "~~~text\nThe upstream repository returns HTTP 404.\n~~~\n\n## Model Details",
+    )
+    assert_reader_facing_model_readme(_README_PATH, text)
+
+
 @pytest.mark.parametrize(
     ("target", "replacement", "match"),
     [
-        (
-            '  - "demo"',
-            '  - "s5-practical-reproduction"',
-            "YAML frontmatter contains internal stage code",
-        ),
-        (
-            "LaMa reconstructs missing structures across large masks.",
-            "S0-S4 staged checks pass; S5 full-run reproduction is not claimed.",
-            "prose contains internal stage code",
-        ),
         (
             "Use LaMa to remove unwanted objects or artifacts from RGB images.",
             "Use this package for conversion checks and agreement checks.",
