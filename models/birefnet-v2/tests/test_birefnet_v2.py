@@ -263,33 +263,36 @@ def test_checkpoint_records_are_immutable_and_well_formed() -> None:
     assert len({record.url for record in CHECKPOINTS.values()}) == 9
     for name, record in CHECKPOINTS.items():
         assert name == record.name
-        if record.name == "dis5k_7b":
-            assert record.sha256 == conversion.DIS5K_7B_SHA256
-            assert record.backbone == "vit_7b_patch16_dinov3.lvd1689m"
-            assert record.backbone_channels == 4096
-            assert record.backbone_out_indices == (9, 19, 29, 39)
-            assert record.drive_folder_id == conversion.DIS5K_7B_DRIVE_FOLDER_ID
-            continue
-
         assert re.fullmatch(r"[0-9a-f]{64}", record.sha256)
-        assert record.url.endswith(f"/{record.filename}")
         parsed_url = urlparse(record.url)
         assert parsed_url.scheme == "https"
         if record.drive_folder_id is None:
+            assert record.url.endswith(f"/{record.filename}")
             assert parsed_url.netloc == "github.com"
             assert parsed_url.path.startswith(
                 "/ZhengPeng7/BiRefNet-V2/releases/download/weights/"
             )
         else:
             assert parsed_url.netloc == "drive.google.com"
+            assert record.name == "dis5k_7b"
+            assert record.sha256 == (
+                "f36705d9065708057e12a77ddfba6f95b2b2667c3259f2a64704de2611a5c15a"
+            )
+            assert record.backbone == "vit_7b_patch16_dinov3.lvd1689m"
+            assert record.backbone_channels == 4096
+            assert record.backbone_out_indices == (9, 19, 29, 39)
+            assert record.drive_folder_id == conversion.DIS5K_7B_DRIVE_FOLDER_ID
     assert isinstance(CHECKPOINTS, MappingProxyType)
 
 
-def test_dis5k_7b_drive_download_selects_exact_name_and_reports_digest(
+def test_dis5k_7b_drive_download_selects_exact_name_and_verifies_digest(
     monkeypatch, tmp_path
 ) -> None:
-    record = CHECKPOINTS["dis5k_7b"]
-    payload = b"measured source checkpoint"
+    payload = b"verified source checkpoint"
+    record = replace(
+        CHECKPOINTS["dis5k_7b"],
+        sha256=hashlib.sha256(payload).hexdigest(),
+    )
     calls: list[tuple[str, dict[str, str | bool | None]]] = []
 
     class DriveFile:
@@ -313,47 +316,6 @@ def test_dis5k_7b_drive_download_selects_exact_name_and_reports_digest(
 
     monkeypatch.setitem(__import__("sys").modules, "gdown", Gdown)
     monkeypatch.setattr(
-        conversion, "convert_checkpoint", lambda *_: pytest.fail("digest unset")
-    )
-
-    with pytest.raises(ValueError, match=hashlib.sha256(payload).hexdigest()):
-        conversion.download_and_convert(
-            "dis5k_7b", tmp_path / "converted", tmp_path / "cache"
-        )
-
-    assert calls[0][1]["id"] == record.drive_folder_id
-    assert calls[0][1]["skip_download"] is True
-    assert calls[1][1]["id"] == "selected-file-id"
-    output = calls[1][1]["output"]
-    assert isinstance(output, str)
-    assert Path(output).name == record.filename
-
-
-def test_dis5k_7b_drive_download_verifies_recorded_digest(
-    monkeypatch, tmp_path
-) -> None:
-    payload = b"verified source checkpoint"
-    record = replace(
-        CHECKPOINTS["dis5k_7b"],
-        sha256=hashlib.sha256(payload).hexdigest(),
-    )
-
-    class DriveFile:
-        id = "selected-file-id"
-        path = record.filename
-
-    class Gdown:
-        @staticmethod
-        def download_folder(**_kwargs):
-            return [DriveFile()]
-
-        @staticmethod
-        def download(**kwargs):
-            Path(kwargs["output"]).write_bytes(payload)
-            return kwargs["output"]
-
-    monkeypatch.setitem(__import__("sys").modules, "gdown", Gdown)
-    monkeypatch.setattr(
         conversion, "CHECKPOINTS", MappingProxyType({record.name: record})
     )
     monkeypatch.setattr(
@@ -363,10 +325,16 @@ def test_dis5k_7b_drive_download_verifies_recorded_digest(
     )
 
     result = conversion.download_and_convert(
-        record.name, tmp_path / "converted", tmp_path / "cache"
+        "dis5k_7b", tmp_path / "converted", tmp_path / "cache"
     )
 
     assert result == tmp_path / "converted"
+    assert calls[0][1]["id"] == record.drive_folder_id
+    assert calls[0][1]["skip_download"] is True
+    assert calls[1][1]["id"] == "selected-file-id"
+    output = calls[1][1]["output"]
+    assert isinstance(output, str)
+    assert Path(output).name == record.filename
 
 
 def test_sequential_parity_releases_reference_before_candidate(tmp_path) -> None:

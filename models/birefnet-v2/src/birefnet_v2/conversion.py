@@ -21,7 +21,6 @@ from .modeling_birefnet_v2 import BiRefNetV2Model
 DINOV3_LICENSE_FILENAME = "DINOV3-LICENSE.md"
 UPSTREAM_REPOSITORY_URL = "https://github.com/ZhengPeng7/BiRefNet-V2"
 DIS5K_7B_DRIVE_FOLDER_ID = "1L1tbFVygoH4Yck_9W9L29aSZ4Kr9DGeo"
-DIS5K_7B_SHA256 = "UNSET_AFTER_FIRST_MEASURED_DOWNLOAD"
 
 
 @dataclass(frozen=True)
@@ -172,7 +171,7 @@ CHECKPOINTS: Mapping[str, CheckpointRecord] = MappingProxyType(
                 "dino_v3_7b",
                 4096,
                 (9, 19, 29, 39),
-                DIS5K_7B_SHA256,
+                "f36705d9065708057e12a77ddfba6f95b2b2667c3259f2a64704de2611a5c15a",
                 DIS5K_7B_DRIVE_FOLDER_ID,
             ),
         )
@@ -270,22 +269,13 @@ def download_and_convert(
     cache = Path(cache_dir)
     cache.mkdir(parents=True, exist_ok=True)
     checkpoint_path = cache / checkpoint.filename
-    if not checkpoint_path.is_file() or (
-        checkpoint.sha256 != DIS5K_7B_SHA256
-        and _sha256(checkpoint_path) != checkpoint.sha256
-    ):
+    if not checkpoint_path.is_file() or _sha256(checkpoint_path) != checkpoint.sha256:
         if checkpoint.drive_folder_id is not None:
             download_from_drive(checkpoint, checkpoint_path)
         else:
             urllib.request.urlretrieve(checkpoint.url, checkpoint_path)
 
     actual_sha256 = _sha256(checkpoint_path)
-    if checkpoint.sha256 == DIS5K_7B_SHA256:
-        raise ValueError(
-            "SHA-256 is not recorded for dis5k_7b. The measured download has "
-            f"SHA-256 {actual_sha256}; set DIS5K_7B_SHA256 to this value and rerun."
-        )
-
     if actual_sha256 != checkpoint.sha256:
         raise ValueError(f"Checkpoint checksum mismatch: {checkpoint_path}")
 

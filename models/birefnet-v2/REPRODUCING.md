@@ -61,9 +61,9 @@ bash models/birefnet-v2/reproduce/generate-references.sh
 
 The converter checks the source checkpoint SHA-256, validates every model key and tensor shape, loads strictly, and writes `config.json`, safetensors weights, `preprocessor_config.json`, and `DINOV3-LICENSE.md`. `transformers` 5 uses a 50 GB default shard limit; the approximately 27 GB float32 7B model is saved as one `model.safetensors` file. The converter releases the source state dictionary after loading model parameters. The maintained `gdown` library is isolated in the `drive` extra because only Google Drive source acquisition needs folder listing and exact-file selection; inference does not need it.
 
-The 7B file is approximately 13.5 GB and has no published SHA-256. Its first conversion downloads the exact filename, reports the measured digest, and stops before model construction. Copy that value into the single `DIS5K_7B_SHA256` constant in `conversion.py`, then rerun the command. Conversion and parity require a CPU High-RAM runtime with at least 51 GiB RAM. Keeping the source, converted model, and round-trip output requires approximately 70 GB free disk; no 7B conversion, round-trip, or parity result has been measured yet.
+The DIS5K DINOv3-7B checkpoint record pins the measured SHA-256 for verification before conversion. One Colab CPU High-RAM runtime had 54,750,392,320 bytes total RAM (about 51.0 GiB) and 242,380,091,392 bytes available disk; these are observed conditions, not guaranteed minimums. The 13,475,749,713-byte source file downloaded and converted in 6:42, including download, with peak resident memory of about 40.2 GB. The 5:49 round-trip smoke test used about 16.7 GB peak resident memory, and the 1:58:12 parity run used about 40.3 GB on 8 CPUs. The converted directory contains one `model.safetensors` file of 26,950,951,068 bytes.
 
-Run the conversion command in a Colab checkout with the repository and dependencies installed. Set `CHECKPOINT_NAME=dis5k_7b` and `OUTPUT_DIR=.cache/birefnet-v2/converted/dis5k_7b`. The first run prints the measured SHA-256 and exits before model construction. Copy the digest into the single package constant, then rerun the same command. Other records use the same command without the `drive` extra.
+Run the conversion command in a Colab checkout with the repository and dependencies installed. Set `CHECKPOINT_NAME=dis5k_7b` and `OUTPUT_DIR=.cache/birefnet-v2/converted/dis5k_7b`. The converter downloads only the file with the exact checkpoint filename, verifies its recorded SHA-256, validates the model keys and shapes, and saves the converted model. Other records use the same command without the `drive` extra.
 
 ```bash
 bash models/birefnet-v2/reproduce/convert-checkpoints.sh "$CHECKPOINT_NAME" "$OUTPUT_DIR"
@@ -91,20 +91,20 @@ Set `CHECKPOINT_NAME=dis5k_7b`, `CHECKPOINT_PATH=.cache/birefnet-v2/source/BiRef
 
 ## Results and Limitations
 
-The seven additional records among the first eight passed CPU float32 parity on three fixed inputs each. The 7B record is not yet measured. Runs used Intel(R) Xeon(R) CPU @ 2.20GHz, Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. Times are rounded to 0.1 second; errors are rounded to five significant digits.
+The eight smaller records and the 7B record passed CPU float32 parity on three fixed inputs each. Runs used Intel(R) Xeon(R) CPU @ 2.20GHz, Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. Earlier checkpoint times are rounded to 0.1 second, the 7B wall times are shown to the nearest second, and errors are rounded to five significant digits.
 
-| Checkpoint     | Maximum absolute probability-mask error | Thresholded pixel agreement |  Conversion time |      Parity time |
-| -------------- | --------------------------------------: | --------------------------: | ---------------: | ---------------: |
-| `cod_l`        |                             `5.2452e-6` |                      `100%` |           21.3 s |          614.0 s |
-| `hrsod_duts_l` |                             `3.6955e-6` |                      `100%` |           33.4 s |          640.1 s |
-| `hrsod_hu_l`   |                             `5.4836e-6` |                      `100%` |           23.5 s |          643.2 s |
-| `hrsod_dhu_l`  |                             `4.0829e-6` |                      `100%` |           25.8 s |          652.0 s |
-| `dis5k_s_plus` |                             `9.4175e-6` |                      `100%` |            8.3 s |          147.1 s |
-| `dis5k_b`      |                             `8.3447e-6` |                      `100%` |           11.1 s |          237.4 s |
-| `dis5k_h_plus` |                             `2.3931e-5` |                      `100%` |           47.6 s |         1185.3 s |
-| `dis5k_7b`     |                        not yet measured |            not yet measured | not yet measured | not yet measured |
+| Checkpoint     | Maximum absolute probability-mask error | Binary pixel agreement | Result |      Conversion time | Parity time |
+| -------------- | --------------------------------------: | ---------------------: | ------ | -------------------: | ----------: |
+| `cod_l`        |                             `5.2452e-6` |                 `100%` | pass   |               21.3 s |     614.0 s |
+| `hrsod_duts_l` |                             `3.6955e-6` |                 `100%` | pass   |               33.4 s |     640.1 s |
+| `hrsod_hu_l`   |                             `5.4836e-6` |                 `100%` | pass   |               23.5 s |     643.2 s |
+| `hrsod_dhu_l`  |                             `4.0829e-6` |                 `100%` | pass   |               25.8 s |     652.0 s |
+| `dis5k_s_plus` |                             `9.4175e-6` |                 `100%` | pass   |                8.3 s |     147.1 s |
+| `dis5k_b`      |                             `8.3447e-6` |                 `100%` | pass   |               11.1 s |     237.4 s |
+| `dis5k_h_plus` |                             `2.3931e-5` |                 `100%` | pass   |               47.6 s |    1185.3 s |
+| `dis5k_7b`     |                             `1.2904e-5` |                 `100%` | pass   | 6:42 (with download) |     1:58:12 |
 
-The three fixed inputs passed on Colab CPU High-RAM with Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. The parity runner enabled PyTorch deterministic algorithms and used one CPU thread. Both models ran in float32 without autocast. The checkpoint stores BF16 weights, which were loaded into float32 model parameters. Preprocessing tensors matched exactly.
+The `dis5k_l` checkpoint passed on three fixed inputs on Colab CPU High-RAM with Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. The parity runner enabled PyTorch deterministic algorithms and used one CPU thread. Both models ran in float32 without autocast. The checkpoint stores BF16 weights, which were loaded into float32 model parameters. Preprocessing tensors matched exactly.
 
 | Input            | Maximum absolute mask error | Thresholded pixel agreement |
 | ---------------- | --------------------------: | --------------------------: |
