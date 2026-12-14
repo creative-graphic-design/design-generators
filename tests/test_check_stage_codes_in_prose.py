@@ -86,3 +86,45 @@ def test_check_stage_codes_in_prose_ignores_vendor_paths(tmp_path: Path) -> None
     write_source(tmp_path, "models/example/vendor/reference.py", "# S4\n")
 
     assert check_stage_codes_in_prose(tmp_path) == 0
+
+
+def test_check_stage_codes_in_prose_rejects_model_readme_body_and_frontmatter(
+    tmp_path: Path,
+) -> None:
+    write_source(
+        tmp_path,
+        "models/example/README.md",
+        '---\nsplit: "S5 test evaluation not claimed"\n---\n\n# Model Card for Example\n',
+    )
+
+    assert check_stage_codes_in_prose(tmp_path) == 1
+
+    write_source(
+        tmp_path,
+        "models/example/README.md",
+        "---\nlanguage:\n  - en\n---\n\nStatus is s5-practical-reproduction.\n",
+    )
+
+    assert check_stage_codes_in_prose(tmp_path) == 1
+
+
+def test_check_stage_codes_in_prose_ignores_fenced_code_and_training_docs(
+    tmp_path: Path,
+) -> None:
+    write_source(
+        tmp_path,
+        "models/example/README.md",
+        "---\nlanguage:\n  - en\n---\n\n```text\nS0-S4 and S5 inside code fence\n```\n",
+    )
+    write_source(
+        tmp_path,
+        "models/example/TRAINING.md",
+        "# Training\n\nS0-S5 evidence is documented here.\n",
+    )
+    write_source(
+        tmp_path,
+        "models/example/REPRODUCING.md",
+        "# Reproducing\n\nS0-S4 commands live here.\n",
+    )
+
+    assert check_stage_codes_in_prose(tmp_path) == 0

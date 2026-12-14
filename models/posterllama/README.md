@@ -39,9 +39,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=blocked&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package exposes the ECCV 2024 PosterLlama image-conditioned poster layout
-recipe, which prompts a CodeLLaMA/LLaMA-family language model to emit HTML/SVG
-`<rect>` elements for poster components.
+PosterLlama (ECCV 2024) generates content-aware poster layouts by conditioning a CodeLLaMA/LLaMA-family language model on a background image to emit HTML/SVG `<rect>` elements.
 
 ## Model Details
 
@@ -81,9 +79,7 @@ vision encoder assets.
 
 ### Direct Use
 
-Use the processor to construct PosterLlama HTML prompts and parse generated
-markup into the common layout schema. Use the pipeline after local conversion
-when the raw checkpoint, backbone, and vision components are available.
+Use PosterLlama to generate content-aware poster layouts from a background image as structured HTML/SVG `<rect>` elements, or use `PosterLlamaProcessor` to format prompts and parse generated markup into normalized layout boxes.
 
 ### Downstream Use
 
@@ -100,9 +96,8 @@ Text-only generation is not a supported condition for this package.
 ## Bias, Risks, and Limitations
 
 Outputs inherit the CGL label vocabulary, the source prompt templates, and the
-base language model's generation behavior. The first package scope includes
-prompt/parser parity and local smoke paths; full 7B inference parity requires
-local assets and one selected GPU.
+base language model's generation behavior. Full 7B inference requires locally
+prepared backbone, vision-encoder, and adapter weights on a GPU.
 
 ### Recommendations
 

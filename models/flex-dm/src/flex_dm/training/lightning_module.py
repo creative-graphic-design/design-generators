@@ -28,7 +28,9 @@ from .masking import prepare_training_batch, sample_training_tasks
 from .paired_replay import (
     DELTA_ACTION_PREFIX,
     DELTA_RANDOM_PREFIX,
+    IDENTITY_KEY,
     MASK_KEY_PREFIX,
+    PairedReplayCursor,
     TASK_IDS_KEY,
 )
 
@@ -216,6 +218,9 @@ class FlexDmTrainingModule(LightningModule):
 
     def on_fit_start(self) -> None:
         """Disable TF32 before the first training or validation step."""
+        if (cursor := self._paired_replay_cursor()) is not None:
+            cursor.start_fit()
+
         torch.backends.cuda.matmul.allow_tf32 = False
         torch.backends.cudnn.allow_tf32 = False
         if (
@@ -227,6 +232,46 @@ class FlexDmTrainingModule(LightningModule):
                 "Flex-DM training requires TF32 to be disabled; launch with "
                 "NVIDIA_TF32_OVERRIDE=0"
             )
+
+    def on_fit_end(self) -> None:
+        """Require paired replay to consume its complete tape."""
+        if (cursor := self._paired_replay_cursor()) is not None:
+            cursor.finish_fit()
+
+    def _paired_replay_cursor(self) -> PairedReplayCursor | None:
+        if not self.paired_replay or self._trainer is None:
+            return None
+
+        datamodule = getattr(self._trainer, "datamodule", None)
+        cursor = getattr(datamodule, "replay_cursor", None)
+        if not isinstance(cursor, PairedReplayCursor):
+            raise RuntimeError("paired replay requires an attached tape cursor")
+
+        return cursor
+
+    def _acknowledge_replay_batch(
+        self,
+        batch: Mapping[str, Shaped[Tensor, "..."]],
+        phase: Literal["train", "validation"],
+        batch_idx: int,
+    ) -> None:
+        cursor = self._paired_replay_cursor()
+        if cursor is None:
+            return
+
+        identity = batch.get(IDENTITY_KEY)
+        if identity is None or identity.shape != (3,):
+            raise ValueError("paired replay batch identity does not match its step")
+
+        phase_id, epoch, identity_batch_idx = map(int, identity.tolist())
+        if (
+            phase_id != (0 if phase == "train" else 1)
+            or epoch < 1
+            or identity_batch_idx != batch_idx
+        ):
+            raise ValueError("paired replay batch identity does not match its step")
+
+        cursor.acknowledge_batch(phase, epoch, batch_idx)
 
     def prepare_batch(
         self, batch: Mapping[str, Shaped[Tensor, "..."]]
@@ -240,7 +285,7 @@ class FlexDmTrainingModule(LightningModule):
         replay_keys = [
             key
             for key in batch
-            if key == TASK_IDS_KEY
+            if key in (TASK_IDS_KEY, IDENTITY_KEY)
             or key.startswith(
                 (MASK_KEY_PREFIX, DELTA_ACTION_PREFIX, DELTA_RANDOM_PREFIX)
             )
@@ -248,6 +293,10 @@ class FlexDmTrainingModule(LightningModule):
         if self.paired_replay:
             if TASK_IDS_KEY not in replay_keys:
                 raise ValueError("paired replay requires a tape batch")
+
+            identity = batch.get(IDENTITY_KEY)
+            if identity is None or identity.shape != (3,):
+                raise ValueError("paired replay requires a tape batch identity")
 
             columns = self.model.config.input_columns
             if columns is None:
@@ -356,7 +405,6 @@ class FlexDmTrainingModule(LightningModule):
         self, batch: dict[str, Shaped[Tensor, "..."]], batch_idx: int
     ) -> Float[Tensor, ""]:
         """Compute one source-matched masked training objective."""
-        del batch_idx
         inputs, labels, masks, task_ids = self.prepare_batch(batch)
         output = self.model(
             inputs=inputs,
@@ -374,13 +422,13 @@ class FlexDmTrainingModule(LightningModule):
         losses = {**output.loss_components, "l2": output.l2_loss}
         trace = {"task_ids": task_ids.detach()}
         total, self.latest_step_trace = finish_training_step(self, losses, trace)
+        self._acknowledge_replay_batch(batch, "train", batch_idx)
         return total
 
     def validation_step(
         self, batch: dict[str, Shaped[Tensor, "..."]], batch_idx: int
     ) -> Float[Tensor, ""]:
         """Evaluate the same masked objective without updating weights."""
-        del batch_idx
         inputs, labels, masks, task_ids = self.prepare_batch(batch)
         output = self.model(
             inputs=inputs,
@@ -403,6 +451,7 @@ class FlexDmTrainingModule(LightningModule):
             batch_size=1,
         )
 
+        self._acknowledge_replay_batch(batch, "validation", batch_idx)
         return output.loss
 
     def configure_optimizers(self) -> Optimizer:

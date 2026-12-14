@@ -37,7 +37,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package implements LayoutVAE as a stochastic scene layout generator that predicts PubLayNet document element boxes from a requested label set.
+LayoutVAE is a stochastic variational autoencoder that generates PubLayNet document element bounding boxes from a requested label set.
 
 ## Model Details
 
@@ -66,7 +66,7 @@ LayoutVAE is a [`🤗transformers`](https://huggingface.co/docs/transformers/ind
 
 ### Direct Use
 
-Use the pipeline for PubLayNet label-conditioned layout generation:
+Use LayoutVAE to sample diverse PubLayNet document layouts conditioned on a requested set of element labels:
 
 ```python
 from layout_vae import LayoutVAEPipeline

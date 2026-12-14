@@ -40,13 +40,13 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=published-weights&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)
 
-This package converts released BiRefNet-V2 benchmark checkpoints to [`🤗transformers`](https://huggingface.co/docs/transformers/index) models for foreground-mask prediction.
+BiRefNet-V2 (arXiv 2026) combines DINOv3 semantic features with fine local details to predict high-resolution foreground masks for dichotomous image segmentation. The How to Get Started section below shows how to load one of its eight published checkpoints from the Hugging Face Hub with [`🤗transformers`](https://huggingface.co/docs/transformers/index) `from_pretrained`.
 
 ## Model Details
 
 ### Model Description
 
-The model accepts RGB images, resizes them to 1024×1024 by default, and returns a full-resolution mask logit map. The processor applies ImageNet channel normalization and converts logits to probability masks.
+BiRefNet-V2 pairs a DINOv3-L backbone with bilateral reference refinement to separate intricate foreground subjects from complex backgrounds. Its processor normalizes RGB images (resizing to 1024×1024 by default) and converts output logits into full-resolution probability masks.
 
 - **Developed by:** Zheng Peng and contributors.
 - **Shared by:** creative-graphic-design.
@@ -92,7 +92,7 @@ The output is not a ground-truth annotation or a guarantee of performance on dom
 
 ## Bias, Risks, and Limitations
 
-This package supports nine checkpoint records, and CPU float32 parity against the pinned reference passed for all nine on three fixed synthetic inputs. One CPU High-RAM runtime measured 54,750,392,320 bytes of total RAM (about 51.0 GiB), with peak resident memory of about 40.2 GB for 7B conversion, 16.7 GB for round-trip smoke testing, and 40.3 GB for parity; conversion including the 13,475,749,713-byte source download took 6:42, round-trip smoke testing took 5:49, and parity took 1:58:12 on 8 CPUs. The conversion produced a single `model.safetensors` file of 26,950,951,068 bytes. These are observations from that runtime, not guaranteed minimums. The upstream CUDA BF16 autocast path has not been verified. Training datasets have separate terms; this package makes no claim about their licensing. The code and weights have distinct license obligations as stated above. See [measured results](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet-v2/REPRODUCING.md#results-and-limitations).
+CPU float32 parity against the pinned reference passed on three fixed synthetic inputs for the DINOv3-L DIS5K checkpoint, seven additional checkpoint records, and the DIS5K DINOv3-7B checkpoint; see [results](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet-v2/REPRODUCING.md#results-and-limitations). One CPU High-RAM runtime measured 54,750,392,320 bytes of total RAM (about 51.0 GiB), with peak resident memory of about 40.2 GB for 7B conversion, 16.7 GB for round-trip smoke testing, and 40.3 GB for parity; conversion including the 13,475,749,713-byte source download took 6:42, round-trip smoke testing took 5:49, and parity took 1:58:12 on 8 CPUs. The conversion produced a single `model.safetensors` file of 26,950,951,068 bytes. These are observations from that runtime, not guaranteed minimums. The upstream CUDA BF16 autocast path has not been verified. Training datasets have separate terms; their licensing is not assessed here. The code and weights have distinct license obligations, as described above.
 
 ### Recommendations
 
