@@ -318,11 +318,13 @@ def test_dis5k_7b_drive_download_selects_exact_name_and_verifies_digest(
         lambda _source, output, _name: Path(output),
     )
 
+    (tmp_path / record.filename).write_bytes(b"stale cached checkpoint")
     result = conversion.download_and_convert(
-        "dis5k_7b", tmp_path / "converted", tmp_path / "cache"
+        "dis5k_7b", tmp_path / "converted", tmp_path
     )
 
     assert result == tmp_path / "converted"
+    assert gdown.download.call_args.kwargs.get("resume", False) is False
     assert gdown.download_folder.call_args.kwargs["id"] == record.drive_folder_id
     assert gdown.download_folder.call_args.kwargs["skip_download"] is True
     assert gdown.download.call_args.kwargs["id"] == "selected-file-id"

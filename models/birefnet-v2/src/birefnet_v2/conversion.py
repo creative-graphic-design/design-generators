@@ -313,7 +313,6 @@ def download_from_drive(checkpoint: CheckpointRecord, destination: Path) -> None
         id=matches[0].id,
         output=str(destination),
         quiet=False,
-        resume=True,
     )
     if downloaded_path is None:
         raise RuntimeError(f"Google Drive download failed for {checkpoint.filename}")
