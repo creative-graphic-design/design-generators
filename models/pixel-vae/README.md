@@ -40,7 +40,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package implements PixelVAE, an image encoder and decoder for RGBA graphic elements. It maps 256 × 256 elements to 256-dimensional embeddings for CanvasVAE through a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible interface. No pretrained checkpoint is published. See [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/TRAINING.md) for training status and [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/REPRODUCING.md) for conversion and verification details.
+PixelVAE is an image encoder and decoder for RGBA graphic elements. It maps 256 × 256 elements to 256-dimensional embeddings for CanvasVAE through a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible interface. No pretrained checkpoint is published. See [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/TRAINING.md) for training status and [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/REPRODUCING.md) for conversion and verification details.
 
 ## Model Details
 

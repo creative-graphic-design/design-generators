@@ -40,7 +40,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package implements Coarse-to-Fine (AAAI 2022), a method that generates page and UI layouts hierarchically by predicting coarse groups before refining element boxes. It provides a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
+Coarse-to-Fine (AAAI 2022) is a hierarchical method that generates page and UI layouts by predicting coarse groups before refining element boxes. It provides a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
 
 ## Model Details
 

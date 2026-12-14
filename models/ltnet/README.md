@@ -42,7 +42,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package implements LT-Net (LayoutTransformer, CVPR 2021) for natural-image scene layouts from object-relation graphs. Gaussian-mixture box decoders power its [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
+LT-Net (LayoutTransformer, CVPR 2021) generates natural-image scene layouts from object-relation graphs. Gaussian-mixture box decoders power its [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
 
 ## Model Details
 

@@ -39,7 +39,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 [![hub](https://img.shields.io/static/v1?label=hub&message=published-weights&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co/creative-graphic-design/lama)
 
-This package implements LaMa (Large Mask Inpainting) to fill masked regions of RGB images using fast Fourier convolutions while preserving unmasked pixels across large or high-resolution holes.
+LaMa (Large Mask Inpainting) fills masked regions of RGB images with fast Fourier convolutions while preserving unmasked pixels across large or high-resolution holes.
 
 ## Model Details
 

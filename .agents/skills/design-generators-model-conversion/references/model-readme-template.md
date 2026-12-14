@@ -55,9 +55,9 @@ model-index:
 
 # Model Card for <ModelName>
 
-This package implements <ModelName> as a <venue and key idea> model through a <linked framework>-style interface.
+<ModelName> (<venue, if known>) is a <method type> for <task>, exposed through a <linked framework>-style interface.
 
-<!-- Start with `This package implements <ModelName>`; name the literature method, conference or journal when known, and link a stable paper URL. Keep the opening about the model task rather than repository or conversion workflow. -->
+<!-- Start with <ModelName> as the subject; state the method and task, include the venue when known, and link a stable paper URL. Keep the opening about the model task rather than repository or conversion workflow. -->
 <!-- Link each library's first prose mention to its official documentation using the emoji code form; use plain code later to avoid repeated links. Examples: [`🤗transformers`](https://huggingface.co/docs/transformers/index), [`🧨diffusers`](https://huggingface.co/docs/diffusers/index), [`🤖pydantic-ai`](https://ai.pydantic.dev/). -->
 
 ## Model Details

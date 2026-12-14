@@ -42,7 +42,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package implements LayoutGAN++, a Transformer-based GAN that generates 2D graphic and UI layouts from element-label constraints, exposed with a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
+LayoutGAN++ is a Transformer-based GAN that generates 2D graphic and UI layouts from element-label constraints through a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
 
 ## Model Details
 

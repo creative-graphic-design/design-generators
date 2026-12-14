@@ -24,7 +24,7 @@ base_model: "sd2-community/stable-diffusion-2-1-base"
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=published-code-only&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)
 
-This package implements Collage Diffusion to harmonize ordered, text-described RGBA layers into a coherent image with a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
+Collage Diffusion harmonizes ordered, text-described RGBA layers into a coherent image with a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
 
 ## Model Details
 

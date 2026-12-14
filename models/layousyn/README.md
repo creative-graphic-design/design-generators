@@ -40,7 +40,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-This package implements LayouSyn, a diffusion transformer for natural-scene object layouts from text captions and concept embeddings. It is based on [Lay-Your-Scene](https://github.com/mlpc-ucsd/Lay-Your-Scene) and provides a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
+LayouSyn generates natural-scene object layouts from text captions and concept embeddings with a diffusion transformer. It is based on [Lay-Your-Scene](https://github.com/mlpc-ucsd/Lay-Your-Scene) and provides a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
 
 ## Model Details
 

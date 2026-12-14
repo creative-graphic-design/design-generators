@@ -23,7 +23,7 @@ datasets: []
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 [![hub](https://img.shields.io/static/v1?label=hub&message=published-code-only&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co/creative-graphic-design/sawna)
 
-This package implements SAWNA (Space-Aware Noise Adjustment), a training-free [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) method that reserves clean regions inside generated images for later design elements such as headlines or logos. It supports Stable Diffusion 1.5, Stable Diffusion 2.1, and Stable Diffusion XL without additional model weights.
+SAWNA (Space-Aware Noise Adjustment) is a training-free [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) method that reserves clean regions inside generated images for later design elements such as headlines or logos. It supports Stable Diffusion 1.5, Stable Diffusion 2.1, and Stable Diffusion XL without additional model weights.
 
 ## Model Details
 
