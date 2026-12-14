@@ -160,7 +160,7 @@ With default multi-threaded CPU execution, one Colab runtime measured the clutte
 
 The DIS5K DINOv3-7B checkpoint also passed on all three inputs. Errors below are shown to 17 significant digits, as reported by the parity JSON.
 
-| Input            | Maximum absolute mask error | Binary pixel agreement | Result |
+| `dis5k_7b` input | Maximum absolute mask error | Binary pixel agreement | Result |
 | ---------------- | --------------------------: | ---------------------: | ------ |
 | `subject.png`    |     `3.5762786865234375e-7` |                 `100%` | pass   |
 | `fine-edges.png` |      `2.980232238769531e-7` |                 `100%` | pass   |

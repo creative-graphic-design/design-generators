@@ -36,7 +36,7 @@ def run_roundtrip(
     source_hash = serialized_weight_hash(checkpoint_dir)
     model = BiRefNetV2Model.from_pretrained(checkpoint_dir)
     parameter_count = sum(parameter.numel() for parameter in model.parameters())
-    model.save_pretrained(roundtrip_dir, max_shard_size="50GB")
+    model.save_pretrained(roundtrip_dir)
     del model
     gc.collect()
 

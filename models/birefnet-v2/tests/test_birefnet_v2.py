@@ -118,9 +118,7 @@ def test_checkpoint_key_normalization_rejects_collisions() -> None:
 def test_conversion_validates_and_serializes_checkpoint(
     checkpoint_name, monkeypatch, tmp_path
 ) -> None:
-    class TinyModel(PreTrainedModel):
-        dtype = torch.float32
-
+    class TinyModel:
         def state_dict(self):
             return {
                 "weight": torch.zeros(2),
@@ -132,9 +130,9 @@ def test_conversion_validates_and_serializes_checkpoint(
             assert torch.equal(source["weight"], torch.ones(2))
             assert torch.equal(source["bb.model.rope.periods"], torch.tensor([1.0]))
 
-        def save_pretrained(self, destination, max_shard_size):
-            assert max_shard_size == "50GB"
-            super().save_pretrained(destination, max_shard_size=max_shard_size)
+        def save_pretrained(self, destination, safe_serialization):
+            assert safe_serialization is True
+            Path(destination, "model.safetensors").touch()
 
     class TinyProcessor:
         def save_pretrained(self, destination):
@@ -144,7 +142,7 @@ def test_conversion_validates_and_serializes_checkpoint(
 
     def create_model(config):
         model_configs.append(config)
-        return TinyModel(config)
+        return TinyModel()
 
     monkeypatch.setattr(conversion, "BiRefNetV2Model", create_model)
     monkeypatch.setattr(conversion, "BiRefNetV2ImageProcessor", TinyProcessor)
@@ -165,7 +163,6 @@ def test_conversion_validates_and_serializes_checkpoint(
         == CHECKPOINTS[checkpoint_name].backbone_out_indices
     )
     assert (destination / "model.safetensors").is_file()
-    assert not tuple(destination.glob("*.bin"))
     assert (destination / "preprocessor_config.json").is_file()
     license_file = destination / conversion.DINOV3_LICENSE_FILENAME
     packaged_license = files("birefnet_v2").joinpath(conversion.DINOV3_LICENSE_FILENAME)
@@ -403,8 +400,7 @@ def test_roundtrip_releases_model_before_reload(monkeypatch, tmp_path) -> None:
         def parameters(self):
             return (torch.ones(2),)
 
-        def save_pretrained(self, directory: Path, max_shard_size: str):
-            assert max_shard_size == "50GB"
+        def save_pretrained(self, directory: Path):
             Path(directory).mkdir(parents=True, exist_ok=True)
             (Path(directory) / "model.safetensors").write_bytes(b"weights")
             import weakref

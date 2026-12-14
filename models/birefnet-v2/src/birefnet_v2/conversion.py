@@ -229,7 +229,7 @@ def convert_checkpoint(
     gc.collect()
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
-    model.save_pretrained(destination, max_shard_size="50GB")
+    model.save_pretrained(destination, safe_serialization=True)
     BiRefNetV2ImageProcessor().save_pretrained(destination)
     license_text = files("birefnet_v2").joinpath(DINOV3_LICENSE_FILENAME).read_bytes()
     (destination / DINOV3_LICENSE_FILENAME).write_bytes(license_text)
