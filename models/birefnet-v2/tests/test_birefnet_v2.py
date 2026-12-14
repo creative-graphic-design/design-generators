@@ -400,7 +400,8 @@ def test_roundtrip_releases_model_before_reload(monkeypatch, tmp_path) -> None:
         def parameters(self):
             return (torch.ones(2),)
 
-        def save_pretrained(self, directory: Path):
+        def save_pretrained(self, directory: Path, safe_serialization: bool):
+            assert safe_serialization is True
             Path(directory).mkdir(parents=True, exist_ok=True)
             (Path(directory) / "model.safetensors").write_bytes(b"weights")
             import weakref
