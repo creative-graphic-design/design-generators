@@ -9,8 +9,8 @@ import sys
 from importlib.resources import files
 from pathlib import Path
 from dataclasses import replace
-from types import MappingProxyType
-from types import ModuleType
+from types import MappingProxyType, ModuleType, SimpleNamespace
+from unittest.mock import Mock
 from urllib.parse import urlparse
 
 import numpy as np
@@ -18,6 +18,7 @@ import pytest
 import torch
 from PIL import Image
 from torch import nn
+from transformers import PreTrainedModel
 
 from birefnet_v2 import (
     BiRefNetV2Config,
@@ -117,7 +118,9 @@ def test_checkpoint_key_normalization_rejects_collisions() -> None:
 def test_conversion_validates_and_serializes_checkpoint(
     checkpoint_name, monkeypatch, tmp_path
 ) -> None:
-    class TinyModel:
+    class TinyModel(PreTrainedModel):
+        dtype = torch.float32
+
         def state_dict(self):
             return {
                 "weight": torch.zeros(2),
@@ -131,7 +134,7 @@ def test_conversion_validates_and_serializes_checkpoint(
 
         def save_pretrained(self, destination, max_shard_size):
             assert max_shard_size == "50GB"
-            Path(destination, "model.safetensors").touch()
+            super().save_pretrained(destination, max_shard_size=max_shard_size)
 
     class TinyProcessor:
         def save_pretrained(self, destination):
@@ -141,7 +144,7 @@ def test_conversion_validates_and_serializes_checkpoint(
 
     def create_model(config):
         model_configs.append(config)
-        return TinyModel()
+        return TinyModel(config)
 
     monkeypatch.setattr(conversion, "BiRefNetV2Model", create_model)
     monkeypatch.setattr(conversion, "BiRefNetV2ImageProcessor", TinyProcessor)
@@ -162,6 +165,7 @@ def test_conversion_validates_and_serializes_checkpoint(
         == CHECKPOINTS[checkpoint_name].backbone_out_indices
     )
     assert (destination / "model.safetensors").is_file()
+    assert not tuple(destination.glob("*.bin"))
     assert (destination / "preprocessor_config.json").is_file()
     license_file = destination / conversion.DINOV3_LICENSE_FILENAME
     packaged_license = files("birefnet_v2").joinpath(conversion.DINOV3_LICENSE_FILENAME)
@@ -293,28 +297,18 @@ def test_dis5k_7b_drive_download_selects_exact_name_and_verifies_digest(
         CHECKPOINTS["dis5k_7b"],
         sha256=hashlib.sha256(payload).hexdigest(),
     )
-    calls: list[tuple[str, dict[str, str | bool | None]]] = []
 
-    class DriveFile:
-        id = "selected-file-id"
-        path = record.filename
-
-    class Gdown:
-        @staticmethod
-        def download_folder(**kwargs):
-            calls.append(("folder", kwargs))
-            return [
-                DriveFile(),
-                type("WrongFile", (), {"id": "wrong", "path": "other.pth"})(),
+    gdown = SimpleNamespace(
+        download_folder=Mock(
+            return_value=[
+                SimpleNamespace(id="selected-file-id", path=record.filename),
+                SimpleNamespace(id="wrong", path="other.pth"),
             ]
+        ),
+        download=Mock(side_effect=lambda **kwargs: (Path(kwargs["output"]).write_bytes(payload), kwargs["output"])[1]),
+    )
 
-        @staticmethod
-        def download(**kwargs):
-            calls.append(("file", kwargs))
-            Path(kwargs["output"]).write_bytes(payload)
-            return kwargs["output"]
-
-    monkeypatch.setitem(__import__("sys").modules, "gdown", Gdown)
+    monkeypatch.setitem(__import__("sys").modules, "gdown", gdown)
     monkeypatch.setattr(
         conversion, "CHECKPOINTS", MappingProxyType({record.name: record})
     )
@@ -329,12 +323,11 @@ def test_dis5k_7b_drive_download_selects_exact_name_and_verifies_digest(
     )
 
     assert result == tmp_path / "converted"
-    assert calls[0][1]["id"] == record.drive_folder_id
-    assert calls[0][1]["skip_download"] is True
-    assert calls[1][1]["id"] == "selected-file-id"
-    output = calls[1][1]["output"]
-    assert isinstance(output, str)
-    assert Path(output).name == record.filename
+    assert gdown.download_folder.call_args.kwargs["id"] == record.drive_folder_id
+    assert gdown.download_folder.call_args.kwargs["skip_download"] is True
+    assert gdown.download.call_args.kwargs["id"] == "selected-file-id"
+    output = gdown.download.call_args.kwargs["output"]
+    assert isinstance(output, str) and Path(output).name == record.filename
 
 
 def test_sequential_parity_releases_reference_before_candidate(tmp_path) -> None:
@@ -374,8 +367,7 @@ def test_sequential_parity_releases_reference_before_candidate(tmp_path) -> None
         "load:candidate",
         "predict:candidate",
     ]
-    assert results[0]["passed"] is True
-    assert results[0]["preprocess_exact"] is True
+    assert results[0]["passed"] is True and results[0]["preprocess_exact"] is True
 
 
 def test_roundtrip_releases_model_before_reload(monkeypatch, tmp_path) -> None:
@@ -420,10 +412,8 @@ def test_roundtrip_releases_model_before_reload(monkeypatch, tmp_path) -> None:
 
     monkeypatch.setattr(module, "BiRefNetV2Model", TinyModel)
 
-    result = module.run_roundtrip(source, destination)
-
+    assert module.run_roundtrip(source, destination)["roundtrip_exact"] is True
     assert events == ["load", "save", "load"]
-    assert result["roundtrip_exact"] is True
 
 
 def test_parity_inputs_are_reproducible(tmp_path) -> None:
@@ -440,16 +430,10 @@ def test_parity_inputs_are_reproducible(tmp_path) -> None:
     first_paths = tuple(first_dir / name for name in names)
     second_paths = tuple(second_dir / name for name in names)
 
-    assert tuple(path.name for path in first_paths) == (
-        "subject.png",
-        "fine-edges.png",
-        "clutter.png",
-    )
-    assert tuple(path.read_bytes() for path in first_paths) == tuple(
-        path.read_bytes() for path in second_paths
-    )
-    for path in first_paths:
-        with Image.open(path) as image:
+    for first, second, name in zip(first_paths, second_paths, names, strict=True):
+        assert first.name == name
+        assert first.read_bytes() == second.read_bytes()
+        with Image.open(first) as image:
             assert image.size == (64, 64)
 
 
