@@ -18,7 +18,6 @@ import pytest
 import torch
 from PIL import Image
 from torch import nn
-from transformers import PreTrainedModel
 
 from birefnet_v2 import (
     BiRefNetV2Config,
@@ -302,7 +301,12 @@ def test_dis5k_7b_drive_download_selects_exact_name_and_verifies_digest(
                 SimpleNamespace(id="wrong", path="other.pth"),
             ]
         ),
-        download=Mock(side_effect=lambda **kwargs: (Path(kwargs["output"]).write_bytes(payload), kwargs["output"])[1]),
+        download=Mock(
+            side_effect=lambda **kwargs: (
+                Path(kwargs["output"]).write_bytes(payload),
+                kwargs["output"],
+            )[1]
+        ),
     )
 
     monkeypatch.setitem(__import__("sys").modules, "gdown", gdown)
