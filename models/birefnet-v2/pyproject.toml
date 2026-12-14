@@ -24,6 +24,9 @@ vendor = [
     "kornia>=0.7",
     "tqdm>=4.65",
 ]
+drive = [
+    "gdown>=5.2",
+]
 
 [tool.design-generators]
 framework = "transformers"

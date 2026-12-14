@@ -2,14 +2,15 @@ from __future__ import annotations
 
 import importlib.util
 import hashlib
+import gc
 import re
 import subprocess
 import sys
 from importlib.resources import files
 from pathlib import Path
 from dataclasses import replace
-from types import MappingProxyType
-from types import ModuleType
+from types import MappingProxyType, ModuleType, SimpleNamespace
+from unittest.mock import Mock
 from urllib.parse import urlparse
 
 import numpy as np
@@ -256,21 +257,166 @@ def test_checkpoint_record_builds_variant_config(checkpoint_name) -> None:
 
 
 def test_checkpoint_records_are_immutable_and_well_formed() -> None:
-    assert len(CHECKPOINTS) == 8
-    assert len(set(CHECKPOINTS)) == 8
-    assert len({record.filename for record in CHECKPOINTS.values()}) == 8
-    assert len({record.url for record in CHECKPOINTS.values()}) == 8
+    assert len(CHECKPOINTS) == 9
+    assert len(set(CHECKPOINTS)) == 9
+    assert len({record.filename for record in CHECKPOINTS.values()}) == 9
+    assert len({record.url for record in CHECKPOINTS.values()}) == 9
     for name, record in CHECKPOINTS.items():
         assert name == record.name
         assert re.fullmatch(r"[0-9a-f]{64}", record.sha256)
-        assert record.url.endswith(f"/{record.filename}")
         parsed_url = urlparse(record.url)
         assert parsed_url.scheme == "https"
-        assert parsed_url.netloc == "github.com"
-        assert parsed_url.path.startswith(
-            "/ZhengPeng7/BiRefNet-V2/releases/download/weights/"
-        )
+        if record.drive_folder_id is None:
+            assert record.url.endswith(f"/{record.filename}")
+            assert parsed_url.netloc == "github.com"
+            assert parsed_url.path.startswith(
+                "/ZhengPeng7/BiRefNet-V2/releases/download/weights/"
+            )
+        else:
+            assert parsed_url.netloc == "drive.google.com"
+            assert record.name == "dis5k_7b"
+            assert record.sha256 == (
+                "f36705d9065708057e12a77ddfba6f95b2b2667c3259f2a64704de2611a5c15a"
+            )
+            assert record.backbone == "vit_7b_patch16_dinov3.lvd1689m"
+            assert record.backbone_channels == 4096
+            assert record.backbone_out_indices == (9, 19, 29, 39)
+            assert record.drive_folder_id == conversion.DIS5K_7B_DRIVE_FOLDER_ID
     assert isinstance(CHECKPOINTS, MappingProxyType)
+
+
+def test_dis5k_7b_drive_download_selects_exact_name_and_verifies_digest(
+    monkeypatch, tmp_path
+) -> None:
+    payload = b"verified source checkpoint"
+    record = replace(
+        CHECKPOINTS["dis5k_7b"],
+        sha256=hashlib.sha256(payload).hexdigest(),
+    )
+
+    gdown = SimpleNamespace(
+        download_folder=Mock(
+            return_value=[
+                SimpleNamespace(id="selected-file-id", path=record.filename),
+                SimpleNamespace(id="wrong", path="other.pth"),
+            ]
+        ),
+        download=Mock(
+            side_effect=lambda **kwargs: (
+                Path(kwargs["output"]).write_bytes(payload),
+                kwargs["output"],
+            )[1]
+        ),
+    )
+
+    monkeypatch.setitem(__import__("sys").modules, "gdown", gdown)
+    monkeypatch.setattr(
+        conversion, "CHECKPOINTS", MappingProxyType({record.name: record})
+    )
+    monkeypatch.setattr(
+        conversion,
+        "convert_checkpoint",
+        lambda _source, output, _name: Path(output),
+    )
+
+    (tmp_path / record.filename).write_bytes(b"stale cached checkpoint")
+    result = conversion.download_and_convert(
+        "dis5k_7b", tmp_path / "converted", tmp_path
+    )
+
+    assert result == tmp_path / "converted"
+    assert gdown.download.call_args.kwargs.get("resume", False) is False
+    assert gdown.download_folder.call_args.kwargs["id"] == record.drive_folder_id
+    assert gdown.download_folder.call_args.kwargs["skip_download"] is True
+    assert gdown.download.call_args.kwargs["id"] == "selected-file-id"
+    output = gdown.download.call_args.kwargs["output"]
+    assert isinstance(output, str) and Path(output).name == record.filename
+
+
+def test_sequential_parity_releases_reference_before_candidate(tmp_path) -> None:
+    runner = load_vendor_parity_runner()
+    events: list[str] = []
+
+    class Model:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+    path = tmp_path / "input.png"
+    path.write_bytes(b"input")
+    tensor = torch.zeros(1, 1, 2, 2)
+
+    def factory(name: str):
+        def create() -> Model:
+            events.append(f"load:{name}")
+            return Model(name)
+
+        return create
+
+    def predict(model: Model, _tensor: torch.Tensor) -> torch.Tensor:
+        events.append(f"predict:{model.name}")
+        return tensor
+
+    results = runner.run_sequential_predictions(
+        factory("reference"),
+        factory("candidate"),
+        [(path, tensor, tensor, 0.0)],
+        predict,
+        predict,
+    )
+
+    assert events == [
+        "load:reference",
+        "predict:reference",
+        "load:candidate",
+        "predict:candidate",
+    ]
+    assert results[0]["passed"] is True and results[0]["preprocess_exact"] is True
+
+
+def test_roundtrip_releases_model_before_reload(monkeypatch, tmp_path) -> None:
+    script = Path(__file__).parents[1] / "scripts" / "check_checkpoint_roundtrip.py"
+    spec = importlib.util.spec_from_file_location("roundtrip_script", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    source = tmp_path / "source"
+    destination = tmp_path / "roundtrip"
+    source.mkdir()
+    (source / "model.safetensors").write_bytes(b"weights")
+    instances = []
+    events = []
+
+    class TinyModel:
+        config = type("Config", (), {"model_type": "birefnet-v2"})()
+
+        def __init__(self, directory: Path) -> None:
+            self.directory = directory
+            instances.append(self)
+
+        @classmethod
+        def from_pretrained(cls, directory: Path):
+            if events:
+                gc.collect()
+                assert instances[-1]() is None
+            events.append("load")
+            return cls(Path(directory))
+
+        def parameters(self):
+            return (torch.ones(2),)
+
+        def save_pretrained(self, directory: Path, safe_serialization: bool):
+            assert safe_serialization is True
+            Path(directory).mkdir(parents=True, exist_ok=True)
+            (Path(directory) / "model.safetensors").write_bytes(b"weights")
+            import weakref
+
+            instances[-1] = weakref.ref(self)
+            events.append("save")
+
+    monkeypatch.setattr(module, "BiRefNetV2Model", TinyModel)
+
+    assert module.run_roundtrip(source, destination)["roundtrip_exact"] is True
+    assert events == ["load", "save", "load"]
 
 
 def test_parity_inputs_are_reproducible(tmp_path) -> None:

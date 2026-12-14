@@ -62,7 +62,7 @@ BiRefNet-V2 pairs a DINOv3-L backbone with bilateral reference refinement to sep
 
 ## Supported Checkpoints
 
-The eight converted checkpoint directories are published in the [BiRefNet-V2 Hub repository](https://huggingface.co/creative-graphic-design/birefnet-v2-dis). The checkpoint records follow the [pinned upstream model zoo](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/README.md#L278-L300).
+Eight converted checkpoint directories are published in the [BiRefNet-V2 Hub repository](https://huggingface.co/creative-graphic-design/birefnet-v2-dis). The ninth record, `dis5k_7b`, is converted and has passed CPU float32 parity, and is available for local use. Checkpoint metadata follows the [pinned upstream model zoo](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/README.md#L278-L300).
 
 | Record name    | Task       | Backbone  | Hub path                   | Status            |
 | -------------- | ---------- | --------- | -------------------------- | ----------------- |
@@ -74,6 +74,7 @@ The eight converted checkpoint directories are published in the [BiRefNet-V2 Hub
 | `dis5k_s_plus` | DIS5K      | DINOv3-S+ | `checkpoints/dis5k_s_plus` | published-weights |
 | `dis5k_b`      | DIS5K      | DINOv3-B  | `checkpoints/dis5k_b`      | published-weights |
 | `dis5k_h_plus` | DIS5K      | DINOv3-H+ | `checkpoints/dis5k_h_plus` | published-weights |
+| `dis5k_7b`     | DIS5K      | DINOv3-7B | local conversion only      | parity passed     |
 
 ## Uses
 
@@ -91,7 +92,7 @@ The output is not a ground-truth annotation or a guarantee of performance on dom
 
 ## Bias, Risks, and Limitations
 
-CPU float32 parity against the pinned reference passed on three fixed synthetic inputs for the DINOv3-L DIS5K checkpoint and seven additional checkpoint records; see [results](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet-v2/REPRODUCING.md#results-and-limitations). The upstream CUDA BF16 autocast path has not been verified. Training datasets have separate terms; their licensing is not assessed here. The code and weights have distinct license obligations, as described above.
+CPU float32 parity against the pinned reference passed on three fixed synthetic inputs for the DINOv3-L DIS5K checkpoint and seven additional checkpoint records. It also passed for the DIS5K DINOv3-7B checkpoint; see [results](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet-v2/REPRODUCING.md#results-and-limitations). A CPU High-RAM runtime measured 54,750,392,320 bytes of total RAM (about 51.0 GiB). Peak resident memory was about 40.2 GB for 7B conversion, 16.7 GB for round-trip smoke testing, and 40.3 GB for parity. Conversion, including the 13,475,749,713-byte source download, took 6:42. Round-trip smoke testing took 5:49, and parity took 1:58:12 on 8 CPUs. The conversion produced a single `model.safetensors` file of 26,950,951,068 bytes. These are observations from that runtime, not guaranteed minimums. The upstream CUDA BF16 autocast path has not been verified. Training datasets have separate terms; their licensing is not assessed here. The code and weights have distinct license obligations, as described above.
 
 ### Recommendations
 
@@ -147,7 +148,7 @@ This package converts and runs the released checkpoint; it does not reproduce tr
 
 ### Parity Results
 
-The reference and converted model were compared in CPU float32 on Colab High-RAM with Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. The CPU parity runner enabled PyTorch deterministic algorithms and used one thread. The checkpoint is stored in BF16 and was loaded into float32 model parameters. The committed script generated three fixed 1024×1024 RGB inputs. Their preprocessing tensors matched exactly. The acceptance limits are a maximum absolute probability-mask error (atol `1e-4`) and thresholded pixel agreement of `99.99%`. The “Conversion, parity, and tests” section of the [BiRefNet-V2 implementation issue](https://github.com/creative-graphic-design/design-generators/issues/690) states these limits. They match the criterion in [BiRefNet's reproduction guide](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md). Each case passed both limits.
+For `dis5k_l`, the reference and converted model were compared in CPU float32 on Colab High-RAM with Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. The CPU parity runner enabled PyTorch deterministic algorithms and used one thread. The checkpoint is stored in BF16 and was loaded into float32 model parameters. The committed script generated three fixed 1024×1024 RGB inputs. Their preprocessing tensors matched exactly. The acceptance limits are a maximum absolute probability-mask error (atol `1e-4`) and thresholded pixel agreement of `99.99%`. The “Conversion, parity, and tests” section of the [BiRefNet-V2 implementation issue](https://github.com/creative-graphic-design/design-generators/issues/690) states these limits. They match the criterion in [BiRefNet's reproduction guide](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md). Each case passed both limits.
 
 With default multi-threaded CPU execution, one Colab runtime measured the clutter input's maximum absolute error at `1.009e-4`. This exceeds the `1e-4` limit by `9.11e-7`, with 100% thresholded agreement. The parity runner uses one thread and deterministic algorithms. The single-thread deterministic run is reported below. A separate single-thread run on another runtime measured different maximum errors.
 
@@ -157,7 +158,15 @@ With default multi-threaded CPU execution, one Colab runtime measured the clutte
 | `fine-edges.png` |              `5.9604645e-7` |                      `100%` |
 | `clutter.png`    |              `2.5153160e-5` |                      `100%` |
 
-A second single-thread deterministic run on another Colab CPU High-RAM runtime measured maximum errors of `4.1723251e-7` for `subject.png`, `7.4505806e-7` for `fine-edges.png`, and `2.0563602e-5` for `clutter.png`. It used the same input hashes and pinned source revision. The maximum errors differ between runtimes at this magnitude. Thresholded agreement was `100%` in both runs. Both runs used Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. The CPU model was not recorded for either run.
+The DIS5K DINOv3-7B checkpoint also passed on all three inputs. Errors below are shown to 17 significant digits, as reported by the parity JSON.
+
+| `dis5k_7b` input | Maximum absolute mask error | Binary pixel agreement | Result |
+| ---------------- | --------------------------: | ---------------------: | ------ |
+| `subject.png`    |     `3.5762786865234375e-7` |                 `100%` | pass   |
+| `fine-edges.png` |      `2.980232238769531e-7` |                 `100%` | pass   |
+| `clutter.png`    |      `1.290440559387207e-5` |                 `100%` | pass   |
+
+A second single-thread deterministic run for `dis5k_l` on another Colab CPU High-RAM runtime measured maximum errors of `4.1723251e-7` for `subject.png`, `7.4505806e-7` for `fine-edges.png`, and `2.0563602e-5` for `clutter.png`. It used the same input hashes and pinned source revision. The maximum errors differ between runtimes at this magnitude. Thresholded agreement was `100%` in both runs. Both runs used Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. The CPU model was not recorded for either run.
 
 These CPU results do not establish parity for upstream's CUDA BF16 autocast path.
 
