@@ -382,7 +382,8 @@ def test_roundtrip_releases_model_before_reload(monkeypatch, tmp_path) -> None:
     destination = tmp_path / "roundtrip"
     source.mkdir()
     (source / "model.safetensors").write_bytes(b"weights")
-    instances, events = [], []
+    instances = []
+    events = []
 
     class TinyModel:
         config = type("Config", (), {"model_type": "birefnet-v2"})()
@@ -428,14 +429,19 @@ def test_parity_inputs_are_reproducible(tmp_path) -> None:
         [sys.executable, str(script), str(second_dir), "--size", "64"], check=True
     )
     names = ("subject.png", "fine-edges.png", "clutter.png")
-    assert names == ("subject.png", "fine-edges.png", "clutter.png")
     first_paths = tuple(first_dir / name for name in names)
     second_paths = tuple(second_dir / name for name in names)
 
-    for first, second, name in zip(first_paths, second_paths, names, strict=True):
-        assert first.name == name
-        assert first.read_bytes() == second.read_bytes()
-        with Image.open(first) as image:
+    assert tuple(path.name for path in first_paths) == (
+        "subject.png",
+        "fine-edges.png",
+        "clutter.png",
+    )
+    assert tuple(path.read_bytes() for path in first_paths) == tuple(
+        path.read_bytes() for path in second_paths
+    )
+    for path in first_paths:
+        with Image.open(path) as image:
             assert image.size == (64, 64)
 
 
