@@ -40,7 +40,7 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=published-weights&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)
 
-BiRefNet-V2 (arXiv 2026) combines DINOv3 semantic features with fine local details to predict high-resolution foreground masks for dichotomous image segmentation. The How to Get Started section below shows how to load one of its eight published checkpoints from the Hugging Face Hub with [`🤗transformers`](https://huggingface.co/docs/transformers/index) `from_pretrained`.
+BiRefNet-V2 (arXiv 2026) combines DINOv3 semantic features with fine local details to predict high-resolution foreground masks for dichotomous image segmentation. The How to Get Started section below shows how to load one of its nine published checkpoints from the Hugging Face Hub with [`🤗transformers`](https://huggingface.co/docs/transformers/index) `from_pretrained`.
 
 ## Model Details
 
@@ -62,7 +62,7 @@ BiRefNet-V2 pairs a DINOv3-L backbone with bilateral reference refinement to sep
 
 ## Supported Checkpoints
 
-Eight converted checkpoint directories are published in the [BiRefNet-V2 Hub repository](https://huggingface.co/creative-graphic-design/birefnet-v2-dis). The ninth record, `dis5k_7b`, is converted and has passed CPU float32 parity, and is available for local use. Checkpoint metadata follows the [pinned upstream model zoo](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/README.md#L278-L300).
+Nine converted checkpoint directories are published in the [BiRefNet-V2 Hub repository](https://huggingface.co/creative-graphic-design/birefnet-v2-dis). The automated publisher covers eight records; `dis5k_7b` was uploaded separately after manual conversion and loads from the Hub like the others. Checkpoint metadata follows the [pinned upstream model zoo](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/README.md#L278-L300).
 
 | Record name    | Task       | Backbone  | Hub path                   | Status            |
 | -------------- | ---------- | --------- | -------------------------- | ----------------- |
@@ -74,7 +74,7 @@ Eight converted checkpoint directories are published in the [BiRefNet-V2 Hub rep
 | `dis5k_s_plus` | DIS5K      | DINOv3-S+ | `checkpoints/dis5k_s_plus` | published-weights |
 | `dis5k_b`      | DIS5K      | DINOv3-B  | `checkpoints/dis5k_b`      | published-weights |
 | `dis5k_h_plus` | DIS5K      | DINOv3-H+ | `checkpoints/dis5k_h_plus` | published-weights |
-| `dis5k_7b`     | DIS5K      | DINOv3-7B | local conversion only      | parity passed     |
+| `dis5k_7b`     | DIS5K      | DINOv3-7B | `checkpoints/dis5k_7b`     | published-weights |
 
 ## Uses
 
