@@ -35,7 +35,7 @@ The checked-in recipes live in `models/flex-dm/configs/training/` and each runs 
 
 ## Scheduler and Recipe Notes
 
-The package matches the released run's Keras Adam behavior with learning rate `1e-4`, beta values `0.9` and `0.999`, epsilon `1e-7`, per-parameter clip norm `1.0`, L2 coefficient `1e-2`, dropout `0.1`, and fixed learning rate without a scheduler; the runtime beta2 is `0.999` although the paper describes `0.99`.
+Optimizer settings match the released run: Keras Adam with learning rate `1e-4`, beta values `0.9` and `0.999`, epsilon `1e-7`, per-parameter clip norm `1.0`, L2 coefficient `1e-2`, and dropout `0.1`. The run uses a fixed learning rate without a scheduler; runtime beta2 is `0.999`, while the paper describes `0.99`.
 
 Training uses full-precision arithmetic and eight data-loader workers; the original TensorFlow input pipeline uses parallel reads, maps, and prefetch. Each EXP-FT run starts from the matching system's same-seed IMP `best.ckpt`, and each evaluator compares the selected validation-best checkpoint rather than substituting the final checkpoint.
 
@@ -103,7 +103,7 @@ Evaluation-path parity passed for RICO `elem`, RICO `all_feat`, and Crello `all_
 | Crello ours-exp-ft | original | `s5-partial (16/19 metrics within threshold)` | training seeds 0, 1, 2 | 16/19 EXP-FT metrics meet the rule. | Three-seed envelope failed; preregistered six-seed extension passed. | Crello index manifest run records |
 | Crello ours-exp-ft | package  | `s5-partial (16/19 metrics within threshold)` | training seeds 0, 1, 2 | 16/19 EXP-FT metrics meet the rule. | Three-seed envelope failed; preregistered six-seed extension passed. | Crello index manifest run records |
 
-The original evaluator prints four decimal places while the package evaluator retains full precision, so the three opacity comparisons recorded outside the rule are `0.9884` for the original and `0.98839012532` for the package with zero spread; this explains their recorded result but does not make them passes.
+The original evaluator prints four decimal places; the package evaluator retains full precision. The three opacity comparisons recorded outside the rule are `0.9884` for the original and `0.98839012532` for the package, with zero spread. These values explain the recorded result but do not make them passes.
 
 ### RICO EXP-FT per-metric scores
 
@@ -153,7 +153,7 @@ Original seed scores retain the evaluator's four printed decimals. Package seed 
 
 ### IMP intermediate results
 
-IMP is unclaimed. RICO met the rule on 14/15 metrics and Crello met it on 16/19, so 30/34 IMP metrics met the rule; these four exceptions remain recorded alongside the three EXP-FT exceptions, for 61/68 metrics within threshold overall.
+IMP is unclaimed. RICO met the rule on 14/15 metrics; Crello met it on 16/19. Thus 30/34 IMP metrics met the rule. The four IMP exceptions remain recorded alongside three EXP-FT exceptions, leaving 61/68 metrics within threshold overall.
 
 | Dataset | Metric         | Original mean | Package mean | Absolute difference |    Limit | Recorded result                                                       |
 | ------- | -------------- | ------------: | -----------: | ------------------: | -------: | --------------------------------------------------------------------- |
@@ -172,20 +172,20 @@ IMP is unclaimed. RICO met the rule on 14/15 metrics and Crello met it on 16/19,
 
 ### RICO IMP `elem.type` diagnostic
 
-Three new package runs with the S5 seeds and configuration scored `0.3922` at their selected checkpoints. Across epochs 250–500, package runs generating their own inputs and package runs replaying the original inputs both averaged `0.3867`; the 95% interval for their difference was `-0.0046` to `+0.0046`, while the original seed-1 run scored `0.3885`.
+Three new package runs with the S5 seeds and configuration scored `0.3922` at their selected checkpoints. Across epochs 250–500, package runs generating their own inputs and package runs replaying the original inputs both averaged `0.3867`. The 95% interval for their difference was `-0.0046` to `+0.0046`; the original seed-1 run scored `0.3885`.
 
 No implementation difference was detected in this diagnostic. Intermediate original checkpoints are available only for seed 1, and an effect smaller than the interval may remain hidden; these runs diagnose the S5 result and do not replace it.
 
 ### Comparison Scope
 
-Comparison Scope lists each evaluator and checkpoint rule exactly as recorded in its dataset index manifest.
+Comparison Scope lists each evaluator and checkpoint rule as recorded in its dataset index manifest; `RUN_DIR` stands for the run directory.
 
-| Dataset            | System   | Evaluator                                                                                                                                                                                                                               | Test split                              | Checkpoint-selection rule                                                                                                          | Sample count                      |
-| ------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| RICO ours-exp-ft   | package  | flex-dm-evaluate --checkpoint &lt;run&gt;/package-cli-run/evaluation-model --asset-dir .cache/flex-dm/original --dataset-name rico --task-mode elem --batch-size 1 --device cuda; repeated with --task-mode all_feat --batch-size 256   | Original preprocessed RICO test split   | `best.ckpt with the maximum val_total_score, validated every 10 epochs over 500 epochs; the final checkpoint is never substituted` | 5,674 layouts per evaluation seed |
-| RICO ours-exp-ft   | original | vendor/flex-dm/eval.py --job-dir &lt;run&gt;/original-cli-run --model mfp --num_iter 1 --task_mode elem --batch_size 1; repeated with --task_mode all_feat --batch_size 256                                                             | Original preprocessed RICO test split   | `best.ckpt with the maximum val_total_score, validated every 10 epochs over 500 epochs; the final checkpoint is never substituted` | 5,674 layouts per evaluation seed |
-| Crello ours-exp-ft | package  | flex-dm-evaluate --checkpoint &lt;run&gt;/package-cli-run/evaluation-model --asset-dir .cache/flex-dm/original --dataset-name crello --task-mode elem --batch-size 1 --device cuda; repeated with --task-mode all_feat --batch-size 256 | Original preprocessed Crello test split | `best.ckpt with the maximum val_total_score, validated every 10 epochs over 500 epochs; the final checkpoint is never substituted` | 2,248 layouts per evaluation seed |
-| Crello ours-exp-ft | original | vendor/flex-dm/eval.py --job-dir &lt;run&gt;/original-cli-run --model mfp --num_iter 1 --task_mode elem --batch_size 1; repeated with --task_mode all_feat --batch_size 256                                                             | Original preprocessed Crello test split | `best.ckpt with the maximum val_total_score, validated every 10 epochs over 500 epochs; the final checkpoint is never substituted` | 2,248 layouts per evaluation seed |
+| Dataset            | System   | Evaluator                                                                                                                                                                                                                             | Test split                              | Checkpoint-selection rule                                                                                                          | Sample count                      |
+| ------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| RICO ours-exp-ft   | package  | `flex-dm-evaluate --checkpoint RUN_DIR/package-cli-run/evaluation-model --asset-dir .cache/flex-dm/original --dataset-name rico --task-mode elem --batch-size 1 --device cuda; repeated with --task-mode all_feat --batch-size 256`   | Original preprocessed RICO test split   | `best.ckpt with the maximum val_total_score, validated every 10 epochs over 500 epochs; the final checkpoint is never substituted` | 5,674 layouts per evaluation seed |
+| RICO ours-exp-ft   | original | `vendor/flex-dm/eval.py --job-dir RUN_DIR/original-cli-run --model mfp --num_iter 1 --task_mode elem --batch_size 1; repeated with --task_mode all_feat --batch_size 256`                                                             | Original preprocessed RICO test split   | `best.ckpt with the maximum val_total_score, validated every 10 epochs over 500 epochs; the final checkpoint is never substituted` | 5,674 layouts per evaluation seed |
+| Crello ours-exp-ft | package  | `flex-dm-evaluate --checkpoint RUN_DIR/package-cli-run/evaluation-model --asset-dir .cache/flex-dm/original --dataset-name crello --task-mode elem --batch-size 1 --device cuda; repeated with --task-mode all_feat --batch-size 256` | Original preprocessed Crello test split | `best.ckpt with the maximum val_total_score, validated every 10 epochs over 500 epochs; the final checkpoint is never substituted` | 2,248 layouts per evaluation seed |
+| Crello ours-exp-ft | original | `vendor/flex-dm/eval.py --job-dir RUN_DIR/original-cli-run --model mfp --num_iter 1 --task_mode elem --batch_size 1; repeated with --task_mode all_feat --batch_size 256`                                                             | Original preprocessed Crello test split | `best.ckpt with the maximum val_total_score, validated every 10 epochs over 500 epochs; the final checkpoint is never substituted` | 2,248 layouts per evaluation seed |
 
 S5 ran `vendor/flex-dm/eval.py` through `.cache/flex-dm/s5/s5prep-20261206T1253JST/tools/s5_entrypoint_attempt3.py` for `elem` and `s5_entrypoint.py` for `all_feat`; both wrappers disabled and asserted disabled TF32. For `elem`, the launcher maps an unset original-evaluator group to the `elem` group before calling the original evaluator.
 
