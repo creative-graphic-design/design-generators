@@ -9,7 +9,14 @@ trainer:
   default_root_dir: .cache/flex-dm/runs/rico/exp_ft
   logger: false
   callbacks:
-    - class_path: flex_dm.training.callbacks.FlexDmCheckpoint
+    - class_path: flex_dm.training.callbacks.FlexDmModelCheckpoint
+      init_args:
+        monitor: val_total_score
+        mode: max
+        save_top_k: 1
+        save_last: false
+        filename: best
+        auto_insert_metric_name: false
 model:
   class_path: flex_dm.training.lightning_module.FlexDmTrainingModule
   init_args:

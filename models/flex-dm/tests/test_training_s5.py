@@ -13,7 +13,7 @@ import pytest
 import torch
 from torch import nn
 
-from flex_dm.training.callbacks import FlexDmCheckpoint
+from flex_dm.training.callbacks import FlexDmModelCheckpoint
 from flex_dm.training.lightning_module import FlexDmTrainingModule
 
 
@@ -120,7 +120,9 @@ def test_recipe_initialization_records_seed_checkpoint_and_requires_tf32_setup(
     assert os.environ["NVIDIA_TF32_OVERRIDE"] == "0"
 
     metadata = tmp_path / "run"
-    FlexDmCheckpoint().on_fit_start(SimpleNamespace(default_root_dir=metadata), exp_ft)
+    FlexDmModelCheckpoint().on_fit_start(
+        SimpleNamespace(default_root_dir=metadata), exp_ft
+    )
     run_config = json.loads((metadata / "run-config.json").read_text())
     assert run_config["resolved_initializer_checkpoint_path"] == str(
         checkpoint.resolve()
@@ -177,7 +179,9 @@ def test_paired_initializer_loads_strictly_and_records_resolved_metadata(
     )
 
     metadata = tmp_path / "paired-run"
-    FlexDmCheckpoint().on_fit_start(SimpleNamespace(default_root_dir=metadata), paired)
+    FlexDmModelCheckpoint().on_fit_start(
+        SimpleNamespace(default_root_dir=metadata), paired
+    )
     paired_run_config = json.loads(
         (metadata / "run-config.json").read_text(encoding="utf-8")
     )

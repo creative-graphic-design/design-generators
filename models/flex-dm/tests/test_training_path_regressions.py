@@ -77,12 +77,19 @@ def test_loaded_training_module_stays_in_training_mode_through_validation(
     pytest.importorskip("traingen")
     from lightning.pytorch import Trainer
     from torch.utils.data import DataLoader, Dataset
-    from flex_dm.training.callbacks import FlexDmCheckpoint
+    from flex_dm.training.callbacks import FlexDmModelCheckpoint
     from flex_dm.training import lightning_module as training_module
 
     monkeypatch.setenv("NVIDIA_TF32_OVERRIDE", "0")
 
-    checkpoint = FlexDmCheckpoint()
+    checkpoint = FlexDmModelCheckpoint(
+        monitor="val_total_score",
+        mode="max",
+        save_top_k=1,
+        save_last=False,
+        filename="best",
+        auto_insert_metric_name=False,
+    )
     assert (
         checkpoint.monitor,
         checkpoint.mode,

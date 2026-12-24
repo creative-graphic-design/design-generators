@@ -19,7 +19,7 @@ def test_export_training_checkpoint_preserves_model_and_resolved_config(
     from lightning.pytorch import Trainer
     from torch.utils.data import DataLoader, Dataset
 
-    from flex_dm.training.callbacks import FlexDmCheckpoint
+    from flex_dm.training.callbacks import FlexDmModelCheckpoint
     from flex_dm.training import checkpoint_export
     from flex_dm.training.lightning_module import FlexDmTrainingModule
 
@@ -78,7 +78,14 @@ def test_export_training_checkpoint_preserves_model_and_resolved_config(
         "flex_dm.training.lightning_module.sample_training_tasks", select_type_task
     )
     batches = DataLoader(TinyDataset(), batch_size=1)
-    checkpoint_callback = FlexDmCheckpoint()
+    checkpoint_callback = FlexDmModelCheckpoint(
+        monitor="val_total_score",
+        mode="max",
+        save_top_k=1,
+        save_last=False,
+        filename="best",
+        auto_insert_metric_name=False,
+    )
     trainer = Trainer(
         accelerator="cpu",
         devices=1,

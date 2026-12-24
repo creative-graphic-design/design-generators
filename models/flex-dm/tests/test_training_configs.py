@@ -1,3 +1,4 @@
+from importlib import import_module
 from importlib.util import module_from_spec, spec_from_file_location
 from io import BytesIO
 import subprocess
@@ -17,6 +18,14 @@ DATASET_CONFIGS = (
     "flex_dm_rico_imp.yaml",
     "flex_dm_rico_exp_ft.yaml",
 )
+CHECKPOINT_SETTINGS = {
+    "monitor": "val_total_score",
+    "mode": "max",
+    "save_top_k": 1,
+    "save_last": False,
+    "filename": "best",
+    "auto_insert_metric_name": False,
+}
 
 
 def test_training_configs_use_fixed_plain_paths() -> None:
@@ -46,8 +55,25 @@ def test_training_configs_use_fixed_plain_paths() -> None:
         assert data["data_dir"] == f".cache/flex-dm/original/data/{dataset}/{dataset}"
         assert (
             trainer["callbacks"][0]["class_path"]
-            == "flex_dm.training.callbacks.FlexDmCheckpoint"
+            == "flex_dm.training.callbacks.FlexDmModelCheckpoint"
         )
+
+
+def test_checkpoint_settings_are_explicit_in_training_configs() -> None:
+    for recipe in ("crello_imp", "crello_exp_ft", "rico_imp", "rico_exp_ft"):
+        text = (CONFIG_DIR / f"flex_dm_{recipe}.yaml").read_text(encoding="utf-8")
+        callback_config = yaml.safe_load(text)["trainer"]["callbacks"][0]
+        assert callback_config["class_path"] == (
+            "flex_dm.training.callbacks.FlexDmModelCheckpoint"
+        )
+        assert callback_config["init_args"] == CHECKPOINT_SETTINGS
+
+        module_name, class_name = callback_config["class_path"].rsplit(".", 1)
+        callback_class = getattr(import_module(module_name), class_name)
+        callback = callback_class(**callback_config["init_args"])
+        assert {
+            setting: getattr(callback, setting) for setting in CHECKPOINT_SETTINGS
+        } == CHECKPOINT_SETTINGS
 
 
 def test_training_config_data_dirs_match_downloaded_archives(
