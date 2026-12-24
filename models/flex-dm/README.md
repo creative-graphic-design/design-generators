@@ -65,6 +65,8 @@ Flex-DM models document elements as rows with element class, position, size, col
 | Crello `ours-exp-ft` | `creative-graphic-design/flex-dm-crello` | not-published |
 | RICO `ours-exp-ft`   | `creative-graphic-design/flex-dm-rico`   | not-published |
 
+See [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/flex-dm/TRAINING.md) for the training reproduction evidence.
+
 ## Uses
 
 ### Direct Use

@@ -43,6 +43,9 @@ TERMINAL_STATUSES = {
     "recipe-unstable (documented)",
 }
 NON_TERMINAL_STATUS_RE = re.compile(r"^(not-yet-run|blocked|pending)\s+\((.+)\)$")
+PARTIAL_STATUS_RE = re.compile(
+    r"^s5-partial\s+\((\d+)/([1-9]\d*) metrics within threshold\)$"
+)
 PLACEHOLDER_RE = re.compile(r"^<.*>$|^(?:tbd|todo|pending|n/a|na|-)$", re.I)
 DATASET_COLUMN_NAMES = ("dataset", "checkpoint")
 MISSING_README_TARGET = "README Supported Checkpoints"
@@ -235,6 +238,10 @@ def is_valid_status(value: str) -> bool:
 
     if status in TERMINAL_STATUSES:
         return True
+
+    partial_match = PARTIAL_STATUS_RE.fullmatch(status)
+    if partial_match is not None:
+        return int(partial_match.group(1)) <= int(partial_match.group(2))
 
     match = NON_TERMINAL_STATUS_RE.fullmatch(status)
     if match is None:

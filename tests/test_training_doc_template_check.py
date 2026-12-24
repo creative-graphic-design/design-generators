@@ -549,6 +549,7 @@ def test_required_section_must_not_be_empty(tmp_path: Path) -> None:
         "not-yet-run (#<issue>)",
         "blocked (-)",
         "pending",
+        "s5-partial (20/19 metrics within threshold)",
     ],
 )
 def test_status_free_text_and_placeholder_reasons_fail(
@@ -574,6 +575,7 @@ def test_status_free_text_and_placeholder_reasons_fail(
     [
         "s5-bit-parity",
         "s5-practical-reproduction",
+        "s5-partial (16/19 metrics within threshold)",
         "recipe-unstable (documented)",
         "not-yet-run (#253)",
         "not-yet-run (<https://github.com/creative-graphic-design/design-generators/issues/253>)",
