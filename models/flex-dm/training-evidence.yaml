@@ -13,21 +13,21 @@ scopes:
           PARITY_REQUIRE=1 uv run --package flex-dm --extra training --extra vendor-tf
           pytest models/flex-dm/tests/vendor_parity/test_flex_dm_training_s0.py -q
         result: Static configuration, resolved original branches, initialization, and topology were recorded for both datasets.
-        artifact_paths: [https://github.com/creative-graphic-design/design-generators/issues/564]
+        artifact_paths: ["https://github.com/creative-graphic-design/design-generators/issues/564"]
       S1:
         status: complete
         command: >-
           PARITY_REQUIRE=1 uv run --package flex-dm --extra training --extra vendor-tf
           pytest models/flex-dm/tests/vendor_parity/test_flex_dm_training_s1.py -q
         result: Fixed-batch inputs, outputs, loss components, and total loss were compared; remaining differences are described with the short-training results.
-        artifact_paths: [https://github.com/creative-graphic-design/design-generators/issues/564]
+        artifact_paths: ["https://github.com/creative-graphic-design/design-generators/issues/564"]
       S2:
         status: complete
         command: >-
           PARITY_REQUIRE=1 uv run --package flex-dm --extra training --extra vendor-tf
           pytest models/flex-dm/tests/vendor_parity/test_flex_dm_training_s2.py -q
         result: Gradients, clipping, Keras Adam state, and parameter updates were compared; measured update differences are described with the short-training results.
-        artifact_paths: [https://github.com/creative-graphic-design/design-generators/issues/564]
+        artifact_paths: ["https://github.com/creative-graphic-design/design-generators/issues/564"]
       S3:
         status: complete
         command: >-
@@ -60,7 +60,7 @@ scopes:
           python models/flex-dm/tests/vendor_parity/capture_flex_dm_training_s4.py
           --dataset rico --seed <seed> --output-dir <fresh-output-directory>
         result: The original and package implementations produced the same deterministic train, validation, and test streams for RICO.
-        artifact_paths: [https://github.com/creative-graphic-design/design-generators/issues/564#issuecomment-7521904839]
+        artifact_paths: ["https://github.com/creative-graphic-design/design-generators/issues/564#issuecomment-7521904839"]
       S5:
         status: complete
         command: >-
@@ -82,21 +82,21 @@ scopes:
           PARITY_REQUIRE=1 uv run --package flex-dm --extra training --extra vendor-tf
           pytest models/flex-dm/tests/vendor_parity/test_flex_dm_training_s0.py -q
         result: Static configuration, resolved original branches, initialization, and topology were recorded for both datasets.
-        artifact_paths: [https://github.com/creative-graphic-design/design-generators/issues/564]
+        artifact_paths: ["https://github.com/creative-graphic-design/design-generators/issues/564"]
       S1:
         status: complete
         command: >-
           PARITY_REQUIRE=1 uv run --package flex-dm --extra training --extra vendor-tf
           pytest models/flex-dm/tests/vendor_parity/test_flex_dm_training_s1.py -q
         result: Fixed-batch inputs, outputs, loss components, and total loss were compared; remaining differences are described with the short-training results.
-        artifact_paths: [https://github.com/creative-graphic-design/design-generators/issues/564]
+        artifact_paths: ["https://github.com/creative-graphic-design/design-generators/issues/564"]
       S2:
         status: complete
         command: >-
           PARITY_REQUIRE=1 uv run --package flex-dm --extra training --extra vendor-tf
           pytest models/flex-dm/tests/vendor_parity/test_flex_dm_training_s2.py -q
         result: Gradients, clipping, Keras Adam state, and parameter updates were compared; measured update differences are described with the short-training results.
-        artifact_paths: [https://github.com/creative-graphic-design/design-generators/issues/564]
+        artifact_paths: ["https://github.com/creative-graphic-design/design-generators/issues/564"]
       S3:
         status: complete
         command: >-
@@ -129,7 +129,7 @@ scopes:
           python models/flex-dm/tests/vendor_parity/capture_flex_dm_training_s4.py
           --dataset crello --seed <seed> --output-dir <fresh-output-directory>
         result: The original and package implementations produced the same deterministic train, validation, and test streams for Crello.
-        artifact_paths: [https://github.com/creative-graphic-design/design-generators/issues/564#issuecomment-7521904839]
+        artifact_paths: ["https://github.com/creative-graphic-design/design-generators/issues/564#issuecomment-7521904839"]
       S5:
         status: complete
         command: >-
