@@ -15,10 +15,10 @@ scopes:
           models/layoutformerpp/tests/vendor_parity/test_layoutformerpp_training_parity.py
           -m "vendor_parity and training" -k s0 -rs -q
         result: >-
-          passed: 50 tests; record SHA-256
-          5EF17AEB6D59C5FD49712FD7DABC1541223E53D5E345E5D417F530BE48A52DF1
+          passed: 50 tests, skipped: 0, failed: 0; record SHA-256
+          873cf9b7c79959f50a7cc627042cb1e6daafae07c028fbc313c9489a8c26095c
         artifact_paths:
-          - ".cache/layoutformerpp/post-merge/attempt-4/s0/record.json"
+          - ".cache/layoutformerpp/post-merge/layoutformerpp-staged-check-current-main-20261225-retry2/s0/record.json"
       S1:
         status: complete
         command: >-
@@ -29,10 +29,10 @@ scopes:
           models/layoutformerpp/tests/vendor_parity/test_layoutformerpp_training_parity.py
           -m "vendor_parity and training" -k s1 -rs -q
         result: >-
-          passed: 12 tests; record SHA-256
-          7D1E34E502470E1BB392F46A9DBE6C55C05751531D75B639E1161C57718F09C2
+          passed: 12 tests, skipped: 0, failed: 0; record SHA-256
+          7b48f86206525a2794b40632cf936e108875201da701a9a5a647c94afd985d6d
         artifact_paths:
-          - ".cache/layoutformerpp/post-merge/attempt-4/s1/record.json"
+          - ".cache/layoutformerpp/post-merge/layoutformerpp-staged-check-current-main-20261225-retry2/s1/record.json"
       S2:
         status: complete
         command: >-
@@ -43,10 +43,10 @@ scopes:
           models/layoutformerpp/tests/vendor_parity/test_layoutformerpp_training_parity.py
           -m "vendor_parity and training" -k s2 -rs -q
         result: >-
-          passed: 12 tests; record SHA-256
-          E6C4ECE7BF530E3FEFCA90D9674A26F5C8005BA4EAB572D890E954B78A8F3D2F
+          passed: 12 tests, skipped: 0, failed: 0; record SHA-256
+          bfe15b296ae3d9c4fd7303d92ab5e479264f27339e97eb57565efd78a967ad86
         artifact_paths:
-          - ".cache/layoutformerpp/post-merge/attempt-4/s2/record.json"
+          - ".cache/layoutformerpp/post-merge/layoutformerpp-staged-check-current-main-20261225-retry2/s2/record.json"
       S3:
         status: complete
         command: >-
@@ -57,11 +57,14 @@ scopes:
           models/layoutformerpp/tests/vendor_parity/test_layoutformerpp_training_parity.py
           -m "vendor_parity and training" -k s3 -rs -q
         result: >-
-          passed: 22 tests; fixed rtol=1e-4, atol=1e-5; record SHA-256
-          8CB72F9040DF5C2A5988880B466CDA16EE440D5F6286941C77E96DC535219728; all six
-          checked-in family configs passed the checkpoint smoke
+          Repeat 1 passed 22 tests, skipped 0, failed 0; SHA-256
+          f0a3ca1de31000ad297291ded3e30517dc65519bbaa70e6e7dcf002c68a6f12e. Repeat 2
+          passed 22 tests, skipped 0, failed 0; SHA-256
+          68c0a0742b92f8b5c994de435efa578bc2a0a60d3b983a499a478e4af128bc0d. Fixed
+          tolerances: rtol=1e-4, atol=1e-5.
         artifact_paths:
-          - ".cache/layoutformerpp/post-merge/attempt-4/s3/record.json"
+          - ".cache/layoutformerpp/post-merge/layoutformerpp-staged-check-current-main-20261225-retry2/s3/record.json"
+          - ".cache/layoutformerpp/post-merge/layoutformerpp-staged-check-current-main-20261225-retry2/s3-repeat-2/record.json"
         checkpoint_smoke:
           environment: {}
           argv:
@@ -85,12 +88,12 @@ scopes:
           models/layoutformerpp/tests/vendor_parity/test_layoutformerpp_training_parity.py
           -m "vendor_parity and training" -k s4 -rs -q
         result: >-
-          passed: 13 tests; record SHA-256
-          9E4CCBC6C1C73E5E0006746D8168BEAC5FA97F17E2F23A3862347CEF969CDE5F
+          passed: 13 tests, skipped: 0, failed: 0; record SHA-256
+          2973629696c7715092753319556d6aef3e12d2c374e734cb7e6103749c4e4634
         artifact_paths:
-          - ".cache/layoutformerpp/post-merge/attempt-4/s4/record.json"
+          - ".cache/layoutformerpp/post-merge/layoutformerpp-staged-check-current-main-20261225-retry2/s4/record.json"
       S5:
-        status: in-progress
+        status: complete
         command: >-
           python main.py --dataset rico --tasks <family evaluator task> --test
           --eval_seed 500 --eval_ckpt_tag s5
