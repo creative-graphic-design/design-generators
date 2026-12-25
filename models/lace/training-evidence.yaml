@@ -105,7 +105,7 @@ scopes:
           FIDNetV3 SHA-256
           ff7208304e5c5f673ddd7cd5d73f85a0982df97a70713016f1b034a9c972d6fd.
           Shared S4 summary SHA-256
-          1f10791ce625247e789d595a064a032427e67be77716e799aefa3e303699d64;
+          1f10791ce625247e789d595a064a032427e67be77716e799aefa3e303699d64b;
           PubLayNet evaluation SHA-256
           0fc99c8a351746563cdb30743db0304dba6c6c04ac8f136368c1c13cb0f6c9c0.
         artifact_paths:
@@ -223,7 +223,7 @@ scopes:
           FIDNetV3 SHA-256
           3e99f113bdea8f6e4623103bea88aff6217f322eef3deba5a787f3acd19e3296.
           Shared S4 summary SHA-256
-          1f10791ce625247e789d595a064a032427e67be77716e799aefa3e303699d64;
+          1f10791ce625247e789d595a064a032427e67be77716e799aefa3e303699d64b;
           RICO25 evaluation SHA-256
           8d52d08d5191553455cfa8574c627158c69a9b2d4c698dad3181e67a8f2faa65.
         artifact_paths:

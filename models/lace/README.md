@@ -176,7 +176,7 @@ The original LACE project trains on PubLayNet and RICO25 annotations prepared as
 
 ### Training Procedure
 
-Package-local staged LACE training evidence for PubLayNet and RICO25 is recorded at source revision `23752e1d`. It covers initialization, optimizer steps, 300-update runs, complete loader streams, and full TEST evaluation-path parity. Full-run training and evaluation have not been claimed. Commands and machine-written evidence are recorded in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/TRAINING.md).
+Package-local staged LACE training evidence for PubLayNet and RICO25 is recorded at source revision `23752e1d`. It covers initialization, optimizer steps, 300-update runs, complete loader streams, and full TEST evaluation-path parity. The full training comparison has not been run to completion and has no result yet. Commands and machine-written evidence are recorded in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/TRAINING.md).
 
 #### Preprocessing
 
@@ -184,7 +184,7 @@ Inputs and outputs are normalized to the public layout schema at package boundar
 
 #### Training Hyperparameters
 
-- **Training regime:** package-local staged evidence passes for PubLayNet and RICO25; no full-run training or evaluation result is claimed.
+- **Training regime:** package-local staged evidence passes for PubLayNet and RICO25. The full training comparison has not been run to completion and has no result yet.
 
 #### Speeds, Sizes, Times
 

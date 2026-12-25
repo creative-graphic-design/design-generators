@@ -74,6 +74,6 @@ With the public archive, expect 2 passed and 1 skipped because `rico13_best.pt` 
 
 ## Results and Limitations
 
-The staged LACE training evidence for PubLayNet and RICO25 is recorded in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/TRAINING.md), including S0-S4 commands, artifacts, and full TEST evaluation-path parity. Full-run training and evaluation have not been claimed.
+The staged LACE training evidence for PubLayNet and RICO25 is recorded in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/TRAINING.md), including S0-S4 commands, artifacts, and full TEST evaluation-path parity. The full training comparison has not been run to completion and has no result yet.
 
 The package README records exact denoiser-logit results for PubLayNet and RICO25 in [Parity Results](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/README.md#parity-results). The parity wrapper above runs checkpoint smoke cases and does not recreate that denoiser comparison. Sampler loops, `beautify`, and conditional generation modes are outside the committed agreement checks.
