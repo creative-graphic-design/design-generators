@@ -1,0 +1,141 @@
+schema_version: 1
+package: flex-dm
+scopes:
+  - dataset: rico
+    condition: default
+    training_seeds: [0, 1, 2]
+    full_run_config: models/flex-dm/configs/training/flex_dm_rico_exp_ft.yaml
+    source_commit: 9fdab9d69f738826d7f4ddf85497ff3f64a3e552
+    stages:
+      S0:
+        status: complete
+        command: >-
+          PARITY_REQUIRE=1 uv run --package flex-dm --extra training --extra vendor-tf
+          pytest models/flex-dm/tests/vendor_parity/test_flex_dm_training_s0.py -q
+        result: Static configuration, resolved original branches, initialization, and topology were recorded for both datasets.
+        artifact_paths: ["https://github.com/creative-graphic-design/design-generators/issues/564"]
+      S1:
+        status: complete
+        command: >-
+          PARITY_REQUIRE=1 uv run --package flex-dm --extra training --extra vendor-tf
+          pytest models/flex-dm/tests/vendor_parity/test_flex_dm_training_s1.py -q
+        result: Fixed-batch inputs, outputs, loss components, and total loss were compared; remaining differences are described with the short-training results.
+        artifact_paths: ["https://github.com/creative-graphic-design/design-generators/issues/564"]
+      S2:
+        status: complete
+        command: >-
+          PARITY_REQUIRE=1 uv run --package flex-dm --extra training --extra vendor-tf
+          pytest models/flex-dm/tests/vendor_parity/test_flex_dm_training_s2.py -q
+        result: Gradients, clipping, Keras Adam state, and parameter updates were compared; measured update differences are described with the short-training results.
+        artifact_paths: ["https://github.com/creative-graphic-design/design-generators/issues/564"]
+      S3:
+        status: complete
+        command: >-
+          PARITY_REQUIRE=1 NVIDIA_TF32_OVERRIDE=0 TF_DETERMINISTIC_OPS=1
+          CUBLAS_WORKSPACE_CONFIG=:4096:8 uv run --no-sync --package flex-dm
+          --extra training --extra vendor-tf --group dev --locked python -m
+          vendor_parity.run_flex_dm_s3_probe --mode run --phase lockstep --steps 300
+          --seed 0 --max-seconds 20700 --dataset rico --output-dir <fresh-output-directory>
+        result: >-
+          Real-scale lockstep attribution passed for RICO, and the run was confirmed on the requested GPU. Its three-seed production-path loss envelope passed. The 2026-12-06 pre-S5 checkpoint smoke included the extra --data.init_args.num_workers=8 override; the exact listed smoke ran after S5 on 2026-12-24 without it.
+        artifact_paths:
+          - https://github.com/creative-graphic-design/design-generators/issues/564#issuecomment-7442102955
+          - https://github.com/creative-graphic-design/design-generators/issues/564#issuecomment-7521904839
+        checkpoint_smoke:
+          environment: {}
+          argv:
+            - traingen
+            - fit
+            - --config
+            - models/flex-dm/configs/training/flex_dm_rico_exp_ft.yaml
+            - --trainer.max_epochs=1
+            - --trainer.limit_train_batches=2
+            - --trainer.limit_val_batches=2
+            - --trainer.check_val_every_n_epoch=1
+        checkpoint_path: .cache/flex-dm/s5/smoke-exact-20261224/runs/rico/exp_ft/checkpoints/best.ckpt
+        checkpoint_sha256: 2c10a0b2b66c141ccb5d0181c7d91c148d67fc46515ed93153dcb86647516d62
+      S4:
+        status: complete
+        command: >-
+          python models/flex-dm/tests/vendor_parity/capture_flex_dm_training_s4.py
+          --dataset rico --seed <seed> --output-dir <fresh-output-directory>
+        result: The original and package implementations produced the same deterministic train, validation, and test streams for RICO.
+        artifact_paths: ["https://github.com/creative-graphic-design/design-generators/issues/564#issuecomment-7521904839"]
+      S5:
+        status: complete
+        command: >-
+          uv run --package flex-dm --extra training traingen fit --config models/flex-dm/configs/training/flex_dm_rico_exp_ft.yaml
+        result: >-
+          RICO EXP-FT is within threshold for all 15 metrics. manifest launched_at=2026-12-09T14:30:47+00:00; source_commit=9fdab9d69f738826d7f4ddf85497ff3f64a3e552.
+        artifact_paths: []
+        manifest: .cache/flex-dm/s5/index-20261224/rico/manifest.json
+        evaluation_path_parity: .cache/flex-dm/s5-gates/s5gates-20261205T230532Z/gate4/final-5ebe99f/jobs/rico/elem/comparison.json
+  - dataset: crello
+    condition: default
+    training_seeds: [0, 1, 2]
+    full_run_config: models/flex-dm/configs/training/flex_dm_crello_exp_ft.yaml
+    source_commit: 9fdab9d69f738826d7f4ddf85497ff3f64a3e552
+    stages:
+      S0:
+        status: complete
+        command: >-
+          PARITY_REQUIRE=1 uv run --package flex-dm --extra training --extra vendor-tf
+          pytest models/flex-dm/tests/vendor_parity/test_flex_dm_training_s0.py -q
+        result: Static configuration, resolved original branches, initialization, and topology were recorded for both datasets.
+        artifact_paths: ["https://github.com/creative-graphic-design/design-generators/issues/564"]
+      S1:
+        status: complete
+        command: >-
+          PARITY_REQUIRE=1 uv run --package flex-dm --extra training --extra vendor-tf
+          pytest models/flex-dm/tests/vendor_parity/test_flex_dm_training_s1.py -q
+        result: Fixed-batch inputs, outputs, loss components, and total loss were compared; remaining differences are described with the short-training results.
+        artifact_paths: ["https://github.com/creative-graphic-design/design-generators/issues/564"]
+      S2:
+        status: complete
+        command: >-
+          PARITY_REQUIRE=1 uv run --package flex-dm --extra training --extra vendor-tf
+          pytest models/flex-dm/tests/vendor_parity/test_flex_dm_training_s2.py -q
+        result: Gradients, clipping, Keras Adam state, and parameter updates were compared; measured update differences are described with the short-training results.
+        artifact_paths: ["https://github.com/creative-graphic-design/design-generators/issues/564"]
+      S3:
+        status: complete
+        command: >-
+          PARITY_REQUIRE=1 NVIDIA_TF32_OVERRIDE=0 TF_DETERMINISTIC_OPS=1
+          CUBLAS_WORKSPACE_CONFIG=:4096:8 uv run --no-sync --package flex-dm
+          --extra training --extra vendor-tf --group dev --locked python -m
+          vendor_parity.run_flex_dm_s3_probe --mode run --phase lockstep --steps 300
+          --seed 0 --max-seconds 20700 --dataset crello --output-dir <fresh-output-directory>
+        result: >-
+          Real-scale lockstep attribution passed for Crello, and the run was confirmed on the requested GPU. The production-path loss envelope failed for three seeds and passed for the preregistered six-seed extension; both results remain recorded. The 2026-12-06 pre-S5 checkpoint smoke included the extra --data.init_args.num_workers=8 override; the exact listed smoke ran after S5 on 2026-12-24 without it.
+        artifact_paths:
+          - https://github.com/creative-graphic-design/design-generators/issues/564#issuecomment-7442102955
+          - https://github.com/creative-graphic-design/design-generators/issues/564#issuecomment-7521904839
+        checkpoint_smoke:
+          environment: {}
+          argv:
+            - traingen
+            - fit
+            - --config
+            - models/flex-dm/configs/training/flex_dm_crello_exp_ft.yaml
+            - --trainer.max_epochs=1
+            - --trainer.limit_train_batches=2
+            - --trainer.limit_val_batches=2
+            - --trainer.check_val_every_n_epoch=1
+        checkpoint_path: .cache/flex-dm/s5/smoke-exact-20261224/runs/crello/exp_ft/checkpoints/best.ckpt
+        checkpoint_sha256: e7456294b538d39dde81917c9d6fd0ac75d182edb106e4a29deae8c4a7cf2666
+      S4:
+        status: complete
+        command: >-
+          python models/flex-dm/tests/vendor_parity/capture_flex_dm_training_s4.py
+          --dataset crello --seed <seed> --output-dir <fresh-output-directory>
+        result: The original and package implementations produced the same deterministic train, validation, and test streams for Crello.
+        artifact_paths: ["https://github.com/creative-graphic-design/design-generators/issues/564#issuecomment-7521904839"]
+      S5:
+        status: complete
+        command: >-
+          uv run --package flex-dm --extra training traingen fit --config models/flex-dm/configs/training/flex_dm_crello_exp_ft.yaml
+        result: >-
+          Crello EXP-FT is within threshold for 16 of 19 metrics. manifest launched_at=2026-12-09T02:40:19+00:00; source_commit=9fdab9d69f738826d7f4ddf85497ff3f64a3e552.
+        artifact_paths: []
+        manifest: .cache/flex-dm/s5/index-20261224/crello/manifest.json
+        evaluation_path_parity: .cache/flex-dm/s5-gates/s5gates-20261205T230532Z/gate4/final-9fdab9d/jobs/crello/elem/comparison.json
