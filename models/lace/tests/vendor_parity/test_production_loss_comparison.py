@@ -35,7 +35,6 @@ def test_recipe_helpers_observe_built_components(
     if system == "original":
         monkeypatch.syspath_prepend(str(root / "vendor" / "lace"))
         from util.backbone import TransformerEncoder
-
         model = TransformerEncoder(
             num_layers=recipe["num_layers"],
             device="cpu",
@@ -47,7 +46,6 @@ def test_recipe_helpers_observe_built_components(
         )
     else:
         from lace.training.lightning_module import LaceTrainingModule
-
         module = LaceTrainingModule(**recipe)
         model = module.model
 
