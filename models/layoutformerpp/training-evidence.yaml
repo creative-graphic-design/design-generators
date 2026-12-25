@@ -93,7 +93,7 @@ scopes:
         artifact_paths:
           - ".cache/layoutformerpp/post-merge/layoutformerpp-staged-check-current-main-20261225-retry2/s4/record.json"
       S5:
-        status: in-progress
+        status: complete
         command: >-
           python main.py --dataset rico --tasks <family evaluator task> --test
           --eval_seed 500 --eval_ckpt_tag s5
