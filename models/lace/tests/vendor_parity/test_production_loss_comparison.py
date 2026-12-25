@@ -23,7 +23,9 @@ def test_original_training_arguments_use_yaml_dimension() -> None:
 
 
 @pytest.mark.parametrize("system", ("original", "package"))
-def test_recipe_helpers_observe_built_components(system: str) -> None:
+def test_recipe_helpers_observe_built_components(
+    system: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     root = Path(__file__).parents[4]
     config_path = root / "models" / "lace" / "configs" / "training" / "lace_rico25.yaml"
     recipe = yaml.safe_load(config_path.read_text())["model"]["init_args"]
@@ -31,17 +33,18 @@ def test_recipe_helpers_observe_built_components(system: str) -> None:
     expected_dim = recipe["dim_transformer"]
 
     if system == "original":
-        sys.path.insert(0, str(root / "vendor" / "lace"))
-        from model_diffusion import Diffusion
+        monkeypatch.syspath_prepend(str(root / "vendor" / "lace"))
+        from util.backbone import TransformerEncoder
 
-        model = Diffusion(
+        model = TransformerEncoder(
+            num_layers=recipe["num_layers"],
             device="cpu",
-            seq_dim=30,
-            **{
-                key: recipe[key]
-                for key in ("nhead", "feature_dim", "dim_transformer", "num_layers")
-            },
-        ).model
+            dim_seq=30,
+            dim_transformer=recipe["dim_transformer"],
+            nhead=recipe["nhead"],
+            dim_feedforward=recipe["feature_dim"],
+            diffusion_step=1000,
+        )
     else:
         from lace.training.lightning_module import LaceTrainingModule
 

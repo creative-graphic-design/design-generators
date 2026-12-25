@@ -6,7 +6,6 @@ import argparse
 import hashlib
 import importlib
 import json
-import os
 from pathlib import Path
 import runpy
 import statistics
