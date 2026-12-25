@@ -3,10 +3,13 @@
 
 from __future__ import annotations
 
+import argparse
+from datetime import datetime, timezone
 import hashlib
 import json
 import math
 import re
+import sys
 from pathlib import Path
 from typing import TypeAlias, TypedDict, cast
 
@@ -320,3 +323,215 @@ def validate_shared_settings(records: list[tuple[str, JsonObject]]) -> None:
             json.dumps(settings, sort_keys=True, separators=(",", ":")) == canonical,
             f"evaluation settings differ: {reference_name} vs {name}",
         )
+
+
+def score_dataset(
+    dataset_root: Path,
+    dataset: str,
+    logs_root: Path,
+    *,
+    rehearsal: bool = False,
+) -> JsonObject:
+    require(dataset in EXPECTED_TEST_LAYOUTS, f"unknown dataset {dataset}")
+    if rehearsal:
+        run_dirs = {system: dataset_root / system for system in ("original", "package")}
+        seeds = [0]
+        require(
+            all(path.is_dir() for path in run_dirs.values()),
+            f"{dataset_root}: expected original and package rehearsal directories",
+        )
+    else:
+        system_dirs = {
+            system: get_seed_dirs(dataset_root, system)
+            for system in ("original", "package")
+        }
+        require(
+            system_dirs["original"].keys() == system_dirs["package"].keys(),
+            f"{dataset}: systems have different training seed sets",
+        )
+        seeds = sorted(system_dirs["original"])
+        require(
+            seeds in ([0, 1, 2], [0, 1, 2, 3]),
+            f"{dataset}: expected seeds [0, 1, 2] or [0, 1, 2, 3], got {seeds}",
+        )
+        run_dirs = {system: system_dirs[system] for system in ("original", "package")}
+
+    loaded: dict[str, dict[int, Evaluation]] = {"original": {}, "package": {}}
+    settings_records: list[tuple[str, JsonObject]] = []
+    completion: dict[str, dict[str, JsonObject]] = {"original": {}, "package": {}}
+    weight_hashes: dict[str, dict[int, str]] = {"original": {}, "package": {}}
+
+    for system in ("original", "package"):
+        for seed in seeds:
+            run_dir = (
+                cast(Path, run_dirs[system])
+                if rehearsal
+                else cast(dict[int, Path], run_dirs[system])[seed]
+            )
+            manifest, training, evaluation = check_manifest_and_evaluation(
+                run_dir, dataset, system, seed, rehearsal=rehearsal
+            )
+            loaded[system][seed] = evaluation
+            settings_records.append(
+                (f"{system} seed {seed}", cast(JsonObject, evaluation["settings"]))
+            )
+            weight_hashes[system][seed] = evaluation["weights_sha256"]
+            if not rehearsal:
+                expected_updates = EXPECTED_UPDATES[dataset]
+                if system == "package":
+                    proof = package_completion(run_dir, expected_updates)
+                else:
+                    proof = original_completion(dataset, seed, logs_root)
+                completion[system][str(seed)] = proof
+
+    validate_shared_settings(settings_records)
+    if not rehearsal and seeds == [0, 1, 2, 3]:
+        initial_misses = 0
+        for task, names in TASK_METRICS.items():
+            for index, _ in enumerate(names):
+                original = [
+                    float(loaded["original"][seed]["tasks"][task][index])
+                    for seed in (0, 1, 2)
+                ]
+                package = [
+                    float(loaded["package"][seed]["tasks"][task][index])
+                    for seed in (0, 1, 2)
+                ]
+                if max(min(original), min(package)) > min(max(original), max(package)):
+                    initial_misses += 1
+        require(
+            initial_misses > 0,
+            f"{dataset}: seed-3 extension is not allowed because seeds 0-2 pass all metrics",
+        )
+    metric_result: JsonObject = {}
+    preview: JsonObject = {}
+    missed = 0
+    for task, names in TASK_METRICS.items():
+        for index, name in enumerate(names):
+            values = {
+                system: [
+                    float(loaded[system][seed]["tasks"][task][index]) for seed in seeds
+                ]
+                for system in ("original", "package")
+            }
+            if rehearsal:
+                preview[f"{task}.{name}"] = values
+                continue
+            ranges = {system: [min(vals), max(vals)] for system, vals in values.items()}
+            intersects = max(ranges["original"][0], ranges["package"][0]) <= min(
+                ranges["original"][1], ranges["package"][1]
+            )
+            missed += int(not intersects)
+            paired_diffs = [
+                abs(
+                    float(loaded["original"][seed]["tasks"][task][index])
+                    - float(loaded["package"][seed]["tasks"][task][index])
+                )
+                for seed in seeds
+            ]
+            metric_result[f"{task}.{name}"] = {
+                "original_seed_values": values["original"],
+                "package_seed_values": values["package"],
+                "original_range": ranges["original"],
+                "package_range": ranges["package"],
+                "ranges_intersect_inclusively": intersects,
+                "report_only_largest_paired_abs_difference": max(paired_diffs),
+            }
+
+    paired_weights = {
+        str(seed): weight_hashes["original"][seed] == weight_hashes["package"][seed]
+        for seed in seeds
+    }
+    if rehearsal:
+        return {
+            "dataset": dataset,
+            "classification": "REHEARSAL_NOT_A_RESULT",
+            "result": False,
+            "seeds": seeds,
+            "paired_final_weights_identical_report_only": paired_weights,
+            "metric_preview_unscored": preview,
+        }
+
+    status = (
+        "pass"
+        if missed == 0
+        else ("seed3_required" if seeds == [0, 1, 2] else "s5-partial")
+    )
+    return {
+        "dataset": dataset,
+        "classification": status,
+        "result": True,
+        "seeds": seeds,
+        "metric_count": len(TASK_METRICS["uncond"])
+        + sum(
+            len(metrics) for task, metrics in TASK_METRICS.items() if task != "uncond"
+        ),
+        "metrics_passing": len(metric_result) - missed,
+        "metrics_missing": missed,
+        "paired_final_weights_identical_report_only": paired_weights,
+        "completion_proof": completion,
+        "metrics": metric_result,
+    }
+
+
+def score_root(
+    root: Path,
+    criterion: Path,
+    logs_root: Path,
+    *,
+    datasets: list[str] | None = None,
+    rehearsal: bool = False,
+) -> JsonObject:
+    criterion_hash = check_criterion(criterion)
+    selected = datasets or ["publaynet", "rico25"]
+    results: JsonObject = {}
+    for dataset in selected:
+        dataset_root = root if rehearsal else root / dataset
+        results[dataset] = score_dataset(
+            dataset_root, dataset, logs_root, rehearsal=rehearsal
+        )
+    return {
+        "schema_version": 1,
+        "criterion_sha256": criterion_hash,
+        "source_commit": EXPECTED_SOURCE_COMMIT,
+        "mode": "rehearsal-not-a-result" if rehearsal else "full-run-result",
+        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "datasets": results,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--criterion", type=Path, required=True)
+    parser.add_argument("--logs-root", type=Path, required=True)
+    parser.add_argument("--dataset", choices=("publaynet", "rico25"), action="append")
+    parser.add_argument("--mode", choices=("result", "rehearsal"), default="result")
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    # Checkpoint inspection must never initialize or use a GPU.
+    import os
+
+    os.environ["CUDA_VISIBLE_DEVICES"] = ""
+
+    try:
+        result = score_root(
+            args.root,
+            args.criterion,
+            args.logs_root,
+            datasets=args.dataset,
+            rehearsal=args.mode == "rehearsal",
+        )
+    except ScoringError as exc:
+        print(f"score_full_runs: REFUSED: {exc}", file=sys.stderr)
+        return 2
+    rendered = json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n"
+    if args.output:
+        args.output.write_text(rendered)
+    else:
+        print(rendered, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
