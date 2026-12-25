@@ -68,17 +68,17 @@ scopes:
         checkpoint_sha256: e30fce4e6e21cec9fbc7b768f5272bebe25b13e7f095bcdca7c0f172efcdc8ee
         result: >-
           Natural CUDA training was bitwise exact for 300 updates at batch size
-          256 and seed 10000; both final losses were 53.773284912109375, with zero
+          256 and seed 10000. Both final losses were 53.773284912109375, with zero
           gradient, clipped-gradient, and parameter-norm differences. Production
           wiring completed with return code 0. The checkpoint smoke completed two
           training batches, ran no validation batches because the LACE module has
           no validation_step, and saved the top-k step-2 checkpoint above. The
           cross-system real-scale lockstep probe passed with 19 noise members,
           cross score 0.0, b=19, and p=1.0. Stage summary SHA-256
-          b9642bfe8befbf3d6b1788fae0ade416684b039ce46448b74136eee2e0c338d6;
-          real-scale result SHA-256
-          c07aab089b853ecd991c2faeee836239629054461a6b657aab862e5e2c3500e4;
-          smoke record SHA-256
+          b9642bfe8befbf3d6b1788fae0ade416684b039ce46448b74136eee2e0c338d6.
+          Real-scale result SHA-256
+          c07aab089b853ecd991c2faeee836239629054461a6b657aab862e5e2c3500e4.
+          Smoke record SHA-256
           f5c7a97d26b62a3816c4c286dae9c253cf62e263eeab5f0929821267326fe5f0.
         artifact_paths:
           - .cache/lace/stage-evidence/23752e1d-publaynet-runtime-isolated/s3-lockstep/summary.json
@@ -186,17 +186,17 @@ scopes:
         checkpoint_sha256: faaff90d323f7495dad695d26c4761004b8949fb8c6e0ea30d8e17630dfeb7af
         result: >-
           Natural CUDA training was bitwise exact for 300 updates at batch size
-          256 and seed 10000; both final losses were 168.4467315673828, with zero
+          256 and seed 10000. Both final losses were 168.4467315673828, with zero
           gradient, clipped-gradient, and parameter-norm differences. Production
           wiring completed with return code 0. The checkpoint smoke completed two
           training batches, ran no validation batches because the LACE module has
           no validation_step, and saved the top-k step-2 checkpoint above. The
           cross-system real-scale lockstep probe passed with 19 noise members,
           cross score 0.0, b=19, and p=1.0. Stage summary SHA-256
-          c0bff021bd3390b9b8cb55fda11c0bd44ffa3a03c5166ff33d416b2862733da9;
-          real-scale result SHA-256
-          2922df9d360ca22b9d42dd5e029e4d490f8be69347a6927703b6376c19797164;
-          smoke record SHA-256
+          c0bff021bd3390b9b8cb55fda11c0bd44ffa3a03c5166ff33d416b2862733da9.
+          Real-scale result SHA-256
+          2922df9d360ca22b9d42dd5e029e4d490f8be69347a6927703b6376c19797164.
+          Smoke record SHA-256
           892222b3a82234c261e4cca1a116e9a4b105f869d46f11d57a44488475a67bd8.
         artifact_paths:
           - .cache/lace/stage-evidence/23752e1d-rico25-runtime-isolated/s3-lockstep/summary.json
