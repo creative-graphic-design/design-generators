@@ -114,8 +114,8 @@ scopes:
           - .cache/lace/asset-manifest.json
       S5:
         status: pending
-        command: "PENDING: no full-run training or evaluation has been claimed."
-        result: "PENDING: S5 results have not been recorded."
+        command: "PENDING: Full training has not run to completion; no full-run comparison result is available."
+        result: "PENDING: No full-run metrics have been scored."
         artifact_paths: []
         manifest: .cache/lace/full-runs/publaynet/manifest.json
         evaluation_path_parity: .cache/lace/stage-evidence/23752e1d-rico25-runtime-isolated/s4-loader-evaluation/publaynet-evaluation/evaluation.json
@@ -232,8 +232,8 @@ scopes:
           - .cache/lace/asset-manifest.json
       S5:
         status: pending
-        command: "PENDING: no full-run training or evaluation has been claimed."
-        result: "PENDING: S5 results have not been recorded."
+        command: "PENDING: Full training has not run to completion; no full-run comparison result is available."
+        result: "PENDING: No full-run metrics have been scored."
         artifact_paths: []
         manifest: .cache/lace/full-runs/rico25/manifest.json
         evaluation_path_parity: .cache/lace/stage-evidence/23752e1d-rico25-runtime-isolated/s4-loader-evaluation/rico25-evaluation/evaluation.json
