@@ -6,7 +6,7 @@ Workflow order: get assets, check data, record reference metadata, convert check
 
 Run these commands from the repository root. The wrappers also change to the repository root before running, so cache paths remain repository-relative. They use `uv run --package lace` with the package's default dependencies.
 
-Set `GPU_ID` to one CUDA device index or UUID before GPU steps. Each GPU wrapper accepts it as its only positional argument and sets `CUDA_VISIBLE_DEVICES` from that value.
+Set `GPU_ID` to one CUDA device index before GPU steps. Each GPU wrapper accepts it as its only positional argument and sets `CUDA_VISIBLE_DEVICES` from that value.
 
 ## Prerequisites
 
@@ -73,5 +73,7 @@ bash models/lace/reproduce/run-parity-checks.sh "$GPU_ID"
 With the public archive, expect 2 passed and 1 skipped because `rico13_best.pt` is absent. The test checks output shapes `(1, 25, 4)` and `(1, 25)`, and verifies bounding boxes are in the range 0 to 1.
 
 ## Results and Limitations
+
+The staged LACE training evidence for PubLayNet and RICO25 is recorded in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/TRAINING.md), including S0-S4 commands, artifacts, and full TEST evaluation-path parity. Full-run training and evaluation have not been claimed.
 
 The package README records exact denoiser-logit results for PubLayNet and RICO25 in [Parity Results](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/README.md#parity-results). The parity wrapper above runs checkpoint smoke cases and does not recreate that denoiser comparison. Sampler loops, `beautify`, and conditional generation modes are outside the committed agreement checks.

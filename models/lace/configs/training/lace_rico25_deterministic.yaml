@@ -18,7 +18,7 @@ model:
     batch_size: 256
     sample_t_max: 999
     feature_dim: 2048
-    dim_transformer: 1024
+    dim_transformer: 512
     nhead: 16
     num_layers: 4
     ema_mu: 0.9999

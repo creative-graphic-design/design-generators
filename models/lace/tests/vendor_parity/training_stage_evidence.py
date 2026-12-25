@@ -235,7 +235,6 @@ def _training_config(dataset: str) -> dict[str, int]:
     config = cast(dict[str, int], dict(default_model_config(dataset)))
     config.update(
         {
-            "dim_transformer": 1024,
             "nhead": 16,
             "num_layers": 4,
             "dim_feedforward": 2048,
@@ -724,7 +723,7 @@ def run_s0(args: argparse.Namespace) -> Path:
             "split_files": "<LACE_DATA_ROOT>/<dataset>-max25/processed/{train,val,test}.pt",
         },
         "training_entry_defaults": {
-            "dim_transformer": 1024,
+            "dim_transformer": config["dim_transformer"],
             "num_layers": 4,
             "batch_size": 256,
             "learning_rate": 1e-5,
