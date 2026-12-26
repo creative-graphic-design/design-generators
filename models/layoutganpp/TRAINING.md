@@ -8,7 +8,7 @@ tags:
 
 # LayoutGAN++ Training
 
-Training LayoutGAN++ with this package gives exactly the same model as training it with the original code. We checked this on Magazine, RICO13 and PubLayNet, with three seeds each.
+Training LayoutGAN++ with this package gives exactly the same model as training it with the original code, when both run in the same environment. We checked this on Magazine, RICO13 and PubLayNet, with three seeds each, using Torch 2.8.0.
 
 For all nine pairs of runs:
 
@@ -19,6 +19,7 @@ For all nine pairs of runs:
 What this does not show:
 
 - **Other seeds** were not tested.
+- **The package environment** has a newer Torch, and no full training run was made with it. Models trained there can differ from the recorded ones, and so can their scores.
 - **Losses of the full runs** were not compared. The two programs write their losses at different steps, so the logs have no step in common. We compared losses in separate runs of 1,500 updates instead, and all 540 logged values are identical. [Issue 504](https://github.com/creative-graphic-design/design-generators/issues/504) tracks matching the logging steps.
 
 To train a model, read [Install](#install), [Data](#data) and [Train with this package](#train-with-this-package). These sections use the first install command below. The other sections describe the comparison and the scoring, which need a second environment.
@@ -116,7 +117,7 @@ The three full configs use the original settings: batch size 64, noise size 4, a
 | Order of training batches in the full runs | 42003                                                                         |
 | Test-set generation                        | 42005                                                                         |
 | Default in the shipped configs             | 42975                                                                         |
-| Step-by-step checks (S0–S3)                | 42975 for weights, 42003 for batches, 42001, 42002, 42004 and 42005 for noise |
+| [Step-by-step checks](#stage-evidence)     | 42975 for weights, 42003 for batches, 42001, 42002, 42004 and 42005 for noise |
 
 To repeat a recorded run, override the config's default seed as shown in [Training Commands](#training-commands).
 
@@ -295,7 +296,7 @@ for dataset in magazine rico13 publaynet; do
 done
 ```
 
-The best checkpoint is in `<run root>/<dataset>/package-seed-<seed>/checkpoints/`. The recorded runs used Torch 2.8.0. The package environment has a newer Torch, so the last digits of your results can differ from the recorded ones.
+The best checkpoint is in `<run root>/<dataset>/package-seed-<seed>/checkpoints/`. These commands use the package environment, where only a few updates were tested. To train as in the recorded runs, use the second environment from [Install](#install): replace `uv run --package layoutganpp --extra training traingen` with `"$LAYOUTGANPP_AUDIT_VENV/bin/python" -m traingen.lightning.cli`.
 
 Before a long run, train for two batches to check that a checkpoint is saved:
 
@@ -313,7 +314,7 @@ mkdir -p .cache/layoutganpp/vendor-work .cache/layoutganpp/original
 cp .cache/layoutganpp/vendor-work/pretrained/layoutganpp_magazine.pth.tar .cache/layoutganpp/original/
 ```
 
-Run S0 to S3 in order. They need the Magazine data.
+Run S0 to S3 in order. They need the Magazine data and a Git checkout without uncommitted or untracked files. Stay on the same commit for all of them.
 
 ```bash
 CUDA_VISIBLE_DEVICES=<gpu-index> "$LAYOUTGANPP_AUDIT_VENV/bin/python" models/layoutganpp/scripts/training_stage_evidence.py s0-static
@@ -402,7 +403,7 @@ done
 
 ### Score the package runs
 
-`generate_package_predictions.py` reads the model sizes from a `manifest.json` file in the run directory. `traingen fit` does not write that file, so the loop below creates it with the sizes from the shipped configs. Use the same `LAYOUTGANPP_RUN_ROOT` as for training.
+`generate_package_predictions.py` reads the model sizes from a `manifest.json` file in the run directory. `traingen fit` does not write that file, so the loop below creates it with the sizes from the shipped configs if it does not exist. Use the same `LAYOUTGANPP_RUN_ROOT` as for training.
 
 The scores come from the original code. If you have not trained with it, first run the download commands under [Rerun the step-by-step checks](#rerun-the-step-by-step-checks) and the link commands under [Train with the original code](#train-with-the-original-code).
 
@@ -420,7 +421,7 @@ for dataset in magazine rico13 publaynet; do
     RUN_DIR="$RUN_ROOT/$dataset/package-seed-$seed"
     PREDICTION_DIR="$PREDICTION_ROOT/$dataset/package-seed-$seed"
     mkdir -p "$PREDICTION_DIR"
-    printf '{"config":{"resolved_config":"%s/manifest.json"},"resolved":{"model":{"init_args":{"latent_size":4,"generator_d_model":256,"generator_nhead":4,"generator_num_layers":8}}}}' "$RUN_DIR" > "$RUN_DIR/manifest.json"
+    [ -e "$RUN_DIR/manifest.json" ] || printf '{"config":{"resolved_config":"%s/manifest.json"},"resolved":{"model":{"init_args":{"latent_size":4,"generator_d_model":256,"generator_nhead":4,"generator_num_layers":8}}}}' "$RUN_DIR" > "$RUN_DIR/manifest.json"
     CUDA_VISIBLE_DEVICES=<gpu-index> TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 \
       "$AUDIT_PYTHON" models/layoutganpp/scripts/generate_package_predictions.py \
       --dataset "$dataset" --run-dir "$RUN_DIR" \
