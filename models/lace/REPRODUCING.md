@@ -1,25 +1,25 @@
-# Reproducing LACE Agreement
+# Reproducing the LACE Checkpoints
 
-This walkthrough prepares the public PubLayNet and RICO25 checkpoints, converts them, and runs the available loading and original-checkpoint checks. The public archive does not include a RICO13 checkpoint.
+This walkthrough downloads the authors' PubLayNet and RICO25 checkpoints, converts them for this package, and checks that they load and generate layouts. The authors' archive has no RICO13 checkpoint, so RICO13 is skipped.
 
-Workflow order: get assets, check data, record reference metadata, convert checkpoints, smoke-test loading, run parity checks, then review results and limitations.
+Workflow order: download the checkpoints, record reference metadata, convert the checkpoints, test that the converted models load, then run the checkpoint tests.
 
-Run these commands from the repository root. The wrappers also change to the repository root before running, so cache paths remain repository-relative. They use `uv run --package lace` with the package's default dependencies.
-
-Set `GPU_ID` to one CUDA device index before GPU steps. Each GPU wrapper accepts it as its only positional argument and sets `CUDA_VISIBLE_DEVICES` from that value.
+Run every command from the repository root.
 
 ## Prerequisites
 
-Install Git and uv, and use a checkout with network access for the LACE source submodule and public asset archive. Asset download and checkpoint conversion need no GPU. Reference metadata, parity, and loading smoke steps each select one CUDA device through `GPU_ID`.
+You need Git, `uv`, network access, and one CUDA GPU. Set `GPU_ID` to the index of that GPU before you start. Three commands take `GPU_ID` as their argument, but only Smoke-Test Loading runs on the GPU.
 
-| Step                | Availability and required inputs                                                      | Runtime and extras                                                                                                                               | Resources and evidence                                                             | Outputs                                                                                      |
-| ------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Get Assets          | Runnable                                                                              | `uv run --package lace`; no optional extra is selected; a fresh checkout and network access are required.                                        | Git initializes the LACE submodule; the asset script downloads the public archive. | `.cache/lace/original/model.tar.gz`, `publaynet_best.pt`, and `rico25_best.pt`.              |
-| Check Data          | Not applicable: this checkpoint workflow has no separate dataset-preparation command. | No command or extra.                                                                                                                             | Agreement checks load checkpoint files directly.                                   | No data-preparation artifacts.                                                               |
-| Generate References | Runnable                                                                              | `uv run --package lace`; no optional extra is selected; run after Get Assets with one `GPU_ID`.                                                  | One CUDA device; the wrapper records seed 123 for each dataset.                    | PubLayNet and RICO25 `metadata.json` files under `.cache/lace/reference/`.                   |
-| Convert Checkpoints | Runnable                                                                              | `uv run --package lace`; no optional extra is selected; requires the PubLayNet and RICO25 files from Get Assets.                                 | Checkpoints are loaded on CPU.                                                     | Two converted pipelines and their `README.md` files under `.cache/lace/converted/`.          |
-| Smoke-Test Loading  | Runnable                                                                              | `uv run --package lace`; no optional extra is selected; run after conversion with one `GPU_ID`.                                                  | One CUDA device; the wrapper loads each pipeline with `--device cuda`.             | One terminal line per pipeline with bounding-box shape, label shape, and an in-range result. |
-| Run Parity Checks   | Runnable                                                                              | `uv run --package lace`; no optional extra is selected; run after Get Assets with one `GPU_ID`; RICO13 is skipped when its checkpoint is absent. | One CUDA device; pytest runs the LACE vendor-parity module.                        | Pytest results in the terminal; no result files are written.                                 |
+All steps run in the `lace` environment that `uv` creates, without optional extras.
+
+| Step                | Availability and required inputs                  | Runtime and extras      | Resources and evidence          | Outputs                                                                      |
+| ------------------- | ------------------------------------------------- | ----------------------- | ------------------------------- | ---------------------------------------------------------------------------- |
+| Get Assets          | Runnable                                          | `uv run --package lace` | network                         | authors' code in `vendor/lace`; checkpoints in `.cache/lace/original/model/` |
+| Check Data          | Not applicable: this walkthrough uses no dataset. | none                    | none                            | none                                                                         |
+| Generate References | Runnable                                          | `uv run --package lace` | `GPU_ID`                        | `metadata.json` for each dataset in `.cache/lace/reference/`                 |
+| Convert Checkpoints | Runnable                                          | `uv run --package lace` | files from Get Assets; no GPU   | two converted models in `.cache/lace/converted/`                             |
+| Smoke-Test Loading  | Runnable                                          | `uv run --package lace` | converted models; `GPU_ID`      | one line per model in the terminal                                           |
+| Run Parity Checks   | Runnable                                          | `uv run --package lace` | files from Get Assets; `GPU_ID` | test results in the terminal                                                 |
 
 ## Get Assets
 
@@ -27,11 +27,11 @@ Install Git and uv, and use a checkout with network access for the LACE source s
 bash models/lace/reproduce/get-assets.sh
 ```
 
-This step initializes `vendor/lace`, downloads and extracts `model.tar.gz` from the public LACE dataset repository, and prints the downloaded archive path. The public archive supplies `.cache/lace/original/model/publaynet_best.pt` and `.cache/lace/original/model/rico25_best.pt`.
+This fetches the authors' code into `vendor/lace`, then downloads and extracts `model.tar.gz` from their [Hugging Face repository](https://huggingface.co/datasets/puar-playground/LACE). You get `publaynet_best.pt` and `rico25_best.pt` in `.cache/lace/original/model/`.
 
 ## Check Data
 
-Not applicable: the agreement steps consume the downloaded checkpoints directly and have no separate dataset-preparation or validation command.
+Not applicable: this walkthrough uses only the checkpoints and needs no dataset.
 
 ## Generate References
 
@@ -39,7 +39,7 @@ Not applicable: the agreement steps consume the downloaded checkpoints directly 
 bash models/lace/reproduce/generate-references.sh "$GPU_ID"
 ```
 
-The wrapper records metadata for PubLayNet and RICO25 with seed 123. It writes `.cache/lace/reference/publaynet/metadata.json` and `.cache/lace/reference/rico25/metadata.json`; it does not run the original model or generate reference tensors.
+This only writes a small `metadata.json` for each dataset, with the checkpoint path and the seed (123). It does not run the original model, and no later step reads these files.
 
 ## Convert Checkpoints
 
@@ -47,7 +47,7 @@ The wrapper records metadata for PubLayNet and RICO25 with seed 123. It writes `
 bash models/lace/reproduce/convert-checkpoints.sh
 ```
 
-The wrapper clears and recreates `.cache/lace/converted/lace-publaynet` and `.cache/lace/converted/lace-rico25`. Each directory receives a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline saved with `save_pretrained` and a `README.md` model card.
+This writes `.cache/lace/converted/lace-publaynet` and `.cache/lace/converted/lace-rico25`, deleting any earlier version of these two directories first. Each one holds a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline and its model card.
 
 ## Smoke-Test Loading
 
@@ -55,14 +55,14 @@ The wrapper clears and recreates `.cache/lace/converted/lace-publaynet` and `.ca
 bash models/lace/reproduce/smoke-test-loading.sh "$GPU_ID"
 ```
 
-The wrapper loads both converted pipelines with `from_pretrained`, moves each to CUDA, and samples one layout using seed 0 and two inference steps. Expected output:
+This loads each converted model with `from_pretrained` and generates one layout. It uses only two sampling steps, so the layout itself is not meaningful. Expected output:
 
 ```text
 lace-publaynet (1, 25, 4) (1, 25) True
 lace-rico25 (1, 25, 4) (1, 25) True
 ```
 
-The final value is true when every generated bounding-box coordinate is between 0 and 1.
+Each line shows the model name, the shape of the boxes, the shape of the labels, and whether all box values are between 0 and 1.
 
 ## Run Parity Checks
 
@@ -70,10 +70,12 @@ The final value is true when every generated bounding-box coordinate is between 
 bash models/lace/reproduce/run-parity-checks.sh "$GPU_ID"
 ```
 
-With the public archive, expect 2 passed and 1 skipped because `rico13_best.pt` is absent. The test checks output shapes `(1, 25, 4)` and `(1, 25)`, and verifies bounding boxes are in the range 0 to 1.
+This runs `pytest` on the authors' PubLayNet and RICO25 checkpoints. Each test converts a checkpoint in memory, generates one layout, and checks the output shapes and that all box values are between 0 and 1. It does not compare the output with the original code.
+
+Expect 2 passed and 1 skipped. The skipped test is RICO13.
 
 ## Results and Limitations
 
-The staged LACE training evidence for PubLayNet and RICO25 is recorded in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/TRAINING.md), including S0-S4 commands, artifacts, and full TEST evaluation-path parity. The full training comparison has not been run to completion and has no result yet.
+This walkthrough checks the released checkpoints and does not train a model. For training commands and results, see [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/TRAINING.md).
 
-The package README records exact denoiser-logit results for PubLayNet and RICO25 in [Parity Results](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/README.md#parity-results). The parity wrapper above runs checkpoint smoke cases and does not recreate that denoiser comparison. Sampler loops, `beautify`, and conditional generation modes are outside the committed agreement checks.
+The comparison with the original code is separate from this walkthrough. Its results are in the README under [Parity Results](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/README.md#parity-results): the denoiser and label-conditioned generation match exactly, and the other generation modes and `beautify` have not been compared. To rerun the label-conditioned comparison, you need the [processed datasets](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/TRAINING.md#data) and the separate Python environment and scoring files from [Regeneration Metadata](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/TRAINING.md#regeneration-metadata). The exact recorded environment cannot be rebuilt from this repository alone, because its package list is not included. Then run the S4 command in [Stage Evidence](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/TRAINING.md#stage-evidence).

@@ -42,13 +42,15 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-LACE (Layout Aesthetic Constraint Editing, ICLR 2024) is a continuous diffusion model for generating and refining layouts under aesthetic constraints. It is exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
+LACE (LAyout Constraint diffusion modEl, ICLR 2024) is a diffusion model that generates, completes, and refines document and mobile UI layouts. Its training loss penalizes misaligned and overlapping elements. This package runs it as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
 
 ## Model Details
 
 ### Model Description
 
-LACE is a `diffusers`-style layout generator that samples layouts under learned aesthetic constraints for document and UI domains. Converted checkpoints run unconditional generation for PubLayNet, RICO25, and the RICO13 label space when the corresponding original weights are available. Public outputs use normalized center `xywh` boxes in `[0, 1]`, dataset-local integer labels, a valid-element `mask`, and `id2label`.
+A LACE layout is a set of up to 25 elements, each with a category and a box. The model starts from random noise and refines the categories and boxes together over 100 steps. You can let it generate everything, or give it the categories, the categories and sizes, part of a layout, or a rough layout to refine. Refinement starts from the layout you give it and runs only the last 21 steps.
+
+The pipeline returns boxes as center `xywh` values in `[0, 1]` and integer labels, which `id2label` maps to category names. Outputs are padded to 25 elements, and `mask` marks the real ones.
 
 - **Developed by:** Jian Chen et al.
 - **Shared by:** creative-graphic-design.
@@ -63,71 +65,65 @@ LACE is a `diffusers`-style layout generator that samples layouts under learned 
 
 ## Supported Checkpoints
 
-| Checkpoint | Hub ID                                                                                                    | Status                                                                         |
-| ---------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| PubLayNet  | [`creative-graphic-design/lace-publaynet`](https://huggingface.co/creative-graphic-design/lace-publaynet) | not-published; denoiser forward exact-match parity only                        |
-| RICO13     | [`creative-graphic-design/lace-rico13`](https://huggingface.co/creative-graphic-design/lace-rico13)       | planned; public original-implementation checkpoint not present in model.tar.gz |
-| RICO25     | [`creative-graphic-design/lace-rico25`](https://huggingface.co/creative-graphic-design/lace-rico25)       | not-published; denoiser forward exact-match parity only                        |
+No converted checkpoint is on the Hub yet. To use the PubLayNet or RICO25 model, convert the authors' weights on your machine with the steps in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/REPRODUCING.md).
+
+| Checkpoint | Hub ID                                                                                                    | Status                                                                        |
+| ---------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| PubLayNet  | [`creative-graphic-design/lace-publaynet`](https://huggingface.co/creative-graphic-design/lace-publaynet) | not-published; label-conditioned generation matches the original code exactly |
+| RICO13     | [`creative-graphic-design/lace-rico13`](https://huggingface.co/creative-graphic-design/lace-rico13)       | planned; the authors' public archive has no RICO13 checkpoint                 |
+| RICO25     | [`creative-graphic-design/lace-rico25`](https://huggingface.co/creative-graphic-design/lace-rico25)       | not-published; label-conditioned generation matches the original code exactly |
 
 ## Uses
 
 ### Direct Use
 
-Use LACE to generate, complete, or refine PubLayNet document and RICO mobile UI layouts with optional aesthetic post-optimization (`beautify=True`).
+Use LACE to generate, complete, or refine document page layouts (PubLayNet) and mobile UI layouts (RICO25). `condition_type` sets what you give the model:
 
-LACE runs unconditional, label-conditioned, label-size-conditioned, completion, and refinement generation from converted PubLayNet and RICO checkpoints. `beautify=True` applies the aesthetic-constraint post-optimization used by the package.
+| `condition_type` | Required inputs                   | Effect                                                                         |
+| ---------------- | --------------------------------- | ------------------------------------------------------------------------------ |
+| `unconditional`  | none                              | generates categories and boxes                                                 |
+| `label`          | `labels`, `bbox`, optional `mask` | keeps the categories and generates the boxes; the values in `bbox` are ignored |
+| `label_size`     | `labels`, `bbox`, optional `mask` | keeps the categories and sizes and generates the positions                     |
+| `completion`     | `labels`, `bbox`, optional `mask` | keeps a random part of the given elements and generates the rest               |
+| `refinement`     | `labels`, `bbox`, optional `mask` | adds a little noise to the given layout, then denoises it                      |
 
-| `condition_type` | Required inputs                   | Effect                                             |
-| ---------------- | --------------------------------- | -------------------------------------------------- |
-| `unconditional`  | none                              | samples all labels and boxes                       |
-| `label`          | `labels`, `bbox`, optional `mask` | keeps labels fixed and samples geometry            |
-| `label_size`     | `labels`, `bbox`, optional `mask` | keeps labels and element sizes fixed               |
-| `completion`     | `labels`, `bbox`, optional `mask` | preserves a random valid subset and fills the rest |
-| `refinement`     | `labels`, `bbox`, optional `mask` | starts from a noised layout and refines it         |
-
-Local original checkpoints can be converted with:
-
-```bash
-uv run --package lace models/lace/scripts/convert_checkpoint.py \
-  --dataset publaynet \
-  --checkpoint .cache/lace/original/model/publaynet_best.pt \
-  --output .cache/lace/converted/lace-publaynet
-```
+In every mode, `beautify=True` adjusts the finished boxes to improve their alignment. This can also change element sizes, even in `label_size` mode.
 
 ### Downstream Use
 
-Generated layouts may feed rendering, design tooling, layout evaluation, or downstream content placement systems after task-specific validation.
+The boxes and labels can feed a document or UI renderer, a design tool, or a comparison of layout generation methods.
 
 ### Out-of-Scope Use
 
-Do not use LACE for content-aware poster placement over images, pixel-level rendering, or production UI layouts without accessibility and visual review.
+LACE takes no image as input, so it cannot place elements around the content of a photo or poster. It outputs only categories and boxes, not text or pixels.
 
 ## Bias, Risks, and Limitations
 
-Generated layouts inherit the label vocabularies, element distributions, and annotation limits of PubLayNet and RICO.
+- A layout can have at most 25 elements.
+- Each checkpoint knows only the categories of its dataset: 5 for PubLayNet and 25 for RICO25.
+- In `completion` mode you cannot choose which elements stay. The pipeline keeps each one at random, by default with a probability of at most 20%.
 
 ### Recommendations
 
-Re-run the agreement-check suite against the original implementation before publishing converted checkpoints or comparing new results.
+Check generated layouts for misaligned or overlapping elements before you use them. `beautify=True` penalizes misalignment and, by default only for PubLayNet, overlap. It runs 1,000 optimization steps on each batch.
 
 ## How to Get Started with the Model
 
-Install the package directly from this repository. The command includes shared packages when they are not published on PyPI.
-
-```bash
-pip install \
-  "laygen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/laygen" \
-  "lace @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/lace"
-```
-
-Clone this repository, install the workspace member, and run the download and conversion steps in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/REPRODUCING.md). Those steps create `.cache/lace/converted/lace-publaynet`.
+The weights must be converted locally, so start from a checkout of this repository:
 
 ```bash
 git clone https://github.com/creative-graphic-design/design-generators.git
 cd design-generators
 uv sync --package lace
+```
+
+Next, run the download and conversion steps in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/REPRODUCING.md). They create `.cache/lace/converted/lace-publaynet` and `.cache/lace/converted/lace-rico25`. Then start Python from the repository root:
+
+```bash
 uv run --package lace python
 ```
+
+This example generates one document layout without any condition:
 
 ```python
 from lace import LacePipeline
@@ -150,45 +146,63 @@ text
 True
 ```
 
+This example fixes the categories and sizes of two elements and lets the model place them:
+
 ```python
 out = pipe(
     condition_type="label_size",
     labels=[[0, 1]],
     bbox=[[[0.50, 0.50, 0.30, 0.20], [0.30, 0.25, 0.20, 0.10]]],
     mask=[[True, True]],
-    beautify=True,
     seed=0,
 )
 print(out.bbox.shape)
+```
+
+To convert one downloaded checkpoint instead of both, run the conversion script directly:
+
+```bash
+uv run --package lace models/lace/scripts/convert_checkpoint.py \
+  --dataset publaynet \
+  --checkpoint .cache/lace/original/model/publaynet_best.pt \
+  --output .cache/lace/converted/lace-publaynet
+```
+
+To use the package in another project, install it with its shared library. This does not download any weights.
+
+```bash
+pip install \
+  "laygen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/laygen" \
+  "lace @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/lace"
 ```
 
 ## Training Details
 
 ### Training Data
 
-| Dataset   | Dataset ID                                                                                               | Notes                                                    |
-| --------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| RICO25    | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico)           | ui-screenshots-and-hierarchies-with-semantic-annotations |
-| RICO13    | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico)           | original-source-derived RICO13 mapping                   |
-| PubLayNet | [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet) | default                                                  |
+The models are trained on layouts with at most 25 elements. The authors prepared their files from the original PubLayNet and Rico releases; the links below lead to the same datasets on the Hub. This package can train on PubLayNet and RICO25, but not on RICO13.
 
-The original LACE project trains on PubLayNet and RICO25 annotations prepared as max-25 layout sequences. RICO13 remains outside the package-local training claim because the approved archive has no authors' RICO13 checkpoint.
+| Dataset   | Dataset ID                                                                                               | Notes                                                                                   |
+| --------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| RICO25    | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico)           | 25 categories; configuration `ui-screenshots-and-hierarchies-with-semantic-annotations` |
+| RICO13    | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico)           | the same dataset, mapped to 13 categories                                               |
+| PubLayNet | [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet) | 5 categories; default configuration                                                     |
 
 ### Training Procedure
 
-Package-local staged LACE training evidence for PubLayNet and RICO25 is recorded at source revision `23752e1d`. It covers initialization, optimizer steps, 300-update runs, complete loader streams, and full TEST evaluation-path parity. The full training comparison has not been run to completion and has no result yet. Commands and machine-written evidence are recorded in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/TRAINING.md).
+This package can train LACE on PubLayNet and RICO25. Trained for 50 epochs with the same settings, it produces the same weights as the original code. Models trained this way are much worse than the authors' released checkpoints, so use the converted checkpoints to generate layouts. For generation from given labels, FID (lower is better) is 137–145 after training here and 4.86 for the released checkpoint on PubLayNet; on RICO25 it is 165–176 and 3.38. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/TRAINING.md) has the commands and full results.
 
 #### Preprocessing
 
-Inputs and outputs are normalized to the public layout schema at package boundaries. Boxes, tokens, prompts, or analog bits that follow the original implementation stay inside package adapters and fixtures used for agreement checks.
+Each layout is padded to 25 elements with an extra padding category. Categories are one-hot encoded, and box values are scaled from `[0, 1]` to `[-1, 1]`.
 
 #### Training Hyperparameters
 
-- **Training regime:** package-local staged evidence passes for PubLayNet and RICO25. The full training comparison has not been run to completion and has no result yet.
+- **Training regime:** 50 epochs with batch size 256, Adam at learning rate 1e-5, gradient clipping at 1.0, and 32-bit precision.
 
 #### Speeds, Sizes, Times
 
-Training-time and carbon measurements are unknown.
+The PubLayNet model has 46.1 million parameters and the RICO25 model has 16.8 million.
 
 ## Evaluation
 
@@ -196,56 +210,58 @@ Training-time and carbon measurements are unknown.
 
 #### Testing Data
 
-Agreement checks use local-only generated fixtures and converted checkpoint directories. Large generated tensors, images, weights, and downloaded artifacts are not committed.
+The authors' PubLayNet and RICO25 checkpoints were run on every layout in the two test splits: 11,142 for PubLayNet and 4,218 for RICO25.
 
 #### Factors
 
-Agreement results are reported separately by dataset, checkpoint, condition mode, seed, or prompt fixture where the package has recorded evidence.
+Results are reported for each dataset. Label-conditioned generation is the only generation mode that was compared with the original code.
 
 #### Metrics
 
-Metrics are exact tensor equality, exact token or byte equality, or an explicitly stated numeric tolerance against the original implementation.
+The converted model must give exactly the same output as the original code. FID measures how far the generated layouts are from the test layouts; lower is better.
 
 ### Parity Results
 
-| Dataset   | Test            |         Shape | Max abs | rtol | atol |
-| --------- | --------------- | ------------: | ------: | ---: | ---: |
-| PubLayNet | Denoiser logits | `(2, 25, 10)` |     0.0 |    0 |    0 |
-| Rico25    | Denoiser logits | `(2, 25, 30)` |     0.0 |    0 |    0 |
+With the same weights and random seeds, this package and the original code gave identical results in every case that was compared:
 
-Conversion smoke tests pass for PubLayNet and Rico25. Rico13 conversion agreement checks are skipped unless `.cache/lace/original/model/rico13_best.pt` is supplied, because the public `model.tar.gz` archive contains only `publaynet_best.pt` and `rico25_best.pt`. The committed agreement-check tests cover only the denoiser forward path; sampler loops, `beautify`, and conditional generation modes are not verified against the original implementation.
+| Check                                   | Dataset   | Cases               | Result                                                |
+| --------------------------------------- | --------- | ------------------- | ----------------------------------------------------- |
+| One denoiser call                       | PubLayNet | 2 random inputs     | identical output                                      |
+| One denoiser call                       | RICO25    | 2 random inputs     | identical output                                      |
+| Label-conditioned generation, 100 steps | PubLayNet | 11,142 test layouts | identical boxes, labels, and masks; FID 4.86 for both |
+| Label-conditioned generation, 100 steps | RICO25    | 4,218 test layouts  | identical boxes, labels, and masks; FID 3.38 for both |
+
+The `unconditional`, `label_size`, `completion`, and `refinement` modes and `beautify=True` have not been compared with the original code. RICO13 has not been checked at all, because there is no public checkpoint for it.
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/REPRODUCING.md) for the commands that download original-implementation assets, generate reference outputs, run agreement checks, convert checkpoints, and smoke-test local loading.
+See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/lace/REPRODUCING.md) for the commands that download the authors' checkpoints, convert them, and check that the converted models load and generate layouts.
 
 ## Environmental Impact
 
-Package-local training support exists, but this PR did not perform full-run model training. Conversion, agreement checks, and any future training costs depend on the selected checkpoint and local hardware.
+Energy use and carbon emissions were not measured.
 
 ## Technical Specifications
 
 ### Model Architecture and Objective
 
-LACE uses a continuous diffusion denoiser over layout element features. The converted `LacePipeline` loads checkpoint-specific category vocabularies and generates normalized center `xywh` boxes, category labels, and masks for PubLayNet, RICO25, or RICO13 variants.
+LACE is a transformer that predicts the noise in a noisy layout. It has 4 layers and 16 attention heads, with a hidden size of 1024 for PubLayNet and 512 for RICO25. Its training loss adds alignment, overlap, and box reconstruction terms to the usual noise prediction loss.
 
 ### Compute Infrastructure
 
-Agreement-check commands are intended for one explicitly selected GPU when the original implementation requires CUDA.
-
 #### Hardware
 
-CPU is sufficient for import and most smoke tests. CUDA is required for heavyweight agreement checks when the original implementation requires it.
+The generation and training commands in the linked guides use one CUDA GPU. Downloading and converting the checkpoints needs no GPU.
 
 #### Software
 
-Use `uv run --package lace ...` from the repository root so workspace dependency sources and extras resolve correctly.
+In a checkout of this repository, run commands from the root with `uv run --package lace ...` so that `uv` picks the right dependencies.
 
 ## License
 
-Repository wrapper code is Apache-2.0. The original LACE implementation is released under the MIT License. Upstream code, checkpoints, datasets, and prompt provider outputs keep their original licenses and terms.
+The package code in this repository is Apache-2.0. The original LACE code is released under the MIT License. The authors' checkpoints and the datasets keep their own licenses and terms.
 
-Vendor links:
+Original sources:
 
 - Original implementation: https://github.com/puar-playground/LACE
 - Checkpoints and datasets: https://huggingface.co/datasets/puar-playground/LACE
