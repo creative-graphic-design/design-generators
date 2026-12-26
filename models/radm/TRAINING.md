@@ -189,12 +189,12 @@ The package and the original code produce layouts with overlapping score ranges 
 
 Scores are the mean ± sample standard deviation over training seeds 1, 2, and 3, with one evaluation per seed. They are rounded to four decimal places.
 
-| Dataset        | System   | Status                                       |       `R_ove` ↓ |       `R_ali` ↓ |       `R_und` ↑ |       `R_occ` ↑ |       `R_com` ↓ |
-| -------------- | -------- | -------------------------------------------- | --------------: | --------------: | --------------: | --------------: | --------------: |
-| CGL-Dataset V2 | original | `s5-practical-reproduction`                  | 0.0870 ± 0.0012 | 0.0059 ± 0.0004 | 0.9744 ± 0.0042 | 0.9974 ± 0.0006 | 8.0682 ± 0.3150 |
-| CGL-Dataset V2 | package  | `s5-practical-reproduction`                  | 0.0841 ± 0.0044 | 0.0064 ± 0.0009 | 0.9685 ± 0.0052 | 0.9948 ± 0.0030 | 8.1064 ± 0.0615 |
-| CGL-v2         | original | `blocked (CGL-v2 outside approved S5 scope)` |         not run |         not run |         not run |         not run |         not run |
-| CGL-v2         | package  | `blocked (CGL-v2 outside approved S5 scope)` |         not run |         not run |         not run |         not run |         not run |
+| Dataset        | System   | Status                                         |       `R_ove` ↓ |       `R_ali` ↓ |       `R_und` ↑ |       `R_occ` ↑ |       `R_com` ↓ |
+| -------------- | -------- | ---------------------------------------------- | --------------: | --------------: | --------------: | --------------: | --------------: |
+| CGL-Dataset V2 | original | `s5-practical-reproduction`                    | 0.0870 ± 0.0012 | 0.0059 ± 0.0004 | 0.9744 ± 0.0042 | 0.9974 ± 0.0006 | 8.0682 ± 0.3150 |
+| CGL-Dataset V2 | package  | `s5-practical-reproduction`                    | 0.0841 ± 0.0044 | 0.0064 ± 0.0009 | 0.9685 ± 0.0052 | 0.9948 ± 0.0030 | 8.1064 ± 0.0615 |
+| CGL-v2         | original | `blocked (not part of the planned comparison)` |         not run |         not run |         not run |         not run |         not run |
+| CGL-v2         | package  | `blocked (not part of the planned comparison)` |         not run |         not run |         not run |         not run |         not run |
 
 The arrows show whether lower or higher is better.
 
@@ -202,7 +202,7 @@ The arrows show whether lower or higher is better.
 - `R_ali`: how far elements are from being aligned with each other.
 - `R_und`: how much of an element each underlay covers. For every underlay, only the best-covered element counts.
 - `R_occ`: the share of test images that get at least one element.
-- `R_com`: how busy the background is behind the logo. The original script says that it measures text, but it selects category 1, which is the logo in this dataset.
+- `R_com`: how busy the background is behind the logo.
 
 ### CGL-Dataset V2 S5 Comparison Results
 
@@ -252,7 +252,7 @@ The released code does not follow the paper's settings. Its [main][radm-config] 
 
 ### Comparison Scope
 
-Both systems were scored on all 1,035 test images with one sampling step, class threshold 0.25, and duplicate-removal (NMS) threshold 0.15. The evaluation seed equals the training seed. The original `metrics.py` computed all scores. Each checkpoint was evaluated once.
+Both systems were scored on all 1,035 test images with one sampling step, class threshold 0.25, and duplicate-removal (NMS) threshold 0.15. The evaluation seed equals the training seed. The original `metrics.py` computed all scores, in the same way for both systems. Each checkpoint was evaluated once.
 
 | Dataset        | System   | Evaluator                                                                                                    | Test split | Checkpoint-selection rule                 | Sample count          |
 | -------------- | -------- | ------------------------------------------------------------------------------------------------------------ | ---------- | ----------------------------------------- | --------------------- |
@@ -264,30 +264,15 @@ The package run keeps the checkpoint with the lowest validation loss. Validation
 
 ### Runs without text features
 
-Two older sets of runs did not load the text features. They are not part of the result above.
+An earlier check trained each system for 1,500 updates per seed without loading the text features. It is not part of the result above.
 
-The first set is three short runs per system. After the first 500 steps, the package's loss was 4% to 7% higher than the original's. The first three columns give the package loss divided by the original loss. These runs do not pass the current loss check, which uses text features. The cause of the difference is not established.
+After the first 500 steps, the package's loss was 4% to 7% higher than the original's. The first three columns give the package loss divided by the original loss. These runs do not pass the current loss check, which uses text features. The cause of the difference is not established.
 
 | Seed | Steps 0–499 | Steps 500–999 | Steps 1000–1499 | Package median loss | Original median loss |
 | ---- | ----------: | ------------: | --------------: | ------------------: | -------------------: |
 | 1    |       0.978 |         1.043 |           1.056 |              14.362 |               13.722 |
 | 2    |       1.004 |         1.071 |           1.057 |              14.498 |               13.245 |
 | 3    |       0.973 |         1.058 |           1.055 |              14.253 |               12.812 |
-
-The second set is full training runs. **Do not use these scores to judge the current package.** The package runs [started on 2026-09-25](https://github.com/creative-graphic-design/design-generators/issues/261#issuecomment-5933760418). That version did not load the pretrained ResNet-50 weights and applied gradient clipping wrongly. Both errors were fixed later, in [pull request 470](https://github.com/creative-graphic-design/design-generators/pull/470) and [pull request 474](https://github.com/creative-graphic-design/design-generators/pull/474).
-
-| System   | Seed      | Elements |         `R_ove` |         `R_ali` |         `R_und` |         `R_occ` |         `R_com` |
-| -------- | --------- | -------: | --------------: | --------------: | --------------: | --------------: | --------------: |
-| original | 1         |    4,635 |          0.0840 |          0.0056 |          0.9752 |          0.9990 |          7.9188 |
-| original | 2         |    4,625 |          0.0869 |          0.0071 |          0.9783 |          0.9981 |          7.7286 |
-| original | 3         |    4,643 |          0.0864 |          0.0062 |          0.9758 |          0.9981 |          7.5926 |
-| original | mean ± SD |    4,634 | 0.0857 ± 0.0015 | 0.0063 ± 0.0008 | 0.9764 ± 0.0016 | 0.9984 ± 0.0006 | 7.7467 ± 0.1638 |
-| package  | 1         |    5,867 |          0.0660 |          0.0073 |          0.9093 |          0.9990 |          8.3357 |
-| package  | 2         |    5,642 |          0.0740 |          0.0071 |          0.9157 |          1.0000 |          7.9484 |
-| package  | 3         |    5,784 |          0.0698 |          0.0070 |          0.9240 |          1.0000 |          8.0223 |
-| package  | mean ± SD |    5,764 | 0.0700 ± 0.0040 | 0.0071 ± 0.0001 | 0.9163 ± 0.0074 | 0.9997 ± 0.0006 | 8.1021 ± 0.2057 |
-
-The package placed more elements than the original code, overlapped them less, and covered less with its underlays. The evaluators do not explain this gap. For seed 1, each system's weights were run through both evaluators, and the number of elements and all five scores agree to six decimal places. For seeds 2 and 3, each system used its own evaluator. The package's driver script for those two seeds is not in the repository.
 
 ## How the comparison was made
 
@@ -385,19 +370,6 @@ The files behind these results are not in the repository. If you have a copy, th
 | `s5/cgl/prelaunch-4e5c31d/logs/gpu-bound-seed1.log`                       | `61ae87225c7a2bec62d050cd63e4c5f340aa9142fc106db097fc9b7dba5c06d5` |
 
 The unrounded scores are in `s5/cgl/production-4e5c31d/scoring/`, one `<system>-seed-<seed>-vendor-metrics.json` per run.
-
-Files behind [Runs without text features](#runs-without-text-features), relative to `.cache/radm/s5/cgl/evaluation-check/cross-eval/`. Each is a `coco_instances_results.json` file.
-
-| Weights          | Evaluator       | Directory                                                  | SHA-256                                                            |
-| ---------------- | --------------- | ---------------------------------------------------------- | ------------------------------------------------------------------ |
-| original, seed 1 | package         | `seed-1/original-weights-package-v7/package-inference`     | `1f59d0ee55bedcdccff26749bbec7cc70fc08256bfdbbf401a5d099b8315dfdf` |
-| original, seed 1 | original        | `seed-1/source-current/inference`                          | `830e66c30c82d36c46a890387135ad51548274c0f9fb7e4871d4dea80af6ae3d` |
-| original, seed 2 | original        | `seed-2/source-vendor-default/inference`                   | `7b541c6eb0e00f6d798eedfbea7e1bafd7e39fd3c467c33c84f76e68f7936d0f` |
-| original, seed 3 | original        | `seed-3/source-vendor-default/inference`                   | `fac4151b10f4517878db11b17006460866af885c392b27ae2949e6b78a542c7a` |
-| package, seed 1  | package         | `seed-1/package-terminal-fixed/package-inference`          | `daa7a1f06b8a9b5a3ae7dac6eff3fe4417e25aaf4917c4674ebe666b13ed0441` |
-| package, seed 1  | original        | `seed-1/package-weights-vendor/output/inference`           | `9fc0b98cdb2fcd9f9bd9b303b88c325e6c98da4f7b7b1b6529297b01d999bb1e` |
-| package, seed 2  | separate driver | `seed-2/package-terminal-vendor-default/package-inference` | `fa7e65f01ccbc3e796ecc46ca08d7eb9321af5e9617b9a17bb5a34c4c2b184ee` |
-| package, seed 3  | separate driver | `seed-3/package-terminal-vendor-default/package-inference` | `a073441e682f175d6494f13138d0e6103187ae62a86ec83a384838ddd9c9df86` |
 
 Other files with a recorded checksum. The training traces belong to stage S3.
 
