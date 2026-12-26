@@ -6,6 +6,8 @@ dist/
 site/
 wheels/
 *.egg-info/
+# Personal ignore files often list `lib/`, which would hide it from Git and `ty`.
+!/lib/
 
 # Virtual environments
 .venv
