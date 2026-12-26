@@ -219,7 +219,7 @@ The released weights were trained by the authors. This package can also train th
 
 ### Parity Results
 
-The converted corrector gives the same scores as the original code, within a small tolerance. For each dataset, the three released models were compared.
+For the same input, the converted corrector gives the same token scores as the original code, within a small tolerance. For each dataset, the three released models were compared.
 
 | Dataset   | What was compared                      | Amount                           | Result                              |
 | --------- | -------------------------------------- | -------------------------------- | ----------------------------------- |

@@ -105,7 +105,7 @@ The Status column uses the [status codes of this repository](https://github.com/
 
 ### Scores of the Released Weights
 
-These scores belong to the models that the authors trained, not to models trained with this package. The original code and this package give the same values. FID and coverage are rounded to three decimals. Lower FID is better, and higher coverage is better.
+These scores belong to the models that the authors trained, not to models trained with this package. The original code and this package give the same values. FID measures how far the generated layouts are from real ones; lower is better. Coverage is the share of real layouts that have a similar generated layout; higher is better. Both are rounded to three decimals.
 
 | Dataset   | What is given   | Layouts |    FID | Coverage | Elements | Elements outside the page |
 | --------- | --------------- | ------: | -----: | -------: | -------: | ------------------------: |
@@ -116,7 +116,7 @@ These scores belong to the models that the authors trained, not to models traine
 | PubLayNet | types           |  11,142 |  5.725 |    0.666 |  119,402 |                         5 |
 | PubLayNet | types and sizes |  11,142 |  2.763 |    0.738 |  119,402 |                         3 |
 
-Elements outside the page are counted but not removed before scoring. About 9% of the RICO25 elements are affected, in both versions.
+Elements outside the page are counted but not removed before scoring. About 9% to 10% of the RICO25 elements are affected, in both versions.
 
 ### Comparison Scope
 
