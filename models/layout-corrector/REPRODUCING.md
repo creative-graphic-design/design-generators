@@ -1,25 +1,27 @@
-# Reproducing Layout-Corrector Parity
+# Reproducing Layout-Corrector
 
-This guide reproduces the original-implementation agreement checks from a fresh repository checkout.
+This guide reproduces the original-implementation agreement checks for Layout-Corrector. It downloads the weights that the authors released, converts them for this package, loads them, and compares the token scores with the original code. The comparison covers RICO25, PubLayNet and Crello. It does not train a model; see [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-corrector/TRAINING.md) for that.
 
-Workflow order: Get Assets, Generate References, Convert Checkpoints, Smoke-Test Loading, then Run Parity Checks. Smoke-test the converted artifact before parity so a loading failure is found before the comparison suite runs.
+Workflow order: get assets, check data, generate references, convert checkpoints, smoke-test loading, then run parity checks.
+
+To only use the model, run Get Assets, Convert Checkpoints and Smoke-Test Loading. The result is the RICO25 pipeline in `.cache/layout-corrector/converted/layout-corrector-rico25-smoke/`.
 
 ## Prerequisites
 
-Run these commands from the repository root. Initialize the original implementations once before downloading assets with `git submodule update --init vendor/layout-corrector vendor/layout-dm`.
+Run the commands from the repository root. To compare with the original code, check it out first with `git submodule update --init vendor/layout-corrector vendor/layout-dm`. Two steps need a GPU: replace `$GPU_INDEX` with the index or UUID of one CUDA device.
 
-| Step                | Availability and required inputs                                 | Runtime and extras                                                                         | Resources and evidence                                                            | Outputs                                                                                                                                                                                       |
-| ------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Get Assets          | Runnable                                                         | `uv`; `layout-corrector` and `layout-dm` with the `download` extra                         | Network access for the original starter kits                                      | `.cache/layout-corrector/original/layout_corrector_starter.zip`, extracted `.cache/layout-corrector/original/layout_corrector_starter_kit/download`, and `.cache/layout-dm/original/download` |
-| Check Data          | Not applicable: no separate data audit is part of this workflow. | Not applicable                                                                             | Not applicable                                                                    | No separate data-audit output                                                                                                                                                                 |
-| Generate References | Runnable                                                         | `uv`; `layout-dm` with the `vendor` extra; downloaded LayoutDM starter kit                 | One selected CUDA device; deterministic RICO25 and PubLayNet reference generation | Fixtures under `models/layout-dm/tests/vendor_parity/fixtures/rico25` and `models/layout-dm/tests/vendor_parity/fixtures/publaynet`                                                           |
-| Convert Checkpoints | Runnable                                                         | `uv`; `layout-dm` and `layout-corrector` with the `convert` extra; downloaded starter kits | Local checkpoint conversion and file copies                                       | Nested LayoutDM pipelines under `.cache/layout-corrector/converted/layoutdm/`; Layout-Corrector smoke checkpoint under `.cache/layout-corrector/converted/layout-corrector-rico25-smoke`      |
-| Smoke-Test Loading  | Runnable                                                         | `uv`; `layout-corrector`; converted RICO25 smoke checkpoint                                | Local deterministic inference; no selected CUDA device argument                   | Printed sequence shape from the loaded pipeline                                                                                                                                               |
-| Run Parity Checks   | Runnable                                                         | `uv`; `layout-corrector` with the `vendor` extra; converted nested LayoutDM pipelines      | One selected CUDA device; nine vendor parity checks                               | Pytest results with exact-match and logits-tolerance values                                                                                                                                   |
-
-Replace `"$GPU_INDEX"` in the CUDA steps with one visible CUDA device index or UUID. Each script sets `CUDA_VISIBLE_DEVICES` for its command.
+| Step                | Availability and required inputs     | Runtime and extras                                           | Resources and evidence                              | Outputs                                                                                      |
+| ------------------- | ------------------------------------ | ------------------------------------------------------------ | --------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Get Assets          | Runnable                             | `layout-corrector` and `layout-dm` with the `download` extra | Network access                                      | `.cache/layout-corrector/original/` and `.cache/layout-dm/original/`                         |
+| Check Data          | Not applicable: no dataset is needed | none                                                         | none                                                | none                                                                                         |
+| Generate References | Runnable                             | `layout-dm` with the `vendor` extra                          | One GPU; the downloaded LayoutDM weights            | Outputs of the original LayoutDM code under `models/layout-dm/tests/vendor_parity/fixtures/` |
+| Convert Checkpoints | Runnable                             | `layout-dm` and `layout-corrector` with the `convert` extra  | The downloaded weights                              | Pipelines under `.cache/layout-corrector/converted/`                                         |
+| Smoke-Test Loading  | Runnable                             | `layout-corrector`                                           | The converted RICO25 pipeline                       | The printed shape of one token sequence                                                      |
+| Run Parity Checks   | Runnable                             | `layout-corrector` with the `vendor` extra                   | One GPU; the original code; the converted pipelines | A pytest report                                                                              |
 
 ## Get Assets
+
+This downloads the authors' weights for Layout-Corrector and for LayoutDM, which it builds on.
 
 ```bash
 bash models/layout-corrector/reproduce/get-assets.sh
@@ -27,12 +29,11 @@ bash models/layout-corrector/reproduce/get-assets.sh
 
 ## Check Data
 
-Not applicable: no separate data audit is part of this workflow.
+Not applicable: the comparison uses generated inputs.
 
 ## Generate References
 
-Generate LayoutDM reference fixtures when refreshing LayoutDM golden files. Layout-Corrector logits parity does not need committed golden tensors, but LayoutDM parity fixtures remain useful for the nested pipeline.
-For `rico25` and `publaynet`, the script reads `.cache/layout-dm/original/download` and uses `--sampling deterministic`, `--seed 0`, and `--batch-size 1`.
+You can skip this step. It renews the saved outputs for the tests of the LayoutDM package, on RICO25 and PubLayNet. The Layout-Corrector tests run the original code directly and do not read these files.
 
 ```bash
 bash models/layout-corrector/reproduce/generate-references.sh "$GPU_INDEX"
@@ -40,17 +41,17 @@ bash models/layout-corrector/reproduce/generate-references.sh "$GPU_INDEX"
 
 ## Convert Checkpoints
 
-Convert the `rico25` and `publaynet` LayoutDM checkpoints, then copy those converted pipelines into the Layout-Corrector parity directory structure. The current LayoutDM conversion script reads the released seed-0 checkpoint for each dataset and does not accept a `--seed` argument. Layout-Corrector logits parity only needs the nested tokenizer and scheduler interface, so the same converted nested LayoutDM pipeline is reused across corrector seeds. Crello-bbox uses the PubLayNet-compatible nested LayoutDM pipeline used by the parity test. The script also converts the RICO25 Layout-Corrector checkpoint for the smoke test from `.cache/layout-corrector/original/layout_corrector_starter_kit/download/pretrained_weights/rico25/layout_corrector/0` with the nested pipeline at `.cache/layout-corrector/converted/layoutdm/rico25/0`.
+This converts LayoutDM for RICO25 and PubLayNet, then builds the RICO25 Layout-Corrector pipeline from it.
 
 ```bash
 bash models/layout-corrector/reproduce/convert-checkpoints.sh
 ```
 
-Creates LayoutDM pipelines for RICO25 and PubLayNet at seeds 0, 1, and 2, reuses the PubLayNet pipeline for Crello-bbox, and saves the RICO25 smoke checkpoint to `.cache/layout-corrector/converted/layout-corrector-rico25-smoke`.
+The tests expect one LayoutDM directory for each of the three released correctors of a dataset. The script therefore copies the same LayoutDM pipeline to `layoutdm/<dataset>/0`, `1` and `2`. For Crello it copies the PubLayNet pipeline, because LayoutDM has no converted Crello weights. This is enough for the tests, which use only its vocabulary and noise schedule, but it does not generate Crello layouts.
 
 ## Smoke-Test Loading
 
-Load the converted Layout-Corrector checkpoint with `from_pretrained` and run one deterministic correction. The command prints the generated sequence shape.
+This loads the converted RICO25 pipeline, runs one generation step, and prints the shape of the token sequence.
 
 ```bash
 bash models/layout-corrector/reproduce/smoke-test-loading.sh
@@ -58,7 +59,7 @@ bash models/layout-corrector/reproduce/smoke-test-loading.sh
 
 ## Run Parity Checks
 
-Run the Layout-Corrector vendor parity suite. The script runs `pytest models/layout-corrector/tests/vendor_parity -q -m vendor_parity -s`; it executes nine checks and prints exact-match and logits-tolerance values.
+This runs the tests in `models/layout-corrector/tests/vendor_parity`. Tests of the training code are skipped here unless their files exist; [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-corrector/TRAINING.md) explains how to run them.
 
 ```bash
 bash models/layout-corrector/reproduce/run-parity-checks.sh "$GPU_INDEX"
@@ -66,4 +67,6 @@ bash models/layout-corrector/reproduce/run-parity-checks.sh "$GPU_INDEX"
 
 ## Results and Limitations
 
-The Layout-Corrector logits comparison runs in-process against the original implementation and does not require committed Layout-Corrector golden tensors.
+Nine tests compare the corrector network with the original code: three released models for each of RICO25, PubLayNet and Crello. Each test gives both versions the same generated batch, and the token scores must agree within `atol=1e-5` and `rtol=1e-5`.
+
+These tests do not generate complete layouts. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-corrector/TRAINING.md) has that comparison for RICO25 and PubLayNet. For Crello, no complete layouts were compared.
