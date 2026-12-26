@@ -6,22 +6,31 @@
 ![runtime](https://img.shields.io/static/v1?label=runtime&message=torch&color=informational&style=flat-square)
 [![docs](https://img.shields.io/static/v1?label=docs&message=online&color=brightgreen&style=flat-square&logo=readthedocs&logoColor=white)](https://creative-graphic-design.github.io/design-generators/)
 
-`traingen-parity` contains deterministic training-parity primitives for comparing two training implementations in [design-generators](https://github.com/creative-graphic-design/design-generators). It records named tensors from one training step, captures and restores RNG state, applies deterministic runtime settings, and reports tensor differences for step traces, optimizer states, and dataloader streams.
+Use `traingen-parity` to check whether two training implementations compute the same thing, for example an original repository and its port in [design-generators](https://github.com/creative-graphic-design/design-generators). You do not need it to run a model. Some packages also use its seed and random-state helpers when they train; their `training` extra installs it.
 
-Keep package-specific trace-point selection in the model package. The shared `trace_training_step()` primitive accepts model-owned structured batch types while this library remains agnostic to their schemas.
+| Module | What it does |
+| --- | --- |
+| `trace` | Records named tensors, such as losses and gradients, from one training step. |
+| `compare` | Reports the differences between two traces, optimizer states, or data streams. |
+| `determinism` | Fixes seeds, applies deterministic settings, and saves and restores random-number state. |
+| `perturbation` | Makes tiny changes to float32 weights, to measure how much a run varies on its own. |
+| `lockstep` | Decides whether the difference between two runs is larger than that variation. |
+| `tensorflow_compat` | Lets reference code written for TensorFlow 2.8 Keras run on TensorFlow 2.15. |
 
-The repository-wide methodology for S0-S5 training reproduction, topology guards, dataset coverage, seed policy, and evidence recording is defined in the [training reproduction protocol](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md).
+`trace_training_step()` accepts any batch type. The model package chooses which tensors to record.
+
+The [training reproduction protocol](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md) says which comparisons a model package must run and what counts as a match.
 
 ## Install
 
-Install from outside the workspace with pip's direct-reference subdirectory form. Install [`traingen`](https://github.com/creative-graphic-design/design-generators/tree/main/lib/traingen) alongside this package when using the shared training CLI.
+Install directly from this repository. [`traingen`](https://github.com/creative-graphic-design/design-generators/tree/main/lib/traingen) is only needed for the shared training CLI.
 
 ```bash
 pip install "traingen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/traingen"
 pip install "traingen-parity @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/traingen-parity"
 ```
 
-From a workspace checkout:
+In a clone of the repository, use `uv`:
 
 ```bash
 uv sync --package traingen-parity
@@ -29,7 +38,7 @@ uv sync --package traingen-parity
 
 ## API
 
-Compare exact tensor traces for a single training step.
+Compare the tensors of one training step.
 
 ```bash
 uv run --package traingen-parity python
@@ -46,7 +55,7 @@ target = build_step_trace("target", {"loss": torch.tensor(0.0)})
 print(compare_step_trace(reference, target).passed)
 ```
 
-Capture deterministic summaries and RNG state for reproducible parity hooks.
+Fix the seed, save the random-number state, and summarize a tensor.
 
 ```python
 import torch
@@ -77,7 +86,7 @@ target_state = {"weight": torch.ones(2)}
 print(compare_optimizer_step(reference_state, target_state).passed)
 ```
 
-Let reference code written for TensorFlow 2.8 Keras import its preprocessing layers on TensorFlow 2.15. Call this before importing that code, in an environment that has TensorFlow installed.
+Let reference code written for TensorFlow 2.8 Keras import its preprocessing layers on TensorFlow 2.15. Call this before you import that code, in an environment that has TensorFlow. It registers `tensorflow.keras.layers.experimental.preprocessing` and renames `mask_value` to `mask_token`.
 
 ```python
 from traingen_parity.tensorflow_compat import install_keras_preprocessing_compat
@@ -87,13 +96,14 @@ install_keras_preprocessing_compat()
 
 ## Scope
 
-- Keep comparison dataclasses, tensor summaries, RNG helpers, and deterministic runtime controls here.
-- Keep `traingen_parity.tensorflow_compat` here: `install_keras_preprocessing_compat()` lets reference scripts run TensorFlow 2.8 Keras code on TensorFlow 2.15 by registering `tensorflow.keras.layers.experimental.preprocessing` and renaming `mask_value` to `mask_token`. It imports TensorFlow only when called.
-- Import helpers from their submodules (`compare`, `determinism`, `trace`, `tensorflow_compat`); the package root re-exports nothing, so a TensorFlow reference process can import `traingen_parity.tensorflow_compat` without importing PyTorch (the package still installs PyTorch as a dependency).
-- Keep model-specific fixture construction, trace-point names, and parity pytest markers in `models/*`.
-- Keep routine Lightning hooks and CLI integration in `traingen`.
+- Keep the modules listed above here. Keep test inputs, names of recorded tensors, and pytest markers for one model in `models/*`.
+- Keep ordinary Lightning hooks and the training CLI in `traingen`.
+- Import helpers from their modules; the package root re-exports nothing. A TensorFlow process can therefore import `tensorflow_compat` without importing PyTorch, although installing the package still installs PyTorch. `tensorflow_compat` imports TensorFlow only when you call it.
 
 ## Pointers
 
 - [Documentation site](https://creative-graphic-design.github.io/design-generators/)
 - [API reference](https://creative-graphic-design.github.io/design-generators/api/libraries/traingen-parity/)
+- [Shared library architecture](https://github.com/creative-graphic-design/design-generators/blob/main/docs/architecture.md): what belongs in each library
+- [Conventions](https://github.com/creative-graphic-design/design-generators/blob/main/docs/conventions.md) for outputs and arguments
+- [Data sources](https://github.com/creative-graphic-design/design-generators/blob/main/docs/data-sources.md) and [roadmap](https://github.com/creative-graphic-design/design-generators/blob/main/docs/roadmap.md)
