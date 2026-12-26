@@ -53,6 +53,12 @@ PYTHONPATH=vendor/canvas-vae/src/preprocess CUDA_VISIBLE_DEVICES='' TF_ENABLE_ON
   --runner DirectRunner --direct_num_workers 0 --direct_running_mode multi_threading
 ```
 
+Then install the training environment again. This removes the TensorFlow packages, which make training stop with an error:
+
+```bash
+uv sync --package pixel-vae --extra training
+```
+
 The output directory contains `count.json`, with the number of images per split, and TFRecord files with one `image` field per example. Do not redistribute the archive or the images.
 
 ## Training Commands
