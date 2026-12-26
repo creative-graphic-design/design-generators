@@ -142,7 +142,8 @@ def test_wrappers_forward_the_original_commands_and_arguments(
         _command(
             "uv",
             root_cwd,
-            "run --package ltnet models/ltnet/scripts/download_weights.py "
+            "run --package ltnet --extra download "
+            "models/ltnet/scripts/download_weights.py "
             "--output-dir .cache/ltnet/vendor",
         ),
         _command("mkdir", root_cwd, "-p .cache/ltnet/data/coco"),

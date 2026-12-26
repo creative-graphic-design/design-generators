@@ -22,9 +22,12 @@ def main() -> None:
     args = parse_args()
     for path in args.path:
         pipe = LTNetPipeline.from_pretrained(path, local_files_only=True)
+        label = next(
+            label for label in pipe.processor.id2label.values() if label != "__image__"
+        )
         out = cast(
             LayoutGenerationOutput,
-            pipe(objects=[LayoutObject(id="object-1", label=0)], seed=0),
+            pipe(objects=[LayoutObject(id="object-1", label=label)], seed=0),
         )
         assert out.bbox.shape[-1] == 4
         assert out.labels.shape == out.mask.shape
