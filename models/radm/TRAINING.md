@@ -223,6 +223,10 @@ The longer tests also need the variables below. Without `RADM_RUN_300_LOCKSTEP`,
 | `RADM_S4_ARCHIVE_SHA256`                                                                 | SHA-256 of your `RADM_dataset.tar.gz`                            | data order             |
 | `RADM_E2E_PACKAGE_CHECKPOINT`, `RADM_E2E_VENDOR_CHECKPOINT`, `RADM_E2E_PACKAGE_MANIFEST` | The same weights in both formats, and the package run's manifest | evaluators             |
 
+This repository has no script that writes weights of this package in the format of the original code, which the evaluator test needs.
+
+The data-order test and the 300-step test do not overwrite their reports. Before you run them again, move `.cache/radm/s4/loader-stream.json`, and `run-004-record.jsonl` and `run-004-lockstep-300.jsonl` in `.cache/radm/s5-preflight/`, to another folder.
+
 ## Reproduction results
 
 The package and the original code produce layouts with overlapping score ranges on CGL-Dataset V2. The status `s5-practical-reproduction` means that full training runs passed the comparison rule below, without identical weights. CGL-v2 is not part of this comparison, and nothing has been trained on it.
@@ -326,7 +330,7 @@ What these checks do not cover:
 - The evaluator report of S4 leaves out how many boxes lie outside the image. A [separate count](https://github.com/creative-graphic-design/design-generators/issues/261#issuecomment-6840240139) of its saved predictions found 2 for each system.
 - Neither system met the repository's requirement that the GPU limit the training speed. The runs went ahead under recorded exceptions for [the package](https://github.com/creative-graphic-design/design-generators/issues/261#issuecomment-6675591463) and [the original code](https://github.com/creative-graphic-design/design-generators/issues/261#issuecomment-6355442878).
 
-The test file for stage S0 is `test_s0_radm_topology.py`. Its recorded run against the [original RADM code](https://github.com/JD-GenX/RADM/tree/413f87a45760ceac5635b6a08c8047f86478acf5) ended with 23 passed. In this test, text encoding fields are derived from the selected mapper: the size and the number of text features come from the original's data loader. The class-mapping and derived-output guards make the test fail if the package lists other element types than the original, or predicts other ones.
+One recorded run of several stage S0 test files against the [original RADM code](https://github.com/JD-GenX/RADM/tree/413f87a45760ceac5635b6a08c8047f86478acf5) ended with 23 passed. The table under [Stage evidence](#stage-evidence) has a run with more tests, which ended with 29 passed. The test in `test_s0_radm_topology.py` compares the settings. In it, text encoding fields are derived from the selected mapper: the size and the number of text features come from the original's data loader. The class-mapping and derived-output guards make the test fail if the package lists other element types than the original, or predicts other ones.
 
 ## Scheduler and recipe notes
 
@@ -353,7 +357,7 @@ Do not replace it with torchvision's current default weights, which are a [newer
 
 ### Details that must match the original code
 
-If you change the training code, keep these details. The package matches the original code in each of them, and the tests check them.
+If you change the training code, keep these details. The package matches the original code in each of them, and the tests check them, except for the order in the last point.
 
 - Clip target boxes to the image after resizing it.
 - Pass timesteps to the time embedding as 64-bit integers.
