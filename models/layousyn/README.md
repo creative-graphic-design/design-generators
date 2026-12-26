@@ -224,7 +224,7 @@ The package code is Apache-2.0. The original Lay-Your-Scene code is CC BY-NC 4.0
   eprint = {2505.04718},
   archivePrefix = {arXiv},
   primaryClass = {cs.CV},
-  url = {https://arxiv.org/abs/2505.04718}
+  url = "https://arxiv.org/abs/2505.04718"
 }
 ```
 
