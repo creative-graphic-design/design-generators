@@ -34,15 +34,15 @@ class BatchCountingModel(LightningModule):
 
 
 class BatchCountingDataModule(LightningDataModule):
-    def _loader(self) -> DataLoader:
+    def _loader(self) -> DataLoader[tuple[torch.Tensor, ...]]:
         return DataLoader(
             TensorDataset(torch.arange(4, dtype=torch.float32)), batch_size=1
         )
 
-    def train_dataloader(self) -> DataLoader:
+    def train_dataloader(self) -> DataLoader[tuple[torch.Tensor, ...]]:
         return self._loader()
 
-    def val_dataloader(self) -> DataLoader:
+    def val_dataloader(self) -> DataLoader[tuple[torch.Tensor, ...]]:
         return self._loader()
 
 

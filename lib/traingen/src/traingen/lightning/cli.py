@@ -65,7 +65,11 @@ def lightning_argument_parser_class() -> type[LightningArgumentParser]:
                 skip=set(limit_names),
                 sub_configs=True,
             )
-            trainer_group = self.groups[nested_key]
+            trainer_groups = self.groups
+            if trainer_groups is None:
+                raise RuntimeError("Lightning argument groups are unavailable.")
+
+            trainer_group = trainer_groups[nested_key]
             for name, phase in phases:
                 trainer_group.add_argument(
                     f"--{nested_key}.{name}",
