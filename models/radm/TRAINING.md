@@ -52,7 +52,17 @@ text_features/train/         text_features/test/
 
 Images without text features get all-zero features that are masked out, in this package and in the original code alike. The gap therefore does not favor either system. It may affect a comparison with the paper, because it is unknown how many images had text features in the paper's experiments ([issue 544](https://github.com/creative-graphic-design/design-generators/issues/544), [JD-GenX/RADM issue 7](https://github.com/JD-GenX/RADM/issues/7)).
 
-**Avoid dots in the dataset path when you run the original code.** It cuts the file path at the first dot, so with a path such as `.cache/radm/data/cgl` it finds no text features and silently trains without them. Make a symlink whose own path has no dot, and pass the symlink. It may point into `.cache`, but do not resolve it first. The comparison launcher below rejects paths with dots.
+**Avoid dots in the dataset path when you run the original code.** It cuts the file path at the first dot, so with a path such as `.cache/radm/data/cgl` it finds no text features and silently trains without them. The comparison launcher below rejects paths with dots.
+
+To compare with the original code, make a symlink to the dataset. Put it outside the repository, because the launcher refuses to start if the repository has untracked files. No folder in the link's own path may have a dot in its name:
+
+```bash
+ln -s "$PWD/.cache/radm/data/cgl" "$HOME/radm-cgl"
+export RADM_CGL_DATA_ROOT="$HOME/radm-cgl"
+export RADM_S4_DATA_ROOT="$RADM_CGL_DATA_ROOT"
+```
+
+The launcher reads the first variable, and the comparison tests read the second.
 
 The dataset names five element types, but the authors' configuration predicts only the first four. This package does the same, so it never predicts the fifth, highlighted text.
 
@@ -173,7 +183,12 @@ CUDA_VISIBLE_DEVICES=<device> RADM_REFERENCE_DEVICE=cuda PARITY_REQUIRE=1 UV_FRO
 
 The test of stage S1, `test_s1_radm_fixed_batch_pre_optimizer_parity`, currently stops with `Float did not match Double`. It compares the original's 64-bit box values with 32-bit copies from the package.
 
-The longer tests also need these variables. Without them, the 300-step test is skipped, and the data-order and evaluator tests fail with a message that names the missing variable.
+The tests need these files:
+
+- the dataset at `.cache/radm/data/cgl/`, and the symlink to it from [Data](#data)
+- the starting weights at `.cache/radm/weights/R-50.pkl`; the two-batch trial under [Train the package alone](#train-the-package-alone) downloads them
+
+The longer tests also need the variables below. Without `RADM_RUN_300_LOCKSTEP`, the 300-step test is skipped. Without `RADM_S4_DATA_ROOT`, the tests on real data look for a folder `radm-cgl/` or `radm_cgl/` in the repository and fail.
 
 | Variable                                                                                 | Value                                                            | Test                   |
 | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------------- |
@@ -262,11 +277,13 @@ Both systems were scored on all 1,035 test images with one sampling step, class 
 
 The package run keeps the checkpoint with the lowest validation loss. Validation runs only once, after step 250,000, so this is always the final checkpoint.
 
-### Runs without text features
+### Earlier loss comparison
 
-An earlier check trained each system for 1,500 updates per seed without loading the text features. It is not part of the result above.
+An earlier check compared the losses of the first 1,500 updates, with three seeds per system. It is not part of the result above. The two systems did not get the same input: the package loaded the text features, but the original code did not, because its [dataset path contained a dot](#data).
 
-After the first 500 steps, the package's loss was 4% to 7% higher than the original's. The first three columns give the package loss divided by the original loss. These runs do not pass the current loss check, which uses text features. The cause of the difference is not established.
+After the first 500 steps, the package's loss was 4% to 7% higher than the original's. The columns with step ranges give the package loss divided by the original loss. Whether the missing text features explain the difference was not tested.
+
+The package runs already included two corrections to the package: [gradient clipping](https://github.com/creative-graphic-design/design-generators/pull/470) and [loading the pretrained backbone](https://github.com/creative-graphic-design/design-generators/pull/474). In the current loss check, [stage S3](#how-the-comparison-was-made), both systems load the text features. Newer runs pass it; these earlier runs do not.
 
 | Seed | Steps 0–499 | Steps 500–999 | Steps 1000–1499 | Package median loss | Original median loss |
 | ---- | ----------: | ------------: | --------------: | ------------------: | -------------------: |
@@ -298,7 +315,7 @@ What these checks do not cover:
 - The evaluator report of S4 leaves out how many boxes lie outside the image. A [separate count](https://github.com/creative-graphic-design/design-generators/issues/261#issuecomment-6840240139) of its saved predictions found 2 for each system.
 - Neither system met the repository's requirement that the GPU limit the training speed. The runs went ahead under recorded exceptions for [the package](https://github.com/creative-graphic-design/design-generators/issues/261#issuecomment-6675591463) and [the original code](https://github.com/creative-graphic-design/design-generators/issues/261#issuecomment-6355442878).
 
-The starting-weights test, `test_s0_radm_topology.py`, ran with 23 passed against the [original RADM code](https://github.com/JD-GenX/RADM/tree/413f87a45760ceac5635b6a08c8047f86478acf5). It checks that text encoding fields are derived from the selected mapper, with class-mapping and derived-output guards active.
+The test file for stage S0 is `test_s0_radm_topology.py`. Its recorded run against the [original RADM code](https://github.com/JD-GenX/RADM/tree/413f87a45760ceac5635b6a08c8047f86478acf5) ended with 23 passed. In this test, text encoding fields are derived from the selected mapper: the size and the number of text features come from the original's data loader. The class-mapping and derived-output guards make the test fail if the package lists other element types than the original, or predicts other ones.
 
 ## Scheduler and recipe notes
 
@@ -355,7 +372,7 @@ This table is generated from `training-evidence.yaml` and holds the exact comman
 
 ## Regeneration metadata
 
-The files behind these results are not in the repository. If you have a copy, this table identifies it. Paths are relative to `.cache/radm/`. Files of stages S1 to S4 are listed in the table above.
+The files behind these results are not in the repository. If you have a copy, this table identifies the dataset, the full runs, and a measurement of how busy the GPU was. Paths are relative to `.cache/radm/`. The files of stages S1 to S4 are in the table under [Stage evidence](#stage-evidence).
 
 | File                                                                      | SHA-256                                                            |
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------ |
@@ -370,20 +387,3 @@ The files behind these results are not in the repository. If you have a copy, th
 | `s5/cgl/prelaunch-4e5c31d/logs/gpu-bound-seed1.log`                       | `61ae87225c7a2bec62d050cd63e4c5f340aa9142fc106db097fc9b7dba5c06d5` |
 
 The unrounded scores are in `s5/cgl/production-4e5c31d/scoring/`, one `<system>-seed-<seed>-vendor-metrics.json` per run.
-
-Other files with a recorded checksum. The training traces belong to stage S3.
-
-| File                                                                                     | SHA-256                                                            |
-| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Package training trace, process 1                                                        | `35709b4a11c16b5500a3f3174b0ea29c12380f850616b26c3724bc2fa434a1aa` |
-| Package training trace, process 2                                                        | `4c46ca94a6a797fb0704927143449d0a63058514c3bc5d8a9e20505b130c8494` |
-| Original training trace, process 1                                                       | `d8d7ee58f53e421ef2c18623d29c25383f40334b440ff63b3e4b465abe4c458f` |
-| Original training trace, process 2                                                       | `b2e7d378d9b4d48dbaff28a45969d748064132b5cfb23453b5f876884d2827c0` |
-| Package weights at the first step where the traces differ                                | `4f38663e7c9e109a4461bd8ad22f0f3e31a509d8254bb54e54b2708347a5c734` |
-| Original weights at the first step where the traces differ                               | `713d53f4154bd60d18032fa979fafb5f206bfcf9562c390ce725cdb1f6ca9172` |
-| Package final weights of the trace                                                       | `24e332d5b6ff3fa9d2fe6fe5cd5de23a922e55ec1fa2dd393e1df554c617de4d` |
-| Original final weights of the trace                                                      | `6ea906eb6320b19407d8148c6ef14e7699a53ac0525548fcd838c5af1752fdec` |
-| `full-run/cgl/evaluation-path-parity.json`                                               | `1cc7b4c2f2d5a5371c3469f27596710096ba364f6df6320ce9f35b35f05fd191` |
-| `s5/cgl/original-seed-1/model_final.pth`                                                 | `55aca7804d6e3472bbfb913867865f556481872de9fb5db63ac9ed46fa2d523d` |
-| `s5/cgl/evaluation-check/cross-eval/seed-1/original-weights-package/model_original.ckpt` | `fe3be66ef92edcbb25c51051eb1c005d442bda274b68c960161d5f0cb0281f1c` |
-| `s4/run-022-full-stream.json`                                                            | `75092fbc8a3f8679919f3cbae664235265eb1efdd83682e03f589eb7ae466314` |
