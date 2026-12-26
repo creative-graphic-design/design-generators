@@ -175,7 +175,7 @@ This package trains on the token files that the authors prepared, not on these H
 
 ### Training Procedure
 
-The released weights were trained by the authors. This package can also train LayoutDiffusion on both datasets, but models trained here have a worse FID than models trained with the original code. The values are 2.13 against 1.85 on RICO25 and 8.16 against 7.67 on PubLayNet (lower is better). To generate layouts, use the converted released weights. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-diffusion/TRAINING.md) has the commands and full results.
+The released weights were trained by the authors. This package can also train LayoutDiffusion on both datasets, but models trained here have a worse FID than models trained with the original code. The values are 2.13 against 1.85 on RICO25 and 8.16 against 7.67 on PubLayNet (lower is better). On PubLayNet, elements also line up less well: the alignment score is 1.7 times as high (lower is better). To generate layouts, use the converted released weights. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-diffusion/TRAINING.md) has the commands and full results.
 
 ## Evaluation
 

@@ -1,6 +1,6 @@
 # LayoutDiffusion Training
 
-This package can train LayoutDiffusion on RICO25 and PubLayNet, but its models have a worse FID than those of the original code. FID measures how far the generated layouts are from real ones (lower is better). Over three training seeds, FID is 2.13 against 1.85 on RICO25 and 8.16 against 7.67 on PubLayNet. These gaps are several times larger than the variation between seeds, and their cause is not known. [Reproduction Results](#reproduction-results) has all scores.
+This package can train LayoutDiffusion on RICO25 and PubLayNet, but its models have a worse FID than those of the original code. FID measures how far the generated layouts are from real ones (lower is better). Over three training seeds, FID is 2.13 against 1.85 on RICO25 and 8.16 against 7.67 on PubLayNet. On PubLayNet, elements also line up less well: the alignment score is 1.7 times as high (lower is better). These gaps are several times larger than the variation between seeds, and their cause is not known. [Reproduction Results](#reproduction-results) has all scores.
 
 The recorded package models may also not come from the end of training: see [Which Checkpoint Was Scored](#which-checkpoint-was-scored).
 
@@ -95,7 +95,7 @@ The scores are for layouts generated from scratch. FID and mIoU compare them wit
 - **Overlap:** how much of each element is covered by other elements. Lower is better. On RICO25, list items, cards, background images and modals are left out.
 - **mIoU:** how well the boxes match those of the most similar real layouts with the same element types. Higher is better.
 
-`s5-practical-reproduction` is this repository's [status code](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md#dataset-coverage) for full-training scores within an accepted threshold. No threshold was recorded before these runs, so here it only means that the comparison is complete. It does not mean that the scores are equal: the FID of this package is worse than the original's. The generated table under [Stage Evidence](#stage-evidence) still marks S5 as in progress.
+`s5-practical-reproduction` is this repository's [status code](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md#dataset-coverage) for full-training scores within an accepted threshold. No threshold was recorded before these runs, so here it only means that the comparison is complete. It does not mean that the scores are equal: the FID of this package is worse than the original's, and on PubLayNet the alignment is worse too. The generated table under [Stage Evidence](#stage-evidence) still marks S5 as in progress.
 
 | Dataset   | System   | Status                      | Seed scope        |           FID |       Alignment |         Overlap |          mIoU |
 | --------- | -------- | --------------------------- | ----------------- | ------------: | --------------: | --------------: | ------------: |
