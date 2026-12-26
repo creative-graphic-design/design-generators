@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from inspect import signature
+from typing import TYPE_CHECKING, Union
 
 if TYPE_CHECKING:
-    from lightning.pytorch.cli import LightningCLI
+    from lightning.pytorch import (
+        Callback,
+        LightningDataModule,
+        LightningModule,
+        Trainer,
+    )
+    from lightning.pytorch.cli import LightningArgumentParser, LightningCLI
 
 
 def lightning_cli_class() -> type[LightningCLI]:
@@ -13,6 +21,66 @@ def lightning_cli_class() -> type[LightningCLI]:
     from lightning.pytorch.cli import LightningCLI
 
     return LightningCLI
+
+
+def lightning_argument_parser_class() -> type[LightningArgumentParser]:
+    """Return a parser that preserves integer and float trainer batch limits."""
+    from lightning.pytorch import Trainer
+    from lightning.pytorch.cli import LightningArgumentParser
+
+    class TraingenLightningArgumentParser(LightningArgumentParser):
+        def add_lightning_class_args(
+            self,
+            lightning_class: Union[
+                Callable[
+                    ..., Union[Trainer, LightningModule, LightningDataModule, Callback]
+                ],
+                type[Trainer],
+                type[LightningModule],
+                type[LightningDataModule],
+                type[Callback],
+            ],
+            nested_key: str,
+            subclass_mode: bool = False,
+            required: bool = True,
+        ) -> list[str]:
+            if (
+                nested_key != "trainer"
+                or subclass_mode
+                or not isinstance(lightning_class, type)
+                or not issubclass(lightning_class, Trainer)
+            ):
+                return super().add_lightning_class_args(
+                    lightning_class, nested_key, subclass_mode, required
+                )
+
+            limit_names = tuple(
+                f"limit_{phase}_batches"
+                for phase in ("train", "val", "test", "predict")
+            ) + ("overfit_batches",)
+            trainer_parameters = signature(lightning_class).parameters
+            arguments = self.add_class_arguments(
+                lightning_class,
+                nested_key,
+                fail_untyped=False,
+                instantiate=False,
+                skip=set(limit_names),
+                sub_configs=True,
+            )
+
+            for name in limit_names:
+                # Put int first so jsonargparse preserves counts while accepting fractions.
+                self.add_argument(
+                    f"--{nested_key}.{name}",
+                    type=Union[int, float, None]
+                    if name != "overfit_batches"
+                    else Union[int, float],
+                    default=trainer_parameters[name].default,
+                )
+
+            return [*arguments, *(f"{nested_key}.{name}" for name in limit_names)]
+
+    return TraingenLightningArgumentParser
 
 
 def main(args: list[str] | None = None) -> None:
@@ -28,6 +96,7 @@ def main(args: list[str] | None = None) -> None:
     lightning_cli_class()(
         model_class=None,
         datamodule_class=None,
+        parser_class=lightning_argument_parser_class(),
         subclass_mode_model=True,
         subclass_mode_data=True,
         args=args,
