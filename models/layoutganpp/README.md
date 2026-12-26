@@ -83,7 +83,7 @@ Pick the checkpoint for your kind of layout and pass one list of labels per layo
 | PubLayNet  | document pages    | `text`, `title`, `list`, `table`, `figure`                                                                                                                     |
 | Magazine   | magazine pages    | `text`, `image`, `headline`, `text-over-image`, `headline-over-image`                                                                                          |
 
-Set `seed` to repeat a result. The pipeline also accepts `bbox`, `num_elements`, `canvas_size` and `batch_size`, but ignores them. They exist only so that all pipelines in this repository take the same arguments.
+Set `seed` to repeat a result. The pipeline also accepts `bbox`, `num_elements`, `canvas_size`, `batch_size`, `box_format`, `normalized` and `num_inference_steps`, but they do not change the output. They exist only so that all pipelines in this repository take the same arguments.
 
 ### Downstream Use
 

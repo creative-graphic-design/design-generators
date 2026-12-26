@@ -131,7 +131,7 @@ Before comparing full training runs, we compared the two training programs step 
 - **S4:** the data-loader order, and the released checkpoints scored on the full test set.
 - **S5:** the full training runs.
 
-S0 to S3 use Magazine only, so those rows are the same in all three tables. S4 and S5 were run on each dataset. In S3, the original data loader ran without worker processes. That does not change its batches: the first 20 were identical with four workers and with none.
+S0 to S3 use Magazine only, so those rows are the same in all three tables. S4 and S5 were run on each dataset. In S3, the original `train.py` ran with its own model, losses and optimizer steps. The check replaced the parts around them, such as the dataset loader, the evaluator, logging and checkpoint saving, to feed real Magazine batches and record values. The original data loader ran without worker processes. That does not change its batches: the first 20 were identical with four workers and with none.
 
 **Magazine**
 
@@ -186,7 +186,7 @@ In S4, both systems generated layouts for the full test sets from the authors' r
 
 The status `s5-bit-parity` means that the original and package runs match bit for bit in the selected weights, optimizer states and test predictions. The [status normally](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md#dataset-coverage) also requires equal losses. Here the losses of the full runs were not compared; [separate runs of 1,500 updates](#scheduler-and-recipe-notes) stand in for them.
 
-The table shows the mean and sample standard deviation over the three training seeds. The values are the same for the original code and this package.
+The table shows the mean and sample standard deviation over the three training seeds (training-seed n=3). The values are the same for the original code and this package.
 
 | Dataset   | Status          | Training seeds      | FID          | Maximum IoU | Alignment   | Overlap      |
 | --------- | --------------- | ------------------- | ------------ | ----------- | ----------- | ------------ |
