@@ -85,7 +85,8 @@ Use the pipeline to place one text block, such as a title and a subtitle, on a p
 
 - Set `candi_res` to change how many boxes you get.
 - Set `return_text_lines=True` to get one box per line of the best placement.
-- Set `return_intermediates=True` to also get a suggested text color and the full list of proposals.
+- Read `intermediates` in the result for a suggested text color (`text_color`) and all proposed boxes (`candidates`).
+- Set `return_intermediates=True` to add the saliency map, the boxes given to the scoring model, and the prompt text.
 
 ### Downstream Use
 

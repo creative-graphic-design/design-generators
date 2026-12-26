@@ -54,11 +54,11 @@ bash models/collage-diffusion/reproduce/run-parity-checks.sh
 
 The pipeline gave almost the same images as the authors' notebook in all six tests: three scenes with two seeds each. Both sides used the same layers, embeddings, prompts, seeds, scheduler, and Stable Diffusion files, and ran on a CPU with one thread.
 
-The comparison was run once and then repeated independently (run 2). Errors are root-mean-square errors (RMSE) on pixel values from 0 to 1, or on the latents, the model's internal image. For the latents, the table gives the largest error in any step. All numbers in this section are rounded; the full values are in the records of [run 1](https://github.com/creative-graphic-design/design-generators/issues/484#issuecomment-6636816601) and [run 2](https://github.com/creative-graphic-design/design-generators/issues/484#issuecomment-6634596103).
+The comparison was run once and then repeated independently (run 2). Errors are root-mean-square errors (RMSE) on pixel values from 0 to 1, or on the latents, the model's internal image. For the latents, the table gives the largest error in any step. The errors in this section are rounded; the full values are in the records of [run 1](https://github.com/creative-graphic-design/design-generators/issues/484#issuecomment-6636816601) and [run 2](https://github.com/creative-graphic-design/design-generators/issues/484#issuecomment-6634596103).
 
 | Scene      | Seed | Image RMSE, run 1 | Image RMSE, run 2 | Latent RMSE, run 1 | Latent RMSE, run 2 |
 | ---------- | ---: | ----------------: | ----------------: | -----------------: | -----------------: |
-| Limit      |      |           1.04e-4 |           1.04e-4 |            1.59e-4 |            1.59e-4 |
+| Limit      |      |        1.03955e-4 |        1.03955e-4 |         1.59046e-4 |         1.59046e-4 |
 | Bento Box  |    0 |           3.00e-5 |           9.85e-6 |            6.88e-5 |            9.11e-6 |
 | Bento Box  |    1 |           5.49e-6 |           1.78e-5 |            5.32e-6 |            5.76e-6 |
 | Cake Table |    0 |           1.27e-5 |           1.43e-5 |            1.02e-5 |            7.44e-6 |
@@ -79,10 +79,10 @@ The first run also recorded these values:
 
 **How the limits were set.** The two sides use different software versions, which alone causes small differences. To measure them, plain Stable Diffusion image-to-image was run six times on both versions. Each limit is twice the largest difference minus the median difference.
 
-| Measured on plain Stable Diffusion | Largest |  Median |   Limit |
-| ---------------------------------- | ------: | ------: | ------: |
-| Image RMSE                         | 6.01e-5 | 1.62e-5 | 1.04e-4 |
-| Latent RMSE                        | 1.02e-4 | 4.42e-5 | 1.59e-4 |
+| Measured on plain Stable Diffusion | Largest |  Median |      Limit |
+| ---------------------------------- | ------: | ------: | ---------: |
+| Image RMSE                         | 6.01e-5 | 1.62e-5 | 1.03955e-4 |
+| Latent RMSE                        | 1.02e-4 | 4.42e-5 | 1.59046e-4 |
 
 | Software                                                           | Authors' notebook | This package |
 | ------------------------------------------------------------------ | ----------------- | ------------ |
@@ -102,7 +102,7 @@ The first run also recorded these values:
 
 - **Embedding files:** each embedding was saved at several training steps, and the choice matters. Cake Table uses steps 500, 1000, 1000, 1000, and 100, from the back layer to the front. Using step 1000 for all five raised the image error for seed 0 to 0.120.
 - **Resizing of layer masks:** use bilinear resizing without antialiasing. Antialiasing changed mask values by up to 0.55.
-- **Transparent pixels:** partly transparent pixels are blended with their alpha applied twice, as in the notebook.
+- **Transparent pixels:** in the layer masks, the alpha of partly transparent pixels is applied twice, as in the notebook. The collage image itself is blended normally.
 - **Base model:** both sides used the [`sd2-community` copy of Stable Diffusion 2.1 base at a fixed revision](https://huggingface.co/sd2-community/stable-diffusion-2-1-base/commit/4e63672c03103b6c636b8fb4119ba982469b2955).
 
 **Why a copy of the base model.** The notebook names `stabilityai/stable-diffusion-2-1-base`, which is no longer available, so the copy could not be checked against the original. Its U-Net, VAE, and text encoder files have the same SHA-256 values as those in two other copies:
@@ -112,6 +112,22 @@ The first run also recorded these values:
 | `Manojb/stable-diffusion-2-1-base`           | `0094d483a120f3f33dafbd187ea4aa60d10de75c` |
 | `LanguageMachines/stable-diffusion-2-1-base` | `2579f99c90b5a3019fc115ee9566d5ec4f17fccf` |
 
-The [record of this check](https://github.com/creative-graphic-design/design-generators/issues/484#issuecomment-6602343137) lists the values.
+Files used from the copy at the fixed revision ([record of this check](https://github.com/creative-graphic-design/design-generators/issues/484#issuecomment-6602343137)):
+
+| File                                         | SHA-256                                                            |
+| -------------------------------------------- | ------------------------------------------------------------------ |
+| `model_index.json`                           | `518553e098fdaa4153d9a92139e344e44f53bb329c22f383293e3099c4f1bad2` |
+| `feature_extractor/preprocessor_config.json` | `2a1da83b5e1032aaeef397552ddb408dca0d8cd1dc58f61bf6abf38d6f33a0a2` |
+| `scheduler/scheduler_config.json`            | `11ac5627d7df0fa344b875c4b5722b1767a8a2aa1684c2cf8b4d614300127234` |
+| `text_encoder/config.json`                   | `7e33bfc475f6cf76e69b28b101993ca834d1f22ff4d35caefde32d63d4f42fba` |
+| `text_encoder/model.safetensors`             | `cce6febb0b6d876ee5eb24af35e27e764eb4f9b1d0b7c026c8c3333d4cfc916c` |
+| `tokenizer/merges.txt`                       | `9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a` |
+| `tokenizer/special_tokens_map.json`          | `f118ab3a983206e4f32583448de6bd6aae4ee21869135cef1f5848a753cdaab6` |
+| `tokenizer/tokenizer_config.json`            | `d562b18a0c6d32a168fce3d7a342fce64579ebacffb98fb71b0affc494fc32d8` |
+| `tokenizer/vocab.json`                       | `e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349` |
+| `unet/config.json`                           | `ce0c6d379e3b1d3e1f79338de70c80a1e36f17a6372439a8249b6fb0dfa1b608` |
+| `unet/diffusion_pytorch_model.safetensors`   | `6dfae3e5f7d459b50f4b0850ead945972c75bb0e1897628933e169eb43974214` |
+| `vae/config.json`                            | `424117cb534ce03497c41305ed868980123917b2b6abba4bbaa615e968772903` |
+| `vae/diffusion_pytorch_model.safetensors`    | `a1d993488569e928462932c8c38a0760b874d166399b14414135bd9c42df5815` |
 
 The results cover these three scenes only. The [comparison plan](https://github.com/creative-graphic-design/design-generators/issues/484) has more details.

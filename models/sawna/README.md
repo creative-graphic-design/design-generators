@@ -139,7 +139,7 @@ uv sync --package sawna
 
 ## Examples
 
-All three images use the prompt, box, and settings of the code above. The box covers the middle of the image, from 30% to 70% in both directions.
+All three images use the prompt, box, seed, and settings of the code above, but their starting noise came from a CUDA generator. The code above uses a CPU generator, which gives different noise for the same seed, so expect a different image. The box covers the middle of the image, from 30% to 70% in both directions.
 
 ### Stable Diffusion 1.5
 

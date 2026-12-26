@@ -59,6 +59,8 @@ Collage Diffusion changes only how images are generated. There are no Collage Di
 | ------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------- |
 | `diffusers` pipeline code | [`creative-graphic-design/collage-diffusion`](https://huggingface.co/creative-graphic-design/collage-diffusion) | published-code-only |
 
+The Hub page holds a copy of the pipeline code. Do not load it with `custom_pipeline`: that copy rejects `CollageLayer` objects from the installed package. Use the package as shown in [How to Get Started with the Model](#how-to-get-started-with-the-model).
+
 ## Uses
 
 ### Direct Use
@@ -328,7 +330,7 @@ There is no training step.
 
 The pipeline gives almost the same images as the authors' notebook. The comparison used the three example scenes with two seeds each, on a CPU, with 10 steps instead of 50 to save time. All six images were within the limit.
 
-Pixel values run from 0 to 1, and all numbers are rounded. The limits are `atol=1.04e-4` with `rtol=0` for the image and `atol=1.59e-4` with `rtol=0` for the latents, the model's internal image at each step. The limits come from how much plain Stable Diffusion image-to-image differs between the two software versions used.
+Pixel values run from 0 to 1, and the errors are rounded. The limits are `atol=1.03955e-4` with `rtol=0` for the image and `atol=1.59046e-4` with `rtol=0` for the latents, the model's internal image at each step. The limits come from how much plain Stable Diffusion image-to-image differs between the two software versions used.
 
 | Scene      | Seed | Image error (RMSE) | Largest latent error in any step (RMSE) |
 | ---------- | ---: | -----------------: | --------------------------------------: |

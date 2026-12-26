@@ -49,7 +49,12 @@ Not applicable: the comparison loads every base model with `from_pretrained`.
 
 ## Run Parity Checks
 
-This step downloads the [authors' demo at a fixed revision](https://huggingface.co/spaces/EQUES/Space-Aware_Text-to-Image_Generation/tree/e0a8f843a0b4e62c0650b03d5f335271ecb36d0b) and the three base models, then runs the comparison.
+This step downloads the [authors' demo at a fixed revision](https://huggingface.co/spaces/EQUES/Space-Aware_Text-to-Image_Generation/tree/e0a8f843a0b4e62c0650b03d5f335271ecb36d0b) and the three base models, then runs the comparison. These are the recorded files of the demo:
+
+| File                                     | SHA-256                                                            |
+| ---------------------------------------- | ------------------------------------------------------------------ |
+| `app.py` at the pinned Space revision    | `0e162d6e90f288d19731ac67a0cb7c7a77154221c75d71f86495172e205b5ed5` |
+| `tkg_dm.py` at the pinned Space revision | `475c4b7f82e133eb7ff589dd94f08535a88cbe32b3d40ea90e7daafce8a974b7` |
 
 ```bash
 bash models/sawna/reproduce/run-parity-checks.sh "$GPU_ID"
@@ -85,7 +90,7 @@ All of them use these settings:
 | Guidance scale               | 7.5                                      |
 | Precision                    | fp16                                     |
 
-To save the results in another folder, set `SAWNA_PARITY_OUTPUT_DIR`. To test only some base models, set `SAWNA_PARITY_MODELS` to a comma-separated list of `stable-diffusion-1-5`, `stable-diffusion-2-1`, and `stable-diffusion-xl`.
+To save the results in another folder, set `SAWNA_PARITY_OUTPUT_DIR`. To test only some base models, set `SAWNA_PARITY_MODELS` to a comma-separated list of `stable-diffusion-1-5`, `stable-diffusion-2-1`, and `stable-diffusion-xl`. The result file is then named after them, such as `parity-results-stable-diffusion-1-5.json`.
 
 ## Results and Limitations
 
