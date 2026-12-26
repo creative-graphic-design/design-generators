@@ -144,7 +144,7 @@ To convert the checkpoints yourself, follow [REPRODUCING.md](https://github.com/
 
 ### Training Data
 
-The authors trained each checkpoint for a different task on a different mix of released datasets.
+The authors trained the checkpoints on released datasets. The mix of datasets depends on the task.
 
 ### Training Procedure
 

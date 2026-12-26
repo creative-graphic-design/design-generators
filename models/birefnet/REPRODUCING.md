@@ -79,7 +79,7 @@ bash models/birefnet/reproduce/convert-checkpoints.sh
 
 ## Smoke-Test Loading
 
-This step loads every converted model and image processor from disk with `from_pretrained`. It prints nothing when all of them load.
+This step loads every converted model and image processor from disk with `from_pretrained`. If it ends without an error, all of them load.
 
 ```bash
 bash models/birefnet/reproduce/smoke-test-loading.sh
