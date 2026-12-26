@@ -75,7 +75,7 @@ The documented command converts `.cache/canvas-vae/reference/trace/initial/initi
 bash models/canvas-vae/reproduce/convert-checkpoints.sh
 ```
 
-An original TensorFlow checkpoint prefix such as `initial.ckpt` or `final.ckpt` needs the `convert` extra. A Lightning checkpoint file uses PyTorch loading and needs no TensorFlow extra. For Crello, select validation-best `best.ckpt`; RICO uses `last.ckpt` only after the executor validates the configured final epoch and global step. Training configs select Crello `best.ckpt` by `val/total_score` in max mode with top-1 saving. A separate unmonitored callback retains a rolling epoch/step checkpoint and updates `last.ckpt`. The Crello executor copies validation-best `best.ckpt`.
+An original TensorFlow checkpoint prefix such as `initial.ckpt` or `final.ckpt` needs the `convert` extra. A Lightning checkpoint file uses PyTorch loading and needs no TensorFlow extra. For both datasets, select validation-best `best.ckpt`, which the training configs save by `val/total_score` in max mode with top-1 saving. A separate unmonitored callback retains a rolling epoch/step checkpoint and updates `last.ckpt`.
 
 ## Smoke-Test Loading
 

@@ -30,7 +30,13 @@
     "--output",
     "{evaluation_output}"
   ],
-  "checkpoint_rule": "Train through epoch 500 on the named GPU session. For package runs, require Lightning last.ckpt at epoch 499 and global_step 22,500 before copying it to epoch-500.ckpt; for original runs, use final.ckpt. On a separate named CPU runtime, download that exact run artifact, convert it, and evaluate its converted weights into that run and segment’s evaluation.json.",
+  "checkpoint_rule": "Train each system through epoch 500 on the named GPU session. Evaluate validation-best best.ckpt on both systems: the original monitors val_total_score and the package monitors val/total_score, both in max mode. For package runs, also require Lightning last.ckpt at epoch 499 and global_step 22,500, which shows that all epochs ran. For original runs, require that the log reaches epoch 500 and has no stop on an invalid loss. Do not resume a package run. Copy the selected checkpoint to epoch-500.ckpt. On a separate named CPU runtime, download that exact run artifact, convert it, and evaluate its converted weights into that run and segment’s evaluation.json.",
+  "package_checkpoint_selection": {
+    "filename": "best.ckpt",
+    "monitor": "val/total_score",
+    "mode": "max",
+    "save_top_k": 1
+  },
   "package_checkpoint_expectation": {
     "max_epochs": 500,
     "global_step": 22500

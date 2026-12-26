@@ -19,10 +19,10 @@ model-index:
           type: "creative-graphic-design/Rico"
           name: "RICO"
           config: "ui-screenshots-and-hierarchies-with-semantic-annotations"
-          split: "RICO held-out parity confirmed; full-run comparison"
+          split: "RICO held-out parity confirmed; full-run comparison pending"
         metrics:
           - type: "training-parity"
-            value: "RICO held-out checks and full-run comparison pass; see Reproducibility"
+            value: "RICO held-out checks pass and the full-run comparison is pending; see Reproducibility"
             name: "Training agreement with the original implementation"
 ---
 
@@ -65,7 +65,7 @@ CanvasVAE encodes a layout, meaning a sequence of up to 50 UI elements, into a l
 | RICO       | `creative-graphic-design/canvas-vae-rico` | not-published |
 | Crello     | —                                         | not-published |
 
-Neither dataset has published weights on the Hub; local training reproduces primary metrics for both RICO and Crello. See [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/TRAINING.md) for training commands, Crello PixelVAE cache scope, and evaluation results.
+Neither dataset has published weights on the Hub; local training reproduces the primary metrics of the original code on Crello. The same comparison on RICO is pending. See [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/TRAINING.md) for training commands, Crello PixelVAE cache scope, and evaluation results.
 
 ## Uses
 
@@ -175,7 +175,7 @@ Training agreement compares forward activations, losses, gradients, optimizer st
 
 ### Parity Results
 
-RICO and Crello CPU agreement checks, production-loader replays, and three-seed training evaluations pass; see [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/TRAINING.md) for full stage-by-stage diagnostics and seed tables.
+CPU agreement checks and production-loader replays pass for RICO and Crello. The three-seed training comparison passes for Crello and is pending for RICO. See [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/TRAINING.md) for full stage-by-stage diagnostics and seed tables.
 
 | Check                                                                | Cases                                                                                                      | Criterion                                                                                                                                                                                                                                        | Reference result                                                                                                                                                              | Held-out normal-mode result                                                                                                                                                                                                                                              |
 | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -190,7 +190,7 @@ RICO and Crello CPU agreement checks, production-loader replays, and three-seed 
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/REPRODUCING.md) for the preparation and evaluation commands. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/TRAINING.md) records the completed RICO and Crello three-seed comparisons, validation-best checkpoint selection, and full training diagnostics.
+See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/REPRODUCING.md) for the preparation and evaluation commands. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/TRAINING.md) records the completed Crello three-seed comparison, the state of the RICO comparison, and full training diagnostics. The RICO scores there come from final weights and are reference values only. The table shows the Crello scores of the validation-best checkpoints.
 
 | System   | Seed | Best epoch | Sreconst | Layout mIoU |     Sgen |
 | -------- | ---: | ---------: | -------: | ----------: | -------: |
@@ -221,7 +221,7 @@ CPU is sufficient for inference, unit tests, and the staged agreement checks.
 
 #### Software
 
-Use `uv run --package canvas-vae ...` from the repository root. The `training` extra installs Lightning, and the `vendor` extra installs CUDA-enabled TensorFlow 2.15.1 and Apache Beam for original-code references. The separate `convert` extra installs CPU-only TensorFlow for original `initial.ckpt` and `final.ckpt` conversion. For RICO, the final package checkpoint gate requires epoch 499 and global step 22,500. Crello uses a separate 19-batch-per-epoch config and evaluates validation-best `best.ckpt`, selected by `val/total_score` in max mode.
+Use `uv run --package canvas-vae ...` from the repository root. The `training` extra installs Lightning, and the `vendor` extra installs CUDA-enabled TensorFlow 2.15.1 and Apache Beam for original-code references. The separate `convert` extra installs CPU-only TensorFlow for original `initial.ckpt` and `final.ckpt` conversion. Both datasets evaluate validation-best `best.ckpt`, selected by `val/total_score` in max mode. A complete RICO package run ends at epoch 499 and global step 22,500; Crello uses a separate 19-batch-per-epoch config.
 
 ## License
 

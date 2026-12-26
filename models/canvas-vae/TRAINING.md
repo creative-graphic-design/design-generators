@@ -65,7 +65,7 @@ The recipe follows the original trainer's effective behavior rather than generic
 - For both RICO and Crello, update gates compare package and original gradients, then compare each system's update with its own float64 Keras-Adam reference. Package-vs-original updated-parameter differences are report-only for both the full vector and the well-conditioned elements; neither difference is calibrated or frozen as a limit ([decision record](https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6099737572)).
 - RICO full runs use `num_workers: 2` and one training process per GPU. The asserted CPU full-epoch worker-stream check matched all 45 batch hashes over the 45,222-record training split. GPU utilization, board power, process CPU, and finite-window throughput are report-only diagnostics.
 - Training batches come from one endless stream of shuffled passes with 45 full batches per epoch, so batches straddle pass boundaries. Validation scores 6 batches from an ordered stream, wrapping 560 screens; testing scores all 5,623 screens once in 6 batches, with 503 in the final batch. S4 replays the original exported order through the production loaders and does not claim that native shuffles match across frameworks.
-- RICO's training config keeps validation-best weights in `best.ckpt`; a separate unmonitored callback retains the rolling top-k checkpoint and updates `last.ckpt`. The RICO final checkpoint is epoch 499 at global step 22,500. Crello's package evaluation selects `best.ckpt`, saved by the `val/total_score` maximum top-1 callback; the unmonitored final-epoch checkpoint is not the selection rule. The [Lightning 2.6.5 callback source](https://github.com/Lightning-AI/pytorch-lightning/blob/2.6.5/src/lightning/pytorch/callbacks/model_checkpoint.py#L449-L496) documents checkpoint-save behavior.
+- Package evaluation for RICO and Crello selects `best.ckpt`, saved by the `val/total_score` maximum top-1 callback. A separate unmonitored callback retains a rolling epoch/step checkpoint and updates `last.ckpt`. For RICO, `last.ckpt` shows that training reached epoch 499 at global step 22,500; it is not the selection rule. The [Lightning 2.6.5 callback source](https://github.com/Lightning-AI/pytorch-lightning/blob/2.6.5/src/lightning/pytorch/callbacks/model_checkpoint.py#L449-L496) documents checkpoint-save behavior.
 - Crello training is CPU-bound: with eight workers, 50-update logging, and no progress bar, 150 updates take 76.7 seconds; median and mean GPU utilization are 1% and 27%. The GPU-bound criterion does not apply while one trainer core remains saturated. GPU utilization, board power, and CPU are report-only.
 
 The protocol's [Stage Rules](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md#stage-rules) apply only to components the training loop contains, so these rules are not applicable:
@@ -75,7 +75,7 @@ The protocol's [Stage Rules](https://github.com/creative-graphic-design/design-g
 - EMA — not applicable: training does not maintain exponential-moving-average weights.
 - Automatic mixed precision (AMP) — not applicable: both systems run fp32.
 
-- Run-completion gate — require a successful training exit and a valid checkpoint before conversion and evaluation. RICO package checkpoint metadata must report epoch 499 and global step 22,500. Crello package training stops after a batch with non-finite training loss. This matches the original trainer's `TerminateOnNaN` behavior. Evaluation selects validation-best `best.ckpt` for `val/total_score` in max mode. A missing top-k file, invalid metadata, missing exit record, or nonzero exit stops the run.
+- Run-completion gate — require a successful training exit and a valid checkpoint before conversion and evaluation. The RICO package `last.ckpt` must report epoch 499 and global step 22,500, which proves that all 500 epochs ran. Package training on both datasets stops after a batch with non-finite training loss. This matches the original trainer's `TerminateOnNaN` behavior. Evaluation on both datasets selects validation-best `best.ckpt` for `val/total_score` in max mode. A missing top-k file, invalid metadata, missing exit record, or nonzero exit stops the run.
 
 ## Seed Policy
 
@@ -188,7 +188,7 @@ The table reports each held-out maximum and asserted limit; reference and calibr
 | `crello` | original | `s5-practical-reproduction`                      | `training-seed n=3`             | Sreconst 0.870650 ± 0.003522; layout mIoU 0.475711 ± 0.008227; Sgen 0.901993 ± 0.001606; all three pass. | Selected checkpoints complete 500 epochs. | `models/canvas-vae/tests/vendor_parity/metadata/crello_s5_fc432/results.json` |
 | `crello` | package  | `s5-practical-reproduction`                      | `training-seed n=3`             | Sreconst 0.873021 ± 0.002683; layout mIoU 0.475874 ± 0.004098; Sgen 0.898518 ± 0.007811; all three pass. | Selected checkpoints complete 500 epochs. | `models/canvas-vae/tests/vendor_parity/metadata/crello_s5_fc432/results.json` |
 
-RICO metrics use one final 500-epoch checkpoint per training seed per system and evaluate reconstruction and layout mIoU on 5,623 test layouts. Training-seed application is unknown, so RICO S5 remains pending. Each RICO Sgen value is the arithmetic mean of `random_total` over generation seeds 0, 1, and 2. Its primary metrics are reported in percentage points (pp).
+The RICO values here score the final 500-epoch checkpoint of each training seed per system, with reconstruction and layout mIoU on 5,623 test layouts. They are reference-only: the RICO comparison selects validation-best `best.ckpt`, as [Comparison Scope](#comparison-scope) states. Training-seed application is unknown, so RICO S5 remains pending. Each RICO Sgen value is the arithmetic mean of `random_total` over generation seeds 0, 1, and 2. Its primary metrics are reported in percentage points (pp).
 
 | System   | Training seed | Sreconst (pp) | layout mIoU (pp) | Sgen (pp) |
 | -------- | ------------- | ------------- | ---------------- | --------- |
@@ -298,7 +298,7 @@ Comparison Scope records the evaluation setup for each dataset comparison. The e
 
 | Dataset  | System | Evaluator                                                                                    | Test split  | Checkpoint-selection rule                                                                                                                                                                                                         | Sample count                                                                                 |
 | -------- | ------ | -------------------------------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `rico`   | both   | `models/canvas-vae/scripts/evaluate.py` (CPU, batch size 1,024, evaluation seeds 0, 1, 2)    | RICO test   | Train through epoch 500. For package runs, require checkpoint metadata at epoch 499 and global step 22,500; for original runs, use the final checkpoint. Convert the selected checkpoint and evaluate it with the same evaluator. | 5,623 reconstruction layouts per checkpoint; 5,623 generated layouts per evaluation seed     |
+| `rico`   | both   | `models/canvas-vae/scripts/evaluate.py` (CPU, batch size 1,024, evaluation seeds 0, 1, 2)    | RICO test   | Validation-best `best.ckpt` on both systems after 500 completed epochs; original monitors `val_total_score` in max mode and package monitors `val/total_score` in max mode. Scores of the final-epoch weights are report-only. | 5,623 reconstruction layouts per checkpoint; 5,623 generated layouts per evaluation seed     |
 | `crello` | both   | `models/canvas-vae/scripts/evaluate_crello.py` (CPU, batch size 1,024, evaluation seeds 0–2) | Crello test | Validation-best `best.ckpt` on both systems; original monitors `val_total_score` in max mode and package monitors `val/total_score` in max mode. Both systems use cache `fc432` from untrained original PixelVAE weights.         | 2,278 reconstruction documents per checkpoint; 2,278 generated documents per evaluation seed |
 
 The Comparison Scope `Evaluator` cell names the evaluator that the manifest's `evaluator_command` runs. The `Checkpoint-selection rule` cell summarizes the manifest's rule in portable terms.
@@ -376,16 +376,16 @@ Original GPU training and evaluation set `TF_ENABLE_ONEDNN_OPTS=0` and `NVIDIA_T
 TF_ENABLE_ONEDNN_OPTS=0 NVIDIA_TF32_OVERRIDE=0 CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package canvas-vae --extra vendor models/canvas-vae/scripts/train_original.py --seed 0 --job-dir .cache/canvas-vae/original/jobs/rico-seed0
 ```
 
-Convert an original TensorFlow checkpoint prefix. Original `final.ckpt` and reference `initial.ckpt` are TensorFlow prefixes and need the `convert` extra.
+Convert an original TensorFlow checkpoint prefix. Original `best.ckpt` and `final.ckpt` and reference `initial.ckpt` are TensorFlow prefixes and need the `convert` extra.
 
 ```bash
-uv run --package canvas-vae --extra convert models/canvas-vae/scripts/convert_original_checkpoint.py --checkpoint .cache/canvas-vae/original/jobs/rico-seed0/checkpoints/final.ckpt --vocabulary .cache/canvas-vae/original/data/rico/vocabulary.json --output-dir .cache/canvas-vae/converted-trained/rico-original-seed0
+uv run --package canvas-vae --extra convert models/canvas-vae/scripts/convert_original_checkpoint.py --checkpoint .cache/canvas-vae/original/jobs/rico-seed0/checkpoints/best.ckpt --vocabulary .cache/canvas-vae/original/data/rico/vocabulary.json --output-dir .cache/canvas-vae/converted-trained/rico-original-seed0
 ```
 
-Convert a package Lightning checkpoint. A `last.ckpt` generated by the current configs uses PyTorch loading and needs no TensorFlow extra. For Crello, S5 uses validation-best `best.ckpt`; for RICO, use only `last.ckpt` after it passes the final-checkpoint gate.
+Convert a package Lightning checkpoint. It uses PyTorch loading and needs no TensorFlow extra. Convert validation-best `best.ckpt` for both datasets, after the run-completion gate passes.
 
 ```bash
-uv run --package canvas-vae models/canvas-vae/scripts/convert_original_checkpoint.py --checkpoint .cache/canvas-vae/training-runs/rico/lightning_logs/version_0/checkpoints/last.ckpt --vocabulary .cache/canvas-vae/data/rico/vocabulary.json --output-dir .cache/canvas-vae/converted-trained/rico-package
+uv run --package canvas-vae models/canvas-vae/scripts/convert_original_checkpoint.py --checkpoint .cache/canvas-vae/training-runs/rico/lightning_logs/version_0/checkpoints/best.ckpt --vocabulary .cache/canvas-vae/data/rico/vocabulary.json --output-dir .cache/canvas-vae/converted-trained/rico-package
 ```
 
 Evaluate and smoke-test local loading.

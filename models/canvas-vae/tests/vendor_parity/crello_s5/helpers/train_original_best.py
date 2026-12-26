@@ -27,7 +27,9 @@ def main() -> None:
     from canvasvae.main import parse_args as parse_vendor_args
     from canvasvae.train import train
 
-    write_run_metadata(args.job_dir / "run-metadata.json", "tensorflow")
+    write_run_metadata(
+        args.job_dir / "run-metadata.json", "tensorflow", training_seed=args.seed
+    )
     vendor_args = parse_vendor_args(
         [
             "--dataset-name",

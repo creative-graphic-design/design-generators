@@ -1408,6 +1408,7 @@ def build_run_job(
     epoch_500_checkpoint = f"{output_root}/epoch-500.ckpt"
     checkpoint_max_epochs: int | None = None
     checkpoint_global_step: int | None = None
+    completion_checks: list[str] = []
     package_checkpoint_selection: JsonObject | None = None
     env_lines = (
         "set -Eeuo pipefail",
@@ -1452,7 +1453,17 @@ def build_run_job(
             "package_checkpoint_selection",
             manifest.get("package_checkpoint_selection"),
         )
+        checkpoint_expectation = run.get(
+            "package_checkpoint_expectation",
+            manifest.get("package_checkpoint_expectation"),
+        )
         if selection is not None:
+            if resume_checkpoint is not None:
+                raise ExecutorError(
+                    "--resume-checkpoint cannot be used with package_checkpoint_selection: "
+                    "a resumed run loses the best checkpoint of its earlier epochs"
+                )
+
             if not isinstance(selection, dict):
                 raise ExecutorError("package_checkpoint_selection must be an object")
             filename = selection.get("filename")
@@ -1476,10 +1487,8 @@ def build_run_job(
             checkpoint_path = f"{training_root}/checkpoints/{filename}"
         else:
             checkpoint_path = f"{training_root}/checkpoints/last.ckpt"
-            checkpoint_expectation = run.get(
-                "package_checkpoint_expectation",
-                manifest.get("package_checkpoint_expectation"),
-            )
+
+        if selection is None or checkpoint_expectation is not None:
             if not isinstance(checkpoint_expectation, dict):
                 raise ExecutorError(
                     "manifest package_checkpoint_expectation is required"
@@ -1529,9 +1538,19 @@ def build_run_job(
             "models/canvas-vae/scripts/train_original.py",
             *resolved,
         ]
+        if "--num-epochs" not in resolved[:-1]:
+            raise ExecutorError("original run arguments must set --num-epochs")
+
+        epochs = resolved[resolved.index("--num-epochs") + 1]
+        last_epoch = shlex.quote(f"^Epoch {epochs}/{epochs}")
+        # Keras prints a normal epoch line even for an epoch that a NaN loss cut short.
+        completion_checks = [
+            f'test "$(grep -c {last_epoch} {log_root}/train.log)" -eq 1',
+            f"test \"$(grep -c 'Invalid loss, terminating' {log_root}/train.log)\" -eq 0",
+        ]
         training_root = f"{output_root}/original-training"
         env_lines += (f"mkdir -p {shlex.quote(training_root)}",)
-        checkpoint_path = f"{training_root}/checkpoints/final.ckpt"
+        checkpoint_path = f"{training_root}/checkpoints/best.ckpt"
     else:
         raise ExecutorError(f"unsupported CanvasVAE run system: {system}")
 
@@ -1627,9 +1646,28 @@ def build_run_job(
         )
 
     if system == "package":
-        if package_checkpoint_selection is not None:
+        post_train_lines = []
+        if checkpoint_max_epochs is not None:
+            checkpoint_gate = (
+                "uv run --frozen --no-sync --project /content/repo --package canvas-vae --extra training "
+                'python -m canvas_vae.training.checkpoints "$last_checkpoints" '
+                f"--max-epochs {checkpoint_max_epochs} "
+                f"--expected-global-step {checkpoint_global_step}"
+            )
+            post_train_lines += [
+                f"last_checkpoints=\"$(find {shlex.quote(training_root)} -path '*/checkpoints/last.ckpt' -type f -print)\"",
+                'test "$(printf \'%s\\n\' "$last_checkpoints" | wc -l)" -eq 1',
+                'test -s "$last_checkpoints"',
+                checkpoint_gate,
+            ]
+
+        if package_checkpoint_selection is None:
+            post_train_lines.append(
+                f'cp -- "$last_checkpoints" {shlex.quote(epoch_500_checkpoint)}'
+            )
+        else:
             filename = cast(str, package_checkpoint_selection["filename"])
-            post_train_lines = [
+            post_train_lines += [
                 'selected_checkpoints="$(find '
                 + shlex.quote(training_root)
                 + " -path "
@@ -1639,25 +1677,9 @@ def build_run_job(
                 'test -s "$selected_checkpoints"',
                 f'cp -- "$selected_checkpoints" {shlex.quote(epoch_500_checkpoint)}',
             ]
-        else:
-            if checkpoint_max_epochs is None or checkpoint_global_step is None:
-                raise ExecutorError("package checkpoint gate was not configured")
-
-            checkpoint_gate = (
-                "uv run --frozen --no-sync --project /content/repo --package canvas-vae --extra training "
-                'python -m canvas_vae.training.checkpoints "$last_checkpoints" '
-                f"--max-epochs {checkpoint_max_epochs} "
-                f"--expected-global-step {checkpoint_global_step}"
-            )
-            post_train_lines = [
-                f"last_checkpoints=\"$(find {shlex.quote(training_root)} -path '*/checkpoints/last.ckpt' -type f -print)\"",
-                'test "$(printf \'%s\\n\' "$last_checkpoints" | wc -l)" -eq 1',
-                'test -s "$last_checkpoints"',
-                checkpoint_gate,
-                f'cp -- "$last_checkpoints" {shlex.quote(epoch_500_checkpoint)}',
-            ]
     else:
         post_train_lines = [
+            *completion_checks,
             f"checkpoint_prefix={shlex.quote(checkpoint_path or '')}",
             'test -s "${checkpoint_prefix}.index"',
             'for part in "${checkpoint_prefix}".*; do test -f "$part" || continue; suffix="${part#"${checkpoint_prefix}"}"; cp -- "$part" "'
@@ -3299,23 +3321,18 @@ def main() -> int:
                             "package_checkpoint_selection must be an object"
                         )
                     result["checkpoint_selection"] = selection
-                else:
-                    expectation = run.get(
-                        "package_checkpoint_expectation",
-                        manifest.get("package_checkpoint_expectation"),
-                    )
-                    if not isinstance(expectation, dict):
-                        raise ExecutorError(
-                            "manifest package_checkpoint_expectation is required"
-                        )
-                    max_epochs = expectation.get("max_epochs")
-                    global_step = expectation.get("global_step")
-                    if type(max_epochs) is not int or type(global_step) is not int:
-                        raise ExecutorError("package checkpoint expectation is invalid")
+
+                expectation = run.get(
+                    "package_checkpoint_expectation",
+                    manifest.get("package_checkpoint_expectation"),
+                )
+                # build_run_job above already rejected a missing or invalid expectation.
+                if isinstance(expectation, dict):
                     result["checkpoint_gate"] = {
-                        "expected_epoch": max_epochs - 1,
-                        "expected_global_step": global_step,
+                        "expected_epoch": cast(int, expectation["max_epochs"]) - 1,
+                        "expected_global_step": expectation["global_step"],
                     }
+
             print(json.dumps(result, sort_keys=True))
         elif args.cpu_smoke:
             if args.session_name is None or args.source_commit is None:

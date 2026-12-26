@@ -22,6 +22,12 @@ JsonValue: TypeAlias = (
     str | int | float | bool | None | list["JsonValue"] | dict[str, "JsonValue"]
 )
 JsonObject: TypeAlias = dict[str, JsonValue]
+RICO_TEMPLATE = (
+    Path(__file__).parents[1]
+    / "configs"
+    / "training"
+    / "s5_rico_launch_manifest.template.json"
+)
 
 
 def test_executor_requires_and_passes_hub_repository(
@@ -520,6 +526,91 @@ def test_crello_package_training_dry_run_selects_validation_best_checkpoint() ->
     assert "--model.init_args.fixture_dir=.cache/embeddings" in command
     assert "UV_PROJECT_ENVIRONMENT=/content/canvas-vae-training-env" in command
     assert "repository .venv exists; refusing environment drift" in command
+
+
+def test_rico_template_jobs_select_validation_best_checkpoint() -> None:
+    manifest = json.loads(RICO_TEMPLATE.read_text())
+    jobs = {
+        run["run_id"]: EXECUTOR.build_run_job(
+            manifest, run, "a" * 40, "segment-001", resume_checkpoint=None
+        )
+        for run in manifest["runs"]
+    }
+
+    assert len(jobs) == 6
+    for run_id, job in jobs.items():
+        copy_step = job[job.index(" > /content/out/logs/") :]
+        assert "/checkpoints/best.ckpt" in copy_step
+        assert "/checkpoints/final.ckpt" not in copy_step
+        if "package" in run_id:
+            assert 'cp -- "$selected_checkpoints"' in copy_step
+            assert 'cp -- "$last_checkpoints"' not in copy_step
+            # The last checkpoint still proves that all 500 epochs ran.
+            completion = 'canvas_vae.training.checkpoints "$last_checkpoints"'
+            limits = "--max-epochs 500 --expected-global-step 22500"
+            assert f"{completion} {limits}" in copy_step
+
+
+def test_resume_is_refused_when_the_best_checkpoint_is_selected() -> None:
+    manifest = json.loads(RICO_TEMPLATE.read_text())
+    run = next(run for run in manifest["runs"] if run["system"] == "package")
+
+    with pytest.raises(EXECUTOR.ExecutorError, match="loses the best checkpoint"):
+        EXECUTOR.build_run_job(
+            manifest, run, "a" * 40, "segment-002", resume_checkpoint=Path("last.ckpt")
+        )
+
+
+@pytest.mark.parametrize(
+    ("log", "completed"),
+    [
+        ("Epoch 499/500\n45/45 - 5s\nEpoch 500/500\n45/45 - 5s\n", True),
+        ("Epoch 499/500\n45/45 - 5s\n", False),
+        (
+            "Epoch 500/500\nBatch 3: Invalid loss, terminating training\n45/45 - 5s\n",
+            False,
+        ),
+    ],
+)
+def test_original_job_copies_only_after_all_epochs(
+    log: str, completed: bool, tmp_path: Path
+) -> None:
+    manifest = json.loads(RICO_TEMPLATE.read_text())
+    run = next(run for run in manifest["runs"] if run["system"] == "original")
+    job = EXECUTOR.build_run_job(
+        manifest, run, "a" * 40, "segment-001", resume_checkpoint=None
+    )
+    train_log = tmp_path / "train.log"
+    train_log.write_text(log)
+
+    job_log = f"/content/out/logs/{run['run_id']}/segment-001/train.log"
+    before_copy = job[job.index(f"{job_log} 2>&1\n") : job.index("checkpoint_prefix=")]
+    checks = before_copy.removeprefix(f"{job_log} 2>&1\n")
+    script = "set -Eeuo pipefail\n" + checks.replace(job_log, str(train_log))
+
+    assert (subprocess.run(["bash", "-c", script]).returncode == 0) is completed
+
+
+def test_dry_run_reports_the_final_step_that_the_rico_package_job_requires(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(EXECUTOR, "verify_local_source", lambda _commit: None)
+    manifest = json.loads(RICO_TEMPLATE.read_text())
+    run = next(run for run in manifest["runs"] if run["system"] == "package")
+    arguments = ["--dry-run", "--manifest", str(RICO_TEMPLATE)]
+    arguments += ["--run-id", run["run_id"], "--source-commit", "a" * 40]
+    arguments += ["--input-prefix", "in", "--output-prefix", "out"]
+    arguments += ["--hub-repo", "owner/name"]
+    monkeypatch.setattr(sys, "argv", ["s5_seed_executor.py", *arguments])
+
+    assert EXECUTOR.main() == 0
+
+    report = json.loads(capsys.readouterr().out)
+    assert report["checkpoint_selection"]["filename"] == "best.ckpt"
+    assert report["checkpoint_gate"] == {
+        "expected_epoch": 499,
+        "expected_global_step": 22500,
+    }
 
 
 def test_crello_package_postprocess_converts_selected_checkpoint() -> None:
