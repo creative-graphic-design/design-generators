@@ -42,13 +42,15 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-LayoutGAN++ is a Transformer-based GAN that generates 2D graphic and UI layouts from element-label constraints through a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
+LayoutGAN++ (ACM MM 2021) takes a list of element labels, such as "title" and "figure", and places one box for each. It covers mobile UI screens, document pages and magazine pages. This package offers it as a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-style pipeline.
 
 ## Model Details
 
 ### Model Description
 
-LayoutGAN++ (also known as Const-layout) generates bounding boxes for document, magazine, and mobile UI layouts conditioned on requested element labels for RICO13, PubLayNet, and Magazine. Its `LayoutGANPPPipeline` returns normalized center `xywh` boxes in `[0, 1]`, dataset-local integer labels, a valid-element `mask`, and `id2label`.
+LayoutGAN++, also called Const-layout, is a generative adversarial network (GAN) built from Transformer layers. The generator takes the labels and random noise and predicts all boxes in one pass. Different seeds give different layouts for the same labels.
+
+The output holds boxes (`bbox`), integer labels (`labels`), a flag that marks the valid entries (`mask`), and the label names (`id2label`). Boxes are center `xywh` values between 0 and 1.
 
 - **Developed by:** Kotaro Kikuchi et al.
 - **Shared by:** creative-graphic-design.
@@ -73,55 +75,40 @@ LayoutGAN++ (also known as Const-layout) generates bounding boxes for document, 
 
 ### Direct Use
 
-Use LayoutGAN++ to generate mobile UI, document, and magazine layouts conditioned on a list of element labels.
+Pick the checkpoint for your kind of layout and pass one list of labels per layout, for example `labels=[["title", "text", "figure"]]`. Labels are the only condition.
 
-Conditional generation accepts label prompts for the converted generator:
+| Checkpoint | Layouts           | Labels                                                                                                                                                         |
+| ---------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RICO13     | mobile UI screens | `Toolbar`, `Image`, `Text`, `Icon`, `Text Button`, `Input`, `List Item`, `Advertisement`, `Pager Indicator`, `Web View`, `Background Image`, `Drawer`, `Modal` |
+| PubLayNet  | document pages    | `text`, `title`, `list`, `table`, `figure`                                                                                                                     |
+| Magazine   | magazine pages    | `text`, `image`, `headline`, `text-over-image`, `headline-over-image`                                                                                          |
 
-```python
-from layoutganpp import LayoutGANPPPipeline
-
-pipe = LayoutGANPPPipeline.from_pretrained(
-    "creative-graphic-design/layoutganpp-publaynet"
-)
-out = pipe(labels=[["text", "figure"]], seed=0)
-print(out.bbox, out.labels, out.mask)
-```
-
-Model/processor usage is also available for lower-level checks:
-
-```python
-from layoutganpp import LayoutGANPPModel, LayoutGANPPProcessor
-
-model = LayoutGANPPModel.from_pretrained(
-    "creative-graphic-design/layoutganpp-publaynet"
-).eval()
-processor = LayoutGANPPProcessor.from_pretrained(
-    "creative-graphic-design/layoutganpp-publaynet"
-)
-encoded = processor([["text", "figure"]])
-out = model.generate(**encoded, seed=0)
-print(processor.batch_decode(out.bbox, out.labels, out.mask))
-```
+Set `seed` to repeat a result. The pipeline also accepts `bbox`, `num_elements`, `canvas_size` and `batch_size`, but ignores them. They exist only so that all pipelines in this repository take the same arguments.
 
 ### Downstream Use
 
-Generated layouts may feed rendering, design tooling, layout evaluation, or downstream content placement systems after task-specific validation.
+The boxes and labels can be drawn as wireframes, used to place real content, or used as a baseline when evaluating other layout models.
 
 ### Out-of-Scope Use
 
-Do not use LayoutGAN++ for content-aware poster placement over images, pixel-level rendering, or production UI layouts without accessibility and visual review.
+LayoutGAN++ sees only labels. It cannot place elements around the content of a background image, read a text prompt, or produce rendered pixels.
+
+The paper also describes a step that adjusts the noise until a layout meets extra constraints, such as relations between boxes. This package does not include that step.
 
 ## Bias, Risks, and Limitations
 
-Generated layouts inherit the label vocabularies, element distributions, and annotation limits of RICO13, PubLayNet, and Magazine.
+- You cannot fix the position or size of any box.
+- Boxes can overlap or extend past the canvas. On the RICO13 test set, 3,684 of 3,834 layouts from the released checkpoint had at least one box outside the canvas.
+- Training layouts had at most 9 elements for RICO13 and PubLayNet and 33 for Magazine.
+- The element types and typical arrangements are those of the three datasets.
 
 ### Recommendations
 
-Re-run the agreement-check suite against the original implementation before publishing converted checkpoints or comparing new results.
+Generate several layouts with different seeds and choose among them. Check for overlaps and boxes outside the canvas before you use a layout.
 
 ## How to Get Started with the Model
 
-Install the package directly from this repository. The command includes shared packages when they are not published on PyPI.
+Install the package with the shared `laygen` library:
 
 ```bash
 pip install \
@@ -129,7 +116,7 @@ pip install \
   "layoutganpp @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/layoutganpp"
 ```
 
-Clone this repository, install the workspace member, and run the download and conversion steps in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutganpp/REPRODUCING.md). Those steps create `.cache/layoutganpp/converted/layoutganpp-rico`.
+The converted weights are not on the Hub yet. To create them, clone the repository and follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutganpp/REPRODUCING.md) through its conversion step. The RICO13 checkpoint is then in `.cache/layoutganpp/converted/layoutganpp-rico`.
 
 ```bash
 git clone https://github.com/creative-graphic-design/design-generators.git
@@ -137,6 +124,8 @@ cd design-generators
 uv sync --package layoutganpp
 uv run --package layoutganpp python
 ```
+
+Then generate a mobile UI layout with a toolbar and an image:
 
 ```python
 from layoutganpp import LayoutGANPPPipeline
@@ -151,6 +140,8 @@ print(out.labels)
 print(out.mask)
 ```
 
+For the other checkpoints, change `rico` in the path to `publaynet` or `magazine` and use their labels.
+
 ## Training Details
 
 ### Training Data
@@ -159,79 +150,39 @@ print(out.mask)
 | --------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | RICO13    | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico)           | ui-screenshots-and-hierarchies-with-semantic-annotations |
 | PubLayNet | [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet) | default                                                  |
-| Magazine  | [`creative-graphic-design/magazine`](https://huggingface.co/datasets/creative-graphic-design/magazine)   | polygon-based train-only source                          |
+| Magazine  | [`creative-graphic-design/magazine`](https://huggingface.co/datasets/creative-graphic-design/magazine)   | one source split; polygons are converted to boxes        |
 
-The LayoutGAN++ `rico` checkpoint uses the original 13-class RICO label space (`Toolbar`, `Image`, `Text`, ...). The dataset badge and metadata point to [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico) because that is the canonical hosted source; the processor keeps the checkpoint-local RICO13 label mapping in `id2label`.
+The `rico` checkpoint uses the 13 RICO labels of the original code, listed under Direct Use.
 
 ### Training Procedure
 
-This package includes package-local training infrastructure; staged training checks for Magazine are documented in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutganpp/TRAINING.md). Full-run training reproduction is not claimed.
+The authors trained the released checkpoints. This package can also train LayoutGAN++ on all three datasets.
 
-#### Preprocessing
-
-Inputs and outputs are normalized to the public layout schema at package boundaries. Boxes, tokens, prompts, or analog bits that follow the original implementation stay inside package adapters and fixtures used for agreement checks.
-
-#### Training Hyperparameters
-
-- **Training regime:** original upstream recipe represented by package-local configs; staged training evidence is available for Magazine, while full-run training reproduction is not claimed.
-
-#### Speeds, Sizes, Times
-
-Training-time and carbon measurements are unknown.
+We trained each dataset with the original code and with this package, using three seeds each. For every seed, the selected weights and the test-set predictions were bit-for-bit identical. Other seeds were not tested. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutganpp/TRAINING.md) has the commands and scores.
 
 ## Evaluation
 
-### Testing Data, Factors & Metrics
+The converted checkpoints give the same boxes as the original ones, within a small numerical tolerance.
 
-#### Testing Data
-
-Agreement checks use local-only generated fixtures and converted checkpoint directories. Large generated tensors, images, weights, and downloaded artifacts are not committed.
-
-#### Factors
-
-Agreement results are reported separately by dataset, checkpoint, condition mode, seed, or prompt fixture where the package has recorded evidence.
-
-#### Metrics
-
-Metrics are exact tensor equality, exact token or byte equality, or an explicitly stated numeric tolerance against the original implementation.
+We also ran the released checkpoints on the full test sets with the original code and with this package. All predictions were identical. The scores are in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutganpp/TRAINING.md#released-checkpoints-on-the-test-sets).
 
 ### Parity Results
 
-| Dataset   | Compared artifact                                                       | Cases | Match criterion                                                       | Result |
-| --------- | ----------------------------------------------------------------------- | ----: | --------------------------------------------------------------------- | ------ |
-| Rico      | Original-implementation `netG` fixture vs. converted `LayoutGANPPModel` |     1 | `(3, 9, 4)` bbox; `torch.testing.assert_close(atol=1e-6, rtol=1e-5)`  | passed |
-| PubLayNet | Original-implementation `netG` fixture vs. converted `LayoutGANPPModel` |     1 | `(3, 9, 4)` bbox; `torch.testing.assert_close(atol=1e-6, rtol=1e-5)`  | passed |
-| Magazine  | Original-implementation `netG` fixture vs. converted `LayoutGANPPModel` |     1 | `(3, 33, 4)` bbox; `torch.testing.assert_close(atol=1e-6, rtol=1e-5)` | passed |
+Each test gives the original generator and the converted model the same labels and noise and compares the boxes. The tolerance is `atol=1e-6` and `rtol=1e-5`.
+
+| Dataset   | Layouts | Box tensor shape | Result           |
+| --------- | ------: | ---------------- | ---------------- |
+| RICO13    |       3 | `(3, 9, 4)`      | within tolerance |
+| PubLayNet |       3 | `(3, 9, 4)`      | within tolerance |
+| Magazine  |       3 | `(3, 33, 4)`     | within tolerance |
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutganpp/REPRODUCING.md) for the commands that download original-implementation assets, generate reference outputs, run agreement checks, convert checkpoints, and smoke-test local loading.
-
-## Environmental Impact
-
-No full-run model training is claimed by this package. Conversion, staged training checks, and agreement-check costs depend on the selected dataset and local hardware.
-
-## Technical Specifications
-
-### Model Architecture and Objective
-
-LayoutGAN++ loads the released Const-layout generator checkpoints and predicts element boxes from label prompts. The runtime surface covers generator inference and processor decoding only; the original latent optimization loop, training pipeline, rendered image generation, and dataset preprocessing code are outside this wrapper.
-
-### Compute Infrastructure
-
-Agreement-check commands are intended for one explicitly selected GPU when the original implementation requires CUDA.
-
-#### Hardware
-
-CPU is sufficient for import and most smoke tests. CUDA is required for heavyweight agreement checks when the original implementation requires it.
-
-#### Software
-
-Use `uv run --package layoutganpp ...` from the repository root so workspace dependency sources and extras resolve correctly.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutganpp/REPRODUCING.md) has the commands to download and convert the checkpoints and compare them with the original code.
 
 ## License
 
-Repository wrapper code is Apache-2.0. The original implementation is released under GNU AGPLv3. Converted checkpoints and package metadata keep `agpl-3.0` model-card metadata.
+This package's code is licensed under Apache-2.0. The original code is licensed under AGPL-3.0, and the converted checkpoints keep that license.
 
 ## Citation
 
