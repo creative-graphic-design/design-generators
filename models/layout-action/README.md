@@ -43,69 +43,73 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-LayoutAction (AAAI 2023) is an autoregressive Transformer for generating 2D graphic and UI layouts. It predicts discrete element-placement actions through a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
+LayoutAction (AAAI 2023) generates mobile UI and document layouts one element at a time. Instead of predicting every coordinate directly, it can copy a value from an earlier element or place the new element a set distance away from it. This package offers it as a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-style pipeline.
 
 ## Model Details
 
 ### Model Description
 
-LayoutAction is an autoregressive GPT-style model over synthetic action tokens. Each layout element is represented by one label token and four `(option, object_reference, value)` triples for `x`, `y`, `w`, and `h`. Public outputs use normalized center `xywh` boxes in `[0, 1]`, dataset-local integer labels, a valid-element `mask`, and `id2label`.
+LayoutAction is a GPT-style Transformer that writes a layout as a sequence of tokens. Each element starts with its label, followed by one action for each of `x`, `y`, `w` and `h`. An action generates a new value, copies the value of an earlier element or, for `x` and `y`, adds a margin to an earlier element.
 
-- **Developed by:** LayoutAction authors.
+The output has up to nine elements per layout: boxes (`bbox`), integer labels (`labels`), a flag that marks the valid entries (`mask`), and the label names (`id2label`). Boxes are center `xywh` values between 0 and 1.
+
+- **Developed by:** Huiting Yang, Danqing Huang, Chin-Yew Lin, and Shengfeng He.
 - **Shared by:** creative-graphic-design.
 - **Model type:** content-agnostic; task: task-agnostic; conditioning: unconditional, label, completion.
 - **Language(s) (NLP):** not applicable.
-- **License:** original LayoutAction license not found; converted weight publication requires maintainer approval.
+- **License:** no license was found for the original code and weights.
 
 ### Model Sources
 
 - **Repository:** [LayoutActionProject](https://github.com/BERYLSHEEP/LayoutActionProject)
-- **Paper:** [AAAI paper page](https://ojs.aaai.org/index.php/AAAI/article/view/26277)
-- **Original assets:** Google Drive resources referenced by the original repository.
+- **Paper:** [Layout Generation as Intermediate Action Sequence Prediction](https://ojs.aaai.org/index.php/AAAI/article/view/26277)
+- **Released weights:** a Google Drive folder linked from the original repository.
 
 ## Supported Checkpoints
 
-| Checkpoint | Hub ID                                            | Status                                    |
-| ---------- | ------------------------------------------------- | ----------------------------------------- |
-| RICO13     | `creative-graphic-design/layout-action-rico13`    | local conversion only                     |
-| PubLayNet  | `creative-graphic-design/layout-action-publaynet` | local conversion only                     |
-| InfoPPT    | `creative-graphic-design/layout-action-infoppt`   | blocked pending license and data approval |
+| Checkpoint | Hub ID                                            | Status                       |
+| ---------- | ------------------------------------------------- | ---------------------------- |
+| RICO13     | `creative-graphic-design/layout-action-rico13`    | not-published                |
+| PubLayNet  | `creative-graphic-design/layout-action-publaynet` | not-published                |
+| InfoPPT    | `creative-graphic-design/layout-action-infoppt`   | original weights unavailable |
+
+You can convert the RICO13 and PubLayNet weights yourself. The converted weights stay off the Hub while the license of the originals is unresolved.
 
 ## Uses
 
 ### Direct Use
 
-Use LayoutAction to generate unconditional or label-conditioned document, slide, and mobile UI layouts via action-token sequences.
+LayoutAction supports three ways to generate, selected with `condition_type`:
 
-```python
-from layout_action import LayoutActionPipeline
+- `unconditional`: generate a layout from scratch.
+- `label`: give a list of element labels; the model places them in that order.
+- `completion`: give the labels and boxes of the first elements; the model adds the rest.
 
-pipe = LayoutActionPipeline.from_pretrained(
-    "creative-graphic-design/layout-action-publaynet"
-)
-out = pipe(batch_size=2, condition_type="unconditional", seed=42)
-print(out.bbox.shape, out.labels.shape, out.mask.shape)
-```
+Use the RICO13 checkpoint for mobile UI screens and the PubLayNet checkpoint for document pages.
 
 ### Downstream Use
 
-The converted package can be used as a token-level causal LM for LayoutAction action sequences or through `LayoutActionPipeline` for the common layout schema.
+The layouts can be rendered as wireframes or used as a baseline when evaluating other layout models. `LayoutActionForCausalLM` can also be used on its own to score or generate action tokens.
 
 ### Out-of-Scope Use
 
-The package does not publish converted weights while the original LayoutAction license is unresolved. It does not implement image-conditioned, relation-conditioned, retrieval, refinement, or label-size generation.
+LayoutAction cannot use a background image, relations between elements, or element sizes as input, and it cannot refine an existing layout. The pipeline raises `NotImplementedError` for any other `condition_type`.
 
 ## Bias, Risks, and Limitations
 
-Layout quality follows the original checkpoints and datasets. RICO uses the 13-label RICO13 subset, PubLayNet uses the standard document labels, and InfoPPT is available only through its upstream distribution.
+- Layouts have at most nine elements.
+- Coordinates are rounded to 256 steps, so boxes given for completion can shift slightly.
+- `num_elements` only sets how many of the given elements to keep for completion. It does not set the length of the result.
+- The RICO13 checkpoint uses 13 label types in its own order. Read names from `out.id2label` instead of reusing ids from another RICO model.
+- The element types and typical arrangements are those of the training data.
 
 ### Recommendations
 
-Use local converted checkpoints only after validating the original asset provenance and license. Treat stochastic top-k agreement as device- and RNG-order-sensitive until exact reference artifacts are regenerated.
+Check that you may use the original weights before you build on them, since they come without a license. Generate several layouts and select from them.
 
 ## How to Get Started with the Model
 
-Install the package directly from this repository. The command includes shared packages when they are not published on PyPI.
+Install the package with the shared `laygen` library:
 
 ```bash
 pip install \
@@ -113,55 +117,79 @@ pip install \
   "layout-action @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/layout-action"
 ```
 
-Install the workspace member and load a converted checkpoint directory.
+To create the converted weights, clone the repository and follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-action/REPRODUCING.md) through its conversion step, which writes `.cache/layout-action/converted/layout-action-rico13` and `.cache/layout-action/converted/layout-action-publaynet`.
 
 ```bash
-uv run --package layout-action models/layout-action/scripts/smoke_from_pretrained.py \
-  .cache/layout-action/converted/layout-action-publaynet
+git clone https://github.com/creative-graphic-design/design-generators.git
+cd design-generators
+uv sync --package layout-action
+uv run --package layout-action python
 ```
+
+Then generate two document layouts from scratch, and one from a list of labels:
+
+```python
+import torch
+
+from layout_action import LayoutActionPipeline
+
+path = ".cache/layout-action/converted/layout-action-publaynet"
+# After Hub publication: from_pretrained("creative-graphic-design/layout-action-publaynet")
+pipe = LayoutActionPipeline.from_pretrained(path)
+
+out = pipe(batch_size=2, condition_type="unconditional", seed=42)
+print(out.bbox.shape)
+
+# One title, two text blocks and a figure.
+labels = torch.tensor([[1, 0, 0, 4]])
+out = pipe(condition_type="label", labels=labels, seed=42)
+print([out.id2label[int(i)] for i in out.labels[out.mask]])
+```
+
+The first call returns boxes of shape `(2, 9, 4)`. Skip the entries where `out.mask` is `False`.
 
 ## Training Details
 
 ### Training Data
 
-The original checkpoints were trained on original-implementation-processed RICO13, PubLayNet, and InfoPPT resources. RICO13 uses a LayoutAction-specific label order, PubLayNet matches the original document labels, and InfoPPT is read from the original distribution.
+The authors trained separate checkpoints on RICO with 13 label types ([dataset](https://huggingface.co/datasets/creative-graphic-design/Rico)), PubLayNet ([dataset](https://huggingface.co/datasets/creative-graphic-design/PubLayNet)) and InfoPPT, a slide dataset that was not public when the authors released their code.
 
 ### Training Procedure
 
-Training follows the original GPT-style causal language-model objective over padded action-token sequences. This package focuses on checkpoint conversion and inference; it does not add a new training entry point.
+The authors trained the model to predict the next action token. This package has no training code.
 
 ## Evaluation
 
+The converted RICO13 and PubLayNet models give exactly the same results as the original code in every case compared. Layout quality was not measured here; see the paper for the authors' evaluation.
+
 ### Parity Results
 
-| Check                        | Cases | Match Criterion                                                                                                        | Result |
-| ---------------------------- | ----: | ---------------------------------------------------------------------------------------------------------------------- | ------ |
-| Strict checkpoint conversion |     2 | `missing_keys == []` and `unexpected_keys == []` for RICO13 and PubLayNet                                              | Pass   |
-| Fixed-input logits           |     6 | `torch.equal` for RICO13/PubLayNet across `random_generate`, `category_generate`, and `completion_generate` references | Pass   |
-| Stochastic top-k sequences   |     6 | Exact token ids with seed 42 on `CUDA_VISIBLE_DEVICES=<gpu-id>`                                                        | Pass   |
-| Category forced labels       |     2 | Exact forced label-token positions for RICO13 and PubLayNet                                                            | Pass   |
-| Decoded layouts              |     6 | Exact `bbox`, `labels`, and `mask` after token parity                                                                  | Pass   |
+Each model was run in its three generation modes, starting from made-up layouts because the authors did not release the preprocessed data. Sampling used the five most likely tokens at each step and seed 42, on one GPU.
 
-Reference artifacts use the released Google Drive checkpoints. The public Resources folder contains LayoutGAN++ processed data but no LayoutAction `preprocess_data` files, so prompts used fixed synthetic action tokens. Converted checkpoints matched the original GPT and sampler bit for bit for `random_generate`, `category_generate`, and `completion_generate`. Checkpoint SHA-256 values are listed below. InfoPPT assets are unavailable in the release, so that checkpoint remains pending.
+| What was compared                                        | Cases | Result    |
+| -------------------------------------------------------- | ----: | --------- |
+| Weights converted with none missing or unused            |     2 | passed    |
+| Raw scores for a fixed input                             |     6 | identical |
+| Sampled tokens                                           |     6 | identical |
+| Labels kept in `label` mode                              |     2 | identical |
+| Boxes, labels and mask decoded from those sampled tokens |     6 | identical |
 
-| File                 | SHA-256                                                            |
-| -------------------- | ------------------------------------------------------------------ |
-| RICO13 checkpoint    | `c3a65ff7c1bf996d76f56ae15070c6c41f817744e5fb91752e1cb96600231614` |
-| PubLayNet checkpoint | `08cd7d6bd2c745e90c8c7ce3c8b25627d004d7d7efc69b986e0f2b6b9e89ec17` |
-
-Verify each downloaded checkpoint with `sha256sum -c` using its table value.
+The comparison calls the model directly. When you pass `seed`, the pipeline draws its random numbers on the CPU, so the same seed does not give the layouts that the original code samples on a GPU.
 
 ## Reproducibility
 
-The original-implementation agreement checks can be reproduced by downloading the original-implementation assets, generating references with one selected GPU, running the agreement-check tests, converting checkpoints, and running the local smoke test.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-action/REPRODUCING.md) has the commands to convert the checkpoints and compare them with the original code.
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-action/REPRODUCING.md) for the copy-pasteable commands.
+## License
+
+This package's code is licensed under Apache-2.0. The original LayoutAction repository has no license for its own code or weights, so the terms for using the converted weights are unclear.
 
 ## Citation
 
 ```bibtex
 @inproceedings{layoutaction2023,
   title = {Layout Generation as Intermediate Action Sequence Prediction},
+  author = {Yang, Huiting and Huang, Danqing and Lin, Chin-Yew and He, Shengfeng},
   booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
   year = {2023}
 }
