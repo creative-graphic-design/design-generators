@@ -47,7 +47,7 @@ The configs are in `models/cgb-dm/configs/training`.
 
 ## Training Commands
 
-For PKU PosterLayout, first write the list that fixes the order of the training images. The config reads it so that the images come in the same order as in the original code.
+For PKU PosterLayout, first write the list that fixes the order of the training images. The config reads it so that the image list has the same order as in the original code. Training then shuffles the images.
 
 ```bash
 CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package cgb-dm \
@@ -85,7 +85,7 @@ Replace `example.ckpt` with your checkpoint. The second command runs one samplin
 
 All scores are the mean and standard deviation over evaluation seeds 1, 2 and 3, rounded. The files in the last column hold the full values.
 
-`s5-practical-reproduction` is this repository's [status code](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md#dataset-coverage) for a completed comparison of fully trained models. No pass threshold was recorded before the runs, so it does not mean that a test was passed. `recipe-unstable (documented)` means that the original training itself gives unstable results between seeds.
+`s5-practical-reproduction` is this repository's [status code](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md#dataset-coverage) for scores within an agreed limit. No limit was recorded before these runs, so the status here means only that the comparison of fully trained models is complete. `recipe-unstable (documented)` means that the original training itself gives unstable results between seeds.
 
 | Dataset                 | System   | Status                         | Seed scope                                     | Primary metrics               | Artifact summary                                          |
 | ----------------------- | -------- | ------------------------------ | ---------------------------------------------- | ----------------------------- | --------------------------------------------------------- |
@@ -168,7 +168,7 @@ The configs follow the authors' settings:
 | Gradient clipping | 1.0                                       | 1.0            |
 | Parameters        | 47.9 million                              | about the same |
 
-In the training data, class 0 means an empty slot and the element types start at 1. The pipeline uses labels that start at 0 and marks empty slots in `mask`.
+In the training data, class 0 means an empty slot and the element types start at 1. The pipeline marks empty slots in `mask`. For PKU PosterLayout, its labels start at 0 and match `id2label`. For CGL, they still start at 1 and do not match `id2label`; see the [README](https://github.com/creative-graphic-design/design-generators/blob/main/models/cgb-dm/README.md#bias-risks-and-limitations).
 
 ## Seed Policy
 
@@ -213,7 +213,7 @@ PARITY_REQUIRE=1 \
 CGB_DM_DATA_ROOT=.cache/cgb-dm/datasets/pku/split \
 CGB_DM_VENDOR_ORDER_MANIFEST=.cache/cgb-dm/reference/pku_posterlayout_train_manifest.json \
 CUDA_VISIBLE_DEVICES=<gpu-index> \
-uv run --package cgb-dm --extra vendor --with pytz \
+uv run --package cgb-dm --extra vendor --extra training --with pytz --with pytest \
   pytest models/cgb-dm/tests/vendor_parity -m vendor_parity
 ```
 

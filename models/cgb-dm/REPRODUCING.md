@@ -8,6 +8,7 @@ Workflow order: get assets, check data, generate references, convert checkpoints
 
 Run the commands from the repository root. Before you start:
 
+- Install the packages with `uv sync --package cgb-dm --extra vendor --extra training`. The last step needs both extras.
 - Check out the original code with `git submodule update --init vendor/layout-dit`.
 - Put your training checkpoint at `.cache/cgb-dm/checkpoints/example.ckpt`.
 - Set `GPU_ID` to the index of one CUDA device, for example `export GPU_ID=0`.
