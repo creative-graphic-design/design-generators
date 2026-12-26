@@ -102,14 +102,18 @@ pip install \
   "pixel-vae @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/pixel-vae"
 ```
 
-To run the example, clone the repository and install the workspace member. Then run the conversion step in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/REPRODUCING.md), which saves an untrained encoder in `.cache/pixel-vae/converted/encoder`.
+To run the example, clone the repository, get the original code, and convert its untrained weights. The conversion script also installs TensorFlow, which it needs, and saves an encoder in `.cache/pixel-vae/converted/encoder`. [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/REPRODUCING.md) explains this step.
 
 ```bash
 git clone https://github.com/creative-graphic-design/design-generators.git
 cd design-generators
+git submodule update --init vendor/canvas-vae
 uv sync --package pixel-vae
+bash models/pixel-vae/reproduce/convert-checkpoints.sh
 uv run --package pixel-vae python
 ```
+
+The last command starts Python. Enter the example there:
 
 ```python
 from io import BytesIO
