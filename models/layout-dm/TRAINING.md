@@ -12,13 +12,14 @@ Run all commands from the repository root. Data, checkpoints and results go unde
 ## Install
 
 ```bash
-uv sync --package layout-dm --extra training
+uv sync --package layout-dm --extra training --extra vendor
 ```
 
-To rerun the comparison with the original code, also install the `vendor` extra and check out the original code:
+The `vendor` extra is needed even if you only train this package. It installs `torch-geometric`, which reads the authors' prepared data.
+
+To rerun the comparison with the original code, also check that code out:
 
 ```bash
-uv sync --package layout-dm --extra training --extra vendor
 git submodule update --init vendor/layout-dm
 ```
 
@@ -59,7 +60,7 @@ The configs are in `models/layout-dm/configs/training`.
 Train on RICO25. The config sets no seed, so choose one:
 
 ```bash
-CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-dm --extra training \
+CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-dm --extra training --extra vendor \
   traingen fit \
   --config models/layout-dm/configs/training/layoutdm_rico25.yaml \
   --seed_everything <seed> \
@@ -72,7 +73,7 @@ CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-dm --extra training \
 Train on PubLayNet:
 
 ```bash
-CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-dm --extra training \
+CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-dm --extra training --extra vendor \
   traingen fit \
   --config models/layout-dm/configs/training/layoutdm_publaynet.yaml \
   --seed_everything <seed> \
@@ -106,7 +107,7 @@ uv run --package layout-dm models/layout-dm/scripts/smoke_from_pretrained.py \
 
 The two versions score close to each other. The table compares FID, a distance to real layouts, for 1,000 layouts generated from scratch per trained model. Lower is better. Values are the mean and standard deviation over training seeds, rounded.
 
-`s5-practical-reproduction` is this repository's [status code](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md#dataset-coverage) for a completed comparison of fully trained models. No pass threshold was recorded before the runs, so it does not mean that a test was passed.
+`s5-practical-reproduction` is this repository's [status code](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md#dataset-coverage) for full-training scores within an accepted threshold. No threshold was recorded before these runs, so here it only means that the comparison is complete.
 
 | Dataset   | Status                      | Seed scope        | Original FID |  Package FID | Ranges over seeds              | Released weights FID |
 | --------- | --------------------------- | ----------------- | -----------: | -----------: | ------------------------------ | -------------------: |
@@ -149,6 +150,8 @@ Two more metrics compare the generated layouts with real ones. Higher is better 
 | `label`      | 0.276, 0.274, 0.275 | 0.167, 0.167, 0.167 |
 | `completion` | 0.595, 0.603, 0.587 | 0.092, 0.092, 0.087 |
 | `refinement` | 0.340, 0.341, 0.341 | 0.197, 0.197, 0.197 |
+
+Maximum IoU for `label` is slightly lower for this package, a borderline difference (Welch p = 0.055). The other five differences have p-values from 0.12 to 0.79.
 
 ### How the Scores Were Measured
 
@@ -218,7 +221,7 @@ CUDA_VISIBLE_DEVICES="" PARITY_REQUIRE=1 \
 Run the package's own tests, which do not need the original code:
 
 ```bash
-uv run --package layout-dm --extra training --with pytest pytest \
+uv run --package layout-dm --extra training --with pytest --with beartype pytest \
   models/layout-dm/tests -m "not vendor_parity and not integration" -q
 ```
 
