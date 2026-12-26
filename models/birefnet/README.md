@@ -38,19 +38,19 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=not-verified&color=lightgrey&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=published-weights&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)
 
-BiRefNet predicts foreground masks for image cutout, dichotomous image segmentation, salient object detection, and related tasks. It supports 16 official checkpoints through [`🤗transformers`](https://huggingface.co/docs/transformers/index) model and image-processor classes listed in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md).
+BiRefNet (CAAI AIR 2024) takes an RGB image and predicts a mask that separates the foreground from the background. It is used for image cutout, high-resolution foreground segmentation, and salient object detection. The 16 checkpoints released by the authors are available here as [`🤗transformers`](https://huggingface.co/docs/transformers/index) models.
 
 ## Model Details
 
 ### Model Description
 
-BiRefNet uses bilateral reference information to localize foreground objects and refine mask boundaries. Its official checkpoints use Swin-L or Swin-T backbones and were trained for different image-segmentation tasks.
+BiRefNet first locates the foreground object, then refines the mask boundary by referring back to details of the input image. The output is one foreground probability per pixel, which the image processor resizes to the size you ask for.
 
 - **Developed by:** Zheng Peng and contributors.
 - **Shared by:** creative-graphic-design.
 - **Model type:** content-aware; task: saliency; conditioning: saliency.
 - **Language(s) (NLP):** not applicable.
-- **License:** Checkpoint licenses follow each pinned source card. Fifteen cards declare MIT; the pinned `BiRefNet-DIS5K-TR_TEs` card does not specify a license. Training datasets have separate terms that may differ.
+- **License:** The authors' Hugging Face pages list MIT for 15 of the 16 checkpoints. The page for `BiRefNet-DIS5K-TR_TEs` states no license. The training datasets have their own terms.
 
 ### Model Sources
 
@@ -59,25 +59,71 @@ BiRefNet uses bilateral reference information to localize foreground objects and
 
 ## Supported Checkpoints
 
-The package supports 16 official checkpoint repositories at fixed Hugging Face revisions. See [the pinned checkpoint matrix](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md#checkpoints) for repository names and revisions.
+All 16 converted checkpoints are in the Hub repository [`creative-graphic-design/birefnet-dis`](https://huggingface.co/creative-graphic-design/birefnet-dis). Each one has its own folder, `checkpoints/<checkpoint-name>/`. The image processor resizes images to the input size shown below.
 
-All converted checkpoints use the Hub repository [`creative-graphic-design/birefnet-dis`](https://huggingface.co/creative-graphic-design/birefnet-dis), with each model stored under its own `checkpoints/<checkpoint-name>/` folder.
+| Checkpoint name            | Backbone | Input size (height × width) |
+| -------------------------- | -------- | --------------------------- |
+| `BiRefNet`                 | Swin-L   | 1024×1024                   |
+| `BiRefNet_HR`              | Swin-L   | 2048×2048                   |
+| `BiRefNet-portrait`        | Swin-L   | 1024×1024                   |
+| `BiRefNet-matting`         | Swin-L   | 1024×1024                   |
+| `BiRefNet_HR-matting`      | Swin-L   | 2048×2048                   |
+| `BiRefNet_dynamic`         | Swin-L   | 1024×1024                   |
+| `BiRefNet_dynamic-matting` | Swin-L   | 1024×1024                   |
+| `BiRefNet_lite`            | Swin-T   | 1024×1024                   |
+| `BiRefNet_lite-2K`         | Swin-T   | 1440×2560                   |
+| `BiRefNet_lite-matting`    | Swin-T   | 1024×1024                   |
+| `BiRefNet-HRSOD`           | Swin-L   | 1024×1024                   |
+| `BiRefNet-DIS5K`           | Swin-L   | 1024×1024                   |
+| `BiRefNet-COD`             | Swin-L   | 1024×1024                   |
+| `BiRefNet-legacy`          | Swin-L   | 1024×1024                   |
+| `BiRefNet-DIS5K-TR_TEs`    | Swin-L   | 1024×1024                   |
+| `BiRefNet_512x512`         | Swin-L   | 512×512                     |
+
+Each checkpoint was converted from the authors' repository of the same name under [`ZhengPeng7`](https://huggingface.co/ZhengPeng7).
 
 ## Uses
 
 ### Direct Use
 
-Use BiRefNet to extract foreground masks from RGB images for background removal, cutout workflows, and dichotomous or salient object segmentation. Load a converted checkpoint and run inference on an RGB image:
+Give the model an RGB image to get a foreground mask for background removal or cutout.
+
+### Downstream Use
+
+Use the mask as an alpha channel when placing the foreground in a new design.
+
+### Out-of-Scope Use
+
+The model only separates foreground from background. It does not name objects or tell several foreground objects apart. It is not meant for medical images or identity checks.
+
+## Bias, Risks, and Limitations
+
+- Each checkpoint was trained on a different mix of datasets, so results depend on the checkpoint you choose.
+- The training datasets have their own terms, which this project has not reviewed. The author of BiRefNet recommends checking them, including the terms of PPM-100, which was used to train `BiRefNet-matting`.
+
+### Recommendations
+
+Try more than one checkpoint on your own images, and look closely at hair, thin structures, and other fine edges before publishing a cutout.
+
+## How to Get Started with the Model
+
+Install the package and the shared library it uses:
+
+```bash
+pip install "laygen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/laygen" "birefnet @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/birefnet"
+```
+
+Load a checkpoint from the Hub and predict a mask. Change `checkpoints/BiRefNet` to use another checkpoint.
 
 ```python
 from PIL import Image
 from birefnet import BiRefNetImageProcessor, BiRefNetModel
 
-processor = BiRefNetImageProcessor.from_pretrained(".cache/birefnet/converted/BiRefNet")
+repo_id = "creative-graphic-design/birefnet-dis"
+checkpoint = "checkpoints/BiRefNet"
+processor = BiRefNetImageProcessor.from_pretrained(repo_id, subfolder=checkpoint)
 model = (
-    BiRefNetModel.from_pretrained(".cache/birefnet/converted/BiRefNet")
-    .to("cuda")
-    .eval()
+    BiRefNetModel.from_pretrained(repo_id, subfolder=checkpoint).to("cuda").eval()
 )
 inputs = processor(images=Image.open("input.png"), return_tensors="pt")
 inputs = {name: value.to("cuda") for name, value in inputs.items()}
@@ -87,62 +133,40 @@ print(mask.shape)
 ```
 
 ```text
-(1, 1024, 1024)
+torch.Size([1, 1024, 1024])
 ```
 
-### Downstream Use
+The size passed to `post_process_masks` is the (height, width) of the returned mask. Pass the size of your image to get a mask that fits it.
 
-Use the predicted mask for image cutout and downstream design workflows after visual review.
-
-### Out-of-Scope Use
-
-Predictions are not ground-truth annotations, identity verification, medical segmentation, or a substitute for review of generated cutouts.
-
-## Bias, Risks, and Limitations
-
-Fifteen pinned checkpoint cards declare MIT. The pinned `BiRefNet-DIS5K-TR_TEs` card does not specify a license; see the checkpoint table in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md#checkpoints). Training data mixtures vary by checkpoint and include datasets with their own terms. The upstream author recommends reviewing dataset terms, including the terms associated with PPM-100 used for BiRefNet-matting. Dataset or commercial-use rights have not been independently established here.
-
-### Recommendations
-
-Review masks at fine boundaries before using cutouts in published designs. Evaluate each task-specific checkpoint on the intended image domain.
-
-## How to Get Started with the Model
-
-Install the workspace package and its shared library from the repository, then follow the conversion walkthrough to produce a local checkpoint.
-
-```bash
-pip install "laygen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/laygen" "birefnet @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/birefnet"
-```
+To convert the checkpoints yourself, follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md).
 
 ## Training Details
 
 ### Training Data
 
-Official checkpoint training mixes differ by task and use released datasets with separate license terms. Dataset and commercial-use rights have not been independently established here.
+The authors trained each checkpoint for a different task on a different mix of released datasets.
 
 ### Training Procedure
 
-This package converts released weights and runs inference. Training is outside its scope.
+This package has no training code. It runs the weights released by the authors.
 
 ## Evaluation
 
 ### Parity Results
 
-| Comparison                                            |                          Cases | Criterion                                                                                     | Result                                                                             |
-| ----------------------------------------------------- | -----------------------------: | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Model only on identical normalized tensors            | 48 (3 images × 16 checkpoints) | Sigmoid-mask maximum absolute error ≤ `1e-4`; thresholded pixel agreement ≥ `99.99%` at `0.5` | CPU: 48/48 passed; maximum error `5.29289246e-05`; minimum agreement `99.9999702%` |
-| Reference and package preprocessing                   | 48 (3 images × 16 checkpoints) | Exact normalized input-tensor equality                                                        | CPU: 48/48 passed; maximum error `0`; exact agreement `100%`                       |
-| End-to-end through source-resolution mask restoration | 48 (3 images × 16 checkpoints) | Sigmoid-mask maximum absolute error ≤ `1e-4`; thresholded pixel agreement ≥ `99.99%` at `0.5` | CPU: 48/48 passed; maximum error `4.54485416e-05`; minimum agreement `99.9999046%` |
+All 16 converted checkpoints gave nearly the same masks as the authors' code on three synthetic 1024×1024 images, run on a CPU. A mask counts as matching when no probability differs by more than `1e-4` and at least 99.99% of pixels fall on the same side of a 0.5 threshold.
 
-vendor parity is not verified until these CPU results receive independent verification. The measurements do not cover the reference inference script's CUDA bf16 autocast path.
+| What was compared                                   | Matching cases | Largest difference | Lowest pixel agreement |
+| --------------------------------------------------- | -------------: | -----------------: | ---------------------: |
+| Preprocessed image                                  |       48 of 48 |          0 (exact) |                   100% |
+| Mask, both models given the same preprocessed image |       48 of 48 |           `5.3e-5` |              99.99997% |
+| Mask from the full process, at the original size    |       48 of 48 |           `4.5e-5` |               99.9999% |
 
-The thresholds and fixed-input dimensions follow the [BiRefNet parity amendment](https://github.com/creative-graphic-design/design-generators/issues/592#issuecomment-7332682205).
-
-Stage-feature measurements and the numerical rationale are documented in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md#swin-numerical-correspondence).
+Values are rounded. These results have not been checked by a second, independent run, so the badge above still says that vendor parity is not verified. The authors' script can also run in bf16 precision on a GPU, and that mode was not compared.
 
 ## Reproducibility
 
-Follow the [conversion and parity walkthrough](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md) to download pinned public weights, convert all checkpoints, and compare reference and package outputs.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md) has the commands to convert all checkpoints and repeat the comparison with the authors' code.
 
 ## Citation
 
