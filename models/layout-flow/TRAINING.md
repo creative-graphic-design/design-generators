@@ -63,7 +63,7 @@ The four configs for RICO25 and PubLayNet do not run as they are. All four turn 
 - **`layoutflow_rico25.yaml` and `layoutflow_publaynet.yaml`:** after 20 epochs, the schedule needs an FID score, which this package does not compute.
 - **The two deterministic configs:** at the end of the first epoch, there is a division by zero. They set `fid_calc_every_n` to 0, and the schedule uses this value as its interval.
 
-The configs also train for only 200 epochs with batch size 256, not with the settings of the results below.
+The first two configs also train for only 200 epochs with batch size 256, not with the settings of the results below. The deterministic ones train on two batches.
 
 A second config file turns the schedule off and sets the recorded settings. It also saves the losses and, after each epoch, the checkpoint. Without `save_on_train_epoch_end`, a run without validation saves no checkpoint until it ends. Do not add `monitor: train_loss_epoch` to the checkpoint settings: `last.ckpt` is then written only when the training loss improves, so it may not be the model of the last epoch.
 
@@ -182,7 +182,7 @@ All scores on this page come from the original evaluation script. It generates 2
 
 ## Scheduler and Recipe Notes
 
-| Setting                | Runs above                                   | Package configs                                               |
+| Setting                | Runs above                                   | `layoutflow_rico25.yaml` and `layoutflow_publaynet.yaml`      |
 | ---------------------- | -------------------------------------------- | ------------------------------------------------------------- |
 | Epochs                 | 1,000                                        | 200                                                           |
 | Batch size             | 512                                          | 256                                                           |
