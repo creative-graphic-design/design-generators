@@ -87,9 +87,11 @@ To resume, add `--ckpt_path` with the path of `last.ckpt`, `--trainer.max_epochs
 
 Also set `--data.init_args.sampler_start_epoch` to the number of finished epochs and `--data.init_args.sampler_start_global_step` to the step of the checkpoint, 1,400 per epoch. The data loader starts to read ahead at once, so it must know the epoch before it starts.
 
+A resumed run writes to a new `version_N` directory and starts a new `best.ckpt` there. Before you export the encoder, compare the lowest `val_reconstruction` in the logs of both runs, and use the `best.ckpt` of the better run.
+
 ### Run the CPU Comparison
 
-This command checks single training steps against the original code. [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/REPRODUCING.md) explains the steps and the output. First move or remove `.cache/pixel-vae/crello-dataset-v1.zip`; the script stops if it exists. Replace `<full-sha>` with the output of `git rev-parse HEAD`.
+This command checks single training steps against the original code. [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/REPRODUCING.md) explains the steps and the output. First move or remove `.cache/pixel-vae/crello-dataset-v1.zip` and `.cache/pixel-vae/crello-v1-tfrecords`. The script stops if either of them or its output directory exists. Replace `<full-sha>` with the output of `git rev-parse HEAD`.
 
 ```bash
 PIXELVAE_PARITY_DIR=.cache/pixel-vae/parity/run-<full-sha> \
@@ -117,7 +119,7 @@ The script needs `uv` 0.12.22, one GPU, and batch size 64. It takes its inputs a
 - **Working directory:** `PIXELVAE_WORK_ROOT`, which defaults to the current directory. `COLAB_JOB_WORK_ROOT` must contain exactly one `<job-name>/logs/job.log`.
 - **Comparison with the original code:** the first segment also runs 300 steps of both systems side by side and records the differences, without a limit. After a change to the training code, update the report's SHA-256 in the script and set `PIXELVAE_RUN_LOCKSTEP=1` to repeat this.
 
-The script does not upload its results. After you upload a segment, check the uploaded `last.ckpt` with `scripts/audit_hub_checkpoint.py`. Compare the SHA-256 and step that it prints with `checkpoints.last_sha256` and `segment.global_step` in the segment's report, `reports/segment-eNNN.json`. Then start the next segment from that file.
+The script does not upload its results. After you upload a segment, check the uploaded `last.ckpt` with `models/pixel-vae/scripts/audit_hub_checkpoint.py`. Run it with `CUDA_VISIBLE_DEVICES=` because it fails if it sees a GPU, and set `--minimum-step` to a step that the checkpoint must exceed. Compare the SHA-256 and step that it prints with `checkpoints.last_sha256` and `segment.global_step` in the segment's report, `reports/segment-eNNN.json`. Then start the next segment from that file.
 
 ## Configs
 
@@ -190,7 +192,7 @@ This table is generated from [`training-evidence.yaml`](https://github.com/creat
 
 The main process fixes the shuffle order, so the number of workers does not change it. A test checks that the first 20 batches are the same with six workers at epochs 1 and 11.
 
-Six workers are the default because they were the fastest in a test on an eight-core CPU: 22.0 batches per second, against 7.8, 10.7, and 18.2 with 0, 2, and 4 workers. The GPU speed was not measured.
+Six workers are the default because they were the fastest in a test on a machine with eight virtual CPUs: 22.0 batches per second, against 7.8, 10.7, and 18.2 with 0, 2, and 4 workers. The GPU speed was not measured.
 
 ## Seed Policy
 

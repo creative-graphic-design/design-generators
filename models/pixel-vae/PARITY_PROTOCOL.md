@@ -35,7 +35,7 @@ The stages are:
 - **S3:** three training steps in a row.
 - **S4:** the real Crello images of all five element types.
 
-These are absolute differences, so a value only has meaning next to the size of the quantity itself. The results do not report relative differences.
+These are absolute differences, so a value only has meaning next to the size of the quantity itself. The result files also report relative differences for S1, but not for the other stages.
 
 A second, independent run used the same limits and also passed all 17 comparisons. Eleven of its values differed slightly from the table.
 
@@ -50,7 +50,7 @@ These checks must match exactly, and they do:
 
 The limits come from three calibration runs on training images. Each run uses different images, because CPU runs on identical images give identical results.
 
-For each comparison, the limit is `max(L, 1.5 × M)`, with the second value rounded up to two digits. `M` is the largest difference in the three calibration runs. `L` is a lower bound from [`parity-limit-floors.json`](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/parity-limit-floors.json).
+For each comparison, the limit is `max(L, 1.5 × M)`, with the second value rounded up to two digits. `M` is the largest difference in the three calibration runs. `L` is a lower bound from [`parity-limit-floors.json`](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/parity-limit-floors.json), set before the failed check described below. Ten of the 17 limits are equal to `L`, including the limit of 2700 for gradients.
 
 **The first limits failed.** They came from only one pair of images. The check on test images then exceeded two of them: 9.9e-11 against 9.6e-11 for the posterior mean, and 8.3e-11 against 8.0e-11 for the log-variance. The limits above come from the three-run method that replaced them. The test images are the same as in the failed check.
 

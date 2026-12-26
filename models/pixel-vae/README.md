@@ -179,7 +179,7 @@ All 17 comparisons are within their limits, and all exact checks pass. Values ar
 | Three training steps                           |           4 | Updated weights                         |             6.0e-4 | `atol=9.1e-4`  |
 | Embeddings for each element type               |           1 | One image of each of five element types |            9.9e-11 | `atol=1.5e-10` |
 
-The limits are absolute, and some are large. For the gradients of one step, the largest difference is 655 and the limit is 2700. Relative differences were not recorded.
+The limits are absolute, and some are large. For the gradients of one step, the largest difference is 655 and the limit is 2700.
 
 These checks do not cover trained weights. An earlier, narrower set of limits was exceeded in two comparisons and then replaced. [PARITY_PROTOCOL.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/PARITY_PROTOCOL.md) lists all 17 comparisons and explains how the limits were set.
 
