@@ -75,7 +75,7 @@ The protocol's [Stage Rules](https://github.com/creative-graphic-design/design-g
 - EMA — not applicable: training does not maintain exponential-moving-average weights.
 - Automatic mixed precision (AMP) — not applicable: both systems run fp32.
 
-- Run-completion gate — require a successful training exit and a valid checkpoint before conversion and evaluation. RICO package checkpoint metadata must report epoch 499 and global step 22,500. Crello package training stops after a batch with non-finite training loss. This matches the original trainer's `TerminateOnNaN` behavior. Evaluation selects validation-best `best.ckpt` for `val/total_score` in max mode. A missing top-k file, invalid metadata, missing exit record, or nonzero exit stops the run.
+- Run-completion gate — require a successful training exit and a valid checkpoint before conversion and evaluation. RICO package checkpoint metadata must report epoch 499 and global step 22,500. Package training on both datasets stops after a batch with non-finite training loss. This matches the original trainer's `TerminateOnNaN` behavior. Evaluation selects validation-best `best.ckpt` for `val/total_score` in max mode. A missing top-k file, invalid metadata, missing exit record, or nonzero exit stops the run.
 
 ## Seed Policy
 

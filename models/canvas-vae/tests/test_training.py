@@ -1,7 +1,9 @@
 import math
+from pathlib import Path
 
 import pytest
 import torch
+import yaml
 from torch import nn
 
 from canvas_vae.processing_canvas_vae import RicoSplit
@@ -352,6 +354,16 @@ def test_non_finite_training_loss_stops_after_its_batch(tmp_path):
     )
 
     assert trainer.global_step == 2
+
+
+@pytest.mark.parametrize("dataset", ["rico", "crello"])
+def test_full_run_config_stops_on_non_finite_loss(dataset):
+    configs = Path(__file__).resolve().parents[1] / "configs" / "training"
+    config = yaml.safe_load((configs / f"canvas_vae_{dataset}.yaml").read_text())
+
+    assert "canvas_vae.training.callbacks.StopOnNonFiniteLoss" in [
+        callback["class_path"] for callback in config["trainer"]["callbacks"]
+    ]
 
 
 @pytest.mark.training
