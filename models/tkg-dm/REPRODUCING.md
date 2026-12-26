@@ -105,6 +105,6 @@ sha256sum "$TKG_DM_PARITY_OUTPUT_DIR/sd15_readme_example.png" "$TKG_DM_PARITY_OU
 | `sd15_readme_example.png` | `54ce56eb88007f66f186e0d7962586e4ace6f4ea9163aee76adc8e0ccd0c7ea7` |
 | `sdxl_readme_example.png` | `1ca97db64162d18cb78c10473c905d38f0f2b9821e8f2ca221973876ca39b4fe` |
 
-A different checksum does not prove that the images differ: another version of the image library can write the same pixels to a different PNG file. A different GPU or PyTorch version can also change some pixels. `results.json` records the Python, PyTorch, `diffusers`, and `transformers` versions, the GPU, and all measurements of your run.
+A different checksum does not prove that the images differ: another version of the image library can write the same pixels to a different PNG file. A different GPU or PyTorch version can also change some pixels. The GPU of the recorded run is not known, so a mismatch alone does not mean that your setup is wrong. `results.json` records the Python, PyTorch, `diffusers`, and `transformers` versions, the GPU, and all measurements of your run.
 
 The comparison covers one prompt and one seed. It does not cover Stable Diffusion 1.5 images against the authors' code, and it does not measure how clean the green background is.

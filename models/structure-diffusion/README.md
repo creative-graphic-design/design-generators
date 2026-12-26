@@ -115,12 +115,20 @@ print("image size: {}x{}".format(image.size[0], image.size[1]))
 image size: 512x512
 ```
 
-You can change two settings:
+The method has three settings of its own:
 
-| Setting       | Values                                  | Effect                                                                                                                  |
-| ------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `parser_type` | `constituency` (default), `scene_graph` | How noun phrases are found. `scene_graph` needs the `scene-graph` extra and an English [spaCy](https://spacy.io/) model |
-| `conjunction` | `False` (default), `True`               | `True` uses the phrases in a second way described in the paper; the example images use it                               |
+| Setting               | Values                                  | Effect                                                                                    |
+| --------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `parser_type`         | `constituency` (default), `scene_graph` | How noun phrases are found. `scene_graph` needs the extra install below                   |
+| `conjunction`         | `False` (default), `True`               | `True` uses the phrases in a second way described in the paper; the example images use it |
+| `save_attention_maps` | `False` (default), `True`               | `True` keeps the attention maps in `pipe.attention_maps`                                  |
+
+To use `scene_graph`, install its parser and an English [spaCy](https://spacy.io/) model:
+
+```bash
+pip install "SceneGraphParser>=0.1.0"
+python -m spacy download en_core_web_sm
+```
 
 To work from a clone of the repository instead:
 
