@@ -1,9 +1,14 @@
 # LayoutDM Training
 
-This package can train LayoutDM on RICO25 and PubLayNet with the settings of the original code (50 epochs). Models trained here score close to models trained with the original code, and close to the weights the authors released.
+This package can train LayoutDM on RICO25 and PubLayNet with the settings of the original code (50 epochs). The main score is FID, the distance between generated and real layouts; lower is better. These are the average scores for layouts generated from scratch:
 
-- **RICO25:** the FID ranges of the two versions overlap over eight training seeds each. When the element types are given, this package is slightly worse (FID 3.51 against 3.39).
-- **PubLayNet:** this package has a lower (better) FID than the original code over three training seeds each, 11.5 against 12.1. The two ranges do not overlap.
+| Dataset   | Trained with this package | Trained with the original code | Weights released by the authors |
+| --------- | ------------------------: | -----------------------------: | ------------------------------: |
+| RICO25    |                      7.23 |                           7.11 |                            6.78 |
+| PubLayNet |                     11.53 |                          12.06 |                           13.32 |
+
+- **RICO25:** the scores of the two versions overlap over eight training seeds each. The released weights score better than both. When the element types are given, this package is slightly worse than the original code (FID 3.51 against 3.39).
+- **PubLayNet:** this package scores better than the original code over three training seeds each, and the two ranges do not overlap. The released weights score worse than both.
 
 Checkpoints trained with this package cannot be used with `LayoutDMPipeline` yet, because the conversion script reads only the weights released by the authors. To generate layouts, use the converted released weights from [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/REPRODUCING.md).
 
@@ -88,7 +93,8 @@ Test the installation on generated data:
 ```bash
 CUDA_VISIBLE_DEVICES="" uv run --package layout-dm --extra training \
   traingen fit \
-  --config models/layout-dm/configs/training/smoke.yaml
+  --config models/layout-dm/configs/training/smoke.yaml \
+  --trainer.default_root_dir=.cache/layout-dm/training-runs/smoke
 ```
 
 Convert the released RICO25 weights and load them once:
@@ -105,7 +111,7 @@ uv run --package layout-dm models/layout-dm/scripts/smoke_from_pretrained.py \
 
 ## Reproduction Results
 
-The two versions score close to each other. The table compares FID, a distance to real layouts, for 1,000 layouts generated from scratch per trained model. Lower is better. Values are the mean and standard deviation over training seeds, rounded.
+The table compares the FID of 1,000 layouts generated from scratch per trained model. Lower is better. Values are the mean and standard deviation over training seeds, rounded.
 
 `s5-practical-reproduction` is this repository's [status code](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md#dataset-coverage) for full-training scores within an accepted threshold. No threshold was recorded before these runs, so here it only means that the comparison is complete.
 
@@ -116,9 +122,15 @@ The two versions score close to each other. The table compares FID, a distance t
 
 The last column is the same measurement on the weights the authors released, over their three training seeds. It is for orientation and is not part of the comparison.
 
-As an extra check, Welch's t-test gives p = 0.48 for RICO25 and p = 0.04 for PubLayNet. A high p-value does not prove that the versions are equal, and three seeds are few.
+Welch's t-test between the original and the package gives p = 0.48 for RICO25 and p = 0.04 for PubLayNet. All p-values on this page are exploratory: no test was planned before the runs. They cover only these training seeds, and a high p-value does not show that the versions are equal.
 
-The other metrics are close as well. Each cell shows the original, the package, and the released weights:
+Three more metrics look at each layout on its own. Lower is better for all three:
+
+- **Alignment** measures how far elements are from sharing an edge or a center line.
+- **Overlap** measures how much the elements cover each other.
+- **mIoU** is the average overlap between pairs of elements, relative to their joint area.
+
+On both datasets, the package is slightly worse than the original code on Alignment and slightly better on the other two. Each cell shows the original, the package, and the released weights:
 
 | Dataset   | Alignment              | Overlap             | mIoU                |
 | --------- | ---------------------- | ------------------- | ------------------- |
@@ -133,17 +145,17 @@ These scores do not describe `LayoutDMPipeline`. The sampler of the original cod
 
 These RICO25 results use the same eight training seeds. The names in brackets are those of the original code.
 
-| Mode                        | Original FID | Package FID | Welch p | Released weights FID |
-| --------------------------- | -----------: | ----------: | ------: | -------------------: |
-| `label` (`c`)               |  3.39 ± 0.08 | 3.51 ± 0.11 |    0.03 |          3.45 ± 0.09 |
-| `completion` (`partial`)    |  8.13 ± 0.61 | 8.15 ± 0.38 |    0.95 |          8.92 ± 0.26 |
-| `refinement` (`refinement`) |  4.64 ± 0.10 | 4.70 ± 0.19 |    0.44 |          4.85 ± 0.13 |
+| Mode                        | Original FID | Package FID | Welch p (exploratory) | Released weights FID |
+| --------------------------- | -----------: | ----------: | --------------------: | -------------------: |
+| `label` (`c`)               |  3.39 ± 0.08 | 3.51 ± 0.11 |                  0.03 |          3.45 ± 0.09 |
+| `completion` (`partial`)    |  8.13 ± 0.61 | 8.15 ± 0.38 |                  0.95 |          8.92 ± 0.26 |
+| `refinement` (`refinement`) |  4.64 ± 0.10 | 4.70 ± 0.19 |                  0.44 |          4.85 ± 0.13 |
 
 With given types (`label`), this package is slightly worse: the mean difference is 0.12, with a 95% confidence interval of 0.03 to 0.22. The ranges over seeds still overlap. For comparison, two groups of four seeds of the same version differ by more than 0.10 (original) or 0.14 (package) in one of ten splits.
 
 The difference does not come from exporting the checkpoint. Generating 4,218 layouts from a checkpoint before and after export gives identical results.
 
-Two more metrics compare the generated layouts with real ones. Higher is better for both. Each cell shows the original, the package, and the released weights:
+Two more metrics compare the generated layouts with real ones: Maximum IoU by how well the boxes match, and DocSim by how similar whole layouts are. Higher is better for both. Each cell shows the original, the package, and the released weights:
 
 | Mode         | Maximum IoU         | DocSim              |
 | ------------ | ------------------- | ------------------- |
@@ -151,7 +163,7 @@ Two more metrics compare the generated layouts with real ones. Higher is better 
 | `completion` | 0.595, 0.603, 0.587 | 0.092, 0.092, 0.087 |
 | `refinement` | 0.340, 0.341, 0.341 | 0.197, 0.197, 0.197 |
 
-Maximum IoU for `label` is slightly lower for this package, a borderline difference (Welch p = 0.055). The other five differences have p-values from 0.12 to 0.79.
+Maximum IoU for `label` is slightly lower for this package, a borderline difference (exploratory Welch p = 0.055). The other five differences have exploratory p-values from 0.12 to 0.79.
 
 ### How the Scores Were Measured
 
@@ -171,7 +183,7 @@ The configs follow the original settings:
 | Schedule          | `ReduceLROnPlateau` on the validation loss, factor 0.5, patience 2, threshold 0.01 |
 | Gradient clipping | 1.0                                                                                |
 
-Keep the weight initialization if you change the network. Linear and embedding weights start from a normal distribution with standard deviation 0.02, as in the original code. With PyTorch's default initialization, RICO25 FID is about 1.9 higher.
+Keep the weight initialization if you change the network. Linear and embedding weights start from a normal distribution with standard deviation 0.02, as in the original code. With PyTorch's default initialization, RICO25 FID is about 1.9 higher than with the original code (9.03 against 7.11).
 
 ## Seed Policy
 

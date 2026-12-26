@@ -165,7 +165,7 @@ print(out.bbox.shape)
 
 ### Training Procedure
 
-The released weights were trained by the authors. This package can also train LayoutDM on both datasets for 50 epochs. Models trained here score close to models trained with the original code and to the released weights. The differences are small: on PubLayNet this package scores slightly better, and on RICO25 with given element types slightly worse. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/TRAINING.md) has the commands and full results.
+The released weights were trained by the authors. This package can also train LayoutDM on both datasets for 50 epochs. The main score is FID, the distance to real layouts; lower is better. On RICO25, models trained here score 7.23, models trained with the original code 7.11, and the released weights 6.78. On PubLayNet, the scores are 11.53, 12.06 and 13.32. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/TRAINING.md) has the commands and full results.
 
 ## Evaluation
 
