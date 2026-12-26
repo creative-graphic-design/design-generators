@@ -1,34 +1,35 @@
-# Reproducing DS-GAN Agreement
+# Reproducing DS-GAN
 
-This guide reproduces the original-implementation agreement checks for the released PKU PosterLayout DS-GAN checkpoint and its test split.
-
-| Workflow         | Dataset                 | Checkpoint                | Comparison scope                                                         |
-| ---------------- | ----------------------- | ------------------------- | ------------------------------------------------------------------------ |
-| PKU PosterLayout | Test split, 905 layouts | Released DS-GAN Epoch 300 | Class probabilities, boxes, processor pixels, and decoded public outputs |
-
-Workflow order: Get Assets → Check Data → Generate References → Convert Checkpoints → Smoke-Test Loading → Run Parity Checks.
+This guide downloads the authors' DS-GAN checkpoint, converts it, and checks that the converted model gives the same output as the original code. The check uses the 905 test images of PKU-PosterLayout and expects exact equality.
 
 ## Prerequisites
 
-Run each script from the repository root with the `ds-gan` workspace package available through `uv`.
-Initialize the PosterLayout submodule before reference generation with `git submodule update --init vendor/posterlayout-cvpr2023`.
-Set `GPU_ID` to one selected device index or UUID, then prefix reference-generation and parity commands with `CUDA_VISIBLE_DEVICES="${GPU_ID}"`.
-Reference generation and parity require one selected CUDA device. Asset downloads use CPU and network access; checkpoint conversion and smoke inference run on the host CPU. Minimum system RAM and GPU memory requirements have not been measured.
-The scripts use `.cache/ds-gan/` and do not modify the vendor submodule.
+Run every command from the repository root. Fetch the original code first:
 
-| Step                | Availability and required inputs                  | Runtime and extras    | Resources and evidence               | Outputs  |
-| ------------------- | ------------------------------------------------- | --------------------- | ------------------------------------ | -------- |
-| Get Assets          | Runnable                                          | `uv; download`        | CPU/network; no GPU                  | cache    |
-| Check Data          | Not applicable: no independent data check exists. | None                  | None                                 | none     |
-| Generate References | Runnable                                          | `uv; vendor`          | One CUDA device; memory not measured | fixture  |
-| Convert Checkpoints | Runnable                                          | `uv; core`            | Host CPU; memory not measured        | pipeline |
-| Smoke-Test Loading  | Runnable                                          | `uv; core`            | Host CPU; memory not measured        | shapes   |
-| Run Parity Checks   | Runnable                                          | `uv; training+vendor` | One CUDA device; memory not measured | report   |
+```bash
+git submodule update --init vendor/posterlayout-cvpr2023
+```
+
+Generate References and Run Parity Checks need one CUDA GPU. Set `GPU_ID` to its index or UUID and select it for the whole session:
+
+```bash
+export CUDA_VISIBLE_DEVICES="${GPU_ID}"
+```
+
+If you only want to use the converted model, run Get Assets, Convert Checkpoints, and Smoke-Test Loading. Memory needs have not been measured.
+
+| Step                | Availability and required inputs                            | Runtime and extras             | Resources and evidence                          | Outputs                                               |
+| ------------------- | ----------------------------------------------------------- | ------------------------------ | ----------------------------------------------- | ----------------------------------------------------- |
+| Get Assets          | Runnable                                                    | `ds-gan`, `download`           | CPU; network                                    | Files in `.cache/ds-gan/original/`                    |
+| Check Data          | Not applicable: DS-GAN has no standalone data-check script. | None                           | None                                            | None                                                  |
+| Generate References | Runnable                                                    | `ds-gan`, `vendor`             | One GPU; downloaded files; original code        | `.cache/ds-gan/fixtures/pku/reference_seed0.pt`       |
+| Convert Checkpoints | Runnable                                                    | `ds-gan`                       | CPU; downloaded checkpoint                      | Pipeline in `.cache/ds-gan/converted/`                |
+| Smoke-Test Loading  | Runnable                                                    | `ds-gan`                       | CPU; converted pipeline                         | One line with output shapes                           |
+| Run Parity Checks   | Runnable                                                    | `ds-gan`, `training`, `vendor` | One GPU; downloaded files and reference outputs | Pytest summary with passed, failed, and skipped tests |
 
 ## Get Assets
 
-Download the released checkpoint and ResNet backbones with the public PKU test canvases and saliency maps used by the parity workflow.
-The downloader stores these files under `.cache/ds-gan/original/` and test assets under `.cache/ds-gan/original/Dataset/test/`.
+This step downloads the authors' checkpoint and ResNet weights, the 905 test images, and their saliency maps from Google Drive. It does not download the training data or any layout annotations. The files take about 1 GB of disk space.
 
 ```bash
 bash models/ds-gan/reproduce/get-assets.sh
@@ -36,12 +37,11 @@ bash models/ds-gan/reproduce/get-assets.sh
 
 ## Check Data
 
-Not applicable: the existing workflow has no independent data check.
+Not applicable: DS-GAN has no standalone data-check script.
 
 ## Generate References
 
-Run the vendored PosterLayout implementation with seed `0` and batch size `4` using the downloaded assets, initialized submodule, and one selected CUDA device.
-The command writes `.cache/ds-gan/fixtures/pku/reference_seed0.pt` for parity tests.
+This step runs the original code on the test images with seed 0 and saves its inputs and outputs for the comparison.
 
 ```bash
 bash models/ds-gan/reproduce/generate-references.sh
@@ -49,8 +49,7 @@ bash models/ds-gan/reproduce/generate-references.sh
 
 ## Convert Checkpoints
 
-Convert the downloaded checkpoint into a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-style pipeline directory with model weights, config, processor files, and a model card.
-The pipeline is written to `.cache/ds-gan/converted/ds-gan-pku-posterlayout/`.
+This step writes a pipeline directory that `from_pretrained` can load, `.cache/ds-gan/converted/ds-gan-pku-posterlayout/`. It stops with an error if any weight is missing or unknown.
 
 ```bash
 bash models/ds-gan/reproduce/convert-checkpoints.sh
@@ -58,30 +57,34 @@ bash models/ds-gan/reproduce/convert-checkpoints.sh
 
 ## Smoke-Test Loading
 
-Load the converted pipeline from `.cache/ds-gan/converted/ds-gan-pku-posterlayout/` with `from_pretrained` and run local CPU inference.
-The expected bbox shape is `(1, 32, 4)`, with matching label and mask shapes.
+This step loads the converted pipeline and runs it once on an all-zero image. The last line it prints shows the path and the output shapes:
 
 ```bash
 bash models/ds-gan/reproduce/smoke-test-loading.sh
 ```
 
+```text
+.cache/ds-gan/converted/ds-gan-pku-posterlayout: bbox=(1, 32, 4) labels=(1, 32)
+```
+
 ## Run Parity Checks
 
-Run the vendor parity tests against the original checkpoint, generated fixture, and test assets with the initialized submodule and one selected CUDA device.
+This step runs three tests:
 
 ```bash
 bash models/ds-gan/reproduce/run-parity-checks.sh
 ```
 
+- `test_ds_gan_vendor_forward_parity` runs the converted weights on the saved inputs and compares class probabilities and boxes with the original output.
+- `test_ds_gan_processor_matches_vendor_fixture_pixels` compares this package's image preprocessing with the original.
+- `test_s0_ds_gan_topology_guard` checks the training setup, not the converted checkpoint. It fails unless you have first done the [setup for the training comparison](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/TRAINING.md#rerun-the-comparison) and run the `s4-bridge` command described there.
+
+If you followed only this guide, expect two passes and one failure, from `test_s0_ds_gan_topology_guard`. The first two tests are skipped if their files are missing, so check that pytest reports them as passed.
+
 ## Results and Limitations
 
-Expected comparison for the 905-layout fixture:
-
-```text
-class_probs: shape=(905, 32, 4), values=115840, max_abs=0.0, mismatched=0
-bbox: shape=(905, 32, 4), values=115840, max_abs=0.0, mismatched=0
-processor pixel_values: max_abs=0.0, mismatched=0
-public bbox/labels/mask: exact equality
-```
-
-This workflow does not cover training or evaluation on other datasets.
+- The converted model matched the original exactly: no class probability, box, or preprocessed pixel differed on any of the 905 images.
+- The check covers one checkpoint and one dataset. It runs the network directly from the original checkpoint file, not through the saved pipeline.
+- A separate comparison of the saved pipeline with the original inference and scoring code also matched exactly. It is described in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/TRAINING.md#layout-scores-of-the-released-checkpoint).
+- This guide does not cover training. Training with this package does not fully match the original code; see [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/TRAINING.md).
+- The original repository has no license file. Keep the downloaded and converted weights local until their terms are confirmed.
