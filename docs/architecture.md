@@ -8,13 +8,11 @@ tags:
 
 # Shared library architecture
 
-The repository keeps reusable layout and poster-generation code in shared workspace libraries, shared repository-checker mechanics in tooling packages, and model-specific behavior in model packages.
+This page says which package owns which code, which package may import which, and which environment to use for a task. Reusable layout and poster-generation code lives in shared libraries, model-specific behavior lives in model packages, and repository checks live in tooling packages.
 
 ## Workspace layout
 
-A workspace member is a package included in the root `uv` workspace, so contributors can develop it alongside the model packages that consume it.
-
-The workspace contains shared libraries under `lib/*`, model packages under `models/*`, and repository-development tooling packages under `tools/*`.
+The repository is one `uv` workspace. Each package in it is called a workspace member, so contributors can develop a shared library alongside the model packages that use it.
 
 ```text
 lib/
@@ -35,65 +33,111 @@ The root workspace declaration is:
 members = ["lib/*", "models/*", "tools/*"]
 ```
 
-The `lib/`, `models/`, and `tools/` directories are separate ownership boundaries: shared libraries provide reusable contracts and helpers, model packages own model-specific processing, inference, conversion, training, and configuration, and tooling packages provide repository-development helpers.
+| Directory | Owns |
+| --- | --- |
+| `lib/` | Shared output types, interfaces, and helpers. |
+| `models/` | Model-specific processing, inference, conversion, training, and configuration. |
+| `tools/` | Helpers for developing this repository. |
 
 ## Hub publication ownership
 
-The workflow runs on pushes to `main`, selects changed packages with publisher metadata, and calls `scripts/publish_to_hub.py` for each selected package. [Workflow](https://github.com/creative-graphic-design/design-generators/blob/main/.github/workflows/hub-publish.yml#L3-L7) [selection](https://github.com/creative-graphic-design/design-generators/blob/main/.github/workflows/hub-publish.yml#L31-L50) [publish step](https://github.com/creative-graphic-design/design-generators/blob/main/.github/workflows/hub-publish.yml#L106-L117).
+A model package is published to the Hugging Face Hub when its `pyproject.toml` has a `[tool.design-generators.hub-publisher]` table. On every push to `main`, the [publishing workflow](https://github.com/creative-graphic-design/design-generators/blob/main/.github/workflows/hub-publish.yml) selects the changed packages that have this table and runs [`scripts/publish_to_hub.py`](https://github.com/creative-graphic-design/design-generators/blob/main/scripts/publish_to_hub.py) for each one.
 
-The workflow supplies `huggingface-hub` as a temporary dependency and exposes `HF_TOKEN` only to the publish step. [Source](https://github.com/creative-graphic-design/design-generators/blob/main/.github/workflows/hub-publish.yml#L100-L117).
+### What a package declares
 
-Publisher tables map Hub destinations to package-relative files or inline content. Weight-backed packages declare `[tool.design-generators.hub-publisher.weights]` with package-relative `converter` and `smoke-test` Python files and one or more `sources`. Each source pins a credential-free `source-url`, matching `source-sha256`, checkpoint name, Hub `output-directory`, and exact `output-files` list. The publisher independently downloads, verifies, converts, and smoke-tests each source before staging their files together. The converter accepts `--checkpoint`, `--source-checkpoint`, and `--output-dir`; the smoke test accepts `--model-path` and loads the local result with `from_pretrained`. [Publisher](https://github.com/creative-graphic-design/design-generators/blob/main/scripts/publish_to_hub.py).
+- **Files.** The table maps each Hub destination to a package-relative file or to inline content. Only declared files are uploaded.
+- **Weights.** Packages with weights add `[tool.design-generators.hub-publisher.weights]`. It names package-relative `converter` and `smoke-test` Python files and one or more `sources`.
+- **Weight sources.** Each source has a checkpoint `name`, a `source-url`, a matching `source-sha256`, a Hub `output-directory`, and the exact `output-files` list. The URL must be public HTTPS without credentials, and the SHA-256 must be lowercase.
+- **Script arguments.** The converter accepts `--checkpoint`, `--source-checkpoint`, and `--output-dir`. The smoke test accepts `--model-path` and loads the local result with `from_pretrained`.
+- **Conversion dependencies.** `prepare-group` names a root dependency group to install while the weights are prepared. LaMa uses it.
+- **Existing Hub files.** `preserve-existing-path-prefixes` lists Hub path prefixes whose files must stay unchanged. Collage Diffusion uses it for `source-assets/`.
 
-The main-branch workflow downloads the source to a temporary directory and checks its SHA-256. Its preparation step has no `HF_TOKEN`; the converter and smoke-test subprocesses also omit the token and use Hugging Face offline mode, as set in the [child environment](https://github.com/creative-graphic-design/design-generators/blob/main/scripts/publish_to_hub.py#L187-L188). The upload step consumes only the prepared artifacts. Generated files join the existing upload, read-back verification, and same-content comparison. Dry runs report declared weight files without downloading checkpoints or running conversion. [Workflow](https://github.com/creative-graphic-design/design-generators/blob/main/.github/workflows/hub-publish.yml).
+### How a package is published
 
-Shared discovery selects packages with publisher metadata. [Source](https://github.com/creative-graphic-design/design-generators/blob/main/tools/devharness/src/devharness/hub_publishers.py#L26-L61).
+1. **Prepare the weights, without `HF_TOKEN`.** The script downloads each source to a temporary directory, checks its SHA-256, converts it, and smoke-tests the result, one source at a time. The converter and the smoke test also run in Hugging Face offline mode.
+2. **Check access.** The publish step is the only one that receives `HF_TOKEN`. It adds `huggingface-hub` as a temporary dependency and checks write access before it uploads anything.
+3. **Compare.** The upload is skipped when the Hub already has the same files. Archive links that differ only in the commit they point to count as the same.
+4. **Upload and verify.** The script uploads the declared files and the prepared weights together, reads them back, and compares their contents.
 
-Publisher presence maps `planned-code-only` to `published-code-only` and `planned-weights` to `published-weights`. The weight-backed status applies when the publisher table contains a `weights` table. [Badge check](https://github.com/creative-graphic-design/design-generators/blob/main/tools/devharness/src/devharness/hub_publishers.py).
+`--dry-run` lists the declared weight files without downloading checkpoints or converting them.
 
-Code-only publishers copy the package README into the Hub README unchanged. Collage also copies its badge unchanged. The uploader reads configured package files. [Collage config](https://github.com/creative-graphic-design/design-generators/blob/main/models/collage-diffusion/pyproject.toml#L39-L47) [file preparation](https://github.com/creative-graphic-design/design-generators/blob/main/scripts/publish_to_hub.py#L43-L60).
+The Hub README is the package README with at most two changes. Links to the `main` source archive are pinned to the published commit. Packages that set `remove-readme-license = true` lose the `license` line in the frontmatter.
 
-Model-index metadata is required for weight-backed model cards and prohibited for prompt-only or code-only cards. [Source](https://github.com/creative-graphic-design/design-generators/blob/main/tools/devharness/src/devharness/checks/model_readmes/card.py#L916-L929).
+### Hub badges and model-index metadata
 
-The publisher checks write access before upload, uploads only configured files, and verifies their bytes. Weight source files must use public credential-free HTTPS URLs and lowercase SHA-256 digests. [Access check](https://github.com/creative-graphic-design/design-generators/blob/main/scripts/hub_publishing.py#L74-L82) [upload and verification](https://github.com/creative-graphic-design/design-generators/blob/main/scripts/hub_publishing.py#L116-L176).
+The `hub` badge in a package README depends on the publisher table:
 
-Publisher configuration can preserve existing Hub files under path prefixes. Collage preserves its `source-assets/` file set. [Config](https://github.com/creative-graphic-design/design-generators/blob/main/models/collage-diffusion/pyproject.toml#L39-L47) [preservation check](https://github.com/creative-graphic-design/design-generators/blob/main/scripts/publish_to_hub.py#L134-L140) [post-upload check](https://github.com/creative-graphic-design/design-generators/blob/main/scripts/publish_to_hub.py#L185-L193).
+| Publisher table | Badge value |
+| --- | --- |
+| With a `weights` table | `published-weights` |
+| Without a `weights` table (code only) | `published-code-only` |
+| None | A pre-publication value, such as `not-published`, `planned-weights`, `planned-code-only`, `blocked`, or `n/a`. Never a `published-*` value. |
 
-The publisher skips uploads when the files differ only by generated archive revision URLs. [Comparison](https://github.com/creative-graphic-design/design-generators/blob/main/scripts/publish_to_hub.py#L89-L114).
+When you add a publisher, `planned-weights` becomes `published-weights`, and `planned-code-only` becomes `published-code-only`.
+
+`model-index` metadata is required in model cards of packages with weights. It is prohibited in cards of prompt-only and code-only packages.
 
 ## Dependency environments
 
-A member-scoped environment installs one selected workspace package with `uv sync --package <name>` and is the environment used by the member test matrix for package-local development and verification. For pull requests and merge queue entries, the matrix selects test-bearing members from changed paths and transitive declared dependencies; any non-Markdown change outside a member directory selects all test-bearing members, while Markdown-only changes skip member tests. Non-Markdown main pushes, manual dispatches, and the daily scheduled run select the full member matrix. Selection follows declared `dependencies`, `optional-dependencies`, and dependency groups, always adds `devharness` for non-Markdown changes, and does not infer undeclared imports or shared test data.
+Choose the environment by task:
 
-A root-tooling environment installs the root package and its tooling group with `uv sync --package design-generators --group dev`, and evaluation-only commands add the root `evaluation` extra when they run `scripts/verify_evaluate_layout_metrics.py`. The root project installs no runtime dependencies by default; it owns the workspace-wide `transformers` and `diffusers` version floors and the `dev` and `docs` tooling groups, while workspace members own their runtime dependencies.
+| Environment | Command | Use it to |
+| --- | --- | --- |
+| One member | `uv sync --package <name>` | Develop and test one package. The member test matrix in CI uses it. |
+| Root tooling | `uv sync --package design-generators --group dev` | Run root checks, root tests, and pre-commit commands. |
+| Full workspace | `uv sync --all-packages --locked` | Check that all members work together, locally and in CI. Add `--group docs` for documentation work, as `make setup` does. |
 
-The `Duplicate Code` CI job uses the root-tooling environment to run Pylint and `devharness`. For Markdown parsing, `devharness` depends only on `markdown-it-py` at runtime. The job scans Python files in `lib/`, `models/`, `scripts/`, and `tools/` without installing every workspace member. It compares changed Python files with `origin/main` on merge queue and manual dispatches from non-main branches. Main pushes, scheduled runs, and dispatches to `main` have no changed targets. `Dead Code` continues full-repository scans on those events.
+### What the root project owns
 
-| Surface                  | Owner                                    | Consumer or contract                                                                                      | Why root owns it                                                                                                        |
-| ------------------------ | ---------------------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Workspace version policy | Root `[tool.uv].constraint-dependencies` | `transformers>=5.0.0` and `diffusers>=0.36.0`; members declare what they install and satisfy these ranges | The root coordinates workspace-wide `transformers` and `diffusers` versions without installing runtime packages itself. |
-| `evaluation` extra       | Root verifier                            | `scripts/verify_evaluate_layout_metrics.py` and its `evaluate.load` metrics                               | The verifier is root-owned, and its metrics require the evaluation runtime including explicit `opencv-python`.          |
-| `dev` group              | Root tooling                             | Root checks, tests, and pre-commit commands                                                               | Repository-wide development tooling is coordinated at the root.                                                         |
-| `docs` group             | Root tooling                             | `make setup` (`uv sync --all-packages --group docs --locked`)                                             | Documentation generation is a repository-wide root workflow.                                                            |
+The root project installs no runtime dependencies by default; each member declares its own. The root owns only what serves the whole repository:
 
-A full-workspace environment installs all workspace members with `uv sync --all-packages --locked` and serves as an explicit compatibility check for cross-member development and CI. Add `--group docs` when preparing the full checkout for documentation work, as in `make setup`.
+| Root setting | Contents |
+| --- | --- |
+| `[tool.uv].constraint-dependencies` | The minimum versions `transformers>=5.0.0` and `diffusers>=0.36.0`. Members declare what they install and must satisfy these ranges. |
+| `evaluation` extra | What `scripts/verify_evaluate_layout_metrics.py` and its `evaluate.load` metrics need, including an explicit `opencv-python`. Add this extra to the root tooling environment to run the script. |
+| `dev` group | Tools for root checks, tests, and pre-commit. |
+| `docs` group | Tools that build the documentation site. |
+| `lama-publisher` group | What the LaMa conversion needs during Hub publication. |
 
-`make setup`, pre-commit's `uv run` hooks, and CI use `--locked`; the `uv-lock` hook runs `uv lock --check`. The workspace sets `exclude-newer = "7 days"` in the root `[tool.uv]` configuration, so repository commands use the same cutoff regardless of user-level uv settings; `UV_EXCLUDE_NEWER` and `--exclude-newer` still override the project setting, and a conflicting override such as `UV_EXCLUDE_NEWER=false` can make `uv lock --check` fail. After intentionally changing dependency metadata, run `uv lock` from the repository root, then review and commit the lockfile diff.
+### Lockfile
 
-Unmigrated repository checker entrypoints stay under `scripts/check_*.py` and own policy, diagnostics, baseline paths, CLI behavior, and git or network access. Migrated checker policies live under `devharness.checks` and use the `devharness check <name>` command surface; current examples include `model-readmes` and `jaxtyping-annotations`. `tools/devharness` owns shared repository-development mechanics and depends only on `markdown-it-py` for Markdown parsing (`tools/devharness/pyproject.toml` declares it as the sole runtime dependency). Keep one-consumer mechanics in the checker that uses them. Runtime libraries and model packages do not depend on `devharness`, and `devharness` does not depend on runtime or model packages.
+`make setup`, pre-commit's `uv run` hooks, and CI use `--locked`, and the `uv-lock` hook runs `uv lock --check`. After you change dependency metadata on purpose, run `uv lock` from the repository root, then review and commit the lockfile diff.
+
+The root `[tool.uv]` configuration sets `exclude-newer = "7 days"`, so repository commands use the same cutoff whatever your user-level uv settings are. `UV_EXCLUDE_NEWER` and `--exclude-newer` still override it. A conflicting value such as `UV_EXCLUDE_NEWER=false` can make `uv lock --check` fail.
+
+### Which member tests CI runs
+
+- **Pull requests and merge queue entries:** members that have tests and are affected by the changed paths, directly or through declared dependencies.
+- **A non-Markdown change outside a member directory:** all members that have tests.
+- **Markdown-only changes:** no member tests.
+- **Non-Markdown pushes to `main`, manual dispatches, and the daily scheduled run:** the full member matrix.
+
+Selection follows declared `dependencies`, `optional-dependencies`, and dependency groups. It always adds `devharness` for non-Markdown changes. It does not detect undeclared imports or shared test data.
+
+### Duplicate and dead code jobs
+
+The `Duplicate Code` job uses the root tooling environment to run Pylint and `devharness`, without installing every member. It compares changed Python files in `lib/`, `models/`, `scripts/`, and `tools/` with `origin/main`. It runs on merge queue entries and on manual dispatches from branches other than `main`. Pushes to `main`, scheduled runs, and dispatches to `main` have no changed targets, so the job skips them. The `Dead Code` job still scans the full repository on those events.
+
+### Repository checkers
+
+Checkers have two forms. Some are scripts, `scripts/check_*.py`, which own their policy, diagnostics, baseline paths, command line, and git or network access. Others live in `devharness.checks` and run as `devharness check <name>`, such as `model-readmes` and `jaxtyping-annotations`.
+
+`tools/devharness` also holds the code that several checkers share. Code that only one checker uses stays in that checker. Its only runtime dependency is `markdown-it-py`, for parsing Markdown.
 
 ## Training ownership
 
-Training infrastructure follows the current package boundaries below. Model packages retain dataset, numerical, scheduling, configuration, and model-specific parity behavior.
+Shared libraries own generic training code. Each model package keeps its own data handling, losses, schedules, configuration, and comparison with the original code.
 
 | Concern                                                | Current owner              | Notes                                                                                                                                               |
 | ------------------------------------------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | LightningCLI/bootstrap                                 | `traingen`                 | Model-agnostic repository training entrypoint used by package-scoped training environments.                                                         |
 | Generic Lightning logging/reduction helpers            | `traingen.lightning.steps` | Model-agnostic logging, loss reduction, and training-trace helpers used by package-scoped training environments.                                    |
-| Keras 2 Adam update semantics                          | `traingen.optim`           | Shared by CanvasVAE and PixelVAE when comparing optimizer updates with their TensorFlow references.                                                 |
-| RNG capture/restore and deterministic runtime controls | `traingen-parity`          | Parity-only primitives are used by LayoutDM, LayoutFlow, and LayoutDiffusion adapters; model-specific seed wrappers remain local.                   |
-| Trace construction/comparison/report helpers           | `traingen-parity`          | Generic parity primitives; model packages provide trace schemas and adapter functions.                                                              |
-| TensorFlow 2.15 reference-script compatibility         | `traingen-parity`          | `traingen_parity.tensorflow_compat` is used by Flex-DM and CanvasVAE reference scripts; it imports neither TensorFlow nor PyTorch at module import. |
+| Keras 2 Adam update semantics | `traingen.optim` | Shared by CanvasVAE, PixelVAE, and Flex-DM, whose original code uses TensorFlow. |
+| Resumable, weights-only-safe checkpoints | `traingen.checkpointing` | Used by LayoutFormer++. |
+| RNG capture/restore and deterministic runtime controls | `traingen-parity` | Used to compare training with the original code, and by some packages' training modules to set seeds and record random state. Model-specific seed wrappers stay in the model package. |
+| Trace construction/comparison/report helpers | `traingen-parity` | Model packages provide the trace schemas and adapter functions. |
+| Lockstep probe scoring and weight perturbation | `traingen-parity` | Implements the [real-scale lockstep probe](training-reproduction.md#real-scale-lockstep-probe). |
+| TensorFlow 2.15 reference-script compatibility | `traingen-parity` | Flex-DM and CanvasVAE reference scripts use `traingen_parity.tensorflow_compat`. Importing the module imports neither TensorFlow nor PyTorch. |
 | Model-specific trace point names                       | Model package              | Each package owns its trace tuple; trace names are not shared merely for reuse.                                                                     |
 | Dataset/data transforms                                | Model package              | Dataset formats, preprocessing, ordering, and loader behavior remain package-specific.                                                              |
 | Loss definitions                                       | Model package              | Loss formulas and reduction semantics remain package-specific.                                                                                      |
@@ -102,11 +146,9 @@ Training infrastructure follows the current package boundaries below. Model pack
 | Model-specific callbacks                               | Model package              | Follow the runtime-ownership criterion before extracting callbacks.                                                                                 |
 | Checkpoint conversion                                  | Model package              | Conversion code follows each model's checkpoint and topology contract.                                                                              |
 
-The generated API exposes Lightning helpers under `traingen.lightning.steps` and the shared Keras-compatible optimizer under `traingen.optim`.
-
 ## Runtime ownership
 
-Shared runtime extraction requires identical semantics in at least two concrete consumers and a clearer shared owner. Model packages keep defaults, aliases, supported sets, error types and messages, device resolution, and token-space geometry when those semantics are package-specific.
+Move runtime code into a shared library only when at least two packages use it with identical behavior and the library is the clearer owner. Model packages keep defaults, aliases, supported sets, error types and messages, device resolution, and token-space geometry when those are specific to the package. The table shows who owns what today.
 
 | Concern                                                      | Current shared owner                                                                                                                                                                                  | Package-local responsibility                                                                                                              |
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -133,7 +175,7 @@ Shared runtime extraction requires identical semantics in at least two concrete 
 
 ## Agent and model-card metadata ownership
 
-The provider-backed agents are LayoutGPT, LayoutPrompter, and PosterO. A package README and a generated checkpoint model card are separate artifacts with separate lifecycles.
+Three packages generate layouts by calling an external language model: LayoutGPT, LayoutPrompter, and PosterO. They share the base class `laygen.agents.BaseLayoutAgent`. A package README and the model card generated for a checkpoint are separate files that change at different times.
 
 | Concern                            | Shared owner                                                                                                                                                                                                              |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -145,13 +187,14 @@ The provider-backed agents are LayoutGPT, LayoutPrompter, and PosterO. A package
 | Repair/retry framework             | `laygen.agents.BaseLayoutAgent` repair/retry hooks and loop; no agent calls `run_with_repair_policy`, and PosterO runs its own parser-retry loop.                                                                         |
 | Generic model-card rendering       | `laygen.common.model_card.build_layout_model_card`; model packages keep model facts, metadata values, wording, parity rows, citations, and upstream references.                                                           |
 
-Config persistence and loading, exemplars, parsers, Hub dataset and model identity, checkpoint README writing, and package READMEs remain package-owned with no shared owner.
+Each package owns its config saving and loading, exemplars, parsers, Hub dataset and model names, checkpoint README writing, and package README. No shared library does.
 
 ## Shared package names and imports
 
-`laygen` is the shared layout-generation library; its installable package name and its import name are both `laygen`. `posgen` is the shared poster and content-aware library; its installable package name and its import name are both `posgen`.
+- `laygen` is the shared layout-generation library. Put helpers that layout-generation packages share in `laygen.common`.
+- `posgen` is the shared library for poster and content-aware models. Put helpers that those packages share in `posgen.common`.
 
-Use `laygen.common` for helpers that are reusable across layout-generation packages, and use `posgen.common` for helpers that are reusable across poster or content-aware packages.
+Each library uses the same name for installing and importing. Import helpers by their public module path, such as `from laygen.common.bbox import normalize_boxes` or `from posgen.common import PositionContent`.
 
 ## Ownership boundaries
 
@@ -161,17 +204,24 @@ Use `laygen.common` for helpers that are reusable across layout-generation packa
 | Poster content, poster labels, poster testing, and poster visualization that are shared by concrete consumers       | `posgen.common`         | Keep model-specific image processing, saliency behavior, retrieval, prompt parsing, tokenization, scheduling, and configuration local. |
 | Public output type implementations                                                                                  | `laygen` public modules | See [Conventions](conventions.md#public-outputs) for public fields and pipeline contracts.                                             |
 
-Move a helper into a shared package when at least two packages need the same behavior. A shared public contract may also require extraction before a second consumer lands. This keeps single-consumer behavior local while letting shared contracts exist before another package depends on them. The shared-library scope decision is recorded in [issue #64](https://github.com/creative-graphic-design/design-generators/issues/64#issuecomment-4998666599). Apply the [runtime-ownership criterion](#runtime-ownership) before moving a helper into a shared package, and do not create a speculative abstraction without concrete shared behavior.
+Move a helper into a shared package when at least two packages need the same behavior. A shared public interface may move earlier, before a second package uses it ([discussion](https://github.com/creative-graphic-design/design-generators/issues/64#issuecomment-4998666599)). Apply the [runtime-ownership criterion](#runtime-ownership) first. Do not create an abstraction without concrete shared behavior.
+
+Keep model-specific code in the model package even when it resembles a shared helper. Add a shared helper only when its behavior and ownership are clear to the packages that use it.
 
 ## Dependency direction
 
-All model packages may import `laygen` directly. Poster or content-aware model packages may additionally import `posgen`; `posgen` may depend on `laygen` when shared layout primitives are needed. `posgen` declares `laygen` in its `test` dependency group because its tests import `laygen.common`. Shared libraries never import model packages.
+| Package | May import | Must not import |
+| --- | --- | --- |
+| Model packages | `laygen`; poster or content-aware packages also `posgen` | `devharness` |
+| `laygen` | | `posgen`, model packages, `devharness` |
+| `posgen` | `laygen`, when it needs shared layout code | Model packages, `devharness` |
+| Other shared libraries | | Model packages, `devharness` |
+| Root tooling and `scripts/check_*.py` | `devharness` | |
+| `devharness` | | `laygen`, `posgen`, model packages |
 
-`laygen` must not import `posgen` or model packages, and `posgen` must not import model packages.
+Today `posgen` uses `laygen` only in its tests, through its `test` dependency group.
 
-Root tooling and `scripts/check_*.py` may import `devharness`. The `devharness` tooling package must not import `laygen`, `posgen`, or model packages, and runtime libraries and model packages must not import `devharness`.
-
-The Transformers-side shared layout output in `laygen.modeling_outputs` is based on `transformers.utils.ModelOutput`, not `diffusers.utils.BaseOutput`. The Diffusers-side output in `laygen.pipelines.pipeline_output` may use the Diffusers base type behind the optional `diffusion` extra. The `laygen` core dependencies must not gain a hard `diffusers` dependency.
+The core dependencies of `laygen` must not include `diffusers`. The Transformers-side output in `laygen.modeling_outputs` is therefore based on `transformers.utils.ModelOutput`, not `diffusers.utils.BaseOutput`. The Diffusers-side output in `laygen.pipelines.pipeline_output` may use the Diffusers base type, behind the optional `diffusion` extra.
 
 ```mermaid
 graph LR
@@ -182,12 +232,4 @@ graph LR
 
 The arrows point from a library to the packages that import it.
 
-`posgen` is a workspace member, and current poster/content-aware consumers use it alongside `laygen`.
-
-## Working with the architecture
-
-Import shared helpers using their public module paths, such as `from laygen.common.bbox import normalize_boxes` or `from posgen.common import PositionContent`.
-
-Keep model-specific code in the model package even when it resembles a shared helper, and add a shared helper only when its behavior and ownership are clear to its consumers.
-
-This page defines where packages live, which package owns each import name, dependency direction, and output dependency boundaries; the current public output fields and pipeline contracts remain documented in [Conventions](conventions/), and API details remain in the generated reference.
+Public output fields and pipeline arguments are in [Conventions](conventions.md). API details are in the generated API reference.

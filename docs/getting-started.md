@@ -7,7 +7,9 @@ tags:
 
 # Getting Started
 
-Install workspace members from the repository root with `uv`. The root project coordinates repository tooling and applies workspace-wide `transformers` and `diffusers` version floors; it installs no runtime dependencies by default. Shared libraries live under `lib/*`, and model packages live under `models/*`.
+This guide installs the repository, converts one released checkpoint, and generates a layout with it. It uses LayoutDM, but the other packages with weights work the same way.
+
+The repository is a [`uv` workspace](https://docs.astral.sh/uv/concepts/projects/workspaces/). Each model is a package under `models/*`, and shared libraries live under `lib/*`. The root project holds only repository tooling and minimum versions for `transformers` and `diffusers`, so always select the package you want.
 
 ## Install
 
@@ -17,9 +19,9 @@ cd design-generators
 uv sync --all-packages --locked
 ```
 
-This full-checkout command installs every workspace member explicitly. `make setup` additionally installs the docs group and pre-commit hooks.
+This installs every package. For development, run `make setup` instead; it also installs the documentation tools and pre-commit hooks.
 
-For a narrower environment, install only the package you want to run.
+To work with one model, install only its package. The second command runs its tests.
 
 ```bash
 uv sync --package layout-dm
@@ -28,11 +30,9 @@ uv run --package layout-dm pytest models/layout-dm/tests -m "not vendor_parity a
 
 ## Run A Converted Checkpoint
 
-Most weight-backed packages use locally converted checkpoint directories until planned Hub repos are published. Each model package has a `REPRODUCING.md` file with the download, reference generation, agreement-check, conversion, and smoke-test commands that create the local path.
+For most models you download the authors' checkpoint and convert it on your machine. Some packages have converted weights on the Hugging Face Hub; their README shows a `published-weights` badge.
 
-For LayoutDM, run the minimal download and conversion commands from the repository root. See the full LayoutDM [reproducibility guide](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/REPRODUCING.md) for original-implementation reference generation, agreement checks, and smoke tests.
-
-Use [`from_pretrained`](https://huggingface.co/docs/transformers/main_classes/model) to load the converted directory. Prompt-only packages use [`save_pretrained`](https://huggingface.co/docs/transformers/main_classes/model) for reusable configuration and exemplars.
+Download and convert the LayoutDM checkpoint from the repository root:
 
 ```bash
 uv run --package layout-dm models/layout-dm/scripts/download_original.py \
@@ -43,6 +43,8 @@ uv run --package layout-dm --extra convert models/layout-dm/scripts/convert_orig
   --starter-dir .cache/layout-dm/original/download \
   --output-dir .cache/layout-dm/converted/layoutdm-rico25
 ```
+
+Then start Python and load the converted directory with [`from_pretrained`](https://huggingface.co/docs/transformers/main_classes/model):
 
 ```bash
 uv run --package layout-dm python
@@ -62,6 +64,8 @@ print(out.mask.shape)
 print(out.id2label[0])
 ```
 
+It prints:
+
 ```text
 torch.Size([1, 25, 4])
 torch.Size([1, 25])
@@ -69,12 +73,16 @@ torch.Size([1, 25])
 Text
 ```
 
-`bbox` uses normalized center `xywh` coordinates in `[0, 1]`, `labels` are dataset-local integer ids, `mask=True` marks valid elements, and `id2label` decodes labels for the active dataset.
+The output holds one layout with up to 25 elements:
 
-## GPU Selection
+- `bbox`: boxes as normalized center `xywh` coordinates in `[0, 1]`.
+- `labels`: integer label ids of the dataset. `id2label` gives their names.
+- `mask`: `True` for real elements, `False` for padding.
 
-GPU-dependent agreement checks and conversion commands are listed in each package's `REPRODUCING.md`.
+All layout models return these fields; see [Public Outputs](conventions.md#public-outputs).
+
+Each package's `REPRODUCING.md` has its own download and conversion commands. It also shows how to compare the package with the original code, and which steps need a GPU. For this model, see the [LayoutDM guide](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/REPRODUCING.md).
 
 ## Prompt-Only Packages
 
-LayoutGPT and LayoutPrompter do not convert learned checkpoints. Install their workspace member, configure the provider credentials required by the selected Pydantic AI model, and load prompt configuration or exemplars with `save_pretrained` and `from_pretrained` as documented on each model page.
+LayoutGPT, LayoutPrompter, and PosterO have no checkpoint. They send prompts to an external language model through Pydantic AI. Install the package and set the credentials that your chosen model provider needs. `save_pretrained` and `from_pretrained` store and load the prompt configuration or exemplars; each model page has an example.
