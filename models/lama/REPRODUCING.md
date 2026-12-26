@@ -66,7 +66,7 @@ bash models/lama/reproduce/convert-checkpoints.sh
 
 ## Smoke-Test Loading
 
-This step checks that the converted model loads from disk. It prints nothing when it works.
+This step checks that the converted model loads from disk. If it ends without an error, the model loads.
 
 ```bash
 bash models/lama/reproduce/smoke-test-loading.sh
