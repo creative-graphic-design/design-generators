@@ -101,7 +101,7 @@ The three full configs use the original settings: batch size 64, noise size 4, a
 
 ## Scheduler and Recipe Notes
 
-- **Length:** training runs for at least 200,000 updates and then finishes the current epoch. That gave 203,679 updates for Magazine, 200,430 for RICO13 and 200,720 for PubLayNet.
+- **Length:** a fixed number of epochs, worked out before training: 200,000 times the batch size of 64, divided by the number of training layouts, rounded up. This gives 3,843 epochs for Magazine, 393 for RICO13 and 80 for PubLayNet. The last batch of an epoch is smaller, so the runs make slightly more than 200,000 updates: 203,679, 200,430 and 200,720.
 - **Validation:** the full validation split is scored after the first epoch, then at the first epoch end at least 10,000 updates after the previous one, and after the last epoch.
 - **Checkpoint:** only the checkpoint with the highest validation Maximum IoU is kept.
 - **Update order:** the generator is updated before the discriminator in every step.
@@ -393,6 +393,8 @@ done
 ### Score the package runs
 
 `generate_package_predictions.py` reads the model sizes from a `manifest.json` file in the run directory. `traingen fit` does not write that file, so the loop below creates it with the sizes from the shipped configs. Use the same `LAYOUTGANPP_RUN_ROOT` as for training.
+
+The scores come from the original code. If you have not trained with it, first run the download commands under [Rerun the step-by-step checks](#rerun-the-step-by-step-checks) and the link commands under [Train with the original code](#train-with-the-original-code).
 
 ```bash
 AUDIT_PYTHON="$(cd "$LAYOUTGANPP_AUDIT_VENV" && pwd)/bin/python"
