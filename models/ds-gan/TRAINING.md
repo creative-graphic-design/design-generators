@@ -7,27 +7,96 @@ tags:
 
 # DS-GAN Training
 
-This document states the current S0–S4 reproduction boundary for DS-GAN (PosterLayout) on the approved [creative-graphic-design/PKU-PosterLayout source](https://huggingface.co/datasets/creative-graphic-design/PKU-PosterLayout). S0 passes. S1 is `FAIL` under the pre-declared separate-process envelope rule. S2 is unstable at the gate boundary under the declared rule (1 of 2 self comparisons pass). Natural S3 is `FAIL` with cause not localized, despite identical batch streams at all 300 steps. Synchronized S3 is `FAIL` under the declared rule; the rule is not applicable as implemented because it uses one in-process self pair per step, a lower bound. The synchronized trace first fails at step 2; gradients and optimizer state first fail at step 3. S4 passes its stated loader and evaluation checks. No S5 trained-checkpoint reproduction claim is made; status is `not-yet-run` (see [issue 425](https://github.com/creative-graphic-design/design-generators/issues/425)).
+This package can train DS-GAN on PKU-PosterLayout, but nobody has yet run the full 300 epochs with it. So far, training here has only been compared with the authors' code over short runs of up to 300 steps, which is less than four epochs. Several of these comparisons fail.
 
-Run commands from the repository root. Generated data, logs, checkpoints, converted pipelines, and staged evidence stay under `.cache/ds-gan/` and are not committed.
+| What was compared with the original code                          | Result                                                                                         |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Model, starting weights, optimizer, and learning-rate schedule    | Match                                                                                          |
+| Training loss on one batch                                        | **Fails**: the difference is tiny, but larger than between repeated runs of one system         |
+| One optimizer update                                              | **Unstable**: passed in one of two runs                                                        |
+| 300 steps, each system on its own                                 | **Fails**; cause unknown                                                                       |
+| 300 steps, both systems reset to the same state before each step  | **Fails** from step 2; cause unknown                                                           |
+| Training data, test images, and scores of the released checkpoint | Match                                                                                          |
+| Full training                                                     | Not run ([issue 425](https://github.com/creative-graphic-design/design-generators/issues/425)) |
+
+Do not assume that a model trained here is as good as the authors' checkpoint. To use that checkpoint instead, follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/REPRODUCING.md).
 
 ## Install
 
-The package declares its training dependencies in the `training` extra. The vendor parity dependencies are in the `vendor` extra. The repository lockfile is used frozen after the deliberate lock update that added the training extra.
+Run all commands from the repository root. Generated files go under `.cache/ds-gan/`.
 
 ```bash
-UV_FROZEN=1 uv sync --all-packages --frozen
-UV_FROZEN=1 uv sync --package ds-gan --extra training --extra vendor --frozen
-CUDA_VISIBLE_DEVICES="" UV_FROZEN=1 uv run --package ds-gan --extra training --extra vendor pytest models/ds-gan/tests -q
+UV_FROZEN=1 uv sync --package ds-gan --extra training
 ```
 
-The audited CUDA runtime uses Python 3.11.15, Torch `2.8.0+cu128`, and torchvision `0.23.0+cu128`. Each evidence stage has its own environment freeze; the checksum is listed below. The stage JSON files identify the installed wheel distributions and URLs.
+## Data
 
-| File                                                         | SHA-256                                                            |
-| ------------------------------------------------------------ | ------------------------------------------------------------------ |
-| `.cache/ds-gan/stage-evidence/round-5/**/run.pip-freeze.txt` | `02a1f7cfdb058ce8bfd5134c4860ea98d6385c0abf9c6e1a38804f7ee6c3346b` |
+Training uses [PKU-PosterLayout](https://huggingface.co/datasets/creative-graphic-design/PKU-PosterLayout), with 9,974 training posters and 905 test images. It has no validation split.
 
-Create and populate that audited runtime with the documented commands below. Do not install `pip` into the audited venv, and do not set an evidence freeze hash from an environment variable.
+The training code does not download the dataset. It reads it from `~/.cache/huggingface/datasets`, even if `HF_HOME` or `HF_DATASETS_CACHE` names another directory. Load the dataset once to fill the cache; the download is about 7 GB and takes about 14 GB of disk space:
+
+```bash
+uv run --package ds-gan --extra training python -c "from datasets import load_dataset; load_dataset('creative-graphic-design/PKU-PosterLayout', 'default', revision='af3a6fdadeaf604fec8a735fd05043e44b93879d')"
+```
+
+If your cache is in another directory, for example `$HF_HOME/datasets`, link the dataset to the place where training and the comparison commands look for it:
+
+```bash
+mkdir -p ~/.cache/huggingface/datasets
+ln -s <cache-directory>/creative-graphic-design___pku-poster_layout ~/.cache/huggingface/datasets/
+```
+
+If several versions of the dataset are cached, the code uses only the last one in name order. The revision above is the one used for the results on this page.
+
+Images are resized to 350 × 240 pixels, and the two saliency maps are merged by taking the larger value at each pixel. Elements marked `INVALID` are left out.
+
+Training also needs two pretrained ResNet backbones. The last two commands check that the files are complete:
+
+```bash
+mkdir -p .cache/ds-gan/backbones
+curl -L --fail --output .cache/ds-gan/backbones/resnet50_a1_0-14fe96d1.pth https://github.com/rwightman/pytorch-image-models/releases/download/v0.1-rsb-weights/resnet50_a1_0-14fe96d1.pth
+curl -L --fail --output .cache/ds-gan/backbones/resnet18-5c106cde.pth https://download.pytorch.org/models/resnet18-5c106cde.pth
+echo 14fe96d1f9fb311a60490082d2077e6e60427dcfe21839ddf934cce948f72b0f .cache/ds-gan/backbones/resnet50_a1_0-14fe96d1.pth | sha256sum -c
+echo 5c106cde386e87d4033832f2996f5493238eda96ccf559d1d62760c4de0613f8 .cache/ds-gan/backbones/resnet18-5c106cde.pth | sha256sum -c
+```
+
+## Configs
+
+The one configuration, [`ds_gan_pku_posterlayout.yaml`](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/configs/training/ds_gan_pku_posterlayout.yaml), uses the authors' settings: 300 epochs, batch size 128, and up to 32 elements per layout. It keeps the checkpoint of the latest epoch.
+
+The number of GPUs differs. The original script splits each batch over four GPUs, so its batch normalization sees 32 images at a time. The command below uses one GPU, where it sees all 128. The comparisons on this page used one GPU for both systems.
+
+## Training Commands
+
+### Train the model
+
+```bash
+CUDA_VISIBLE_DEVICES=<gpu-index> UV_FROZEN=1 uv run --package ds-gan --extra training traingen fit --config models/ds-gan/configs/training/ds_gan_pku_posterlayout.yaml --trainer.devices=1
+```
+
+Checkpoints go to `.cache/ds-gan/training-runs/pku_posterlayout/checkpoints/`. A later run writes to the same directory and adds a suffix, such as `last-v1.ckpt`, instead of replacing the first files. The settings of each run are saved in `version_<number>` next to it.
+
+Losses are not saved, because the training code does not log them. The package also has no script that turns such a checkpoint into a pipeline for `from_pretrained`; the conversion script in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/REPRODUCING.md) reads only the authors' format.
+
+### Check the code
+
+Run these after you change the training code. They need no GPU. The tests that compare with the original code are left out here, because they need the files from the next section:
+
+```bash
+CUDA_VISIBLE_DEVICES="" uv run --locked --package ds-gan --extra training --extra vendor --with pytest pytest models/ds-gan/tests -m "not vendor_parity" -q
+uv run --locked --all-packages --group docs ty check .
+uv run --locked --package devharness devharness check jaxtyping-annotations
+```
+
+### Rerun the comparison
+
+You need one CUDA GPU, a clean git checkout with no uncommitted or untracked files, the dataset and backbones from [Data](#data), and the original code:
+
+```bash
+git submodule update --init vendor/posterlayout-cvpr2023
+```
+
+The results on this page used Python 3.11, Torch 2.8.0, and torchvision 0.23.0, both built for CUDA 12.8. To build the same environment, replace the two placeholders with the wheel files or their URLs. Do not install `pip` into it, because the scripts record the list of installed packages.
 
 ```bash
 export DS_GAN_AUDIT_VENV=.cache/ds-gan/runtime/audit-cu128
@@ -37,68 +106,155 @@ UV_FROZEN=1 uv pip sync --python "$DS_GAN_AUDIT_VENV/bin/python" .cache/ds-gan/r
 UV_FROZEN=1 uv pip install --python "$DS_GAN_AUDIT_VENV/bin/python" <torch-2.8.0+cu128-wheel>
 UV_FROZEN=1 uv pip install --python "$DS_GAN_AUDIT_VENV/bin/python" <torchvision-0.23.0+cu128-wheel>
 UV_FROZEN=1 uv pip install --python "$DS_GAN_AUDIT_VENV/bin/python" --no-deps --editable models/ds-gan
-CUDA_VISIBLE_DEVICES="" "$DS_GAN_AUDIT_VENV/bin/python" -m pytest models/ds-gan/tests -q
 ```
 
-The runtime records measure the package set at execution time with `uv pip freeze --python "$DS_GAN_AUDIT_VENV/bin/python"` into the stage-specific `run.pip-freeze.txt` files and record Torch and torchvision through package metadata and direct URLs. The released checkpoint is downloaded from the authors' [Google Drive weights folder](https://drive.google.com/drive/folders/1UYJ34BhqgYztfh5n5A4GU4nqgboPtoWS); its measured SHA-256 is listed below. The two pinned backbone downloads are:
-
-| File                                         | SHA-256                                                            |
-| -------------------------------------------- | ------------------------------------------------------------------ |
-| `.cache/ds-gan/original/DS-GAN-Epoch300.pth` | `d1afdf0a4965229122f111a842a8afabaca94ef2501ad156a930193994b6bf15` |
+The last comparison, of the released checkpoint's scores, also needs that checkpoint and its converted form:
 
 ```bash
-mkdir -p .cache/ds-gan/backbones
-curl -L --fail --output .cache/ds-gan/backbones/resnet50_a1_0-14fe96d1.pth https://github.com/rwightman/pytorch-image-models/releases/download/v0.1-rsb-weights/resnet50_a1_0-14fe96d1.pth
-curl -L --fail --output .cache/ds-gan/backbones/resnet18-5c106cde.pth https://download.pytorch.org/models/resnet18-5c106cde.pth
-echo 14fe96d1f9fb311a60490082d2077e6e60427dcfe21839ddf934cce948f72b0f .cache/ds-gan/backbones/resnet50_a1_0-14fe96d1.pth | sha256sum -c
-echo 5c106cde386e87d4033832f2996f5493238eda96ccf559d1d62760c4de0613f8 .cache/ds-gan/backbones/resnet18-5c106cde.pth | sha256sum -c
 UV_FROZEN=1 uv run --package ds-gan --extra download models/ds-gan/scripts/download_original.py --output-dir .cache/ds-gan/original
 echo d1afdf0a4965229122f111a842a8afabaca94ef2501ad156a930193994b6bf15 .cache/ds-gan/original/DS-GAN-Epoch300.pth | sha256sum -c
+bash models/ds-gan/reproduce/convert-checkpoints.sh
 ```
 
-The ordered inference and conversion workflow is in [`REPRODUCING.md`](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/REPRODUCING.md).
+Then set these variables. Each result is written to `.cache/ds-gan/stage-evidence/<run-name>/<comparison>/run.json`. Choose a new run name each time: the scripts refuse to overwrite a named run, but without a name they overwrite earlier results.
 
-## Data
+```bash
+export DSGAN_EVIDENCE_RUN=<run-name>
+export DSGAN_RESNET18_WEIGHTS=.cache/ds-gan/backbones/resnet18-5c106cde.pth
+export DSGAN_RESNET50_WEIGHTS=.cache/ds-gan/backbones/resnet50_a1_0-14fe96d1.pth
+export CUDA_VISIBLE_DEVICES=<gpu-index>
+export CUBLAS_WORKSPACE_CONFIG=:4096:8
+```
 
-The selected source is [creative-graphic-design/PKU-PosterLayout](https://huggingface.co/datasets/creative-graphic-design/PKU-PosterLayout), configuration `default`, at the [pinned dataset revision](https://huggingface.co/datasets/creative-graphic-design/PKU-PosterLayout/tree/af3a6fdadeaf604fec8a735fd05043e44b93879d). It has 9,974 train rows and 905 TEST rows. The bridge manifest maps source fields to vendor poster, canvas, saliency-map, and annotation fields. No vendor-required fields are missing.
+Run `s4-bridge` first. It writes the dataset in the file layout the original code reads, and every other comparison except `s3-production-wiring` uses those files. It makes the files read-only, so before you run it again, make them writable with `chmod -R u+w .cache/ds-gan/bridge`.
 
-The bridge transforms annotations from pixel `ltrb` to normalized center `xywh`, filters the `INVALID` class, merges the two saliency maps by pixelwise maximum, resizes training inputs to 350x240, and retains the TEST canvas at 513x750. S4 re-hashes the source Arrow/metadata inputs and all bridge PNG/annotation outputs; both hash checks pass in `.cache/ds-gan/stage-evidence/round-5/s4-evaluation/run.json`.
+```bash
+"$DS_GAN_AUDIT_VENV/bin/python" models/ds-gan/tests/vendor_parity/training_stage_evidence.py s4-bridge
+"$DS_GAN_AUDIT_VENV/bin/python" models/ds-gan/tests/vendor_parity/training_stage_evidence.py s0-static
+"$DS_GAN_AUDIT_VENV/bin/python" models/ds-gan/tests/vendor_parity/training_stage_evidence.py s1-forward-loss
+"$DS_GAN_AUDIT_VENV/bin/python" models/ds-gan/tests/vendor_parity/training_stage_evidence.py s2-optimizer-step
+"$DS_GAN_AUDIT_VENV/bin/python" models/ds-gan/tests/vendor_parity/training_stage_evidence.py s3-lockstep
+"$DS_GAN_AUDIT_VENV/bin/python" models/ds-gan/tests/vendor_parity/training_stage_evidence.py s3-lockstep-synchronized
+"$DS_GAN_AUDIT_VENV/bin/python" models/ds-gan/tests/vendor_parity/training_stage_evidence.py s3-production-wiring
+"$DS_GAN_AUDIT_VENV/bin/python" models/ds-gan/tests/vendor_parity/training_stage_evidence.py s4-evaluation
+```
 
-## Configs
+A command that finds a mismatch still ends normally. Read the `result` field in its `run.json` for `PASS` or `FAIL`.
 
-Training configuration is [`ds_gan_pku_posterlayout.yaml`](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/configs/training/ds_gan_pku_posterlayout.yaml). It is consumed by `traingen fit`, configures the CSV logger and ModelCheckpoint callback, and supplies the non-null ResNet-50 and ResNet-18 paths pinned above. The recipe uses batch size 128, 300 epochs, 32 layout elements, generator-before-discriminator Adam updates, and epoch-stepped `MultiStepLR` schedulers.
+## Reproduction Results
+
+No model has been trained in full with either system here, so there are no training scores to compare.
+
+| Dataset                           | System   | Status                                                                                  | Longest training comparison |
+| --------------------------------- | -------- | --------------------------------------------------------------------------------------- | --------------------------- |
+| PKU PosterLayout DS-GAN Epoch 300 | original | `not-yet-run (https://github.com/creative-graphic-design/design-generators/issues/425)` | 300 steps, three repeats    |
+| PKU PosterLayout DS-GAN Epoch 300 | package  | `not-yet-run (https://github.com/creative-graphic-design/design-generators/issues/425)` | 300 steps, three repeats    |
+
+Numbers below are rounded. The exact values are in the `run.json` files named under [Stage Evidence](#stage-evidence).
+
+### Loss on one batch: fails
+
+The two box losses are exactly equal. The classification loss is not: PyTorch computes it on the GPU in a way that varies slightly from run to run, even within one system. The two systems differ by more than either differs from itself, so the comparison fails. The differences are tiny next to the total loss of about 4.8, but the median difference is twice the median between repeated runs.
+
+| Classification loss                      | Largest difference | Median difference |
+| ---------------------------------------- | -----------------: | ----------------: |
+| Package against original                 |             7.2e-7 |            2.4e-7 |
+| Larger of the two run-to-run differences |             6.0e-7 |            1.2e-7 |
+
+### One optimizer update: unstable
+
+This comparison ran twice and passed once, so its result cannot be relied on. The failing run missed the limit for the optimizer state: the median difference was 9.17e-10, and the limit was 9.02e-10. Only the summary of the failing run survives; the individual runs, 12 for each system, were overwritten.
+
+In the passing run, the package and the original differed as follows:
+
+| Quantity                    | Largest difference | Median difference |
+| --------------------------- | -----------------: | ----------------: |
+| Gradients                   |             9.1e-9 |            4.2e-9 |
+| Optimizer state             |            9.3e-10 |           4.5e-10 |
+| Parameters after the update |             4.8e-7 |            2.4e-7 |
+| Generator loss              |             4.8e-7 |                 0 |
+
+### 300 steps: fails
+
+**Each system on its own.** Both systems saw identical batches at all 300 steps, but their training states did not stay identical, which is what this comparison requires. The cause has not been found. After 300 steps, the largest differences between the systems were smaller than the largest differences between repeated runs of one system:
+
+| Largest difference after 300 steps | Package against original | Between runs of one system |
+| ---------------------------------- | -----------------------: | -------------------------: |
+| Parameters                         |                     0.10 |                       0.13 |
+| Optimizer state                    |                   0.0089 |                     0.0107 |
+
+**Reset before each step.** Here the package is given the original's weights, optimizer state, and random state before every step. The model outputs and losses first exceed the limit at step 2, and the gradients and optimizer state at step 3. No single operation has been identified as the cause.
+
+This second result is hard to interpret. The limit is meant to come from at least 12 separate repeats per system, but this comparison uses only one repeat per step. That can make the limit too strict.
+
+### Layout scores of the released checkpoint
+
+This comparison tests inference and scoring, not training. The authors' checkpoint was run through the original code and through this package's pipeline, and both outputs were scored with the original `eval.py`. The predictions and all eight scores are identical. Elements that cover less than 0.1% of the canvas count as almost empty and are left out of the other seven scores.
+
+| Score on 905 test images                     | Name in `eval.py` | Better |  Value |
+| -------------------------------------------- | ----------------- | ------ | -----: |
+| Share of elements that are not almost empty  | `metrics_val`     | higher | 0.8804 |
+| Overlap between texts and logos              | `metrics_ove`     | lower  | 0.0216 |
+| Misalignment                                 | `metrics_ali`     | lower  | 0.0047 |
+| Share of an element that its underlay covers | `metrics_und_l`   | higher | 0.8307 |
+| Underlays that fully contain another element | `metrics_und_s`   | higher | 0.4348 |
+| Use of the unimportant image area            | `metrics_uti`     | higher | 0.2540 |
+| Covering of important image regions          | `metrics_occ`     | lower  | 0.2099 |
+| Busy background behind text                  | `metrics_rea`     | lower  | 0.1875 |
+
+`metrics_und_s` is too generous: `eval.py` compares the right edge of the inner element with itself, so an element that sticks out on the right still counts as contained.
+
+The checkpoint predicted 4,832 elements. Of these, 868 extend beyond the edge of the canvas.
+
+### Comparison Scope
+
+| Dataset                           | System | Evaluator                                                                    | Test split | Checkpoint-selection rule                                                                                                                                               | Sample count |
+| --------------------------------- | ------ | ---------------------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| PKU PosterLayout DS-GAN Epoch 300 | both   | `vendor/posterlayout-cvpr2023/eval.py:main` on each system's raw predictions | TEST       | Authors' released `DS-GAN-Epoch300.pth`, SHA-256 `d1afdf0a4965229122f111a842a8afabaca94ef2501ad156a930193994b6bf15`, loaded into the vendor and converted package model | 905 layouts  |
+
+## How the comparison was made
+
+This repository checks training in [six stages](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md#stage-overview), S0 to S5. For DS-GAN they cover:
+
+| Stage | What is compared                                                                                           | Result             |
+| ----- | ---------------------------------------------------------------------------------------------------------- | ------------------ |
+| S0    | Weights at the start, optimizer and schedule settings, model output, and one data batch                    | Pass               |
+| S1    | The loss on one batch, before any update                                                                   | Fail               |
+| S2    | Gradients, optimizer state, and weights after one update                                                   | One pass, one fail |
+| S3    | 300 steps without resets, 300 steps with a reset before each step, and a short run of the training command | Fail, fail, pass   |
+| S4    | All training batches in order, the images of all test batches, and the scores of the released checkpoint   | Pass               |
+| S5    | Fully trained models                                                                                       | Not run            |
+
+**S1 and S2.** The two box losses must be exactly equal. The classification loss varies from run to run, so the quantities it affects must only stay within [a limit](#scheduler-and-recipe-notes).
+
+**S3, training command.** The third S3 check runs `traingen fit` for at most one epoch. It passes because the command finished, saved its settings and a checkpoint, and stepped both learning-rate schedules. It says nothing about training quality.
+
+**S4, data.** All 78 training batches match in order, images, labels, boxes, and masks. For the 227 test batches only the images were compared, because that split has no annotations. They match too. The original code fills its last test batch with three repeated images; these are removed before scoring.
 
 ## Scheduler and Recipe Notes
 
-The generator and discriminator learning-rate groups are measured from the package and vendor optimizer objects in S0: generator head/backbone `8e-5`/`8e-6`, discriminator head/backbone `8e-4`/`8e-5`, Adam betas `(0.9, 0.999)`, epsilon `1e-8`, and no weight decay or AMSGrad. The schedulers have gamma `0.8`, generator milestones `0,50,100,150,200,250`, and discriminator milestones `0,25,50,75,100,125,150,175,200,225,250,275`; the measured scheduler objects and order are equal. The production config uses the same scheduler objects through `traingen fit`, and its checkpoint records two scheduler states.
+Both networks use Adam with betas 0.9 and 0.999, epsilon 1e-8, and no weight decay. The learning rate is multiplied by 0.8 at fixed epochs. The first of these is epoch 0, so training starts below the configured rate:
 
-The production adversarial ramp is `min(1, (epoch - 1) / 100)`. `training_step` passes `self.current_epoch + 1` into the package step, and the epoch-two regression test proves the ramp is nonzero. `loss_reconstruction` contributes to the backpropagated generator objective. The natural package run calls `Trainer.fit(..., datamodule=package_datamodule)` so the production `on_fit_start` RNG wiring executes; it does not inject a generator into `_torch_generator`. The real vendor loader consumes the global Torch RNG, while the production package data module uses a seeded `torch.Generator`; the seed-paired evidence records the pre-model and pre-loader RNG digests and the first loader sample IDs. Natural S3 records identical batch digests at all 300 steps. The synchronized harness aligns the package loader generator with the vendor global-RNG state at each epoch boundary; its 300 batch digests match before synchronization, so the batch-copy policy triggers zero times. This alignment is harness-only and is not a production DataModule change.
+| Network       | Part          | Configured rate | Rate at the start | Multiplied by 0.8        |
+| ------------- | ------------- | --------------: | ----------------: | ------------------------ |
+| Generator     | Backbone      |            1e-5 |              8e-6 | At 0 and every 50 epochs |
+| Generator     | Other weights |            1e-4 |              8e-5 | At 0 and every 50 epochs |
+| Discriminator | Backbone      |            1e-4 |              8e-5 | At 0 and every 25 epochs |
+| Discriminator | Other weights |            1e-3 |              8e-4 | At 0 and every 25 epochs |
 
-The natural layer uses independent seed-zero streams without per-step RNG restoration or an injected shared layout, and the synchronized diagnostic copies the vendor parameters, optimizer state, scheduler state, and RNG at every optimizer boundary ([issue 425 amendment](https://github.com/creative-graphic-design/design-generators/issues/425#issuecomment-6099781204)). The declared envelope rule applies to S1 and S2: separate-process self repeats are the like-for-like reference, with N≥12 per system; cross max must be no larger than the larger self max and cross median must be no larger than the larger self median. The rationale is the observed nondeterministic CUDA `nll_loss2d` reduction. The synchronized implementation uses one in-process self pair per step, so the declared separate-process rule is not applicable as implemented; that pair is a lower bound. Scheduler cadence, the natural loader deviation, and the evaluated data-path mapping are recorded here because the amendment changes how those checks are interpreted.
+In each step the generator is updated before the discriminator. The adversarial losses of both networks have weight 0 in the first epoch, and the weight grows by 0.01 per epoch until it reaches 1. The generator's reconstruction loss counts fully from the start.
 
-## Shared Library Changes
+**Random numbers.** In both systems, NumPy draws the classes of the starting layouts, and PyTorch draws their boxes and shuffles the training data. The original code uses the global random states of the two libraries. This package uses its own seeded generators, one for NumPy and one for PyTorch. With seed 0, both systems give the same batches for the 300 steps compared.
 
-- `laygen.common.randomness.random_seed` draws an int64 seed from the supplied generator; `lib/laygen/tests/test_common.py::test_random_seed_matches_torch_draw_and_advances_generator` verifies both the value and generator advancement.
-- The semantic-blank-lines baseline for `models/ds-gan/src/ds_gan/processing_ds_gan.py` changes its existing `block-end` count from `32` to `29` after the training-path formatting cleanup.
+**Limit for S1, S2, and the comparison with resets.** Each system is run at least 12 times in separate processes. The largest and the median difference between the systems must be no larger than the same figures within one system, taking the system that varies more. This replaces an earlier rule, under which the difference had to stay within the variation of both systems. The limit was set before the runs reported here, but after earlier runs had failed a test of exact equality ([record](https://github.com/creative-graphic-design/design-generators/issues/425#issuecomment-6099781204)). The comparison with resets uses only one repeat per step, so it does not follow this rule fully.
 
 ## Seed Policy
 
-S0–S4 use fixed seed 0. The initial layout seed derives from the global Torch RNG immediately after model construction; it is not independently asserted. Natural S3 compares three independent 300-step vendor/package pairs in separate processes. The synchronized layer has 300 optimizer-boundary steps and one in-process self pair per step, not N≥12 separate-process self repeats. S5 has no training-seed or evaluation-seed claim.
-
-## Validation Stages
-
-| Stage | Scope                                               | Purpose                                                                                                                                                                                                                                    |
-| ----- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| S0    | Static configuration and initialized state parity   | Run the named fail-closed `test_s0_ds_gan_topology_guard` for parameter counts, state-dict maps with extra-key rejection, parameters and buffers, same-seed copied-weight forwards, optimizer/EMA/sampler, schedulers, and dataset checks. |
-| S1    | Fixed-batch pre-optimizer trace parity              | Compare the real batch, derived layout, outputs, loss components, and total trace before optimizer mutation.                                                                                                                               |
-| S2    | One optimizer-step parity                           | Compare gradients, optimizer state, post-step parameters, and scheduler objects, with the CUDA reduction cause proven by like-for-like self repeats.                                                                                       |
-| S3    | Natural, synchronized, and production-wiring layers | Measure natural drift, re-synchronize each optimizer boundary, and run the real `traingen fit` logger/checkpoint/scheduler path.                                                                                                           |
-| S4    | Deterministic loader and evaluation stream          | Re-hash the bridge inputs, compare the full TRAIN stream including order, transforms, labels, boxes, masks, and padding, compare TEST, then truncate padded inference rows before `eval.py:main` and compare predictions and metrics.      |
-| S5    | Full-run statistical comparison                     | Not yet run for issue 425.                                                                                                                                                                                                                 |
+All comparisons use seed 0. The 300-step comparison was repeated three times with that same seed, to measure run-to-run variation. No result here shows how training varies with other seeds.
 
 ## Stage Evidence
 
-The audited commands use one selected CUDA device represented by `<gpu-index>` below and cache-relative paths for host-independent execution.
+The table below is generated from `training-evidence.yaml` and gives the command, result file, and checksum for each stage. "Natural" means that each system trains on its own, and "synchronized" means that both are reset to the same state before each step. "Envelope", "self", and "cross" refer to the limit [explained above](#scheduler-and-recipe-notes). Files under `.cache/` are not published.
 
 <!-- training-stage-evidence:generated:start -->
 | Stage | Status   | Command                                                                                                                                                                                                | Checkpoint Smoke Command | Full-run Config | Artifact                                                                                                                                                                                                    | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Checkpoint Path | Checkpoint SHA-256 |
@@ -111,84 +267,15 @@ The audited commands use one selected CUDA device represented by `<gpu-index>` b
 | S5    | pending  | `Not launched`                                                                                                                                                                                         | not required             | not required    | evaluation-path-parity: `.cache/ds-gan/stage-evidence/round-5/s4-evaluation/run.json`; `https://github.com/creative-graphic-design/design-generators/issues/425`                                            | not-yet-run                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | not required    | not required       |
 <!-- training-stage-evidence:generated:end -->
 
-## Reproduction Results
-
-The covered dataset is PKU PosterLayout, with fixed staged seed 0 and 300-step S3 comparisons. S0 passes. S1 is `FAIL` under the unchanged pre-declared rule because nondeterministic `nll_loss2d` has cross max `7.152557373046875E-7` versus larger self max `5.9604644775390625E-7`. At loss magnitude `4.75`, one float32 ULP is approximately `4.77e-7`; this is approximately 1.5 ULP versus 1 ULP, a scale statement rather than a tolerance. S2 is unstable at the gate boundary (1 of 2 self comparisons pass). Natural S3 is `FAIL` with cause not localized despite identical batch streams at all 300 steps. Synchronized S3 is `FAIL` under the declared rule; the rule is not applicable as implemented because it uses one in-process self pair per step, a lower bound. The synchronized trace first fails at step 2; gradients and optimizer state first fail at step 3. The production-wiring layer and S4 are separate. Neither system has S5 status because full-run retraining has not been launched.
-
-| Dataset                           | System   | Status                                                                                  | Seed scope                                          | Primary metrics                                                                                                                                                                                                                                                                                                     | Loss evidence                                                                                                                                                                  | Artifact summary                |
-| --------------------------------- | -------- | --------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- |
-| PKU PosterLayout DS-GAN Epoch 300 | original | `not-yet-run (https://github.com/creative-graphic-design/design-generators/issues/425)` | fixed staged seed 0; three natural 300-step repeats | S4 `eval.py:main` output on 905 TEST rows: `metrics_val=0.8803807947019867`, `metrics_ove=0.02160755`, `metrics_ali=0.0046809901056436036`, `metrics_und_l=0.8307172`, `metrics_und_s=0.43483033932135734`, `metrics_uti=0.25395164914166374`, `metrics_occ=0.20991928398105858`, `metrics_rea=0.18753128338574718` | S2 vendor self/cross envelopes and the S3 natural envelope are in the cited JSON records                                                                                       | `.cache/ds-gan/stage-evidence/` |
-| PKU PosterLayout DS-GAN Epoch 300 | package  | `not-yet-run (https://github.com/creative-graphic-design/design-generators/issues/425)` | fixed staged seed 0; three natural 300-step repeats | The same `eval.py:main` metrics and 905-row evaluation path; 4,832 valid predictions and 868 out-of-bounds predictions                                                                                                                                                                                              | S1 is `FAIL` because its gated `loss_ce` cross max exceeds the larger separate-process self max; S2 is unstable at the gate boundary; S3 numeric state equality is not claimed | `.cache/ds-gan/stage-evidence/` |
-
-For S1 and S2, the single pre-declared rule is: separate-process self repeats are the like-for-like reference, with N≥12 per system; cross max absolute difference must be no larger than the larger self max, and cross median absolute difference must be no larger than the larger self median. The rationale is the shared nondeterministic CUDA `nll_loss2d` reduction. The synchronized layer is not applicable to this declared separate-process rule as implemented because it uses one in-process self pair per step, which is a lower bound. S2's elementwise gradient and parameter gates compare each cross element with the larger corresponding self envelope, with the measured Adam first-step probe retained for any outlier. S1 `loss_bbox` and `loss_giou` remain bitwise gates.
-
-The fresh S1 artifact records gated `loss_ce` cross max/median absolute differences of `7.152557373046875E-7`/`2.384185791015625E-7`; its larger self max/median values are `5.9604644775390625E-7`/`1.1920928955078125E-7`. The cross max is therefore outside the declared max envelope, and its cross median is also above the larger self median. At loss magnitude approximately `4.75`, the cross max is approximately `1.5` float32 ULP versus `1` ULP for the self max; this is a scale statement, not a tolerance. The shared `nll_loss2d` warning is present, and `loss_bbox` and `loss_giou` remain bitwise equal. The fresh S2 artifact records 12 separate-process vendor and package repeats under the same rule.
-
-S2 uses path B because strict deterministic mode raised at the vendor operation `loss_ce = F.cross_entropy(src_logits.transpose(1, 2), target_classes, self.empty_weight)` in `vendor/posterlayout-cvpr2023/RecLoss.py:119`, which lowers to CUDA `nll_loss2d`. The package uses `torch.nn.functional.cross_entropy` with the same implicit mean reduction. The warning is captured in `s2-optimizer-step/run.json`; production does not enable deterministic mode.
-
-S2 has 12 paired cross-system comparisons. Gradient max/median absolute differences are `9.080395102500916E-9`/`4.249159246683121E-9`; optimizer-state values are `9.313225746154785E-10`/`4.511093720793724E-10`. Post-step parameter differences are `4.76837158203125E-7`/`2.384185791015625E-7`, and reconstruction-loss differences are `4.76837158203125E-7`/`0.0`. Gradient magnitudes at the first difference are `8.498318493366241E-9` and `9.080395102500916E-9`; optimizer-state magnitudes are `8.440110832452774E-10` and `9.022187441587448E-10`. The like-for-like elementwise gate has zero gradient and parameter elements outside the combined self envelopes. Its maximum parameter probe is `generator.resnet_fpn.resnet_tilconv4.1.bias[57]`. All 24 gradients are positive, and all 12 Adam first-step predictions have zero residual. The probe's cross-gradient and self maxima are both `4.6202330850064754e-10`; Adam uses `lr=8.000000000000001e-06`, `betas=(0.9, 0.999)`, and `eps=1e-08`. No parameter element falls outside the combined self envelope, so no sign-straddling exception is needed. This is the measured mechanism, not a tolerance adjustment. S2 is unstable under the declared gate; one of two fresh comparisons passes.
-
-Natural S3 is `FAIL` despite identical batch streams across three independent 300-step repeats per system. The parameter cross maximum is `0.10126656293869019`, below the self envelope `0.12920798361301422`. The optimizer-state cross maximum is `0.00888778641819954`, below the self envelope `0.010661458596587181`. The cause is not localized. The synchronized 300-step check has matching vendor/package batch digests at all 300 steps and zero pre-synchronization loader mismatches. It fails under the declared rule; the rule is not applicable as implemented because it uses one in-process self-pair per step, the lower bound. The trace first fails at step 2; gradients and optimizer state first fail at step 3.
-
-| File                             | SHA-256                                                            |
-| -------------------------------- | ------------------------------------------------------------------ |
-| Fresh natural S3 record artifact | `fc1cd77eeeadf47aad94f20bf7cf8d10dffd93f2abe880bfc1b0d5f2356f6186` |
-
-S4 compares 9,974 deterministic TRAIN rows in 78 batches. Every batch matches in order and in `pixel_values`, `layout`, `labels`, `boxes`, and `mask`, with zero field mismatches. TEST has 905 rows in 227 batches; order matches and there are three expected padded rows. The source has no validation split. S4 truncates the final padded inference batch from 908 to 905 TEST rows before `eval.py:main`. Class-axis squeezing and pixel-scale conversion occur only in in-memory canonical comparisons. The two `.npz` prediction files are bitwise equal and each has 905 rows. Vendor writes use an isolated cache path; the bridge is read-only.
-
-| File                                 | SHA-256                                                            |
-| ------------------------------------ | ------------------------------------------------------------------ |
-| Fresh bridge artifact                | `36e08a52bd016daf098d332ec7cd1783781860b431cae98245f8ac4dc9f48cfa` |
-| Fresh evaluation artifact            | `6313bd21a62ca4fd95f50ea6cd28a7a37a2e8046fdbdb52f9e875d4d9198ff23` |
-| Both `.npz` prediction files         | `d127e029cbdc7c1f7583ddcefeeb63f5744bad158a2963dd810f9807454df197` |
-| Both captured evaluator stdout files | `449538f81d20bfd177e8f79811f05607b46d188e8752b2fe2765351b150c4ca1` |
-
-### Comparison Scope
-
-| Dataset                           | System | Evaluator                                                                    | Test split | Checkpoint-selection rule                                                                                                                                               | Sample count |
-| --------------------------------- | ------ | ---------------------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| PKU PosterLayout DS-GAN Epoch 300 | both   | `vendor/posterlayout-cvpr2023/eval.py:main` on each system's raw predictions | TEST       | Authors' released `DS-GAN-Epoch300.pth`, SHA-256 `d1afdf0a4965229122f111a842a8afabaca94ef2501ad156a930193994b6bf15`, loaded into the vendor and converted package model | 905 layouts  |
-
 ## Regeneration Metadata
 
-The package source is [the checked revision](https://github.com/creative-graphic-design/design-generators/commit/d31f9e8f9173f81dd124334a49bad1697bf3cd03); the vendor source is [the pinned revision](https://github.com/pku-icst-mipl/posterlayout-cvpr2023/tree/44ee576471f3c06d06fc632f13e3f96d0c381847). The dataset is [PKU-PosterLayout at its pinned revision](https://huggingface.co/datasets/creative-graphic-design/PKU-PosterLayout/tree/af3a6fdadeaf604fec8a735fd05043e44b93879d). The audited runtime uses Python 3.11.15, Torch `2.8.0+cu128`, and torchvision `0.23.0+cu128`.
+The results come from [this version of the package](https://github.com/creative-graphic-design/design-generators/commit/d31f9e8f9173f81dd124334a49bad1697bf3cd03), except for the failing S2 run, which used an earlier one. They use the [pinned original code](https://github.com/pku-icst-mipl/posterlayout-cvpr2023/tree/44ee576471f3c06d06fc632f13e3f96d0c381847) and the [pinned dataset](https://huggingface.co/datasets/creative-graphic-design/PKU-PosterLayout/tree/af3a6fdadeaf604fec8a735fd05043e44b93879d).
 
-Recompute the current SHA-256 of `.cache/ds-gan/bridge/pku_posterlayout_manifest.json`; do not copy an embedded self-hash. The bridge-stage record includes this file hash, source and bridge hashes, the read-only bridge, and the vendor write overlay.
+A rerun that gives the same results produces prediction and score files with the checksums below. The other checksums, also those of the `run.json` files in the table above, only identify the recorded files. A rerun can change them, because several of these files contain details such as process numbers and local paths.
 
-| File                                                  | SHA-256                                                            |
-| ----------------------------------------------------- | ------------------------------------------------------------------ |
-| `.cache/ds-gan/bridge/pku_posterlayout_manifest.json` | `0c4b673b302e7d37c7ac6fe305fe1a8c4397e48926cfdcb931e5f639a2cb7b69` |
-
-## Training Commands
-
-Run member tests and repository-local checks with the committed lockfile:
-
-```bash
-CUDA_VISIBLE_DEVICES="" uv run --locked --package ds-gan --extra training --extra vendor pytest models/ds-gan/tests -q
-uv run --locked --all-packages --group docs ty check .
-uv run --locked --package devharness devharness check jaxtyping-annotations
-```
-
-Run the production configuration through its consumer:
-
-```bash
-CUDA_VISIBLE_DEVICES=<gpu-index> UV_FROZEN=1 uv run --package ds-gan --extra training traingen fit --config models/ds-gan/configs/training/ds_gan_pku_posterlayout.yaml --trainer.devices=1
-```
-
-Run the ordered evidence stages after the worktree is committed and clean:
-
-```bash
-export DS_GAN_AUDIT_VENV=.cache/ds-gan/runtime/audit-cu128
-export DSGAN_RESNET18_WEIGHTS=.cache/ds-gan/backbones/resnet18-5c106cde.pth
-export DSGAN_RESNET50_WEIGHTS=.cache/ds-gan/backbones/resnet50_a1_0-14fe96d1.pth
-CUDA_VISIBLE_DEVICES=<gpu-index> CUBLAS_WORKSPACE_CONFIG=:4096:8 "$DS_GAN_AUDIT_VENV/bin/python" models/ds-gan/tests/vendor_parity/training_stage_evidence.py s0-static
-CUDA_VISIBLE_DEVICES=<gpu-index> CUBLAS_WORKSPACE_CONFIG=:4096:8 "$DS_GAN_AUDIT_VENV/bin/python" models/ds-gan/tests/vendor_parity/training_stage_evidence.py s1-forward-loss
-CUDA_VISIBLE_DEVICES=<gpu-index> CUBLAS_WORKSPACE_CONFIG=:4096:8 "$DS_GAN_AUDIT_VENV/bin/python" models/ds-gan/tests/vendor_parity/training_stage_evidence.py s2-optimizer-step
-CUDA_VISIBLE_DEVICES=<gpu-index> CUBLAS_WORKSPACE_CONFIG=:4096:8 "$DS_GAN_AUDIT_VENV/bin/python" models/ds-gan/tests/vendor_parity/training_stage_evidence.py s3-lockstep
-CUDA_VISIBLE_DEVICES=<gpu-index> CUBLAS_WORKSPACE_CONFIG=:4096:8 "$DS_GAN_AUDIT_VENV/bin/python" models/ds-gan/tests/vendor_parity/training_stage_evidence.py s3-lockstep-synchronized
-CUDA_VISIBLE_DEVICES=<gpu-index> CUBLAS_WORKSPACE_CONFIG=:4096:8 "$DS_GAN_AUDIT_VENV/bin/python" models/ds-gan/tests/vendor_parity/training_stage_evidence.py s3-production-wiring
-CUDA_VISIBLE_DEVICES=<gpu-index> CUBLAS_WORKSPACE_CONFIG=:4096:8 "$DS_GAN_AUDIT_VENV/bin/python" models/ds-gan/tests/vendor_parity/training_stage_evidence.py s4-bridge
-CUDA_VISIBLE_DEVICES=<gpu-index> CUBLAS_WORKSPACE_CONFIG=:4096:8 "$DS_GAN_AUDIT_VENV/bin/python" models/ds-gan/tests/vendor_parity/training_stage_evidence.py s4-evaluation
-```
-
-S5 is intentionally not included. No full-run training command, trained-checkpoint statistical claim, or S5-scale evaluation is supported by this document.
+| File                                                                             | SHA-256                                                            |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Dataset file list, `.cache/ds-gan/bridge/pku_posterlayout_manifest.json`         | `0c4b673b302e7d37c7ac6fe305fe1a8c4397e48926cfdcb931e5f639a2cb7b69` |
+| Installed packages, `.cache/ds-gan/stage-evidence/round-5/**/run.pip-freeze.txt` | `02a1f7cfdb058ce8bfd5134c4860ea98d6385c0abf9c6e1a38804f7ee6c3346b` |
+| Predictions of the released checkpoint, same for both systems (`.npz`)           | `d127e029cbdc7c1f7583ddcefeeb63f5744bad158a2963dd810f9807454df197` |
+| Printed scores of the released checkpoint, same for both systems (`.txt`)        | `449538f81d20bfd177e8f79811f05607b46d188e8752b2fe2765351b150c4ca1` |

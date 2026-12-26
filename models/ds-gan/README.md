@@ -43,19 +43,23 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-DS-GAN (Design Sequence GAN, from PosterLayout) generates content-aware poster layouts from an RGB canvas and saliency maps through a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
+DS-GAN (Design Sequence GAN, from the CVPR 2023 PosterLayout paper) decides where to put text, logos, and underlays on a poster image. It takes the image and a map of its important regions, and returns element boxes and labels through a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-style pipeline.
+
+The converted weights are not on the Hugging Face Hub, because the original repository has no license for them. You can download the authors' checkpoint and convert it yourself with the steps in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/REPRODUCING.md).
 
 ## Model Details
 
 ### Model Description
 
-DS-GAN is a content-aware poster layout generator that predicts text, logo, and underlay element geometry from an RGB poster canvas plus saliency maps. The package wraps the released generator as `DSGANModel`, `DSGANProcessor`, and `DSGANPipeline`; public outputs use normalized center `xywh` boxes in `[0, 1]`, dataset-local integer labels, a valid-element `mask`, and `id2label`.
+DS-GAN is a generative adversarial network. Its generator reads the poster image and a saliency map, which marks the regions that draw attention. It starts from a random layout and turns it into 32 element slots in one pass.
+
+Each slot holds a class (text, logo, underlay, or empty) and a box. In the output, `bbox` holds center `xywh` boxes scaled to `[0, 1]`, `mask` marks the slots that are not empty, and `id2label` names the integer labels. Empty slots have label 0, which is also the label of text, so always use `mask` to skip them.
 
 - **Developed by:** HsiaoYuan Hsu, Xiangteng He, Yuxin Peng, Hao Kong, and Qing Zhang.
 - **Shared by:** creative-graphic-design.
 - **Model type:** content-aware; task: single-task; conditioning: none.
 - **Language(s) (NLP):** not applicable.
-- **License:** upstream license review needed before publishing converted weights.
+- **License:** unconfirmed; the original repository has no license file.
 
 ### Model Sources
 
@@ -72,72 +76,81 @@ DS-GAN is a content-aware poster layout generator that predicts text, logo, and 
 
 ### Direct Use
 
-Use DS-GAN to generate text, logo, and underlay bounding boxes over a poster canvas conditioned on an RGB image and saliency maps.
-
-Conditional generation accepts an RGB content image plus one saliency map, or PFPNet and BASNet saliency maps that are merged before resizing:
+Generate a layout for a poster image. Pass the image and its saliency. Use `saliency` for one map, or `saliency_pfpnet` and `saliency_basnet` for the two maps the authors used. Two maps are merged by taking the larger value at each pixel.
 
 ```python
+from PIL import Image
+
 from ds_gan import DSGANPipeline
 
 pipe = DSGANPipeline.from_pretrained(
-    "creative-graphic-design/ds-gan-pku-posterlayout"
+    ".cache/ds-gan/converted/ds-gan-pku-posterlayout",
+    local_files_only=True,
 )
+image = Image.open("poster.png")
+saliency = Image.open("saliency.png")
 out = pipe(images=image, saliency=saliency, seed=0)
 print(out.bbox, out.labels, out.mask)
 ```
 
-Model/processor usage is also available for lower-level checks:
+This package does not compute saliency maps. If you pass none, the map is filled with zeros, which is not how the model was trained. The starting layout is random, so results differ from call to call unless you set `seed`.
+
+To work with the model and the preprocessing separately, load them from their subfolders. The model then needs a starting layout, here for one image and 32 slots:
 
 ```python
-from ds_gan import DSGANModel, DSGANProcessor
+from ds_gan import DSGANModel, DSGANProcessor, random_initial_layout
 
-model = DSGANModel.from_pretrained(
-    "creative-graphic-design/ds-gan-pku-posterlayout"
-).eval()
-processor = DSGANProcessor.from_pretrained(
-    "creative-graphic-design/ds-gan-pku-posterlayout"
-)
+path = ".cache/ds-gan/converted/ds-gan-pku-posterlayout"
+model = DSGANModel.from_pretrained(path, subfolder="model").eval()
+processor = DSGANProcessor.from_pretrained(path, subfolder="processor")
 encoded = processor(images=image, saliency=saliency)
-out = model(**encoded)
+layout = random_initial_layout(1, 32, seed=0)
+out = model(**encoded, layout=layout)
 decoded = processor.decode(class_probs=out.class_probs, bbox=out.bbox)
 print(decoded.bbox, decoded.labels, decoded.mask)
 ```
 
 ### Downstream Use
 
-Generated layouts may feed rendering, design tooling, layout evaluation, or downstream poster composition systems after task-specific validation.
+The boxes can guide a poster renderer or a design tool, or serve as a baseline in poster-layout research.
 
 ### Out-of-Scope Use
 
-Do not use DS-GAN for content-agnostic document layout generation, pixel-level rendering, or production poster publishing without reviewing visual quality and upstream license terms.
+DS-GAN does not draw the poster, write its text, or lay out documents without an image. You cannot request a number of elements: `num_elements` is accepted but ignored. If you pass both `labels` and `bbox`, they replace the random starting layout, but the model may still change them. Passing only one of them has no effect.
 
 ## Bias, Risks, and Limitations
 
-The converted behavior follows the upstream checkpoint, saliency preprocessing path, and PosterLayout data release. Dataset coverage, visual style, label vocabulary, and layout quality inherit the limits of those sources. The upstream repository does not include a top-level redistribution license.
+- The model was trained only on posters from PKU-PosterLayout. Its behavior on other kinds of image has not been tested here.
+- It knows three element types and returns at most 32 elements per image.
+- The original repository has no license file, so the terms for the weights are unclear.
 
 ### Recommendations
 
-Re-run the agreement-check suite against the original implementation before publishing converted checkpoints or comparing new results. Review generated layouts before downstream use and evaluate separately for each target poster domain.
+Check generated layouts before you use them, and evaluate the model on your own kind of poster. Confirm the license terms before you redistribute converted weights.
 
 ## How to Get Started with the Model
 
-Install the package directly from this repository. The command includes shared packages when they are not published on PyPI.
+To use the package in your own project, install it with `pip`:
 
 ```bash
 pip install \
-  "laygen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/laygen" \
-  "posgen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/posgen" \
-  "ds-gan @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/ds-gan"
+  "laygen @ https://github.com/creative-graphic-design/design-generators/archive/main.zip#subdirectory=lib/laygen" \
+  "posgen @ https://github.com/creative-graphic-design/design-generators/archive/main.zip#subdirectory=lib/posgen" \
+  "ds-gan @ https://github.com/creative-graphic-design/design-generators/archive/main.zip#subdirectory=models/ds-gan"
 ```
 
-Clone this repository, install the workspace member, and run the download and conversion steps in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/REPRODUCING.md). Those steps create `.cache/ds-gan/converted/ds-gan-pku-posterlayout`.
+You also need a converted checkpoint. The commands below clone the repository, download the authors' files, convert the checkpoint into `.cache/ds-gan/converted/ds-gan-pku-posterlayout`, and start Python. The downloads take about 1 GB of disk space, and no GPU is needed. [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/REPRODUCING.md) explains the steps.
 
 ```bash
 git clone https://github.com/creative-graphic-design/design-generators.git
 cd design-generators
 uv sync --package ds-gan
+bash models/ds-gan/reproduce/get-assets.sh
+bash models/ds-gan/reproduce/convert-checkpoints.sh
 uv run --package ds-gan python
 ```
+
+In Python, load the converted checkpoint and run it once:
 
 ```python
 import torch
@@ -149,89 +162,62 @@ path = ".cache/ds-gan/converted/ds-gan-pku-posterlayout"
 pipe = DSGANPipeline.from_pretrained(path, local_files_only=True)
 out = pipe(pixel_values=torch.zeros(1, 4, 350, 240), seed=0)
 
-print(out.bbox)
-print(out.labels)
-print(out.mask)
+print(out.bbox.shape)
+print(out.labels.shape)
+print(out.mask.shape)
 ```
+
+```text
+torch.Size([1, 32, 4])
+torch.Size([1, 32])
+torch.Size([1, 32])
+```
+
+The input here is an all-zero image with an all-zero saliency map, so the example shows only that the model loads and runs.
 
 ## Training Details
 
 ### Training Data
 
-| Dataset          | Dataset ID                                                                                                             | Notes                                                                                                                         |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| PKU-PosterLayout | [`creative-graphic-design/PKU-PosterLayout`](https://huggingface.co/datasets/creative-graphic-design/PKU-PosterLayout) | PKU release agreement; `box_elem` stores pixel `ltrb` boxes and `cls_elem` includes `text`, `logo`, `underlay`, and `INVALID` |
+The model was trained on [PKU-PosterLayout](https://huggingface.co/datasets/creative-graphic-design/PKU-PosterLayout), which has 9,974 training posters and 905 test images. The [copy on the Hub](https://huggingface.co/datasets/creative-graphic-design/PKU-PosterLayout) includes the element annotations, and its dataset card gives the license CC BY-SA 4.0. For downloads from the dataset's authors, [their repository](https://github.com/PKU-ICST-MIPL/PosterLayout-CVPR2023) asks you to sign a release agreement.
 
 ### Training Procedure
 
-This package ports released behavior and does not retrain the method in this repository.
+The supported checkpoint was trained by the authors for 300 epochs. This package also has a training configuration, but no full run has been done with it.
 
-#### Preprocessing
-
-Inputs and outputs are normalized to the public layout schema at package boundaries. RGB canvases and saliency maps are resized to `(350, 240)`. PFPNet and BASNet saliency are merged by native-resolution pixelwise max before resize. The original class id `0` represents no object and becomes `mask=False`.
-
-#### Training Hyperparameters
-
-- **Training regime:** original upstream training; not rerun in this repository.
-
-#### Speeds, Sizes, Times
-
-Training-time and carbon measurements are unknown.
+In short comparisons with the original code, some checks fail: the training loss on one batch, both comparisons over 300 steps, and in one of two attempts a single optimizer update. The cause of the 300-step differences is not known. Do not assume that training with this package gives a model as good as the authors'. See [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/TRAINING.md) for results and commands.
 
 ## Evaluation
 
-### Testing Data, Factors & Metrics
-
-#### Testing Data
-
-Agreement checks use local-only generated fixtures from the released DS-GAN checkpoint and PosterLayout test canvases. Large generated tensors, images, weights, and downloaded artifacts are not committed.
-
-#### Factors
-
-Agreement checks are scoped to the PKU PosterLayout DS-GAN generator, fixed seed `0`, content-image conditioning, and 905 test canvases.
-
-#### Metrics
-
-Metrics are exact tensor equality for model outputs, exact processor pixel-value equality against the regenerated original-implementation fixture, and exact public postprocessing equality for `bbox`, `labels`, and `mask`.
-
 ### Parity Results
 
-| Check                                              |                                                Cases | Match criterion                                                | Result |
-| -------------------------------------------------- | ---------------------------------------------------: | -------------------------------------------------------------- | ------ |
-| Original-implementation DS-GAN class probabilities |                  905 canvases x 32 slots x 4 classes | `rtol=0`, `atol=0`, `max_abs=0.0`, `mismatched=0`              | passed |
-| Original-implementation DS-GAN boxes               |                   905 canvases x 32 slots x 4 values | `rtol=0`, `atol=0`, `max_abs=0.0`, `mismatched=0`              | passed |
-| Processor `pixel_values`                           |                  905 canvases x 4 x 350 x 240 pixels | `max_abs=0.0`, `mismatched=0` against regenerated fixture      | passed |
-| Public postprocessing                              | `bbox`, `labels`, and `mask` for 905 decoded layouts | exact equality against decoded original-implementation fixture | passed |
+With the authors' weights, this package gives exactly the same output as the original code on all 905 PKU-PosterLayout test images.
+
+| Compared with the original code | Values compared            | Largest difference |
+| ------------------------------- | -------------------------- | -----------------: |
+| Class probabilities             | 905 images × 32 slots × 4  |                  0 |
+| Boxes                           | 905 images × 32 slots × 4  |                  0 |
+| Preprocessed images             | 905 images × 4 × 350 × 240 |                  0 |
+
+The comparison covers one checkpoint and one seed. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/TRAINING.md#layout-scores-of-the-released-checkpoint) lists the checkpoint's layout scores, which are also identical for both systems.
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/REPRODUCING.md) for the commands that download original-implementation assets, generate reference outputs, run agreement checks, convert checkpoints, and smoke-test local loading.
-
-## Environmental Impact
-
-No new model training is performed by this conversion package. Conversion and agreement-check costs depend on local hardware and the selected checkpoint.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/REPRODUCING.md) has the commands to download the original files, convert the checkpoint, load it, and rerun the comparison.
 
 ## Technical Specifications
 
 ### Model Architecture and Objective
 
-DS-GAN loads the released PosterLayout generator checkpoint. A four-channel ResNet-FPN image encoder initializes a bidirectional LSTM over an initial layout tensor shaped `(B, 32, 2, 4)`. The generator predicts original-implementation class probabilities over `no_object`, `text`, `logo`, and `underlay`, plus normalized center `xywh` boxes.
+A ResNet-50 with a feature pyramid encodes the image and the saliency map at 350 × 240 pixels. The result sets the initial state of a bidirectional LSTM, which reads the 32 slots of the starting layout and predicts a class and a box for each.
 
 ### Compute Infrastructure
 
-Agreement-check commands are intended for one explicitly selected GPU when the original implementation requires CUDA.
-
-#### Hardware
-
-CPU is sufficient for import and smoke tests. CUDA is recommended for heavyweight agreement checks against the original implementation and released checkpoint.
-
-#### Software
-
-Use `uv run --package ds-gan ...` from the repository root so workspace dependency sources and extras resolve correctly.
+Loading the pipeline and running small examples works without a GPU. The comparison with the original code needs one CUDA GPU.
 
 ## License
 
-Repository wrapper code is Apache-2.0. The upstream PosterLayout repository does not include a top-level redistribution license; converted weights and Hub model repositories are held until license and release terms are reviewed.
+The code in this package is Apache-2.0. The original PosterLayout repository has no license file, so do not redistribute converted weights until their terms are confirmed.
 
 ## Citation
 
