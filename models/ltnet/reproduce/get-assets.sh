@@ -10,7 +10,8 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd -- "$script_dir/../../.."
 
 git submodule update --init vendor/layout-transformer
-uv run --package ltnet models/ltnet/scripts/download_weights.py \
+uv run --package ltnet --extra download \
+  models/ltnet/scripts/download_weights.py \
   --output-dir .cache/ltnet/vendor
 
 mkdir -p .cache/ltnet/data/coco
