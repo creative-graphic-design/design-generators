@@ -59,7 +59,7 @@ bash models/layout-corrector/reproduce/smoke-test-loading.sh
 
 ## Run Parity Checks
 
-This runs the tests in `models/layout-corrector/tests/vendor_parity`. Tests of the training code are skipped here unless their files exist; [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-corrector/TRAINING.md) explains how to run them.
+This runs the tests in `models/layout-corrector/tests/vendor_parity`. Tests of the training code are skipped here, because they need more packages and settings; [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-corrector/TRAINING.md) explains how to run them.
 
 ```bash
 bash models/layout-corrector/reproduce/run-parity-checks.sh "$GPU_INDEX"

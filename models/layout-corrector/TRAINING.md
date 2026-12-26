@@ -20,8 +20,10 @@ Run all commands from the repository root. Data, checkpoints and results go unde
 ## Install
 
 ```bash
-uv sync --package layout-corrector --extra training
+uv sync --package layout-corrector --extra training --extra vendor
 ```
+
+The `vendor` extra is needed too: it contains the library that reads the training data.
 
 To rerun the comparison with the original code, check out the original code too. The comparison also needs a special environment; see [Rerun the Comparison](#rerun-the-comparison).
 
@@ -59,7 +61,7 @@ The configs are in `models/layout-corrector/configs/training`.
 Train a corrector for 50 epochs. The configs set no seed and use all visible GPUs, so set both:
 
 ```bash
-CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-corrector --extra training \
+CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-corrector --extra training --extra vendor \
   traingen fit \
   --config models/layout-corrector/configs/training/layoutcorrector_<rico25|publaynet>.yaml \
   --seed_everything 42975 --trainer.devices=1 \
@@ -69,7 +71,7 @@ CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-corrector --extra train
 Check a config without training by adding `--print_config`:
 
 ```bash
-uv run --package layout-corrector --extra training traingen fit \
+uv run --package layout-corrector --extra training --extra vendor traingen fit \
   --config models/layout-corrector/configs/training/layoutcorrector_rico25.yaml \
   --print_config
 ```
@@ -77,6 +79,7 @@ uv run --package layout-corrector --extra training traingen fit \
 A checkpoint trained with this package cannot be loaded with `from_pretrained` yet. The conversion script reads only the format of the original code: a directory with `config.yaml` and `best_model.pt`. For a model trained with the original code, run it like this:
 
 ```bash
+bash models/layout-corrector/reproduce/get-assets.sh
 bash models/layout-corrector/reproduce/convert-checkpoints.sh
 uv run --package layout-corrector --extra convert \
   models/layout-corrector/scripts/convert_original_checkpoint.py \
@@ -88,7 +91,7 @@ uv run --package layout-corrector models/layout-corrector/scripts/smoke_from_pre
   --path .cache/layout-corrector/converted-trained/rico25
 ```
 
-The first command converts the LayoutDM model that the pipeline includes. The last one loads the result and generates one layout.
+The first command downloads the released weights. The second converts the LayoutDM model that the pipeline includes. The last one loads the result and generates one layout.
 
 ## Reproduction Results
 
@@ -198,7 +201,6 @@ export LAYOUT_CORRECTOR_AUDIT_VENV=.cache/layout-corrector/runtime
 export LAYOUT_CORRECTOR_TORCH_WHEEL=<torch-wheel>
 export LAYOUT_CORRECTOR_TORCHVISION_WHEEL=<torchvision-wheel>
 export LAYOUT_DM_CACHE=.cache/layout-dm/original/download
-export LAYOUT_CORRECTOR_EVIDENCE_WORKERS=16
 CUDA_VISIBLE_DEVICES=<gpu-index> CUBLAS_WORKSPACE_CONFIG=:4096:8 \
   TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 PARITY_REQUIRE=1 \
   .cache/layout-corrector/runtime/bin/pytest \
@@ -211,7 +213,7 @@ The comparison of generated layouts needs more local files. Its full command is 
 
 ## Regeneration Metadata
 
-Results are not in the repository. The scores with all digits, the generated layouts and their checksums are in `.cache/layout-corrector/stage-evidence/evaluation-path/<dataset>/summary.json`.
+Results are not in the repository. The scores and the checksums of the generated layouts are in `.cache/layout-corrector/stage-evidence/evaluation-path/<dataset>/summary.json`. That file also gives the paths of the generated layouts.
 
 The comparison used [this version of the repository](https://github.com/creative-graphic-design/design-generators/commit/74eff797f8101eee6bbc5b0493361c2ee353fb87), [this version of Layout-Corrector](https://github.com/line/Layout-Corrector/commit/ea60d84461c88b3ca4d491cfcd3adcc0c8d0eba8) and [this version of LayoutDM](https://github.com/CyberAgentAILab/layout-dm/commit/873b5eebe4c61862e5c08a10859accf65a168dfd). For PubLayNet, the version recorded with the outputs of the original code was entered by hand, not read from a checkout.
 
@@ -236,16 +238,16 @@ Use these checksums to check that you have the same data, weights and environmen
 
 ### Generated Layouts
 
-Each file of generated layouts is byte-identical between the original code and this package:
+Each file of generated layouts is byte-identical between the original code and this package. The scores are the same too, shown here with all digits:
 
-| Dataset   | What is given   | SHA-256                                                            |
-| --------- | --------------- | ------------------------------------------------------------------ |
-| RICO25    | nothing         | `a8d378cba6c68d8c1a6d871532b6b19b2861f56b69b512da15d4e968e11b7869` |
-| RICO25    | types           | `9f09aadef7a62db350cedb49096f8d63c921e8925976259cb655f78eff930f31` |
-| RICO25    | types and sizes | `7013eaca68d423374e5cd80fe7244da1505dc65e8a7c6cf8b82d668cd0117bae` |
-| PubLayNet | nothing         | `c9bc23e53f1a68dcb47104bdd9e225629e697784f7ccc4d59a8552b00658ed92` |
-| PubLayNet | types           | `ec68dd123976d0a7cad4fc53897d53f5a70827dc7bb9c50882c12907a1c7adb9` |
-| PubLayNet | types and sizes | `6813a9773599f8bb81b16bbe387d8ac780f9786e9e3bbf3a13ad75bc74d30ccb` |
+| Dataset   | What is given   | SHA-256                                                            | FID                | Coverage            |
+| --------- | --------------- | ------------------------------------------------------------------ | ------------------ | ------------------- |
+| RICO25    | nothing         | `a8d378cba6c68d8c1a6d871532b6b19b2861f56b69b512da15d4e968e11b7869` | 5.069486887145331  | 0.4879089615931721  |
+| RICO25    | types           | `9f09aadef7a62db350cedb49096f8d63c921e8925976259cb655f78eff930f31` | 2.518342496124035  | 0.8048838311996207  |
+| RICO25    | types and sizes | `7013eaca68d423374e5cd80fe7244da1505dc65e8a7c6cf8b82d668cd0117bae` | 2.0221323503336066 | 0.8560929350403035  |
+| PubLayNet | nothing         | `c9bc23e53f1a68dcb47104bdd9e225629e697784f7ccc4d59a8552b00658ed92` | 11.460619920552091 | 0.16657691617303896 |
+| PubLayNet | types           | `ec68dd123976d0a7cad4fc53897d53f5a70827dc7bb9c50882c12907a1c7adb9` | 5.725142420400573  | 0.665948662717645   |
+| PubLayNet | types and sizes | `6813a9773599f8bb81b16bbe387d8ac780f9786e9e3bbf3a13ad75bc74d30ccb` | 2.762920882279616  | 0.7379285586070723  |
 
 ### Stage Output Files
 
