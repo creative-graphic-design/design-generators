@@ -42,13 +42,17 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-LayoutDiffusion (ICCV 2023) is a discrete diffusion model for generating and refining RICO25 mobile UI and PubLayNet document layouts, exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
+LayoutDiffusion generates mobile screen and document layouts. You can generate one from scratch, start from a list of element types, or refine an existing layout. The paper appeared at ICCV 2023. This package offers it as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-style pipeline.
+
+The authors released trained weights. The converted versions are not on the Hub yet, so you convert the weights yourself with one script.
 
 ## Model Details
 
 ### Model Description
 
-LayoutDiffusion is a discrete `diffusers` pipeline for RICO25 and PubLayNet layouts. It samples tokenized label and box sequences with unconditional, label-conditioned, and refinement modes, then converts original-implementation token coordinates into the shared layout schema. Public outputs use normalized center `xywh` boxes in `[0, 1]`, dataset-local integer labels, a valid-element `mask`, and `id2label`.
+LayoutDiffusion is a discrete diffusion model. It writes a layout as a sequence of tokens: one for the type of each element and four for its box, on a grid of 128 positions. Generation from scratch starts with every type and box masked and runs 200 steps. The first 40 steps choose the types and rough positions. The other 160 steps mainly move the positions, usually to nearby values.
+
+The output has up to 20 elements: boxes (`bbox`), integer labels (`labels`), a flag that marks the slots in use (`mask`), and the label names (`id2label`). Boxes are center `xywh` values between 0 and 1.
 
 - **Developed by:** Junyi Zhang et al.
 - **Shared by:** creative-graphic-design.
@@ -58,8 +62,9 @@ LayoutDiffusion is a discrete `diffusers` pipeline for RICO25 and PubLayNet layo
 
 ### Model Sources
 
-- **Repository:** [Microsoft LayoutGeneration LayoutDiffusion](https://github.com/microsoft/LayoutGeneration/tree/main/LayoutDiffusion); original checkpoint assets are downloaded from [Junyi42/layoutdiffusion](https://huggingface.co/Junyi42/layoutdiffusion).
-- **Paper:** [arXiv 2303.11589](https://arxiv.org/abs/2303.11589)
+- **Repository:** [LayoutDiffusion in microsoft/LayoutGeneration](https://github.com/microsoft/LayoutGeneration/tree/main/LayoutDiffusion)
+- **Paper:** [LayoutDiffusion: Improving Graphic Layout Generation by Discrete Diffusion Probabilistic Models](https://arxiv.org/abs/2303.11589)
+- **Released weights:** [Junyi42/layoutdiffusion](https://huggingface.co/Junyi42/layoutdiffusion)
 
 ## Supported Checkpoints
 
@@ -72,42 +77,49 @@ LayoutDiffusion is a discrete `diffusers` pipeline for RICO25 and PubLayNet layo
 
 ### Direct Use
 
-Use LayoutDiffusion for unconditional, label-conditioned, or refinement-based layout generation on RICO25 and PubLayNet.
+Use LayoutDiffusion to generate or refine layouts of mobile app screens (RICO25) or document pages (PubLayNet). Every call needs `sampling`, and `condition_type` sets the task:
 
-| `condition_type`                                                                             | Required inputs                   | Effect                                  |
-| -------------------------------------------------------------------------------------------- | --------------------------------- | --------------------------------------- |
-| `unconditional`                                                                              | none                              | samples labels and geometry             |
-| `label`                                                                                      | `labels`, optional `num_elements` | keeps labels fixed and samples geometry |
-| `refinement`                                                                                 | `bbox`, `labels`, `mask`          | refines an encoded layout               |
-| `label_size`, `completion`, `text`, `content_image`, `relation`, `hierarchical`, `retrieval` | not applicable                    | raises `NotImplementedError`            |
+| `condition_type` | Inputs                                       | Effect                                                                            |
+| ---------------- | -------------------------------------------- | --------------------------------------------------------------------------------- |
+| `unconditional`  | optional `num_elements` (random if left out) | generates types, positions and sizes                                              |
+| `label`          | `labels`, `num_elements`                     | starts from the types and random boxes, and runs only the last 160 steps          |
+| `refinement`     | `labels`, `bbox`, optional `mask`            | starts from the layout and runs only the last 50 (RICO25) or 60 (PubLayNet) steps |
+
+Other condition types, such as `completion` and `label_size`, raise `NotImplementedError`.
 
 ### Downstream Use
 
-Generated layouts may feed rendering, design tooling, layout evaluation, or downstream content placement systems after task-specific validation.
+The boxes can be rendered as screen or page mockups, or used to compare layout generation models.
 
 ### Out-of-Scope Use
 
-Do not use LayoutDiffusion for content-aware poster placement over images, pixel-level rendering, or production UI layouts without accessibility and visual review.
+LayoutDiffusion does not look at images or read text, so it cannot place elements around the content of a poster or photo.
 
 ## Bias, Risks, and Limitations
 
-Generated layouts inherit the label vocabularies, coordinate discretization, and annotation limits of RICO25 and PubLayNet.
+- With `label` and `refinement`, the given types can change during generation, more often for unusual combinations of types. Compare `out.labels` with your input. For `label`, this package uses the types only as a starting point, while the original code also shows them to the network at every step.
+- With `label`, always set `num_elements` to the number of labels, and do not pass `bbox`. Otherwise the number of elements can differ from the number of labels.
+- To generate several layouts in one call, set `batch_size` to their number and pass `num_elements` as a list with one value per layout. With `label`, this is also needed when `labels` has several rows: without `batch_size`, only the first layout is generated. `refinement` does not need it.
+- The model knows only the element types of RICO25 or PubLayNet.
+- Boxes fall on a grid of 128 positions per axis.
+- The model generates at most 20 elements. A larger `num_elements` is reduced to 20.
+- Generated elements can overlap or be misaligned.
 
 ### Recommendations
 
-Re-run the agreement-check suite against the original implementation before publishing converted checkpoints or comparing new results.
+Generate several layouts with different `seed` values and choose among them.
 
 ## How to Get Started with the Model
 
-Install the package directly from this repository. The command includes shared packages when they are not published on PyPI.
+Install the package with the shared `laygen` library:
 
 ```bash
 pip install \
-  "laygen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/laygen" \
-  "layout-diffusion @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/layout-diffusion"
+  "laygen @ https://github.com/creative-graphic-design/design-generators/archive/main.zip#subdirectory=lib/laygen" \
+  "layout-diffusion @ https://github.com/creative-graphic-design/design-generators/archive/main.zip#subdirectory=models/layout-diffusion"
 ```
 
-Clone this repository, install the workspace member, and run the download and conversion steps in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-diffusion/REPRODUCING.md). Those steps create `.cache/layout-diffusion/converted/layout-diffusion-rico25`.
+Then clone the repository and follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-diffusion/REPRODUCING.md) to download and convert the released weights. The RICO25 pipeline is written to `.cache/layout-diffusion/converted/layout-diffusion-rico25`.
 
 ```bash
 git clone https://github.com/creative-graphic-design/design-generators.git
@@ -116,109 +128,83 @@ uv sync --package layout-diffusion
 uv run --package layout-diffusion python
 ```
 
+Generate a layout from scratch:
+
 ```python
 from layout_diffusion import LayoutDiffusionPipeline
+from layout_diffusion.sampling import LayoutDiffusionSamplingConfig
 
 path = ".cache/layout-diffusion/converted/layout-diffusion-rico25"
 # After Hub publication: from_pretrained("creative-graphic-design/layout-diffusion-rico25")
 pipe = LayoutDiffusionPipeline.from_pretrained(path)
-out = pipe(batch_size=1, condition_type="unconditional", seed=0)
+sampling = LayoutDiffusionSamplingConfig()
+out = pipe(condition_type="unconditional", seed=0, sampling=sampling)
 
-print(out.bbox.shape)
-print(out.labels.shape)
-print(out.id2label[int(out.labels[out.mask][0])])
+print(out.bbox)
+print(out.labels)
+print(out.mask)
 ```
 
+`out.bbox` has shape `(1, 20, 4)`. Skip the slots where `out.mask` is `False`.
+
+While the pipeline loads, a message says that no `safetensors` file was found. This is expected: the conversion script saves the weights in PyTorch's own format.
+
+Generate a layout from three element types, here a text, an image and an icon. `out.id2label` lists the ids of all types. Set `num_elements` to the number of labels:
+
 ```python
-out = pipe(condition_type="label", labels=[[0, 1, 2]], seed=0)
-print(out.bbox.shape)
+out = pipe(
+    condition_type="label",
+    labels=[[0, 1, 2]],
+    num_elements=3,
+    seed=0,
+    sampling=sampling,
+)
+print([out.id2label[int(label)] for label in out.labels[out.mask]])
 ```
 
 ## Training Details
 
 ### Training Data
 
-| Dataset   | Dataset ID                                                                                               | Notes                                                    |
-| --------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| RICO25    | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico)           | ui-screenshots-and-hierarchies-with-semantic-annotations |
-| PubLayNet | [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet) | default                                                  |
+| Dataset   | Dataset ID                                                                                                                                                               | Notes                                |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| RICO25    | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico), configuration `ui-screenshots-and-hierarchies-with-semantic-annotations` | Mobile app screens, 25 element types |
+| PubLayNet | [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet)                                                                 | Document pages, 5 element types      |
+
+This package trains on the token files that the authors prepared, not on these Hub datasets. Its own loader for the Hub datasets does not work: it stops with an error at the first row.
 
 ### Training Procedure
 
-Package-local training is available through LightningCLI configs under [`configs/training`](https://github.com/creative-graphic-design/design-generators/tree/main/models/layout-diffusion/configs/training). Staged training reproduction against the original implementation is complete for RICO25 and PubLayNet at training-seed n=3: RICO25 is statistically equivalent, and PubLayNet matches on structural metrics with small FID/Alignment endpoint residuals documented in [`TRAINING.md`](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-diffusion/TRAINING.md). The full-run configs reproduce the original code's effective GPU behavior, which uses uniform timestep sampling because the original loss-history importance sampler never activates in the documented GPU run configuration.
-
-#### Preprocessing
-
-Inputs and outputs are normalized to the public layout schema at package boundaries. Training uses lexicographic `ltrb` layout token sequences so package-local runs can be compared against the original `RICO_ltrb_lex` and `PublayNet_ltrb_lex` streams.
-
-#### Training Hyperparameters
-
-- **Training regime:** categorical diffusion over LayoutDiffusion token ids with `gaussian_refine_pow2.5`, 200 diffusion steps, `training_mode=discrete1`, uniform timestep sampling (the original code's effective GPU behavior; its loss-history importance sampler never activates in the documented run configuration), auxiliary loss, AdamW, disabled gradient clipping, EMA `0.9999`, and training seeds `102`/`103`/`104`.
-- **RICO25:** learning rate `4e-5`, batch size `64`, LR anneal steps `175000`, vocabulary size `159`.
-- **PubLayNet:** learning rate `5e-5`, batch size `64`, LR anneal steps `400000`, vocabulary size `139`.
-
-#### Speeds, Sizes, Times
-
-Full-run training-time and carbon measurements are not available yet.
+The released weights were trained by the authors. This package can also train LayoutDiffusion on both datasets, but models trained here have a worse FID than models trained with the original code. The values are 2.13 against 1.85 on RICO25 and 8.16 against 7.67 on PubLayNet (lower is better). To generate layouts, use the converted released weights. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-diffusion/TRAINING.md) has the commands and full results.
 
 ## Evaluation
 
-### Testing Data, Factors & Metrics
-
-#### Testing Data
-
-Agreement checks use local-only generated fixtures and converted checkpoint directories. Large generated tensors, images, weights, and downloaded artifacts are not committed.
-
-#### Factors
-
-Agreement results are reported separately by dataset, checkpoint, condition mode, seed, or prompt fixture where the package has recorded evidence.
-
-#### Metrics
-
-Metrics are exact tensor equality, exact token or byte equality, or an explicitly stated numeric tolerance against the original implementation.
-
 ### Parity Results
 
-| Dataset   | Comparison target         |              Cases | Agreement criterion      | Result                                     |
-| --------- | ------------------------- | -----------------: | ------------------------ | ------------------------------------------ |
-| RICO25    | Tokenizer ids             |         121 tokens | exact id match           | 121/121                                    |
-| RICO25    | Scheduler buffers         | 1 schedule fixture | exact tensor match       | pass                                       |
-| RICO25    | Denoiser logits           |     1 forward pass | `rtol=2e-5`, `atol=2e-4` | max abs `1.0252e-05`, max rel `5.9171e-03` |
-| RICO25    | Full unconditional sample |         121 tokens | exact id match           | 121/121                                    |
-| PubLayNet | Tokenizer ids             |         121 tokens | exact id match           | 121/121                                    |
-| PubLayNet | Scheduler buffers         | 1 schedule fixture | exact tensor match       | pass                                       |
-| PubLayNet | Denoiser logits           |     1 forward pass | `rtol=2e-5`, `atol=2e-4` | max abs `5.7220e-06`, max rel `5.6200e-04` |
-| PubLayNet | Full unconditional sample |         121 tokens | exact id match           | 121/121                                    |
+One layout per dataset was compared. With the released weights, the same random numbers and the same number of elements, this package generates the same layout as the original code. The raw network output is the same within a small tolerance.
+
+The same `seed` value does not give the same layout in both versions: with `seed`, this package draws its random numbers from a separate generator.
+
+| Dataset   | What was compared                 | Amount          | Result                                                                                                        |
+| --------- | --------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------- |
+| RICO25    | Token ids of a masked start input | 121 tokens      | equal                                                                                                         |
+| RICO25    | Noise schedule                    | selected values | equal                                                                                                         |
+| RICO25    | Network output                    | 1 pass          | equal within `rtol=2e-5, atol=2e-4`; largest absolute difference 1.0e-05, largest relative difference 5.9e-03 |
+| RICO25    | One layout generated from scratch | 121 tokens      | equal                                                                                                         |
+| PubLayNet | Token ids of a masked start input | 121 tokens      | equal                                                                                                         |
+| PubLayNet | Noise schedule                    | selected values | equal                                                                                                         |
+| PubLayNet | Network output                    | 1 pass          | equal within `rtol=2e-5, atol=2e-4`; largest absolute difference 5.7e-06, largest relative difference 5.6e-04 |
+| PubLayNet | One layout generated from scratch | 121 tokens      | equal                                                                                                         |
+
+The conversion of boxes and labels to tokens, and generation with `label` and `refinement`, were not compared. For `label`, the two versions differ; see [Bias, Risks, and Limitations](#bias-risks-and-limitations).
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-diffusion/REPRODUCING.md) for released-checkpoint conversion commands, and [`TRAINING.md`](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-diffusion/TRAINING.md) for package-local LightningCLI training, staged training checks, and current training-reproduction status.
-
-## Environmental Impact
-
-No new model training is performed by these conversion packages. Conversion and parity costs depend on the selected checkpoint and local hardware.
-
-## Technical Specifications
-
-### Model Architecture and Objective
-
-LayoutDiffusion uses a discrete diffusion model over layout token sequences for RICO25 and PubLayNet. The processor handles unconditional, label-conditioned, and refinement modes before decoding generated label and coordinate tokens into normalized layout outputs.
-
-### Compute Infrastructure
-
-Agreement-check commands are intended for one explicitly selected GPU when the original implementation requires CUDA.
-
-#### Hardware
-
-CPU is sufficient for import and most smoke tests. CUDA is required for heavyweight agreement checks when the original implementation requires it.
-
-#### Software
-
-Use `uv run --package layout-diffusion ...` from the repository root so workspace dependency sources and extras resolve correctly.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-diffusion/REPRODUCING.md) downloads and converts the released weights, loads them, and reruns the comparison with the original code.
 
 ## License
 
-Repository wrapper code is Apache-2.0. The original LayoutDiffusion checkout does not include a LayoutDiffusion-specific top-level license; only the vendored [`🤗transformers`](https://huggingface.co/docs/transformers/index) license is present. Converted weights should not claim an OSS license until upstream license status is confirmed.
+Repository wrapper code is Apache-2.0. The LayoutDiffusion folder of the original repository has no license file of its own; it contains only the license of its bundled copy of [`🤗transformers`](https://huggingface.co/docs/transformers/index). The repository as a whole has an MIT license, and the authors' weights page is marked MIT. It is not confirmed which license covers LayoutDiffusion. Do not present the converted weights as open source until the authors confirm the license.
 
 ## Citation
 

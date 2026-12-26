@@ -1,18 +1,6 @@
-# LayoutDiffusion Vendor Parity References
+# LayoutDiffusion Reference Outputs
 
-Heavyweight vendor outputs are generated locally under
-`.cache/layout-diffusion/references/<dataset>/` and are not committed.
-
-Source assets are downloaded from the Hugging Face repository
-`Junyi42/layoutdiffusion`. The reference generator runs the vendored
-`improved-diffusion` implementation from an isolated copy under
-`.cache/layout-diffusion/vendor_run/improved-diffusion` and applies only the
-PyTorch 2 CUDA tensor-index compatibility patch described in the generated
-`meta.json`.
-
-Choose a free GPU and substitute its index for `<gpu-id>` in the CUDA command below.
-
-Regenerate references with:
+The tests in this directory compare this package with outputs of the original LayoutDiffusion code. The outputs are not in the repository, because they are large. This command creates them on one GPU:
 
 ```bash
 CUDA_VISIBLE_DEVICES=<gpu-id> uv run --package layout-diffusion --extra vendor \
@@ -22,6 +10,13 @@ CUDA_VISIBLE_DEVICES=<gpu-id> uv run --package layout-diffusion --extra vendor \
   --seed 101
 ```
 
-The resulting `vendor_reference.pt` files contain tokenizer text and ids,
-selected scheduler buffers, fixed denoiser logits, and one full unconditional
-sample token sequence.
+The command creates a link that points to the wrong directory, so a second run stops with `Unexpected data link target`. Before you run it again, correct the link with `ln -sfn ../original/data .cache/layout-diffusion/vendor_run/data`.
+
+It needs the original code: `git submodule update --init vendor/ms-layout-generation`. It also needs the authors' files from [Junyi42/layoutdiffusion](https://huggingface.co/Junyi42/layoutdiffusion), which `bash models/layout-diffusion/reproduce/get-assets.sh` downloads.
+
+The command writes two files per dataset to `.cache/layout-diffusion/references/<dataset>/`:
+
+- `vendor_reference.pt` holds the text and token ids of a start input with two masked elements. It also holds parts of the noise schedule, the output of one pass through the network, and the tokens of one complete layout generated from scratch.
+- `meta.json` describes the run, including the one change made to the original code.
+
+That change fixes how a CUDA tensor is indexed, which PyTorch 2 requires. It is made in a copy under `.cache/layout-diffusion/vendor_run/improved-diffusion`, so the checked-out original code stays unchanged.
