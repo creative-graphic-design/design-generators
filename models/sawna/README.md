@@ -23,76 +23,64 @@ datasets: []
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 [![hub](https://img.shields.io/static/v1?label=hub&message=published-code-only&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co/creative-graphic-design/sawna)
 
-SAWNA (Space-Aware Noise Adjustment) is a training-free [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) method that reserves clean regions inside generated images for later design elements such as headlines or logos. It supports Stable Diffusion 1.5, Stable Diffusion 2.1, and Stable Diffusion XL without additional model weights.
+SAWNA (Space-Aware Noise Adjustment, SIGGRAPH Posters 2025) makes images with calm, empty-looking areas where you can later put a headline or a logo. You give it a prompt and one or more boxes to keep clear. It needs no training. This version has [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipelines for Stable Diffusion 1.5, 2.1, and XL (SDXL).
 
 ## Model Details
 
 ### Model Description
 
-SAWNA steers diffusion sampling away from user-specified bounding boxes by blending standard initial noise with shifted noise inside softly blurred latent masks before denoising begins. Normalized `(x1, y1, x2, y2)` regions control where uncluttered negative space is encouraged while preserving the standard `diffusers` pipeline interface.
+Stable Diffusion starts from random noise and turns it into an image. SAWNA changes that starting noise inside your boxes, so that the model tends to leave those areas plain. The edges of each box are blurred, so the plain area blends into the rest of the image. After that, the image is generated in the usual way.
 
 - **Developed by:** Ryugo Morita, Sho Kuno, Ryunosuke Tanaka, Rongzhi Li, Hoang Dai Dinh, and Issey Sukeda.
 - **Shared by:** creative-graphic-design.
 - **Model type:** image generation; task: text-to-image; conditioning: text.
 - **Language(s) (NLP):** English prompts.
-- **License:** Apache-2.0, following the public Space license.
-- **Base checkpoints:** Each checkpoint retains its upstream license and access terms.
-- **Training:** No training or fine-tuning is performed by this method.
+- **License:** Apache-2.0, the same as the authors' demo. The base models keep their own licenses.
 
 ### Model Sources
 
-- **Paper:** [SAWNA: Space-Aware Text to Image Generation](https://doi.org/10.1145/3721250.3743023), SIGGRAPH Posters 2025.
-- **Presentation record:** [SIGGRAPH 2025 schedule](https://s2025schedule.siggraph.org/index.html?post_type=page&p=14&id=pos_281&sess=sess439.html).
-- **Behavioral reference:** [EQUES Space source at the pinned revision](https://huggingface.co/spaces/EQUES/Space-Aware_Text-to-Image_Generation/tree/e0a8f843a0b4e62c0650b03d5f335271ecb36d0b).
-- **Shared channel shift:** [TKG-DM](https://github.com/creative-graphic-design/design-generators/tree/main/models/tkg-dm) is a runtime dependency.
-- **Package source:** [design-generators](https://github.com/creative-graphic-design/design-generators/tree/main/models/sawna).
-
-The Space names `runwayml/stable-diffusion-v1-5` for SD 1.5. This package uses the available checkpoint mirror below. The SD 2.1 checkpoint is a mirror of the deprecated Stability AI repository.
+- **Repository:** [authors' demo on Hugging Face Spaces](https://huggingface.co/spaces/EQUES/Space-Aware_Text-to-Image_Generation)
+- **Paper:** [SAWNA: Space-Aware Text to Image Generation](https://doi.org/10.1145/3721250.3743023)
+- **Presentation record:** [SIGGRAPH 2025 schedule](https://s2025schedule.siggraph.org/index.html?post_type=page&p=14&id=pos_281&sess=sess439.html)
+- **Package source:** [design-generators](https://github.com/creative-graphic-design/design-generators/tree/main/models/sawna)
+- **Released weights:** None. The method uses the base models without changing them.
 
 ## Supported Checkpoints
 
-| Base checkpoint      | Pipeline class                   | Hub ID                                        | Revision                                        | Default size |
-| -------------------- | -------------------------------- | --------------------------------------------- | ----------------------------------------------- | -----------: |
-| Stable Diffusion 1.5 | `SAWNAStableDiffusionPipeline`   | `stable-diffusion-v1-5/stable-diffusion-v1-5` | `451f4fe16113bff5a5d2269ed5ad43b0592e9a14`      |    512 × 512 |
-| Stable Diffusion 2.1 | `SAWNAStableDiffusionPipeline`   | `sd2-community/stable-diffusion-2-1`          | `bb2154823665391b4fb29b0b9cf82a198964ee05`      |    768 × 768 |
-| Stable Diffusion XL  | `SAWNAStableDiffusionXLPipeline` | `stabilityai/stable-diffusion-xl-base-1.0`    | `462165984030d82259a11f4367a4eed129e94a7b`      |  1024 × 1024 |
-| SAWNA pipeline code  | Custom pipeline                  | `creative-graphic-design/sawna`               | Set `SAWNA_CODE_REVISION` to a published commit |    Code only |
+| Base model           | Hub ID                                                                                                              | Pipeline class                   | Default size |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------- | -----------: |
+| Stable Diffusion 1.5 | [`stable-diffusion-v1-5/stable-diffusion-v1-5`](https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5) | `SAWNAStableDiffusionPipeline`   |    512 × 512 |
+| Stable Diffusion 2.1 | [`sd2-community/stable-diffusion-2-1`](https://huggingface.co/sd2-community/stable-diffusion-2-1)                   | `SAWNAStableDiffusionPipeline`   |    768 × 768 |
+| SDXL                 | [`stabilityai/stable-diffusion-xl-base-1.0`](https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0)       | `SAWNAStableDiffusionXLPipeline` |  1024 × 1024 |
 
-Each base checkpoint uses four latent channels and an eightfold spatial scale. SDXL also uses its standard size and crop conditioning inputs. The Space's Dreamlike checkpoint is outside this package's scope.
+The first two are community copies of the original models. The authors' demo also offers a Dreamlike model, which has not been tested here. The pipeline is also listed on the Hub as [`creative-graphic-design/sawna`](https://huggingface.co/creative-graphic-design/sawna); that page contains no weights and still needs the package installed.
 
 ## Uses
 
 ### Direct Use
 
-Use a bounding box to reserve a region for later composition, such as a title, brand mark, or product label. The pipeline returns a standard `diffusers` image result.
+Use SAWNA when you already know where the text or logo will go, for example a title at the top of a poster.
 
 ### Downstream Use
 
-Generated images can be reviewed and edited as draft assets for posters, banners, and other visual designs. Inspect the reserved region and the rest of each image before publication.
+Place your text, logo, or product label over the reserved area in a design tool to make a poster, banner, or ad.
 
 ### Out-of-Scope Use
 
-SAWNA does not guarantee an empty region, a specific subject placement, or rights to generated content. It does not add a safety guarantee or replace checkpoint-specific review.
+SAWNA does not draw text, and it does not control where the main subject appears. It only discourages the model from filling the boxes.
 
 ## Bias, Risks, and Limitations
 
-Generation behavior inherits the training data, limitations, license, and access terms of the selected base checkpoint. Results vary with checkpoint revision, scheduler, runtime versions, device, precision, and generation settings. Bounding boxes steer initial noise; they do not impose a hard pixel constraint throughout denoising.
+- A box is a hint, not a hard limit. Parts of the subject can still enter it, because only the starting noise is changed.
+- Results carry the biases and limits of the base model.
 
 ### Recommendations
 
-Record the base revision, scheduler configuration, box coordinates, target shift, blur width, seed, precision, and inference settings when comparing results. Review each image for artifacts and unwanted content before using it in a design.
+Check the reserved area before you add text. If it is too busy, try another seed or change the box.
 
 ## How to Get Started with the Model
 
-The package has no learned checkpoints; inference downloads the selected upstream base model. To install from a repository checkout, run:
-
-```bash
-git clone https://github.com/creative-graphic-design/design-generators.git
-cd design-generators
-uv sync --package sawna
-```
-
-Install both workspace packages from the same repository revision. This keeps the pipeline and its TKG-DM dependency aligned.
+Install the package and `tkg-dm`, a package from the same repository that it needs:
 
 ```bash
 pip install \
@@ -100,7 +88,7 @@ pip install \
   "tkg-dm @ https://github.com/creative-graphic-design/design-generators/archive/main.zip#subdirectory=models/tkg-dm"
 ```
 
-Load the pinned Stable Diffusion 1.5 checkpoint and pass a reserved region through `bounding_boxes`:
+There are no learned checkpoints for SAWNA itself. This example downloads Stable Diffusion 1.5 and keeps the center of the image clear:
 
 ```python
 import torch
@@ -131,39 +119,27 @@ print(f"image size: {image.width}x{image.height}")
 image size: 512x512
 ```
 
-After publication, load the custom pipeline with pinned code and base-model revisions:
+The SAWNA settings are:
 
-```python
-import os
+| Setting          | Default | Meaning                                                                               |
+| ---------------- | ------- | ------------------------------------------------------------------------------------- |
+| `bounding_boxes` | none    | Boxes as `(x1, y1, x2, y2)`, with values from 0 to 1; `(0, 0)` is the top-left corner |
+| `target_shift`   | 0.07    | How strongly the starting noise is changed inside the boxes                           |
+| `blur_sigma`     | `None`  | Softness of the box edges; `None` picks 2% of the shorter side                        |
 
-import torch
-from diffusers import DiffusionPipeline
+Without boxes, the pipeline starts from the same noise as the standard `diffusers` one.
 
-MODEL_ID = "stable-diffusion-v1-5/stable-diffusion-v1-5"
-MODEL_REVISION = "451f4fe16113bff5a5d2269ed5ad43b0592e9a14"
-pipe = DiffusionPipeline.from_pretrained(
-    MODEL_ID,
-    revision=MODEL_REVISION,
-    custom_pipeline="creative-graphic-design/sawna",
-    custom_revision=os.environ["SAWNA_CODE_REVISION"],
-    trust_remote_code=True,
-    torch_dtype=torch.float16,
-)
-pipe.to("cuda")
-result = pipe(
-    prompt="A majestic lion in a natural landscape",
-    bounding_boxes=[(0.3, 0.3, 0.7, 0.7)],
-    generator=torch.Generator(device="cpu").manual_seed(1234),
-    num_inference_steps=25,
-    guidance_scale=7.5,
-)
+To work from a clone of the repository instead:
+
+```bash
+git clone https://github.com/creative-graphic-design/design-generators.git
+cd design-generators
+uv sync --package sawna
 ```
-
-The Hub repository contains code only, with no base-model weights. The repository's fine-grained `HF_TOKEN` must include write access to this destination.
 
 ## Examples
 
-Each example uses the same prompt, center box, target shift `0.07`, automatic blur, 25 steps, guidance scale `7.5`, seed `1234`, and fp16. The GPU, runtime, scheduler, and comparison record appear in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/sawna/REPRODUCING.md).
+All three images use the prompt, box, and settings of the code above. The box covers the middle of the image, from 30% to 70% in both directions.
 
 ### Stable Diffusion 1.5
 
@@ -181,36 +157,29 @@ Each example uses the same prompt, center box, target shift `0.07`, automatic bl
 
 ### Training Data
 
-Not applicable. SAWNA is training-free and adds no learned checkpoint.
+There is no training data. The method uses the base models without training them.
 
 ### Training Procedure
 
-No training or fine-tuning is performed by this package.
+There is no training step.
 
 ## Evaluation
 
-### Testing Data, Factors & Metrics
-
-The evaluation uses the pinned public Space implementation and the three checkpoint revisions above. Comparisons share the GPU, `diffusers` version, package lock, initial masked noise, scheduler configuration, generator state, and generation settings. Noise and generated image tensors use bitwise equality. Package repeatability uses the same public `generator` argument.
-
 ### Parity Results
 
-| Check                         |               Cases | Criterion                                                                  | Result                   |
-| ----------------------------- | ------------------: | -------------------------------------------------------------------------- | ------------------------ |
-| Masked initial noise          |                   3 | Bitwise equality against the pinned Space implementation                   | 3/3 exact matches        |
-| Generated image tensor        |                   3 | Bitwise equality from identical masked latents and sampler generator state | 3/3 exact matches        |
-| Package repeatability         |                   3 | Bitwise equality for repeated calls with the same generator                | 3/3 exact matches        |
-| Standard `diffusers` behavior | 2 pipeline families | Empty boxes preserve the normal initial-noise path                         | Covered by package tests |
+The package gives exactly the same results as the authors' demo, bit for bit, with all three base models. The test used one prompt, one box, and one seed.
 
-All three package pipelines match the pinned Space reference bitwise for initial noise, generated pixels, and repeated outputs, with no skipped cases. See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/sawna/REPRODUCING.md) for the comparison commands.
+| What was compared                               | Base models | Result      |
+| ----------------------------------------------- | ----------: | ----------- |
+| Starting noise after the change                 |           3 | Exact match |
+| Final image, starting from that noise           |           3 | Exact match |
+| Two images from this package with the same seed |           3 | Exact match |
+
+The last row compares the package only with itself. For the images, the test passes the changed noise in directly; the `bounding_boxes` argument is covered by the package's own tests. The comparison does not measure how clear the reserved area is.
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/sawna/REPRODUCING.md) for pinned revisions, GPU commands, acceptance rules, and artifact formats.
-
-## Environmental Impact
-
-The method does not train models. Inference energy use depends on the checkpoint, device, precision, and generation settings.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/sawna/REPRODUCING.md) has the command to repeat this comparison on one GPU.
 
 ## Citation
 

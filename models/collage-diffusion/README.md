@@ -24,41 +24,107 @@ base_model: "sd2-community/stable-diffusion-2-1-base"
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=published-code-only&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)
 
-Collage Diffusion harmonizes ordered, text-described RGBA layers into a coherent image with a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
+Collage Diffusion (WACV 2024) turns a rough collage into one natural-looking image. You place cut-out images on a canvas and describe each one, and the model redraws them with matching light and style while keeping your arrangement. This version is a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline that runs on Stable Diffusion 2.1 base.
 
 ## Model Details
 
 ### Model Description
 
-Collage Diffusion combines a scene prompt with ordered RGBA image layers. Visible alpha masks guide cross-attention to each layer's text, while per-layer noise levels control how much of each source layer is preserved during diffusion. The pipeline can load caller-provided textual-inversion embeddings. It uses the upstream Stable Diffusion 2.1 base checkpoint and does not train, store, or publish model-specific weights.
+You give the pipeline a prompt for the whole scene and a list of layers, ordered from back to front. Each layer is an RGBA image with its own text description. The pipeline uses them in two ways:
+
+- **Placement:** where a layer is visible, the model pays more attention to that layer's text, so each object stays in its place.
+- **Appearance:** each layer has a `noise_level` from 0 to 1. A low value keeps the layer close to the original; a high value lets the model change it more.
+
+You can also give a layer a textual-inversion embedding, a small file that teaches Stable Diffusion the look of one specific object.
+
+Collage Diffusion changes only how images are generated. There are no Collage Diffusion weights to download.
 
 - **Developed by:** Vishnu Sarukkai, Linden Li, Arden Ma, Christopher Ré, and Kayvon Fatahalian.
 - **Shared by:** creative-graphic-design.
 - **Model type:** image generation; task: image-to-image; conditioning: layers, text.
 - **Language(s) (NLP):** English scene and layer prompts.
-- **License:** Apache-2.0 for this package; the base checkpoint and input assets retain their own terms.
-- **Finetuned from:** No Collage Diffusion checkpoint; inference loads `sd2-community/stable-diffusion-2-1-base` at a pinned revision under the CreativeML Open RAIL++-M terms declared by its model card.
+- **License:** Apache-2.0 for this package. The base model and the example files have [their own terms](#license).
+- **Finetuned from:** Nothing is fine-tuned; the pipeline runs `sd2-community/stable-diffusion-2-1-base` as it is.
 
 ### Model Sources
 
-- **Repository:** [Collage Diffusion source repository](https://github.com/VSAnimator/collage-diffusion); it has no declared repository license. Its notebook is used as a behavioral reference; its code is not included here. Notebook-linked image layers and textual-inversion embeddings are archived, with source links and integrity records, in the [model repository's source-assets directory](https://huggingface.co/creative-graphic-design/collage-diffusion/tree/main/source-assets).
-- **Paper:** [Collage Diffusion](https://arxiv.org/abs/2303.00262).
-- **Related implementation:** [Collage Diffusion UI](https://github.com/linden-li/collage-diffusion-ui) was inspected as a secondary reference. Its repository also has no declared license; its code is not included here.
-- **Released weights:** No model-specific weights are required; inference loads the [Stable Diffusion 2.1 base mirror](https://huggingface.co/sd2-community/stable-diffusion-2-1-base) at a pinned revision. See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/collage-diffusion/REPRODUCING.md) for mirror selection and SHA-256 verification details.
+- **Repository:** [Collage Diffusion source repository](https://github.com/VSAnimator/collage-diffusion)
+- **Paper:** [Collage Diffusion](https://arxiv.org/abs/2303.00262)
+- **Related implementation:** [Collage Diffusion UI](https://github.com/linden-li/collage-diffusion-ui), the authors' web interface
+- **Released weights:** None. The pipeline loads [Stable Diffusion 2.1 base](https://huggingface.co/sd2-community/stable-diffusion-2-1-base).
 
 ## Supported Checkpoints
 
-| Artifact                  | Hub ID                                      | Status                                    |
-| ------------------------- | ------------------------------------------- | ----------------------------------------- |
-| `diffusers` pipeline code | `creative-graphic-design/collage-diffusion` | planned, code only; no learned checkpoint |
-
-When publishing this pipeline to the Hub, its `model_index.json` and `scheduler/scheduler_config.json` must specify `EulerAncestralDiscreteScheduler`.
+| Artifact                  | Hub ID                                                                                                          | Status              |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `diffusers` pipeline code | [`creative-graphic-design/collage-diffusion`](https://huggingface.co/creative-graphic-design/collage-diffusion) | published-code-only |
 
 ## Uses
 
 ### Direct Use
 
-Use the pipeline to harmonize a layered collage while guiding object placement through masks and controlling source preservation through per-layer noise levels.
+Use the pipeline when you know where each object should go and want the pieces to look like one picture. Each layer's description must also appear, word for word, in the scene prompt.
+
+### Examples
+
+In each image, the input collage is on the left and the result is on the right. All three use seed 0, 512 × 512 pixels, guidance scale 7.5, and 50 steps. The [script that makes them](#make-the-example-images) is in the getting-started section.
+
+#### Toy Box
+
+Prompt: `a teddy bear, a wood train, and an american football, in front of a tan background`
+
+![Toy Box input collage on the left and Collage Diffusion output on the right.](https://huggingface.co/datasets/creative-graphic-design/documentation-images/resolve/main/collage-diffusion/toy-box-diffusers-comparison-99b4a70.png)
+
+#### Bento Box
+
+Prompt: `a bento box with rice, edamame, ginger, and sushi`
+
+![Bento Box input collage on the left and Collage Diffusion output on the right.](https://huggingface.co/datasets/creative-graphic-design/documentation-images/resolve/main/collage-diffusion/bento-box-diffusers-comparison-99b4a70.png)
+
+#### Cake Table
+
+Prompt: `a wood table with two white chairs behind, two pink cakes on top, maroon bookshelves behind, and winter window`
+
+![Cake Table input collage on the left and Collage Diffusion output on the right.](https://huggingface.co/datasets/creative-graphic-design/documentation-images/resolve/main/collage-diffusion/cake-table-diffusers-comparison-99b4a70.png)
+
+### Downstream Use
+
+Use the results as drafts for posters, product scenes, or other designs, and let a person check them before use.
+
+### Out-of-Scope Use
+
+This package does not include the paper's ControlNet extension or the training of textual-inversion embeddings. It is also not the right tool when a layer must stay pixel for pixel the same, such as a logo or text, because the model redraws the whole canvas.
+
+## Bias, Risks, and Limitations
+
+- Results carry the biases and limits of Stable Diffusion 2.1.
+- Placement guidance does not guarantee that every object keeps its shape or its place.
+- The owners and licenses of the authors' example images and embeddings are [unknown](#license).
+
+### Recommendations
+
+Compare each result with your collage. If an object changed too much, lower its `noise_level`. Before publishing, check that you have the rights to every input image and embedding.
+
+## How to Get Started with the Model
+
+Install the package and `laygen`, a library from the same repository that it needs:
+
+```bash
+pip install \
+  "laygen @ https://github.com/creative-graphic-design/design-generators/archive/main.zip#subdirectory=lib/laygen" \
+  "collage-diffusion @ https://github.com/creative-graphic-design/design-generators/archive/main.zip#subdirectory=models/collage-diffusion"
+```
+
+You can also work from a clone of the repository:
+
+```bash
+git clone https://github.com/creative-graphic-design/design-generators.git
+cd design-generators
+uv sync --package collage-diffusion
+uv run --package collage-diffusion python
+```
+
+There are no learned checkpoints for Collage Diffusion itself. The code below downloads Stable Diffusion 2.1 base and places one cut-out image, `toy.png`, on the canvas.
 
 ```python
 from PIL import Image
@@ -67,13 +133,13 @@ from collage_diffusion import CollageDiffusionPipeline, CollageLayer
 
 base = "sd2-community/stable-diffusion-2-1-base"
 revision = "4e63672c03103b6c636b8fb4119ba982469b2955"
-# Cross-attention guidance uses the scheduler's sigma values.
+# The base model's default scheduler has no sigma values, which layer guidance needs.
 scheduler = EulerAncestralDiscreteScheduler.from_pretrained(
     base, subfolder="scheduler", revision=revision
 )
 pipe = CollageDiffusionPipeline.from_pretrained(
     base, revision=revision, scheduler=scheduler
-)
+).to("cuda")
 layers = [
     CollageLayer(
         image=Image.open("toy.png").convert("RGBA"),
@@ -99,35 +165,21 @@ print("Saved harmonized.png")
 Saved harmonized.png
 ```
 
-Textual-inversion embeddings are caller-supplied with a token-to-file mapping, and the matching token is set on its `CollageLayer`. ControlNet and textual-inversion training are outside this package's current scope.
+The settings you will change most often are:
 
-### Examples
+| Setting                                                   | Effect                                                                              |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `position`                                                | Pixel position of the layer's top-left corner                                       |
+| `noise_level`                                             | How much the model may change this layer                                            |
+| `strength`                                                | How much the image may change overall, and the level for areas that no layer covers |
+| `positive_attention_weight` / `negative_attention_weight` | How strongly the object is tied to its area                                         |
+| `noise_blur`                                              | How softly the noise levels of neighboring layers blend                             |
 
-#### Shared setup
+To use a textual-inversion embedding, set `textual_inversion_token` on the layer and pass `textual_inversion_embeddings={token: file}` to the pipeline.
 
-These examples follow the [Collage Diffusion notebook](https://github.com/VSAnimator/collage-diffusion/blob/main/CollageDiffusionDemo.ipynb) and its [Google Drive image layers](https://drive.google.com/drive/folders/1EfoLfWbn5fl7c092uk96zHtJOVHRlIqI?usp=sharing) and [textual-inversion assets](https://drive.google.com/drive/folders/13Gg8y-0FxdPcuhrPOUw6Ze9wa0Ruu-cI?usp=sharing). Because the Drive files may disappear, copies and their source URLs, retrieval dates, sizes, and SHA-256 values are recorded in the [model repository's source-assets directory](https://huggingface.co/creative-graphic-design/collage-diffusion/tree/main/source-assets). The original author, rights holder, and per-file license are unknown; the documentation-images dataset's Apache-2.0 license does not apply to those files.
+### Make the example images
 
-Each image places the input collage on the left and the generated result on the right. All scenes use `sd2-community/stable-diffusion-2-1-base` at the [pinned checkpoint revision](https://huggingface.co/sd2-community/stable-diffusion-2-1-base/commit/4e63672c03103b6c636b8fb4119ba982469b2955). They use `EulerAncestralDiscreteScheduler`, seed `0`, 512 × 512 resolution, guidance scale `7.5`, and 50 requested inference steps. Active steps are 40 at strength `0.8` and 37 at `0.75`. The base checkpoint uses the [CreativeML Open RAIL++-M License](https://huggingface.co/sd2-community/stable-diffusion-2-1-base). The code uses every CPU thread available to its runtime; generated examples used **2 threads**.
-
-#### Toy Box
-
-Prompt: `a teddy bear, a wood train, and an american football, in front of a tan background`. Negative prompt: `collage`. Strength: `0.8`; `noise_blur=20`; 50 requested (40 active) steps.
-
-![Toy Box input collage on the left and Collage Diffusion output on the right.](https://huggingface.co/datasets/creative-graphic-design/documentation-images/resolve/main/collage-diffusion/toy-box-diffusers-comparison-99b4a70.png)
-
-#### Bento Box
-
-Prompt: `a bento box with rice, edamame, ginger, and sushi`. Negative prompt: `collage`. Strength: `0.8`; `noise_blur=20`; 50 requested (40 active) steps.
-
-![Bento Box input collage on the left and Collage Diffusion output on the right.](https://huggingface.co/datasets/creative-graphic-design/documentation-images/resolve/main/collage-diffusion/bento-box-diffusers-comparison-99b4a70.png)
-
-#### Cake Table
-
-Prompt: `a wood table with two white chairs behind, two pink cakes on top, maroon bookshelves behind, and winter window`. Negative prompt: `collage, warped, cupcake`. Strength: `0.75`; `noise_blur=10`; 50 requested (37 active) steps.
-
-![Cake Table input collage on the left and Collage Diffusion output on the right.](https://huggingface.co/datasets/creative-graphic-design/documentation-images/resolve/main/collage-diffusion/cake-table-diffusers-comparison-99b4a70.png)
-
-The following script builds each scene from its archived image layers and textual-inversion embeddings, then saves the side-by-side examples above. It generates all three by default; set `COLLAGE_SCENES` to a comma-separated subset of scene names to run only selected examples.
+This script downloads the layers and embeddings for the three [examples](#examples) and saves the side-by-side images. To make only some of them, set `COLLAGE_SCENES` to a comma-separated list of scene names. The files come from the [authors' notebook](https://github.com/VSAnimator/collage-diffusion/blob/main/CollageDiffusionDemo.ipynb); a [copy is kept on the Hub](https://huggingface.co/creative-graphic-design/collage-diffusion/tree/main/source-assets). The script runs on the CPU, which is much slower than a GPU.
 
 ```python
 import gc
@@ -260,188 +312,44 @@ for scene in scenes:
     gc.collect()
 ```
 
-### Downstream Use
-
-Generated images may be used for design exploration after human review of object placement, appearance, and the licenses attached to all input layers and model weights.
-
-### Out-of-Scope Use
-
-This pipeline does not guarantee semantic accuracy, rights clearance for caller-provided images or embeddings, or suitability for safety-critical applications.
-
-## Bias, Risks, and Limitations
-
-Results inherit the capabilities and biases of Stable Diffusion 2.1 and the caller's prompts, layers, masks, and textual-inversion embeddings. The original authors and rights holders of the notebook-linked example images and embeddings, and the license for each file, are unknown. The [source-assets inventory](https://huggingface.co/creative-graphic-design/collage-diffusion/blob/main/source-assets/README.md) records the retrieval URLs and integrity data. The paper's ControlNet extension and textual-inversion training are not implemented here.
-
-### Recommendations
-
-Review each output and confirm rights to every input layer, embedding, and generated asset before publication or commercial use.
-
-## How to Get Started with the Model
-
-Install the pipeline package and `laygen` from commit-pinned GitHub source archives. The repository README uses the `main` archive URL so the command stays current; the published Hub card pins both packages to the commit that published its pipeline code. The archive includes the selected package directory without fetching vendor submodules.
-
-```bash
-pip install \
-  "laygen @ https://github.com/creative-graphic-design/design-generators/archive/main.zip#subdirectory=lib/laygen" \
-  "collage-diffusion @ https://github.com/creative-graphic-design/design-generators/archive/main.zip#subdirectory=models/collage-diffusion"
-```
-
-The Hub pipeline loads code from `creative-graphic-design/collage-diffusion` and weights from `sd2-community/stable-diffusion-2-1-base`. Before setting `trust_remote_code=True`, review the pipeline code in the [Collage Diffusion Hub repository](https://huggingface.co/creative-graphic-design/collage-diffusion); `diffusers` executes that code when it loads the custom pipeline.
-
-```python
-from PIL import Image
-from diffusers import DiffusionPipeline
-from collage_diffusion import CollageLayer
-
-base = "sd2-community/stable-diffusion-2-1-base"
-base_revision = "4e63672c03103b6c636b8fb4119ba982469b2955"
-pipe = DiffusionPipeline.from_pretrained(
-    base,
-    revision=base_revision,
-    custom_pipeline="creative-graphic-design/collage-diffusion",
-    trust_remote_code=True,
-)
-layer = CollageLayer(
-    image=Image.open("toy.png").convert("RGBA"),
-    prompt="a small wooden toy",
-    position=(64, 96),
-    noise_level=0.35,
-    positive_attention_weight=0.5,
-    negative_attention_weight=0.5,
-)
-result = pipe(
-    prompt="a small wooden toy on a studio table",
-    layers=[layer],
-    negative_prompt="collage",
-    seed=0,
-    num_inference_steps=20,
-)
-result.images[0].save("harmonized.png")
-print(type(pipe).__name__)
-```
-
-```text
-CollageDiffusionPipeline
-```
-
-The Hub card pins both source archives to the repository commit that published the pipeline. This package has no learned checkpoints; the pipeline reads base weights from the upstream Stable Diffusion repository and accepts caller-provided layers and optional textual-inversion embeddings.
-
-```bash
-git clone https://github.com/creative-graphic-design/design-generators.git
-cd design-generators
-uv sync --package collage-diffusion
-uv run --package collage-diffusion python
-```
-
-```python
-from diffusers import EulerAncestralDiscreteScheduler
-from collage_diffusion import CollageDiffusionPipeline
-
-base = "sd2-community/stable-diffusion-2-1-base"
-revision = "4e63672c03103b6c636b8fb4119ba982469b2955"
-# Cross-attention guidance uses the scheduler's sigma values.
-scheduler = EulerAncestralDiscreteScheduler.from_pretrained(
-    base, subfolder="scheduler", revision=revision
-)
-pipe = CollageDiffusionPipeline.from_pretrained(
-    base, revision=revision, scheduler=scheduler
-)
-print(type(pipe).__name__)
-```
-
 ## Training Details
 
 ### Training Data
 
-No training dataset is packaged. Layer images and optional textual-inversion embeddings are caller inputs.
+There is no training data, because the method uses Stable Diffusion without training it.
 
 ### Training Procedure
 
-This package contains no training procedure and no Collage Diffusion checkpoint.
-
-#### Training Hyperparameters
-
-- **Training regime:** Not applicable; the pipeline uses an upstream inference checkpoint.
+There is no training step.
 
 ## Evaluation
 
-### Testing Data, Factors & Metrics
-
-#### Testing Data
-
-The comparison uses the Bento Box, Cake Table, and Toy Box scenes and their notebook-linked embeddings; public archive copies are linked above.
-
-#### Factors
-
-The reference comparison holds the input layers, preprocessing, textual-inversion embedding, scheduler, seed, and number of denoising steps constant between the notebook path and this package.
-
-#### Metrics
-
-Compare normalized final RGB arrays with RMSE, maximum absolute difference, and PSNR, and compare each post-scheduler, post-preservation latent with RMSE. The six comparisons use three 512 × 512 scenes and seeds 0 and 1, the same pinned checkpoint, each scene's layers and embeddings, Euler Ancestral, and 10 requested steps (7 or 8 active steps according to strength). Bento Box and Toy Box use strength `0.8` with `noise_blur=20`; Cake Table uses strength `0.75` with `noise_blur=10`.
-
-The notebook example omits `num_inference_steps`, so it uses the pipeline default of 50 steps (40 active at strength `0.8` and 37 at `0.75`). The parity run requests 10 steps to limit comparison cost (8 or 7 active); the notebook and package use identical settings within each comparison pair.
-
 ### Parity Results
 
-All six scene-and-seed conditions match the authors' notebook within the documented tolerance; this is not bitwise equality. The reference uses `diffusers` `0.10.0`, Torch `2.0.0+cpu`, torchvision `0.15.1+cpu`, and [`🤗transformers`](https://huggingface.co/docs/transformers/index) `4.28.1`; the package uses `diffusers` `0.39.0`, Torch `2.13.0+cpu`, torchvision `0.28.0+cpu`, and `transformers` `5.13.0`. Both comparison environments use CPU with one thread. The ordinary Stable Diffusion Img2Img controls and comparison plan are in [issue #484](https://github.com/creative-graphic-design/design-generators/issues/484).
+The pipeline gives almost the same images as the authors' notebook. The comparison used the three example scenes with two seeds each, on a CPU, with 10 steps instead of 50 to save time. All six images were within the limit.
 
-Each threshold uses `T = 2·Bmax − Bmedian` over the six ordinary Stable Diffusion controls: RGB RMSE has `Bmax=6.00713e-5`, `Bmedian=1.61880e-5`, and `T=1.03955e-4`; maximum per-step latent RMSE has `Bmax=1.01644e-4`, `Bmedian=4.42415e-5`, and `T=1.59046e-4`.
+Pixel values run from 0 to 1, and all numbers are rounded. The limits are `atol=1.04e-4` with `rtol=0` for the image and `atol=1.59e-4` with `rtol=0` for the latents, the model's internal image at each step. The limits come from how much plain Stable Diffusion image-to-image differs between the two software versions used.
 
-Each RMSE is compared with zero using `rtol=0`; the RGB criterion uses `atol=1.03955e-4` and the latent criterion uses `atol=1.59046e-4`.
+| Scene      | Seed | Image error (RMSE) | Largest latent error in any step (RMSE) |
+| ---------- | ---: | -----------------: | --------------------------------------: |
+| Bento Box  |    0 |            3.00e-5 |                                 6.88e-5 |
+| Bento Box  |    1 |            5.49e-6 |                                 5.32e-6 |
+| Cake Table |    0 |            1.27e-5 |                                 1.02e-5 |
+| Cake Table |    1 |            5.11e-6 |                                 7.19e-6 |
+| Toy Box    |    0 |            1.05e-5 |                                 7.99e-6 |
+| Toy Box    |    1 |            1.17e-5 |                                 1.76e-5 |
 
-The image comparison reports normalized RGB RMSE, PSNR (peak 1.0), maximum RGB error, maximum per-step latent RMSE after scheduler and preservation, and the first U-Net output difference.
-
-| Scene      | Seed | Active steps |           RGB RMSE |       PSNR (dB) |        RGB max abs | Max per-step latent RMSE | First U-Net max abs |   First U-Net RMSE |
-| ---------- | ---: | -----------: | -----------------: | --------------: | -----------------: | -----------------------: | ------------------: | -----------------: |
-| Bento Box  |    0 |            8 | `3.00031813940e-5` | `90.4566538465` | `4.99486923218e-4` |       `6.88358887783e-5` |  `2.07424163818e-5` | `6.67105892839e-7` |
-| Bento Box  |    1 |            8 | `5.48811255684e-6` | `105.211539803` | `8.64267349243e-5` |       `5.32430305242e-6` |  `1.99079513550e-5` | `6.69578823937e-7` |
-| Cake Table |    0 |            7 | `1.26997889517e-5` | `97.9240699240` | `3.05831432343e-4` |       `1.02028460064e-5` |  `9.88245010376e-5` | `1.79971479210e-6` |
-| Cake Table |    1 |            7 | `5.10831144860e-6` | `105.834452642` | `6.95586204529e-5` |       `7.19363812652e-6` |  `9.45329666138e-5` | `1.75942494680e-6` |
-| Toy Box    |    0 |            8 | `1.04906613643e-5` | `99.5839426331` | `1.33097171783e-4` |       `7.98777295022e-6` |  `3.38554382324e-5` | `9.17125873657e-7` |
-| Toy Box    |    1 |            8 | `1.17187871964e-5` | `98.6223466421` | `4.33802604675e-4` |       `1.76268145823e-5` |  `3.25739383698e-5` | `9.24976044259e-7` |
-
-The independent reviewer measured these per-condition results. Values are reported as RGB RMSE / maximum per-step latent RMSE; each is below the fixed RGB and latent thresholds above.
-
-| Scene      | Seed |           RGB RMSE | Maximum per-step latent RMSE |
-| ---------- | ---: | -----------------: | ---------------------------: |
-| Bento Box  |    0 | `9.85132492492e-6` |           `9.11307774482e-6` |
-| Bento Box  |    1 | `1.78408690247e-5` |           `5.76063468136e-6` |
-| Cake Table |    0 | `1.43160028885e-5` |           `7.43683456343e-6` |
-| Cake Table |    1 | `1.20999262219e-5` |            `7.7582077503e-6` |
-| Toy Box    |    0 | `2.03771846015e-5` |           `1.37336492006e-5` |
-| Toy Box    |    1 | `1.27287351725e-5` |           `1.90641440735e-5` |
-
-The Cake Table checkpoint-step control kept the notebook's per-layer inversion steps `[500, 1000, 1000, 1000, 100]` in layer order. Setting all five to `1000` changed the seed-0 RGB RMSE to `0.120`, showing that the selected checkpoint step for each layer affects the result.
+An independent second run also stayed within the limits. [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/collage-diffusion/REPRODUCING.md#results-and-limitations) lists both runs and the software versions. The test compares two programs; it does not measure image quality.
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/collage-diffusion/REPRODUCING.md) for CPU test and notebook-comparison steps.
-
-## Environmental Impact
-
-No model training is performed. CPU validation cost depends on available memory, dependency installation, and comparison resolution.
-
-## Technical Specifications
-
-### Model Architecture and Objective
-
-The pipeline uses Stable Diffusion image-to-image components with a `diffusers` attention processor. It composites layers in back-to-front order, derives visible alpha masks, adjusts cross-attention logits for layer tokens, and blends the initial latent into each denoising step according to the inverted per-layer noise map.
-
-### Compute Infrastructure
-
-CPU is sufficient for small contract tests. Image generation uses the upstream Stable Diffusion checkpoint and is substantially slower on CPU than on a GPU.
-
-#### Hardware
-
-The implementation checks and image comparison run on CPU. No GPU is required for the planned comparison.
-
-#### Software
-
-Use Python 3.11 or newer, `diffusers`, `transformers`, PyTorch, Pillow, NumPy, and the repository's `laygen` workspace library. The pipeline uses the same workspace dependency configuration as other model packages.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/collage-diffusion/REPRODUCING.md) has the commands to download the example files and run the package tests. The notebook comparison cannot be repeated from this repository, because its script is not included.
 
 ## License
 
-Package code follows the repository's Apache-2.0 license. The upstream notebook and UI source repositories do not declare a repository license; their implementations are referenced but not copied or distributed. Stable Diffusion 2.1 base is subject to its upstream CreativeML Open RAIL++-M terms. The original authors and rights holders of the notebook-linked example images and embeddings, and the license applicable to each file, are unknown. The archive records the URL from which each file was retrieved and its SHA-256; these records identify retrieval locations, not rights holders or license grants.
+- **This package:** Apache-2.0. It contains no code from the authors' repositories, which do not declare a license.
+- **Stable Diffusion 2.1 base:** CreativeML Open RAIL++-M, as stated on its model card.
+- **Example images and embeddings:** unknown. Their owners and licenses are not stated. The [file list](https://huggingface.co/creative-graphic-design/collage-diffusion/blob/main/source-assets/README.md) records only where each file was downloaded from.
 
 ## Citation
 
