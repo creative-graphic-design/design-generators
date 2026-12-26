@@ -8,20 +8,20 @@ tags:
 
 # Project roadmap
 
-Use this page to see which models design-generators plans to port, in what order, and which ones already exist as packages. Live status such as priority, progress, and weight availability lives in each model's issue; this page changes only when a target is added or its scope changes.
+This page lists the models that design-generators plans to port and the order of work. A link in the `Package` column means the package exists; `—` means it does not yet. Priority, progress, and weight availability are in each model's issue. This page changes only when a model is added or its scope changes.
 
 ## Execution order
 
-1. Establish the shared `laygen` library and implement LayoutDM, because later layout packages depend on the shared output and pipeline contracts.
-2. Implement Layout-Corrector together with LayoutGAN++, LACE, LayoutFlow, LayoutFormer++, and LayoutDiffusion, which form the next shared layout-package group.
-3. Implement Coarse-to-Fine, Parse-Then-Place, and Lay-Your-Scene.
-4. Continue with the remaining layout packages and multimodal or language-model recipe packages listed below.
-5. Add package-local training and conversion workflows for targets whose planned scope requires repository training.
-6. Add external-LLM layout-agent packages independently when their model plans are ready.
+1. The shared `laygen` library and LayoutDM. Later layout packages depend on their shared outputs and pipeline interface.
+2. Layout-Corrector, LayoutGAN++, LACE, LayoutFlow, LayoutFormer++, and LayoutDiffusion.
+3. Coarse-to-Fine, Parse-Then-Place, and LayouSyn (Lay-Your-Scene).
+4. The remaining layout packages, and the multimodal and language-model packages listed below.
+5. Training and conversion workflows for models that this repository must train itself.
+6. Packages that generate layouts through an external language model. These do not wait for the other steps; each starts when its plan is ready.
 
 ## Target registry
 
-The target registry below states each model's stable identity and high-level planned scope. The issue link in each row is for tracking model-specific discussion and progress; the `Planned scope` column is the roadmap summary.
+Each row identifies a model by its publication and says what kind of package is planned. In the `Planned scope` column, "package-local training" means that the package trains the model itself, and "external-LLM layout-agent" means that it prompts a language model. The issue tracks discussion and progress.
 
 | Target                                     | Stable identity                                                                                                                                                                                                                  | Package                                                                        | Planned scope                                 | Tracking issue                                                                                                |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -92,13 +92,15 @@ The target registry below states each model's stable identity and high-level pla
 
 ## Segmentation and design-support models
 
-The roadmap includes non-generative models that support graphic-design workflows, including foreground segmentation and inpainting.
+These models do not generate layouts, but design workflows use them, for example to separate the foreground of an image. BiRefNet, BASNet, and LaMa are in the table above.
 
 | Target | Stable identity                                                                                | Package                                                    | Planned scope                                  | Tracking issue                                                                                                  |
 | ------ | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | MVANet | CVPR 2024 Highlight, dichotomous image segmentation, [paper](https://arxiv.org/abs/2404.07445) | [:octicons-package-16:models/mvanet](api/models/mvanet.md) | Convert `Model_80.pth` and reproduce inference | [:octicons-issue-opened-16:issue #591](https://github.com/creative-graphic-design/design-generators/issues/591) |
 | BiRefNet-V2 | 2026 research method, dichotomous image segmentation, [paper](https://arxiv.org/abs/2611.11272) | [:octicons-package-16:models/birefnet-v2](api/models/birefnet-v2.md) | DINOv3-L DIS5K checkpoint conversion and inference parity | [:octicons-issue-opened-16:issue #690](https://github.com/creative-graphic-design/design-generators/issues/690) |
 
-## Existing owners for policy and interface decisions
+## Where the rules are
 
-Policy and interface decisions live with their owners: public output and conditioning contracts are in [Conventions](conventions.md), shared package ownership and dependency direction are in [Shared library architecture](architecture.md), and contributor workflow and lifecycle rules are in [AGENTS.md](https://github.com/creative-graphic-design/design-generators/blob/main/AGENTS.md). Follow those links when you need the applicable rule; the roadmap does not duplicate their contents.
+- [Conventions](conventions.md): public outputs, conditions, and pipeline arguments.
+- [Shared library architecture](architecture.md): which package owns what, and which may import which.
+- [AGENTS.md](https://github.com/creative-graphic-design/design-generators/blob/main/AGENTS.md): contributor workflow, issue status, and publication.
