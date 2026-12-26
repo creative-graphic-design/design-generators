@@ -227,7 +227,7 @@ def prepare_weight_files(
                 )
 
             model_directory = prepared_directory / source["output-directory"]
-            model_directory.mkdir(parents=True)
+            model_directory.mkdir(parents=True, exist_ok=True)
             _run_package_script(
                 converter,
                 [

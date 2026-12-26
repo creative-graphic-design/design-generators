@@ -1,4 +1,5 @@
 import hashlib
+import subprocess
 import sys
 from io import BytesIO
 from pathlib import Path
@@ -7,6 +8,7 @@ from types import SimpleNamespace
 from typing import NamedTuple
 
 import pytest
+from devharness.hub_publishers import HubPublisher, discover_publishers
 
 ROOT = Path(__file__).resolve().parents[1]
 publisher = SimpleNamespace(**run_path(str(ROOT / "scripts" / "publish_to_hub.py")))
@@ -221,6 +223,83 @@ def test_multiple_weight_sources_verify_and_run_package_gates_without_hub_token(
         publisher.prepare_weight_files(package_directory, config, failed_directory)
 
     assert len(calls) == 4
+
+
+@pytest.mark.parametrize(
+    "package", discover_publishers(ROOT), ids=lambda package: package.package
+)
+def test_every_declared_publisher_completes_a_dry_run(
+    package: HubPublisher, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = publisher.load_config(ROOT / package.directory)
+    revision = subprocess.run(
+        ["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+    result = publisher.main(
+        [
+            "--package-directory",
+            str(package.directory),
+            "--revision",
+            revision,
+            "--dry-run",
+        ]
+    )
+
+    output = capsys.readouterr().out
+    assert result == 0
+    assert f"Hub target: {config['repo-id']}\n" in output
+    assert ("Weight source: " in output) is package.publishes_weights
+    assert "Hub write: skipped (--dry-run)\n" in output
+
+
+def test_weight_source_can_write_to_the_hub_repository_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    package_directory = tmp_path / "model"
+    package_directory.mkdir()
+    (package_directory / "convert.py").write_text(
+        "import sys\n"
+        "from pathlib import Path\n"
+        "output = Path(sys.argv[sys.argv.index('--output-dir') + 1])\n"
+        "(output / 'config.json').write_text('{}')\n"
+    )
+    (package_directory / "smoke.py").write_text("")
+    monkeypatch.setitem(
+        publisher.prepare_weight_files.__globals__,
+        "urlopen",
+        lambda *_args, **_kwargs: FakeResponse(b"checkpoint"),
+    )
+    prepared_directory = tmp_path / "prepared"
+    prepared_directory.mkdir()
+    config = {
+        "weights": {
+            "converter": "convert.py",
+            "smoke-test": "smoke.py",
+            "sources": [
+                {
+                    "name": "model",
+                    "source-url": "https://example.com/model.pt",
+                    "source-sha256": hashlib.sha256(b"checkpoint").hexdigest(),
+                    "output-directory": ".",
+                    "output-files": ["config.json"],
+                }
+            ],
+        }
+    }
+
+    files = publisher.prepare_weight_files(
+        package_directory, config, prepared_directory
+    )
+
+    weight_paths = publisher.load_prepared_weight_files(
+        prepared_directory, sorted(files)
+    )
+    assert weight_paths == {"config.json": prepared_directory / "config.json"}
+    assert publisher._prepared_weight_root(weight_paths) == prepared_directory
 
 
 def test_prepared_weight_files_round_trip(tmp_path: Path) -> None:
