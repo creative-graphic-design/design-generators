@@ -42,13 +42,32 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-Layout-Corrector scores and re-masks low-confidence layout tokens during [LayoutDM](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/README.md) discrete diffusion sampling to improve layout fidelity. It is exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
+Layout-Corrector improves the layouts that [LayoutDM](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/README.md) generates. During generation, it finds the parts of a layout that look wrong and lets LayoutDM generate them again. It covers mobile screens and document pages. The paper is from 2024. This package offers it as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-style pipeline.
+
+The authors released trained weights. The converted versions are not on the Hub yet, so you convert the weights yourself with one script.
 
 ## Model Details
 
 ### Model Description
 
-Layout-Corrector refines candidate layouts by running a training-free correction stage on top of [LayoutDM](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/README.md), a discrete diffusion generator that samples layout tokens through a denoising loop. It accepts starter layouts or nested LayoutDM samples and returns corrected element boxes, labels, masks, and optional correction traces. Public outputs use normalized center `xywh` boxes in `[0, 1]`, dataset-local integer labels, a valid-element `mask`, and `id2label`.
+Layout-Corrector refines candidate layouts by running a training-free correction stage on top of [LayoutDM](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/README.md). LayoutDM generates a layout as a sequence of tokens over 100 steps. "Training-free" refers to LayoutDM: its weights do not change. The corrector itself is a trained network.
+
+LayoutDM alone tends to keep early mistakes, because a token that is set rarely changes later. The paper calls this layout sticking. At three chosen steps (10, 20 and 30 by default), the corrector gives each token a score and hides the tokens with low scores. LayoutDM then fills them in again:
+
+```text
+LayoutDM predicts all tokens of the layout
+        |
+        v
+the corrector scores each token
+        |
+        v
+tokens with low scores are hidden
+        |
+        v
+LayoutDM continues and fills in the hidden tokens
+```
+
+The output has up to 25 elements: boxes (`bbox`), integer labels (`labels`), a flag that marks the slots in use (`mask`), and the label names (`id2label`). Boxes are center `xywh` values between 0 and 1.
 
 - **Developed by:** Shoma Iwai et al.
 - **Shared by:** creative-graphic-design.
@@ -59,7 +78,7 @@ Layout-Corrector refines candidate layouts by running a training-free correction
 ### Model Sources
 
 - **Repository:** [Layout-Corrector repository](https://github.com/line/Layout-Corrector)
-- **Paper:** [arXiv 2409.16689](https://arxiv.org/abs/2409.16689)
+- **Paper:** [Layout-Corrector: Alleviating Layout Sticking Phenomenon in Discrete Diffusion Model](https://arxiv.org/abs/2409.16689)
 
 ## Supported Checkpoints
 
@@ -69,110 +88,47 @@ Layout-Corrector refines candidate layouts by running a training-free correction
 | PubLayNet  | [`creative-graphic-design/layout-corrector-publaynet`](https://huggingface.co/creative-graphic-design/layout-corrector-publaynet) | not-published |
 | Crello     | [`creative-graphic-design/layout-corrector-crello`](https://huggingface.co/creative-graphic-design/layout-corrector-crello)       | not-published |
 
+The conversion script in the walkthrough builds the RICO25 pipeline. For Crello, only the corrector network can be converted, because the LayoutDM package supports only RICO25 and PubLayNet.
+
 ## Uses
 
 ### Direct Use
 
-Use Layout-Corrector together with LayoutDM to refine unconditional or conditional UI and document layouts by re-masking low-confidence tokens during denoising.
+Use Layout-Corrector instead of LayoutDM alone to generate or edit layouts of mobile app screens (RICO25) or document pages (PubLayNet). `condition_type` sets the task:
 
-The primary use case is to combine a LayoutDM generator with a matching Layout-Corrector confidence model:
+| `condition_type` | Inputs                            | Effect                                                                     |
+| ---------------- | --------------------------------- | -------------------------------------------------------------------------- |
+| `unconditional`  | none                              | generates types, positions and sizes                                       |
+| `label`          | `labels`, `bbox`, optional `mask` | keeps the types and generates positions and sizes                          |
+| `label_size`     | `labels`, `bbox`, optional `mask` | keeps the types and sizes and generates positions                          |
+| `completion`     | `labels`, `bbox`, optional `mask` | keeps the given elements and adds more                                     |
+| `refinement`     | `labels`, `bbox`, optional `mask` | currently the same as `completion`: keeps the given elements and adds more |
 
-```python
-from layout_corrector import LayoutCorrectorModel, LayoutCorrectorPipeline
-from layout_dm import LayoutDMPipeline
-
-layout_dm = LayoutDMPipeline.from_pretrained(
-    ".cache/layout-dm/converted/layoutdm-rico25",
-)
-corrector = LayoutCorrectorModel.from_pretrained(
-    ".cache/layout-corrector/converted/layout-corrector-rico25-smoke",
-    subfolder="corrector",
-)
-# After Hub publication: use "creative-graphic-design/layoutdm-rico25" and
-# "creative-graphic-design/layout-corrector-rico25".
-
-pipe = LayoutCorrectorPipeline(layout_dm=layout_dm, corrector=corrector)
-out = pipe(
-    batch_size=1,
-    seed=0,
-    sampling="deterministic",
-    corrector_t_list=(10, 20, 30),
-    return_intermediates=True,
-)
-
-print(out.bbox.shape)
-print(out.labels.shape)
-print(out.id2label[int(out.labels[out.mask][0])])
-print(out.scores.shape)
-```
-
-For that `return_intermediates=True` call, `out.scores` stores the
-Layout-Corrector confidence scores collected at the selected correction
-timesteps.
-
-Without the corrector, LayoutDM samples the next layout tokens directly from its denoiser predictions. With the corrector, low-confidence reconstructed tokens are re-masked at selected timesteps, which gives LayoutDM another chance to regenerate uncertain positions and can reduce layout sticking.
-
-```text
-LayoutDM denoiser logits
-        |
-        v
-reconstruct x0 tokens
-        |
-        v
-Layout-Corrector confidence score
-        |
-        v
-re-mask low-confidence tokens
-        |
-        v
-LayoutDM samples the next step
-```
-
-Conditional generation follows the nested LayoutDM processor path:
-
-| `condition_type`                                                 | Required inputs                   | Effect                                                |
-| ---------------------------------------------------------------- | --------------------------------- | ----------------------------------------------------- |
-| `unconditional`                                                  | none                              | samples with nested LayoutDM, then applies correction |
-| `label`                                                          | `labels`, `bbox`, optional `mask` | keeps labels fixed and corrects sampled geometry      |
-| `label_size`                                                     | `labels`, `bbox`, optional `mask` | keeps labels and element sizes fixed                  |
-| `completion`                                                     | `labels`, `bbox`, optional `mask` | preserves provided elements and completes the layout  |
-| `refinement`                                                     | `labels`, `bbox`, optional `mask` | refines the provided layout                           |
-| `text`, `content_image`, `relation`, `hierarchical`, `retrieval` | not applicable                    | raises `NotImplementedError` through nested LayoutDM  |
-
-```python
-labels = [[1, 2, 3]]
-bbox = [[[0.2, 0.2, 0.1, 0.1], [0.5, 0.5, 0.2, 0.2], [0.7, 0.7, 0.1, 0.2]]]
-mask = [[True, True, True]]
-
-out = pipe(
-    condition_type="label",
-    labels=labels,
-    bbox=bbox,
-    mask=mask,
-    seed=0,
-)
-print(out.bbox.shape)
-```
+Other condition types, such as `text`, `content_image` and `relation`, are not supported and raise an error.
 
 ### Downstream Use
 
-Generated layouts may feed rendering, design tooling, layout evaluation, or downstream content placement systems after task-specific validation.
+The boxes can be rendered as screen or page mockups, or used to compare layout generation models.
 
 ### Out-of-Scope Use
 
-Do not use Layout-Corrector without a compatible LayoutDM generator, for content-aware poster placement over images, or for production UI layouts without accessibility and visual review.
+Layout-Corrector works only with a LayoutDM model of the same dataset. It does not look at images or read text, so it cannot place elements around the content of a poster or photo. It cannot generate more than 25 elements.
 
 ## Bias, Risks, and Limitations
 
-Generated layouts inherit the label vocabularies, token discretization, and annotation limits of RICO25, PubLayNet, and Crello.
+- Refinement does not work yet. The original code keeps only the types and moves positions and sizes near the given ones. This package keeps the given elements as they are.
+- The number of elements cannot be set. The pipeline accepts `num_elements` but ignores it.
+- Positions and sizes are rounded to a fixed set of values learned from the training data, so boxes are not exact to the pixel.
+- The model knows only the element types of its dataset.
+- Corrected layouts can still contain overlapping or misaligned elements.
 
 ### Recommendations
 
-Re-run the agreement-check suite against the original implementation before publishing converted checkpoints or comparing new results.
+Generate several layouts with different `seed` values and choose among them.
 
 ## How to Get Started with the Model
 
-Install the package directly from this repository. The command includes the shared packages required by the pipeline.
+Install the package with the shared `laygen` library and LayoutDM:
 
 ```bash
 pip install \
@@ -181,7 +137,7 @@ pip install \
   "layout-corrector @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/layout-corrector"
 ```
 
-Clone this repository, install the workspace member, and run the download and conversion steps in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-corrector/REPRODUCING.md). Those steps create `.cache/layout-corrector/converted/layout-corrector-rico25-smoke`.
+Then clone the repository and follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-corrector/REPRODUCING.md) to download and convert the released weights. The RICO25 pipeline, which includes LayoutDM, is written to `.cache/layout-corrector/converted/layout-corrector-rico25-smoke`.
 
 ```bash
 git clone https://github.com/creative-graphic-design/design-generators.git
@@ -190,103 +146,92 @@ uv sync --package layout-corrector
 uv run --package layout-corrector python
 ```
 
+Generate a layout from scratch:
+
 ```python
 from layout_corrector import LayoutCorrectorPipeline
 
 path = ".cache/layout-corrector/converted/layout-corrector-rico25-smoke"
 # After Hub publication: from_pretrained("creative-graphic-design/layout-corrector-rico25")
 pipe = LayoutCorrectorPipeline.from_pretrained(path)
-out = pipe(batch_size=1, seed=0, num_inference_steps=1, sampling="deterministic")
+out = pipe(batch_size=1, condition_type="unconditional", seed=0)
 
-print(out.bbox.shape)
-print(out.labels.shape)
-print(out.id2label[int(out.labels[out.mask][0])])
+print(out.bbox)
+print(out.labels)
+print(out.mask)
 ```
+
+`out.bbox` has shape `(1, 25, 4)`. Skip the slots where `out.mask` is `False`.
+
+Generate positions and sizes for three given element types. The values in `bbox` are placeholders here, because this mode ignores them:
+
+```python
+labels = [[1, 2, 3]]
+bbox = [[[0.2, 0.2, 0.1, 0.1], [0.5, 0.5, 0.2, 0.2], [0.7, 0.7, 0.1, 0.2]]]
+mask = [[True, True, True]]
+
+out = pipe(condition_type="label", labels=labels, bbox=bbox, mask=mask, seed=0)
+print(out.bbox)
+```
+
+You can also combine the corrector with a LayoutDM pipeline that you load yourself, and choose the steps at which it runs:
+
+```python
+from layout_corrector import LayoutCorrectorModel, LayoutCorrectorPipeline
+from layout_dm import LayoutDMPipeline
+
+layout_dm = LayoutDMPipeline.from_pretrained(
+    ".cache/layout-corrector/converted/layoutdm/rico25/0",
+)
+corrector = LayoutCorrectorModel.from_pretrained(
+    ".cache/layout-corrector/converted/layout-corrector-rico25-smoke",
+    subfolder="corrector",
+)
+pipe = LayoutCorrectorPipeline(layout_dm=layout_dm, corrector=corrector)
+out = pipe(
+    batch_size=1,
+    seed=0,
+    corrector_t_list=(10, 20, 30),
+    return_intermediates=True,
+)
+print(out.scores.shape)
+```
+
+With `return_intermediates=True`, `out.scores` holds the Layout-Corrector confidence scores of all tokens at each chosen step.
 
 ## Training Details
 
 ### Training Data
 
-| Dataset   | Dataset ID                                                                                               | Notes                                                    |
-| --------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| RICO25    | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico)           | ui-screenshots-and-hierarchies-with-semantic-annotations |
-| PubLayNet | [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet) | default                                                  |
-| Crello    | [`cyberagent/crello`](https://huggingface.co/datasets/cyberagent/crello)                                 | canonical upstream dataset source                        |
+The authors trained on their own prepared versions of these datasets:
 
-The converted checkpoints follow the original Layout-Corrector release and use the authors' released preprocessing package for exact agreement fixtures. For Crello, [`cyberagent/crello`](https://huggingface.co/datasets/cyberagent/crello) is the canonical Hugging Face dataset source for processor/data-path documentation; the authors' processed splits remain the agreement baseline because they are the released preprocessing artifact.
+| Dataset   | Dataset ID                                                                                                                                                               | Notes                                |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| RICO25    | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico), configuration `ui-screenshots-and-hierarchies-with-semantic-annotations` | Mobile app screens, 25 element types |
+| PubLayNet | [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet)                                                                 | Document pages, 5 element types      |
+| Crello    | [`cyberagent/crello`](https://huggingface.co/datasets/cyberagent/crello)                                                                                                 | Graphic design templates             |
 
 ### Training Procedure
 
-This package ports released behavior and does not retrain the method in this repository.
-Full-run trained-checkpoint reproduction is not claimed; package verification covers staged training-step agreement checks only.
-
-#### Preprocessing
-
-Inputs and outputs are normalized to the public layout schema at package boundaries. Boxes, tokens, prompts, or analog bits that follow the original implementation stay inside package adapters and fixtures used for agreement checks.
-
-#### Training Hyperparameters
-
-- **Training regime:** original upstream training; not rerun in this repository.
-
-#### Speeds, Sizes, Times
-
-Training-time and carbon measurements are unknown.
+The released weights were trained by the authors. This package can also train the corrector for RICO25 and PubLayNet. The first 300 training steps give exactly the same values as the original code. No corrector has been trained to the end with this package, so the quality of such a model is unknown. To generate layouts, use the converted released weights. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-corrector/TRAINING.md) has the commands and full results.
 
 ## Evaluation
 
-### Testing Data, Factors & Metrics
-
-#### Testing Data
-
-Agreement checks use local-only generated fixtures and converted checkpoint directories. Large generated tensors, images, weights, and downloaded artifacts are not committed.
-
-#### Factors
-
-Agreement results are reported separately by dataset, checkpoint, condition mode, seed, or prompt fixture where the package has recorded evidence.
-
-#### Metrics
-
-Metrics are exact tensor equality, exact token or byte equality, or an explicitly stated numeric tolerance against the original implementation.
-
 ### Parity Results
 
-| Dataset   | Seed | Compared path                                                           |             Cases | Assertion                              |
-| --------- | ---: | ----------------------------------------------------------------------- | ----------------: | -------------------------------------- |
-| RICO25    |    0 | original-implementation corrector logits vs. converted corrector logits | 1 synthetic batch | `torch.allclose(atol=1e-5, rtol=1e-5)` |
-| RICO25    |    1 | original-implementation corrector logits vs. converted corrector logits | 1 synthetic batch | `torch.allclose(atol=1e-5, rtol=1e-5)` |
-| RICO25    |    2 | original-implementation corrector logits vs. converted corrector logits | 1 synthetic batch | `torch.allclose(atol=1e-5, rtol=1e-5)` |
-| PubLayNet |    0 | original-implementation corrector logits vs. converted corrector logits | 1 synthetic batch | `torch.allclose(atol=1e-5, rtol=1e-5)` |
-| PubLayNet |    1 | original-implementation corrector logits vs. converted corrector logits | 1 synthetic batch | `torch.allclose(atol=1e-5, rtol=1e-5)` |
-| PubLayNet |    2 | original-implementation corrector logits vs. converted corrector logits | 1 synthetic batch | `torch.allclose(atol=1e-5, rtol=1e-5)` |
-| Crello    |    0 | original-implementation corrector logits vs. converted corrector logits | 1 synthetic batch | `torch.allclose(atol=1e-5, rtol=1e-5)` |
-| Crello    |    1 | original-implementation corrector logits vs. converted corrector logits | 1 synthetic batch | `torch.allclose(atol=1e-5, rtol=1e-5)` |
-| Crello    |    2 | original-implementation corrector logits vs. converted corrector logits | 1 synthetic batch | `torch.allclose(atol=1e-5, rtol=1e-5)` |
+For the same input, the converted corrector gives the same token scores as the original code, within a small tolerance. For each dataset, the three released models were compared.
+
+| Dataset   | What was compared                      | Amount                           | Result                              |
+| --------- | -------------------------------------- | -------------------------------- | ----------------------------------- |
+| RICO25    | Token scores with the released weights | 3 models, 1 generated batch each | equal within `atol=1e-5, rtol=1e-5` |
+| PubLayNet | Token scores with the released weights | 3 models, 1 generated batch each | equal within `atol=1e-5, rtol=1e-5` |
+| Crello    | Token scores with the released weights | 3 models, 1 generated batch each | equal within `atol=1e-5, rtol=1e-5` |
+
+Complete layouts were also compared for RICO25 and PubLayNet, with one released model each. This package and the original code generated identical layouts from scratch, from given types, and from given types and sizes. `completion` and `refinement` were not compared.
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-corrector/REPRODUCING.md) for the commands that download original-implementation assets, generate reference outputs, run agreement checks, convert checkpoints, and smoke-test local loading.
-
-## Environmental Impact
-
-No new model training is performed by these conversion packages. Conversion and parity costs depend on the selected checkpoint and local hardware.
-
-## Technical Specifications
-
-### Model Architecture and Objective
-
-Layout-Corrector combines a base LayoutDM denoising pipeline with a confidence model that scores reconstructed layout tokens. Low-confidence positions can be masked and regenerated during selected timesteps, producing corrected boxes, labels, masks, score tensors, and optional correction traces.
-
-### Compute Infrastructure
-
-Agreement-check commands are intended for one explicitly selected GPU when the original implementation requires CUDA.
-
-#### Hardware
-
-CPU is sufficient for import and most smoke tests. CUDA is required for heavyweight agreement checks when the original implementation requires it.
-
-#### Software
-
-Use `uv run --package layout-corrector ...` from the repository root so workspace dependency sources and extras resolve correctly.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-corrector/REPRODUCING.md) downloads and converts the released weights, loads them, and reruns the comparison of the token scores with the original code. The comparison of complete layouts is described in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-corrector/TRAINING.md).
 
 ## License
 

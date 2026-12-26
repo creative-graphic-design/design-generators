@@ -8,106 +8,170 @@ tags:
 
 # Layout-Corrector Training
 
-This record compares Layout-Corrector with the original implementation on RICO25 and PubLayNet. S0–S4 pass at the [evidence commit](https://github.com/creative-graphic-design/design-generators/commit/74eff797f8101eee6bbc5b0493361c2ee353fb87), using the audited runtime freeze listed below. The 300-update traces match bit for bit. Test predictions, FID, and coverage match for unconditional, c, and cwh. The three-seed full-run comparison is blocked before full runs for RICO25 and PubLayNet; S5 was stopped for both datasets. Crello has not been run.
+This package can train the corrector for RICO25 and PubLayNet, but no model has been trained to the end. It is therefore not known whether a fully trained model reaches the quality of the original. Two shorter comparisons with the original code gave identical results on both datasets:
 
-Run commands from the repository root. Generated data, logs, checkpoints, converted local pipelines, and evaluation artifacts stay under `.cache/layout-corrector/` or an explicitly supplied local audit root.
+- **Training:** the first 300 training steps match bit for bit.
+- **Generation:** with the released weights, both versions generate identical layouts for the test set, so the scores are the same too.
+
+The full comparison was stopped because the original training code is too slow; see [Why Full Training Was Not Compared](#why-full-training-was-not-compared). Nothing was run for Crello. To generate layouts, use the converted released weights from [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-corrector/REPRODUCING.md).
+
+Run all commands from the repository root. Data, checkpoints and results go under `.cache/layout-corrector/`, which git ignores.
 
 ## Install
 
-The package `training` extra provides Lightning, `traingen`, and `traingen-parity`.
-
 ```bash
-UV_FROZEN=1 uv sync --package layout-corrector --extra training
+uv sync --package layout-corrector --extra training --extra vendor
 ```
 
-The audited runtime is built for this worktree with `scripts/build_layout_corrector_audit_runtime.sh`. The operator supplies the unchanged source runtime and TorchVision wheel as local paths. The script verifies the source freeze and both CUDA wheel SHA-256 values, then installs the editable workspace packages from this checkout.
+The `vendor` extra is needed too: it contains the library that reads the training data.
+
+To rerun the comparison with the original code, check out the original code too. The comparison also needs a special environment; see [Rerun the Comparison](#rerun-the-comparison).
 
 ```bash
-LAYOUT_CORRECTOR_SOURCE_RUNTIME=<source-runtime> \
-LAYOUT_CORRECTOR_TORCHVISION_WHEEL=<torchvision-wheel> \
-  scripts/build_layout_corrector_audit_runtime.sh
+git submodule update --init vendor/layout-corrector vendor/layout-dm
 ```
-
-The audited runtime uses Python 3.11.15. PyTorch and TorchVision wheel checksums and the runtime freeze checksum are listed below.
-
-| File                           | SHA-256                                                            |
-| ------------------------------ | ------------------------------------------------------------------ |
-| PyTorch 2.8.0+cu128 wheel      | `039b9dcdd6bdbaa10a8a5cd6be22c4cb3e3589a341e5f904cbb571ca28f55bed` |
-| TorchVision 0.23.0+cu128 wheel | `93f1b5f56b20cd6869bca40943de4fd3ca9ccc56e1b57f47c671de1cdab39cdb` |
-| Audited runtime freeze         | `bc89365b87e323f3c6641cd48659b04f3d7711ddb8a2ccab5d6873c2357cdec4` |
-| Builder's pinned source freeze | `3fdc59949e80293c858d8eba525ad4cd46713dd8e4ca31e8c9fab428e46cefdf` |
 
 ## Data
 
-| Dataset   | Source                                                                                                                                                                 | Config or path                                                                                                                                              |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RICO25    | [creative-graphic-design/Rico](https://huggingface.co/datasets/creative-graphic-design/Rico), configuration `ui-screenshots-and-hierarchies-with-semantic-annotations` | `datasets/rico25-max25/{train,val,test}.pt`; frozen LayoutDM checkpoint `pretrained_weights/layoutdm_rico/0/best_model.pt`                                  |
-| PubLayNet | [creative-graphic-design/PubLayNet](https://huggingface.co/datasets/creative-graphic-design/PubLayNet)                                                                 | `datasets/publaynet-max25/{train,val,test}.pt`; frozen LayoutDM checkpoint `pretrained_weights/layoutdm_publaynet/0/best_model.pt`                          |
-| Crello    | [cyberagent/crello](https://huggingface.co/datasets/cyberagent/crello)                                                                                                 | not-yet-run ([issue 426](https://github.com/creative-graphic-design/design-generators/issues/426)); no approved starter-kit evaluation assets are available |
+The corrector learns to judge the output of a trained [LayoutDM](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/README.md) model, whose weights stay fixed. The configs therefore need the LayoutDM weights and data that the LayoutDM authors released. This command downloads both to `.cache/layout-dm/original/download/`:
 
-The processed split checksums are listed below.
+```bash
+bash models/layout-dm/reproduce/get-assets.sh
+```
 
-| File                       | SHA-256                                                            |
-| -------------------------- | ------------------------------------------------------------------ |
-| RICO25 train split         | `7ae17f4f5ef5061932609e93fb6568c2b0d4bd553d27e72affa550e1686f37b9` |
-| RICO25 validation split    | `6bd5a3d0333cfb4cd97cc3e526eb580ace1959fa7b766bdbe33d9f92b0a926f5` |
-| RICO25 test split          | `2377d2893db7d0356fd174f943f894ea40e44166f4142827137b2c7d1f217ebc` |
-| PubLayNet train split      | `efb09fd0571be3a4be07afeccdc07bc04f283f0f8b946ef742be3ef17e662d71` |
-| PubLayNet validation split | `5725c2cae89549497c07d4ca8a96fc24a82bb397f146cc66bf3cb0388a648874` |
-| PubLayNet test split       | `392ca5119d1d8c21878f43fb9214cca705a9600e10dfac744a5624a9a48c8e73` |
+| Dataset   | Source                                                                                                                                           | Config or path                                                                                                    |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| RICO25    | LayoutDM authors' release, made from [creative-graphic-design/Rico](https://huggingface.co/datasets/creative-graphic-design/Rico) data           | `datasets/rico25-max25/processed/{train,val,test}.pt`; `pretrained_weights/layoutdm_rico/0/best_model.pt`         |
+| PubLayNet | LayoutDM authors' release, made from [creative-graphic-design/PubLayNet](https://huggingface.co/datasets/creative-graphic-design/PubLayNet) data | `datasets/publaynet-max25/processed/{train,val,test}.pt`; `pretrained_weights/layoutdm_publaynet/0/best_model.pt` |
+| Crello    | [cyberagent/crello](https://huggingface.co/datasets/cyberagent/crello)                                                                           | no config; not run yet ([issue 426](https://github.com/creative-graphic-design/design-generators/issues/426))     |
 
 ## Configs
 
-Training configs live under `models/layout-corrector/configs/training`.
+The configs are in `models/layout-corrector/configs/training`.
 
-| Config                                         | Dataset   | Seed mode     | Purpose                                                                     |
-| ---------------------------------------------- | --------- | ------------- | --------------------------------------------------------------------------- |
-| `layoutcorrector_rico25.yaml`                  | RICO25    | default       | Shipped production recipe with the frozen LayoutDM reference and 16 workers |
-| `layoutcorrector_publaynet.yaml`               | PubLayNet | default       | Shipped production recipe with the frozen LayoutDM reference and 16 workers |
-| `layoutcorrector_rico25_deterministic.yaml`    | RICO25    | deterministic | Deterministic smoke configuration                                           |
-| `layoutcorrector_publaynet_deterministic.yaml` | PubLayNet | deterministic | Deterministic smoke configuration                                           |
+| Config                                         | Dataset   | Seed mode     | Purpose                                                       |
+| ---------------------------------------------- | --------- | ------------- | ------------------------------------------------------------- |
+| `layoutcorrector_rico25.yaml`                  | RICO25    | default       | Full training                                                 |
+| `layoutcorrector_publaynet.yaml`               | PubLayNet | default       | Full training                                                 |
+| `layoutcorrector_rico25_deterministic.yaml`    | RICO25    | deterministic | Two batches on one GPU with repeatable results, for debugging |
+| `layoutcorrector_publaynet_deterministic.yaml` | PubLayNet | deterministic | Two batches on one GPU with repeatable results, for debugging |
 
-The shipped default configs are accepted by the production entry point. These exact commands both exit 0 and print `# lightning.pytorch==2.6.5` as their first output line.
+## Training Commands
+
+Train a corrector for 50 epochs. The configs set no seed and use all visible GPUs, so set both:
 
 ```bash
-UV_FROZEN=1 <audit-venv>/bin/traingen fit --config models/layout-corrector/configs/training/layoutcorrector_rico25.yaml --print_config
-UV_FROZEN=1 <audit-venv>/bin/traingen fit --config models/layout-corrector/configs/training/layoutcorrector_publaynet.yaml --print_config
+CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-corrector --extra training --extra vendor \
+  traingen fit \
+  --config models/layout-corrector/configs/training/layoutcorrector_<rico25|publaynet>.yaml \
+  --seed_everything 42975 --trainer.devices=1 \
+  --trainer.default_root_dir=.cache/layout-corrector/training-runs/<rico25|publaynet>
 ```
 
-Natural S3 drives these same shipped configs and overrides only the seed, step bounds, validation cadence, runtime paths, checkpoint paths, cluster-center paths, and processed-data paths needed for the audited local assets. It uses the shipped scheduler, validation, Trainer wiring, and 16-worker DataLoader.
+Check a config without training by adding `--print_config`:
+
+```bash
+uv run --package layout-corrector --extra training --extra vendor traingen fit \
+  --config models/layout-corrector/configs/training/layoutcorrector_rico25.yaml \
+  --print_config
+```
+
+A checkpoint trained with this package cannot be loaded with `from_pretrained` yet. The conversion script reads only the format of the original code: a directory with `config.yaml` and `best_model.pt`. For a model trained with the original code, run it like this:
+
+```bash
+bash models/layout-corrector/reproduce/get-assets.sh
+bash models/layout-corrector/reproduce/convert-checkpoints.sh
+uv run --package layout-corrector --extra convert \
+  models/layout-corrector/scripts/convert_original_checkpoint.py \
+  --dataset rico25 \
+  --corrector-job-dir <original-training-directory> \
+  --layout-dm-dir .cache/layout-corrector/converted/layoutdm/rico25/0 \
+  --output-dir .cache/layout-corrector/converted-trained/rico25
+uv run --package layout-corrector models/layout-corrector/scripts/smoke_from_pretrained.py \
+  --path .cache/layout-corrector/converted-trained/rico25
+```
+
+The first command downloads the released weights. The second converts the LayoutDM model that the pipeline includes. The last one loads the result and generates one layout.
+
+## Reproduction Results
+
+The Status column uses the [status codes of this repository](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md#dataset-coverage). `blocked` means that the full training comparison could not be done, for the reason in brackets. `not-yet-run` means that there is no result yet. No pass threshold was recorded for the full comparison, and there are no scores of fully trained models to compare.
+
+| Dataset   | Status                                                                                             | Full training | First 300 training steps | Generation with the released weights |
+| --------- | -------------------------------------------------------------------------------------------------- | ------------- | ------------------------ | ------------------------------------ |
+| RICO25    | blocked (the original training code is too slow for full runs)                                     | not compared  | identical                | identical layouts and scores         |
+| PubLayNet | blocked (the original training code is too slow for full runs)                                     | not compared  | identical                | identical layouts and scores         |
+| Crello    | not-yet-run ([issue 426](https://github.com/creative-graphic-design/design-generators/issues/426)) | not compared  | not run                  | not run                              |
+
+### Scores of the Released Weights
+
+These scores belong to the models that the authors trained, not to models trained with this package. The original code and this package give the same values. FID measures how far the generated layouts are from real ones; lower is better. Coverage is the share of real layouts that have a similar generated layout; higher is better. Both are rounded to three decimals.
+
+| Dataset   | What is given   | Layouts |    FID | Coverage | Elements | Elements outside the page |
+| --------- | --------------- | ------: | -----: | -------: | -------: | ------------------------: |
+| RICO25    | nothing         |   1,000 |  5.069 |    0.488 |   10,842 |                       968 |
+| RICO25    | types           |   4,218 |  2.518 |    0.805 |   47,129 |                     4,405 |
+| RICO25    | types and sizes |   4,218 |  2.022 |    0.856 |   47,129 |                     4,616 |
+| PubLayNet | nothing         |   1,000 | 11.461 |    0.167 |    9,017 |                         1 |
+| PubLayNet | types           |  11,142 |  5.725 |    0.666 |  119,402 |                         5 |
+| PubLayNet | types and sizes |  11,142 |  2.763 |    0.738 |  119,402 |                         3 |
+
+Elements outside the page are counted but not removed before scoring. About 9% to 10% of the RICO25 elements are affected, in both versions.
+
+### Comparison Scope
+
+This is how the scores above were computed:
+
+| Dataset   | System | Evaluator                                                                                      | Test split | Checkpoint-selection rule                   | Sample count                                                   |
+| --------- | ------ | ---------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------- | -------------------------------------------------------------- |
+| RICO25    | both   | original `corrector_test_eval.py` and `calc_metrics.py`                                        | TEST       | released LayoutDM and corrector with seed 0 | 1,000 with nothing given; 4,218 with types or types and sizes  |
+| PubLayNet | both   | original `corrector_test_eval.py` and `calc_metrics.py`                                        | TEST       | released LayoutDM and corrector with seed 0 | 1,000 with nothing given; 11,142 with types or types and sizes |
+| Crello    | both   | not run ([issue 426](https://github.com/creative-graphic-design/design-generators/issues/426)) | none       | no released files for the evaluation        | not measured                                                   |
+
+Both scripts are in `vendor/layout-corrector/bin/`. The original code names the three settings `unconditional`, `c` and `cwh`. The runs use 100 steps, correction at steps 10, 20 and 30, batch size 512, and no Gumbel noise. For layouts from scratch, the original script always generates 1,000.
+
+The original code and this package each used their own sampler. `completion` and `refinement` were not compared. For `refinement` the two differ: the original code moves positions and sizes, while this package currently keeps the given elements and adds more.
+
+### Why Full Training Was Not Compared
+
+The plan was to train both versions for 50 epochs with three seeds. The original code assigns every training batch to position clusters with scikit-learn on the CPU, so the GPU is idle most of the time. On RICO25 it reaches 0.51 steps per second, with about 1.6% GPU use. Limiting it to one CPU thread (`OMP_NUM_THREADS=1` and `MKL_NUM_THREADS=1`) gives 1.83 steps per second. Training alone would take about 308 hours on two GPUs. The runs were stopped before any model was finished. The decision is recorded in [issue 426](https://github.com/creative-graphic-design/design-generators/issues/426#issuecomment-6342278281).
 
 ## Scheduler and Recipe Notes
 
-The accepted recipe uses 50 epochs, batch size 64, 16 data-loader workers, and log interval 50. The package training path is `traingen fit` with `LayoutCorrectorTrainingModule`, `LayoutCorrectorDataModule`, Lightning `Trainer`, the configured epoch `ReduceLROnPlateau` scheduler, and validation. The optimizer is AdamW with learning rate `5.0e-4`, betas `(0.9, 0.98)`, weight decay `0.1`, and gradient clipping by norm at `1.0`. The module registration order matches the original model's `model.parameters()` order.
+These settings are the same for RICO25 and PubLayNet:
 
-S5 is blocked for RICO25 and PubLayNet because the original trainer runs CPU scikit-learn KMeans `predict` on every training batch (`vendor/layout-corrector/src/trainer/trainer/helpers/bbox_tokenizer.py:108-109`). RICO25 measures 0.5095 steps/s at 1.57% mean trainer SM with shipped settings and 1.8270 steps/s at 2-12% SM with `OMP_NUM_THREADS=1` and `MKL_NUM_THREADS=1`; the GPU-bound preflight fails. The two-GPU training-only projection is 308.3 hours. See the [cancellation amendment](https://github.com/creative-graphic-design/design-generators/issues/426#issuecomment-6342278281).
+| Setting                | Value                                                                                          |
+| ---------------------- | ---------------------------------------------------------------------------------------------- |
+| Epochs                 | 50                                                                                             |
+| Batch size             | 64                                                                                             |
+| Data loader workers    | 16                                                                                             |
+| Optimizer              | AdamW, learning rate 5e-4, betas (0.9, 0.98), weight decay 0.1                                 |
+| Gradient clipping      | norm 1.0                                                                                       |
+| Learning-rate schedule | halved when the validation loss stops improving for more than two epochs (`ReduceLROnPlateau`) |
 
-S0 initialization follows the entry-point order of setting the seed, building diffusion, then building the corrector. CPU tests cover the initialization device and the complete expected parameter-registration name list. S0-S3 use selected CUDA device `<gpu>`, 32-bit arithmetic, `CUBLAS_WORKSPACE_CONFIG=:4096:8`, `torch.use_deterministic_algorithms=False`, and `cudnn.deterministic=False`.
+## Seed Policy
 
-The shared [LayoutDM](https://github.com/creative-graphic-design/design-generators/tree/main/models/layout-dm) sampling behavior used by the evidence includes the original `log(1e-30)` posterior floor and vocabulary-axis softmax and reduction before flattening. These behaviors are the oracle because S4 uses the original evaluation entry point. Regression coverage is in `models/layout-dm/tests/test_conditioning.py`, `models/layout-dm/tests/test_scheduler.py`, and the LayoutDM vendor-parity suite.
+- **Initial weights (S0):** seed 123.
+- **Training steps (S1 to S3):** seed 42975. Both versions draw their own random numbers; none are shared or reset between steps.
+- **Order of the data (S4):** seed 314159.
+- **Generating layouts for the scores (S4):** seed 0.
 
-The evaluator is `vendor/layout-corrector/bin/corrector_test_eval.py`, followed by `vendor/layout-corrector/bin/calc_metrics.py`. It uses `unconditional`, `c`, and `cwh`, `corrector_t_list=[10,20,30]`, 100 diffusion steps, batch size 512, no Gumbel noise, and evaluation seed 0. The original-code comparison uses the [evidence-source revision](https://github.com/creative-graphic-design/design-generators/commit/74eff797f8101eee6bbc5b0493361c2ee353fb87) and Hydra `overrides.yaml` files. The PubLayNet `vendor_sweep_source_commit` is an operator-supplied label, not a source checkout. The evaluator uses the [pinned Layout-Corrector source commit](https://github.com/line/Layout-Corrector/commit/ea60d84461c88b3ca4d491cfcd3adcc0c8d0eba8). The LayoutDM source is pinned to [this revision](https://github.com/CyberAgentAILab/layout-dm/commit/873b5eebe4c61862e5c08a10859accf65a168dfd).
+## Validation Stages
 
-PubLayNet has 11,142 TEST layouts. Its unconditional count is 1,000 because the vendor entry point explicitly sets `num_uncond_samples=1000`; `c` and `cwh` use all 11,142 TEST layouts.
+The comparison with the original code was planned in six stages, named S0 to S5. The first five pass for RICO25 and PubLayNet.
 
-The final gates assert counts, input streams, prediction tensors and byte hashes, same-weight identity, full-precision metrics, natural-training losses and state digests, scheduler state, and populated vendor/package importance-probability digests.
-
-## Seed policy
-
-S0 initialization uses seed 123. Natural S1-S3 evidence uses training seed 42975, with each system's production RNG path, no per-step RNG restore, and no injected shared random tensors. S4 evaluation uses evaluation seed 0. The loader-stream comparison uses control seed 314159. The seed-42975 S5 pilots did not complete a full run or produce selected checkpoints; no training-seed n=3 comparison is claimed.
-
-## Validation stages
-
-| Stage | Scope                                                  | Purpose                                                                                                                    |
-| ----- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| S0    | Static config and initialized state parity             | CPU/device, topology, frozen LayoutDM state, optimizer, scheduler, and dataset static-state agreement                      |
-| S1    | Fixed-batch pre-optimizer trace parity                 | Production training-step inputs, corruption, reconstruction, logits, losses, and total loss                                |
-| S2    | One optimizer-step parity                              | Production clipping, gradients, optimizer state, scheduler boundary, and post-step parameters                              |
-| S3    | Natural 300-step production-path trajectory            | Per-step loss, gradients, learning rate, optimizer state, parameters, importance probability, RNG, and repeats             |
-| S4    | 16-worker loader stream and evaluation-path comparison | Loader batch identity plus package and original-code predictions, weights, counts, hashes, OOB counts, and metric equality |
-| S5    | Full-run statistical comparison                        | Compare 50-epoch package and original training runs with the original evaluator on TEST                                    |
+| Stage | What it checks                                                                       | Result                                                                                 |
+| ----- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| S0    | Initial weights, settings and data                                                   | equal                                                                                  |
+| S1    | One forward pass, the loss and the gradients                                         | equal                                                                                  |
+| S2    | One optimizer step                                                                   | equal                                                                                  |
+| S3    | 300 training steps with validation and the learning-rate schedule                    | equal bit for bit                                                                      |
+| S4    | The order of the training data, and the layouts and scores with the released weights | equal                                                                                  |
+| S5    | Fully trained models                                                                 | stopped; see [Why Full Training Was Not Compared](#why-full-training-was-not-compared) |
 
 ## Stage Evidence
+
+This table lists the recorded command and output files for each stage.
 
 <!-- training-stage-evidence:generated:start -->
 | Stage | Status      | Command                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Checkpoint Smoke Command | Full-run Config | Artifact                                                                                                                                                                                                                                                                                                                                                           | Result                                                                                                                                                                                                                                                                   | Checkpoint Path | Checkpoint SHA-256 |
@@ -120,93 +184,88 @@ S0 initialization uses seed 123. Natural S1-S3 evidence uses training seed 42975
 | S5    | in-progress | `uv run --package layout-corrector --extra training traingen fit --config models/layout-corrector/configs/training/layoutcorrector_rico25.yaml --trainer.devices=1 --seed_everything 42975; ./vendor/layout-corrector/bin/corrector_train.sh rico25 layout_corrector "$LAYOUT_CORRECTOR_ORIGINAL_ASSET_ROOT/pretrained_weights/rico25/layoutdm" seed=42975`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | not required             | not required    | `.cache/layout-corrector/full-run/{rico25,publaynet}/manifest.json`; evaluation-path-parity: `.cache/layout-corrector/stage-evidence/evaluation-path/{rico25,publaynet}/summary.json`                                                                                                                                                                              | blocked (the original trainer failed the GPU-bound preflight; the owner stopped the full-run comparison before the three-seed comparison).                                                                                                                               | not required    | not required       |
 <!-- training-stage-evidence:generated:end -->
 
-## Reproduction Results
+## Rerun the Comparison
 
-S0–S4 pass for RICO25 and PubLayNet at the [evidence commit](https://github.com/creative-graphic-design/design-generators/commit/74eff797f8101eee6bbc5b0493361c2ee353fb87), using the audited runtime freeze listed above. Evidence covers production `traingen fit`, configured validation and scheduler, 16 loader workers, and the original evaluation entry point. S3 traces match bit for bit. Package and original paths match on TEST predictions, FID, and coverage for unconditional, c, and cwh. S3 uses training seed `42975`; S4 uses evaluation seed `0`. Metrics below are S4 reference values from released checkpoints. S5 is blocked before full-run comparison for RICO25 and PubLayNet; Crello has not been run.
+The recorded comparison ran in one fixed environment with Python 3.11.15, PyTorch 2.8.0 and TorchVision 0.23.0 for CUDA 12.8. This script copies that environment for your checkout and checks its versions. It needs the existing environment and the TorchVision wheel as local paths; it cannot build the environment from scratch.
 
-| Dataset   | System   | Status                                                                                             | Seed scope                                   | Primary metrics                                                                                                                                                   | Loss evidence                                                       | Artifact summary                                                                                                                                         |
-| --------- | -------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RICO25    | original | blocked (the original trainer did not meet the GPU-bound preflight)                                | S3 training seed 42975; S4 evaluation seed 0 | S4 TEST FID/coverage: unconditional `5.069486887145331/0.4879089615931721`, c `2.518342496124035/0.8048838311996207`, cwh `2.0221323503336066/0.8560929350403035` | 300-step natural production trace is bitwise equal to package       | `.cache/layout-corrector/stage-evidence/{s0-static,s1-fixed-batch,s2-optimizer-step,s3-lockstep/head-74eff797,loader-stream,evaluation-path}/rico25/`    |
-| RICO25    | package  | blocked (the original trainer did not meet the GPU-bound preflight)                                | S3 training seed 42975; S4 evaluation seed 0 | S4 TEST FID and coverage maps equal the original-code maps in all three conditions                                                                                | 300-step natural production trace is bitwise equal to original code | `.cache/layout-corrector/stage-evidence/{s0-static,s1-fixed-batch,s2-optimizer-step,s3-lockstep/head-74eff797,loader-stream,evaluation-path}/rico25/`    |
-| PubLayNet | original | blocked (the original trainer did not meet the GPU-bound preflight)                                | S3 training seed 42975; S4 evaluation seed 0 | S4 TEST FID/coverage: unconditional `11.460619920552091/0.16657691617303896`, c `5.725142420400573/0.665948662717645`, cwh `2.762920882279616/0.7379285586070723` | 300-step natural production trace is bitwise equal to package       | `.cache/layout-corrector/stage-evidence/{s0-static,s1-fixed-batch,s2-optimizer-step,s3-lockstep/head-74eff797,loader-stream,evaluation-path}/publaynet/` |
-| PubLayNet | package  | blocked (the original trainer did not meet the GPU-bound preflight)                                | S3 training seed 42975; S4 evaluation seed 0 | S4 TEST FID and coverage maps equal the original-code maps in all three conditions                                                                                | 300-step natural production trace is bitwise equal to original code | `.cache/layout-corrector/stage-evidence/{s0-static,s1-fixed-batch,s2-optimizer-step,s3-lockstep/head-74eff797,loader-stream,evaluation-path}/publaynet/` |
-| Crello    | original | not-yet-run ([issue 426](https://github.com/creative-graphic-design/design-generators/issues/426)) | no evidence                                  | Not measured                                                                                                                                                      | Not measured                                                        | `.cache/layout-corrector/`                                                                                                                               |
-| Crello    | package  | not-yet-run ([issue 426](https://github.com/creative-graphic-design/design-generators/issues/426)) | no evidence                                  | Not measured                                                                                                                                                      | Not measured                                                        | `.cache/layout-corrector/`                                                                                                                               |
+```bash
+LAYOUT_CORRECTOR_SOURCE_RUNTIME=<source-runtime> \
+LAYOUT_CORRECTOR_TORCHVISION_WHEEL=<torchvision-wheel> \
+  scripts/build_layout_corrector_audit_runtime.sh
+```
 
-### Comparison Scope
+Then run stages S0 to S3 and the data order check of S4:
 
-| Dataset   | System | Evaluator                                                                                                 | Test split    | Checkpoint-selection rule                                                                                                                                   | Sample count                          |
-| --------- | ------ | --------------------------------------------------------------------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| RICO25    | both   | `vendor/layout-corrector/bin/corrector_test_eval.py` through `corrector_test`, then `bin/calc_metrics.py` | TEST          | Released seed-0 LayoutDM and Layout-Corrector starter-kit checkpoints; corrector SHA-256 `26eca27dcbfb0fdbabc3f45e61d700ff4437e10c3642a5b2ff4f0c1be3bc3a2f` | 1,000 unconditional; 4,218 c and cwh  |
-| PubLayNet | both   | `vendor/layout-corrector/bin/corrector_test_eval.py` through `corrector_test`, then `bin/calc_metrics.py` | TEST          | Released seed-0 LayoutDM and Layout-Corrector starter-kit checkpoints; corrector SHA-256 `4aa6760952267f419f829669f99207db7673d7540a782859972bb766dea17553` | 1,000 unconditional; 11,142 c and cwh |
-| Crello    | both   | not-yet-run ([issue 426](https://github.com/creative-graphic-design/design-generators/issues/426))        | not evaluated | No approved starter-kit evaluation assets                                                                                                                   | Not measured                          |
+```bash
+export LAYOUT_CORRECTOR_AUDIT_VENV=.cache/layout-corrector/runtime
+export LAYOUT_CORRECTOR_TORCH_WHEEL=<torch-wheel>
+export LAYOUT_CORRECTOR_TORCHVISION_WHEEL=<torchvision-wheel>
+export LAYOUT_DM_CACHE=.cache/layout-dm/original/download
+CUDA_VISIBLE_DEVICES=<gpu-index> CUBLAS_WORKSPACE_CONFIG=:4096:8 \
+  TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 PARITY_REQUIRE=1 \
+  .cache/layout-corrector/runtime/bin/pytest \
+  models/layout-corrector/tests/vendor_parity/test_layout_corrector_training_parity.py \
+  -m 'vendor_parity and training' \
+  -k 'test_s0 or test_s1 or test_s2 or test_s3_natural or test_s4_loader_stream' -rs
+```
 
-The Comparison Scope rows above describe the released-checkpoint same-weight evaluation. The S5 manifests preserve the proposed trained-checkpoint evaluator command, per-system checkpoint rule, and sample count; no trained-checkpoint evaluation was completed. The S4 evaluation record contains per-system prediction files and SHA-256 values, layout and element counts, out-of-bounds counts in the original normalized center-xywh frame, full-precision metric maps, evaluator commits, and runtime metadata. Package and original-code prediction files are byte-identical and their decoded prediction tensors are identical.
-
-| Dataset   | Condition     | Layouts | Elements, package/original | OOB elements in original normalized center-xywh, package/original | Prediction SHA-256, package/original                                      |
-| --------- | ------------- | ------- | -------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| RICO25    | unconditional | 1,000   | 10,842 / 10,842            | 968 / 968                                                         | `a8d378cba6c68d8c1a6d871532b6b19b2861f56b69b512da15d4e968e11b7869` / same |
-| RICO25    | c             | 4,218   | 47,129 / 47,129            | 4,405 / 4,405                                                     | `9f09aadef7a62db350cedb49096f8d63c921e8925976259cb655f78eff930f31` / same |
-| RICO25    | cwh           | 4,218   | 47,129 / 47,129            | 4,616 / 4,616                                                     | `7013eaca68d423374e5cd80fe7244da1505dc65e8a7c6cf8b82d668cd0117bae` / same |
-| PubLayNet | unconditional | 1,000   | 9,017 / 9,017              | 1 / 1                                                             | `c9bc23e53f1a68dcb47104bdd9e225629e697784f7ccc4d59a8552b00658ed92` / same |
-| PubLayNet | c             | 11,142  | 119,402 / 119,402          | 5 / 5                                                             | `ec68dd123976d0a7cad4fc53897d53f5a70827dc7bb9c50882c12907a1c7adb9` / same |
-| PubLayNet | cwh           | 11,142  | 119,402 / 119,402          | 3 / 3                                                             | `6813a9773599f8bb81b16bbe387d8ac780f9786e9e3bbf3a13ad75bc74d30ccb` / same |
-
-Identical prediction files produce identical metrics through the same evaluator. Both systems have full-precision values from `bin/calc_metrics.py` under asserted `PYTHONHASHSEED=0`, and every quality metric has maximum absolute difference `0.0` for all six comparisons; `t_total` is runtime metadata and is not a quality metric. The package values equal the original-code values at full precision.
-
-The OOB counts are report-only counts of decoded elements outside the original normalized `[0,1]` center-xywh frame. No element is removed from any metric denominator, and no `valid_elements_per_prediction` metric is used.
+The comparison of generated layouts needs more local files. Its full command is in the S4 row of the table above.
 
 ## Regeneration Metadata
 
-S0–S4 evidence uses the [recorded source commit](https://github.com/creative-graphic-design/design-generators/commit/74eff797f8101eee6bbc5b0493361c2ee353fb87), with runtime and source-freeze checksums listed above. The runtime uses Python 3.11.15; PyTorch and TorchVision are pinned by wheel checksums in the same table. The `Install` section gives the runtime-build command. The raw freeze hash identifies this checkout's editable paths and changes when rebuilt from another checkout. The builder checks freeze equality after substituting this checkout's paths for the source editable paths and normalizing TorchVision's local-version label.
+Results are not in the repository. The scores and the checksums of the generated layouts are in `.cache/layout-corrector/stage-evidence/evaluation-path/<dataset>/summary.json`. That file also gives the paths of the generated layouts.
 
-| Dataset   | Stage              | Artifact                                                                                  | SHA-256                                                            |
-| --------- | ------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| RICO25    | S0                 | `.cache/layout-corrector/stage-evidence/s0-static/rico25/summary.json`                    | `ff59f00d4ed6f6b965a9b2691a1cd419300db94b89143a99dcc4de4504c77891` |
-| PubLayNet | S0                 | `.cache/layout-corrector/stage-evidence/s0-static/publaynet/summary.json`                 | `60aa799ede00975b0556eb8b0582dede62e4a404c6b7e5a38d6b693349a95fff` |
-| RICO25    | S1                 | `.cache/layout-corrector/stage-evidence/s1-fixed-batch/rico25/summary.json`               | `53125eac1cd6fbe6bdbdc856b183dd4f2bf205d830aed1a8688349b741817d95` |
-| PubLayNet | S1                 | `.cache/layout-corrector/stage-evidence/s1-fixed-batch/publaynet/summary.json`            | `2c7535c90d99867ea3df652f246954d4f4629bd1af88f816407d33bc683a9f34` |
-| RICO25    | S2                 | `.cache/layout-corrector/stage-evidence/s2-optimizer-step/rico25/summary.json`            | `bcc1de52245735c3dc40c25890d237f0d8c474f4bfbce65840854e18a5826ab7` |
-| PubLayNet | S2                 | `.cache/layout-corrector/stage-evidence/s2-optimizer-step/publaynet/summary.json`         | `b6c69fb6c4ea732647a1e0a814d888ee2bc6186b31a85584b8cd3a1022787c1a` |
-| RICO25    | S3                 | `.cache/layout-corrector/stage-evidence/s3-lockstep/head-74eff797/rico25/summary.json`    | `711182c35a84b5fc217e4284e6961f1105a87bdac3f53ca599b3336a726c4738` |
-| RICO25    | S3                 | `.cache/layout-corrector/stage-evidence/s3-lockstep/head-74eff797/rico25/trace.jsonl`     | `daaaa59c9ce4ee5b28e69338da5fc77702160b041f8430c26f273d1e5559fdc4` |
-| PubLayNet | S3                 | `.cache/layout-corrector/stage-evidence/s3-lockstep/head-74eff797/publaynet/summary.json` | `4ea61bc48526735cd637dd2ddfe0e9350c5b19fc437afdda59ac63dee99f2a8a` |
-| PubLayNet | S3                 | `.cache/layout-corrector/stage-evidence/s3-lockstep/head-74eff797/publaynet/trace.jsonl`  | `a3229f02459ef39e27c22f60ff0834f52ada2bac553164709eee438ec2da1c84` |
-| RICO25    | S4 loader stream   | `.cache/layout-corrector/stage-evidence/loader-stream/rico25/summary.json`                | `650e32552925af74ad395c951fa21372bbb7fef612e0e5585a2b86cb5d216761` |
-| PubLayNet | S4 loader stream   | `.cache/layout-corrector/stage-evidence/loader-stream/publaynet/summary.json`             | `d31cc1fd9cbefc09cbd6cb98294fb7de5232936b901bca77595eccd564e0f288` |
-| RICO25    | S4 evaluation path | `.cache/layout-corrector/stage-evidence/evaluation-path/rico25/summary.json`              | `67a777fb290273372beeacb633852774e2e5fdb66683ff454d38a17f77de181f` |
-| PubLayNet | S4 evaluation path | `.cache/layout-corrector/stage-evidence/evaluation-path/publaynet/summary.json`           | `f3398befdc050f3339413086340f195d3f73199f5850861cf326d118ca9362df` |
+The comparison used [this version of the repository](https://github.com/creative-graphic-design/design-generators/commit/74eff797f8101eee6bbc5b0493361c2ee353fb87), [this version of Layout-Corrector](https://github.com/line/Layout-Corrector/commit/ea60d84461c88b3ca4d491cfcd3adcc0c8d0eba8) and [this version of LayoutDM](https://github.com/CyberAgentAILab/layout-dm/commit/873b5eebe4c61862e5c08a10859accf65a168dfd). For PubLayNet, the version recorded with the outputs of the original code was entered by hand, not read from a checkout.
 
-## Training Commands
+### Input Files
 
-Initialize the original-code submodules and print a shipped package config:
+Use these checksums to check that you have the same data, weights and environment. The checksum of the environment changes with the path of the checkout.
 
-```bash
-git submodule update --init vendor/layout-corrector vendor/layout-dm
-UV_FROZEN=1 <audit-venv>/bin/traingen fit --config models/layout-corrector/configs/training/layoutcorrector_<rico25|publaynet>.yaml --print_config
-```
+| File                                               | SHA-256                                                            |
+| -------------------------------------------------- | ------------------------------------------------------------------ |
+| RICO25 train split                                 | `7ae17f4f5ef5061932609e93fb6568c2b0d4bd553d27e72affa550e1686f37b9` |
+| RICO25 validation split                            | `6bd5a3d0333cfb4cd97cc3e526eb580ace1959fa7b766bdbe33d9f92b0a926f5` |
+| RICO25 test split                                  | `2377d2893db7d0356fd174f943f894ea40e44166f4142827137b2c7d1f217ebc` |
+| PubLayNet train split                              | `efb09fd0571be3a4be07afeccdc07bc04f283f0f8b946ef742be3ef17e662d71` |
+| PubLayNet validation split                         | `5725c2cae89549497c07d4ca8a96fc24a82bb397f146cc66bf3cb0388a648874` |
+| PubLayNet test split                               | `392ca5119d1d8c21878f43fb9214cca705a9600e10dfac744a5624a9a48c8e73` |
+| RICO25 released corrector, seed 0                  | `26eca27dcbfb0fdbabc3f45e61d700ff4437e10c3642a5b2ff4f0c1be3bc3a2f` |
+| PubLayNet released corrector, seed 0               | `4aa6760952267f419f829669f99207db7673d7540a782859972bb766dea17553` |
+| PyTorch 2.8.0+cu128 wheel                          | `039b9dcdd6bdbaa10a8a5cd6be22c4cb3e3589a341e5f904cbb571ca28f55bed` |
+| TorchVision 0.23.0+cu128 wheel                     | `93f1b5f56b20cd6869bca40943de4fd3ca9ccc56e1b57f47c671de1cdab39cdb` |
+| Package list of the environment                    | `bc89365b87e323f3c6641cd48659b04f3d7711ddb8a2ccab5d6873c2357cdec4` |
+| Package list of the environment it was copied from | `3fdc59949e80293c858d8eba525ad4cd46713dd8e4ca31e8c9fab428e46cefdf` |
 
-Run a shipped training recipe:
+### Generated Layouts
 
-```bash
-CUDA_VISIBLE_DEVICES=<gpu> UV_FROZEN=1 <audit-venv>/bin/traingen fit --config models/layout-corrector/configs/training/layoutcorrector_<rico25|publaynet>.yaml --trainer.devices=1
-```
+Each file of generated layouts is byte-identical between the original code and this package. The scores are the same too, shown here with all digits:
 
-Run the staged parity suite with local assets and required evidence:
+| Dataset   | What is given   | SHA-256                                                            | FID                | Coverage            |
+| --------- | --------------- | ------------------------------------------------------------------ | ------------------ | ------------------- |
+| RICO25    | nothing         | `a8d378cba6c68d8c1a6d871532b6b19b2861f56b69b512da15d4e968e11b7869` | 5.069486887145331  | 0.4879089615931721  |
+| RICO25    | types           | `9f09aadef7a62db350cedb49096f8d63c921e8925976259cb655f78eff930f31` | 2.518342496124035  | 0.8048838311996207  |
+| RICO25    | types and sizes | `7013eaca68d423374e5cd80fe7244da1505dc65e8a7c6cf8b82d668cd0117bae` | 2.0221323503336066 | 0.8560929350403035  |
+| PubLayNet | nothing         | `c9bc23e53f1a68dcb47104bdd9e225629e697784f7ccc4d59a8552b00658ed92` | 11.460619920552091 | 0.16657691617303896 |
+| PubLayNet | types           | `ec68dd123976d0a7cad4fc53897d53f5a70827dc7bb9c50882c12907a1c7adb9` | 5.725142420400573  | 0.665948662717645   |
+| PubLayNet | types and sizes | `6813a9773599f8bb81b16bbe387d8ac780f9786e9e3bbf3a13ad75bc74d30ccb` | 2.762920882279616  | 0.7379285586070723  |
 
-```bash
-CUDA_VISIBLE_DEVICES=<gpu> UV_FROZEN=1 PARITY_REQUIRE=1 <audit-venv>/bin/pytest models/layout-corrector/tests/vendor_parity -m 'vendor_parity and training' -rs
-```
+### Stage Output Files
 
-Convert a trained checkpoint and smoke-test package loading with `from_pretrained`:
+All paths start with `.cache/layout-corrector/stage-evidence/`.
 
-```bash
-UV_FROZEN=1 uv run --package layout-corrector --extra convert models/layout-corrector/scripts/convert_original_checkpoint.py --checkpoint .cache/layout-corrector/training-runs/<dataset>/checkpoints/<checkpoint>.ckpt --output-dir .cache/layout-corrector/converted-trained/<dataset>
-UV_FROZEN=1 uv run --package layout-corrector python - <<'PY'
-from layout_corrector import LayoutCorrectorPipeline
-
-pipe = LayoutCorrectorPipeline.from_pretrained('.cache/layout-corrector/converted-trained/<dataset>')
-output = pipe(condition_type='unconditional', num_inference_steps=2)
-print(output.bbox.shape, output.labels.shape, output.mask.shape)
-PY
-```
+| Dataset   | Stage                 | File                                               | SHA-256                                                            |
+| --------- | --------------------- | -------------------------------------------------- | ------------------------------------------------------------------ |
+| RICO25    | S0                    | `s0-static/rico25/summary.json`                    | `ff59f00d4ed6f6b965a9b2691a1cd419300db94b89143a99dcc4de4504c77891` |
+| PubLayNet | S0                    | `s0-static/publaynet/summary.json`                 | `60aa799ede00975b0556eb8b0582dede62e4a404c6b7e5a38d6b693349a95fff` |
+| RICO25    | S1                    | `s1-fixed-batch/rico25/summary.json`               | `53125eac1cd6fbe6bdbdc856b183dd4f2bf205d830aed1a8688349b741817d95` |
+| PubLayNet | S1                    | `s1-fixed-batch/publaynet/summary.json`            | `2c7535c90d99867ea3df652f246954d4f4629bd1af88f816407d33bc683a9f34` |
+| RICO25    | S2                    | `s2-optimizer-step/rico25/summary.json`            | `bcc1de52245735c3dc40c25890d237f0d8c474f4bfbce65840854e18a5826ab7` |
+| PubLayNet | S2                    | `s2-optimizer-step/publaynet/summary.json`         | `b6c69fb6c4ea732647a1e0a814d888ee2bc6186b31a85584b8cd3a1022787c1a` |
+| RICO25    | S3                    | `s3-lockstep/head-74eff797/rico25/summary.json`    | `711182c35a84b5fc217e4284e6961f1105a87bdac3f53ca599b3336a726c4738` |
+| RICO25    | S3                    | `s3-lockstep/head-74eff797/rico25/trace.jsonl`     | `daaaa59c9ce4ee5b28e69338da5fc77702160b041f8430c26f273d1e5559fdc4` |
+| PubLayNet | S3                    | `s3-lockstep/head-74eff797/publaynet/summary.json` | `4ea61bc48526735cd637dd2ddfe0e9350c5b19fc437afdda59ac63dee99f2a8a` |
+| PubLayNet | S3                    | `s3-lockstep/head-74eff797/publaynet/trace.jsonl`  | `a3229f02459ef39e27c22f60ff0834f52ada2bac553164709eee438ec2da1c84` |
+| RICO25    | S4, data order        | `loader-stream/rico25/summary.json`                | `650e32552925af74ad395c951fa21372bbb7fef612e0e5585a2b86cb5d216761` |
+| PubLayNet | S4, data order        | `loader-stream/publaynet/summary.json`             | `d31cc1fd9cbefc09cbd6cb98294fb7de5232936b901bca77595eccd564e0f288` |
+| RICO25    | S4, generated layouts | `evaluation-path/rico25/summary.json`              | `67a777fb290273372beeacb633852774e2e5fdb66683ff454d38a17f77de181f` |
+| PubLayNet | S4, generated layouts | `evaluation-path/publaynet/summary.json`           | `f3398befdc050f3339413086340f195d3f73199f5850861cf326d118ca9362df` |
