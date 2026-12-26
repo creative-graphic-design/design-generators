@@ -28,6 +28,10 @@ URL_RE = re.compile(r"(?:https?://|mailto:)\S*[^\s.!?]", re.IGNORECASE)
 UNFINISHED_MARKER_RE = re.compile(r"\b(?:TODO|TBD|FIXME)\b")
 VENDOR_PATH_RE = re.compile(r"(?<![A-Za-z0-9_.-])vendor/")
 SENTENCE_LIMIT = 200
+# Keep these equal to check_training_stage_evidence.py, whose third-party imports
+# are unavailable where CI runs this script.
+GENERATED_START = "<!-- training-stage-evidence:generated:start -->"
+GENERATED_END = "<!-- training-stage-evidence:generated:end -->"
 TRAILING_PUNCTUATION = ".!?;:,。！？；：、…"
 
 # Include only exact standalone English intro fragments: a prefix match would
@@ -428,10 +432,25 @@ def split_unescaped_table_cells(line: str) -> list[str]:
     return cells
 
 
+def _generated_evidence_lines(text: str) -> set[int]:
+    """Return lines in closed generated regions, which authors cannot edit."""
+    generated: set[int] = set()
+    start: int | None = None
+    for line_number, line in enumerate(text.splitlines(), start=1):
+        if line.strip() == GENERATED_START:
+            start = line_number
+        elif line.strip() == GENERATED_END and start is not None:
+            generated.update(range(start, line_number + 1))
+            start = None
+
+    return generated
+
+
 def sentence_length_violations_for_document(
     path: Path, text: str, changed_lines: set[int]
 ) -> list[SentenceLengthViolation]:
-    """Check changed prose, parsing table cells and excluding code and links."""
+    """Check changed prose, excluding code, links, and generated evidence rows."""
+    changed_lines = changed_lines - _generated_evidence_lines(text)
     definitions = reference_definitions(text)
     lines = _unfenced_lines(text)
     table_lines = _markdown_table_lines(lines)

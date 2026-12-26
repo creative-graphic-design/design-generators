@@ -8,9 +8,14 @@ import subprocess
 import sys
 from types import ModuleType
 
+import pytest
+
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CHECK_READER_REFERENCES = REPO_ROOT / "scripts" / "check_reader_facing_references.py"
+GENERATED_START = "<!-- training-stage-evidence:generated:start -->"
+GENERATED_END = "<!-- training-stage-evidence:generated:end -->"
+LONG_ROW = f"| S0 | The sample run {'repeats its invented setup ' * 8}once. |"
 
 
 def load_checker() -> ModuleType:
@@ -336,6 +341,55 @@ def test_changed_sentence_length_uses_current_base_after_rebase(
         )
         == []
     )
+
+
+@pytest.mark.parametrize(
+    ("moved_lines", "expected_lines"),
+    [
+        ([GENERATED_START, LONG_ROW, GENERATED_END], []),
+        ([GENERATED_START, GENERATED_END, LONG_ROW], [11]),
+        ([GENERATED_START, LONG_ROW], [10]),
+        ([GENERATED_START, LONG_ROW, GENERATED_START, GENERATED_END], [10]),
+    ],
+    ids=["inside", "outside", "unclosed", "restarted"],
+)
+def test_changed_sentence_length_ignores_only_closed_generated_regions(
+    tmp_path: Path, moved_lines: list[str], expected_lines: list[int]
+) -> None:
+    checker = load_checker()
+    relative_path = "models/example/TRAINING.md"
+    notes = [f"Invented note {index}." for index in range(8)]
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=tmp_path, check=True, capture_output=True, text=True
+        ).stdout
+
+    git("init", "-b", "main")
+    git("config", "user.name", "test")
+    git("config", "user.email", "test@example.com")
+    write_doc(tmp_path, relative_path, "\n".join([*moved_lines, *notes]) + "\n")
+    git("add", relative_path)
+    git("commit", "-m", "add training document")
+
+    write_doc(tmp_path, relative_path, "\n".join([*notes, *moved_lines]) + "\n")
+    git("add", relative_path)
+    added = checker.added_markdown_lines(git("diff", "--cached", "--unified=0"))
+    assert added == {relative_path: set(range(9, 9 + len(moved_lines)))}
+
+    violations = checker.changed_sentence_length_violations(tmp_path)
+
+    assert [item.line for item in violations] == expected_lines
+
+
+def test_generated_region_markers_match_the_evidence_checker() -> None:
+    checker = load_checker()
+    evidence_checker = (
+        REPO_ROOT / "scripts" / "check_training_stage_evidence.py"
+    ).read_text(encoding="utf-8")
+
+    assert f'GENERATED_START = "{checker.GENERATED_START}"' in evidence_checker
+    assert f'GENERATED_END = "{checker.GENERATED_END}"' in evidence_checker
 
 
 def test_current_check_covers_package_readmes_and_reproduction_guides(
