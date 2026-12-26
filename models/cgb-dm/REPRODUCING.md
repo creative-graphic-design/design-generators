@@ -13,13 +13,13 @@ Run the commands from the repository root. Before you start:
 - Put your training checkpoint at `.cache/cgb-dm/checkpoints/example.ckpt`.
 - Set `GPU_ID` to the index of one CUDA device, for example `export GPU_ID=0`.
 
-| Step                | Availability and required inputs    | Runtime and extras                          | Resources and evidence                      | Outputs                                                  |
-| ------------------- | ----------------------------------- | ------------------------------------------- | ------------------------------------------- | -------------------------------------------------------- |
-| Get Assets          | Runnable                            | `cgb-dm`                                    | none                                        | Printed directory; nothing is downloaded                 |
-| Check Data          | Not applicable: no separate command | none                                        | none                                        | none                                                     |
-| Generate References | Runnable                            | `cgb-dm`                                    | One GPU; the PKU PosterLayout data          | Metadata and image list under `.cache/cgb-dm/reference/` |
-| Convert Checkpoints | Runnable                            | `cgb-dm`                                    | Your checkpoint                             | `.cache/cgb-dm/converted/pku/`                           |
-| Smoke-Test Loading  | Runnable                            | `cgb-dm`                                    | The converted pipeline                      | Printed shape of the boxes                               |
+| Step                | Availability and required inputs    | Runtime and extras                                           | Resources and evidence                      | Outputs                                                  |
+| ------------------- | ----------------------------------- | ------------------------------------------------------------ | ------------------------------------------- | -------------------------------------------------------- |
+| Get Assets          | Runnable                            | `cgb-dm`                                                     | none                                        | Printed directory; nothing is downloaded                 |
+| Check Data          | Not applicable: no separate command | none                                                         | none                                        | none                                                     |
+| Generate References | Runnable                            | `cgb-dm`                                                     | One GPU; the PKU PosterLayout data          | Metadata and image list under `.cache/cgb-dm/reference/` |
+| Convert Checkpoints | Runnable                            | `cgb-dm`                                                     | Your checkpoint                             | `.cache/cgb-dm/converted/pku/`                           |
+| Smoke-Test Loading  | Runnable                            | `cgb-dm`                                                     | The converted pipeline                      | Printed shape of the boxes                               |
 | Run Parity Checks   | Runnable                            | `cgb-dm` with the `vendor` and `training` extras, and `pytz` | One GPU; data, image list and original code | Pytest report                                            |
 
 ## Get Assets

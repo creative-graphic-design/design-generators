@@ -39,11 +39,11 @@ The corrector learns to judge the output of a trained [LayoutDM](https://github.
 bash models/layout-dm/reproduce/get-assets.sh
 ```
 
-| Dataset   | Source                                                                                                                                           | Config or path                                                                                                    |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| Dataset   | Source                                                                                                                                                              | Config or path                                                                                                    |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | RICO25    | LayoutDM authors' release; the dataset is also on the Hub as [creative-graphic-design/Rico](https://huggingface.co/datasets/creative-graphic-design/Rico)           | `datasets/rico25-max25/processed/{train,val,test}.pt`; `pretrained_weights/layoutdm_rico/0/best_model.pt`         |
 | PubLayNet | LayoutDM authors' release; the dataset is also on the Hub as [creative-graphic-design/PubLayNet](https://huggingface.co/datasets/creative-graphic-design/PubLayNet) | `datasets/publaynet-max25/processed/{train,val,test}.pt`; `pretrained_weights/layoutdm_publaynet/0/best_model.pt` |
-| Crello    | [cyberagent/crello](https://huggingface.co/datasets/cyberagent/crello)                                                                           | no config; not run yet ([issue 426](https://github.com/creative-graphic-design/design-generators/issues/426))     |
+| Crello    | [cyberagent/crello](https://huggingface.co/datasets/cyberagent/crello)                                                                                              | no config; not run yet ([issue 426](https://github.com/creative-graphic-design/design-generators/issues/426))     |
 
 ## Configs
 
@@ -126,7 +126,7 @@ This is how the scores above were computed:
 | --------- | ------ | ---------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------- | -------------------------------------------------------------- |
 | RICO25    | both   | original `corrector_test_eval.py` and `calc_metrics.py`                                        | TEST       | released LayoutDM and corrector with seed 0 | 1,000 with nothing given; 4,218 with types or types and sizes  |
 | PubLayNet | both   | original `corrector_test_eval.py` and `calc_metrics.py`                                        | TEST       | released LayoutDM and corrector with seed 0 | 1,000 with nothing given; 11,142 with types or types and sizes |
-| Crello    | both   | not run ([issue 426](https://github.com/creative-graphic-design/design-generators/issues/426)) | none       | no approved starter-kit evaluation assets   | not measured                                                   |
+| Crello    | both   | not run ([issue 426](https://github.com/creative-graphic-design/design-generators/issues/426)) | none       | none; no Crello layouts were scored         | not measured                                                   |
 
 Both scripts are in `vendor/layout-corrector/bin/`. The original code names the three settings `unconditional`, `c` and `cwh`. The runs use 100 steps, correction at steps 10, 20 and 30, batch size 512, and no Gumbel noise. For layouts from scratch, the original script always generates 1,000.
 
@@ -171,7 +171,7 @@ The comparison with the original code was planned in six stages, named S0 to S5.
 
 ## Stage Evidence
 
-This table lists the recorded command and output files for each stage.
+This table lists the recorded command and output files for each stage. Its S1 row also mentions gradients, but they are first compared in S2.
 
 <!-- training-stage-evidence:generated:start -->
 | Stage | Status      | Command                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Checkpoint Smoke Command | Full-run Config | Artifact                                                                                                                                                                                                                                                                                                                                                           | Result                                                                                                                                                                                                                                                                   | Checkpoint Path | Checkpoint SHA-256 |

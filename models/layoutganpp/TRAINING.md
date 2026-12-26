@@ -295,7 +295,13 @@ grep -F '`Trainer.fit` stopped: `max_epochs=1` reached.' .cache/layoutganpp/trai
 
 ### Train with this package
 
-This loop trains all three datasets with the three recorded seeds. To train one model, reduce the two lists; keep only datasets that you have prepared. Set `LAYOUTGANPP_RUN_ROOT` to a new directory for each set of runs. Run the short check below this loop first.
+Before a long run, train for two batches to check that a checkpoint is saved:
+
+```bash
+CUDA_VISIBLE_DEVICES=<gpu-index> CUBLAS_WORKSPACE_CONFIG=:4096:8 UV_FROZEN=1 uv run --package layoutganpp --extra training traingen fit --config models/layoutganpp/configs/training/layoutganpp_magazine.yaml --trainer.max_epochs=1 --trainer.limit_train_batches=2 --trainer.limit_val_batches=2
+```
+
+This loop trains all three datasets with the three recorded seeds. To train one model, reduce the two lists; keep only datasets that you have prepared. Set `LAYOUTGANPP_RUN_ROOT` to a new directory for each set of runs.
 
 ```bash
 RUN_ROOT="${LAYOUTGANPP_RUN_ROOT:-.cache/layoutganpp/reproduction}"
@@ -313,12 +319,6 @@ done
 ```
 
 The best checkpoint is in `<run root>/<dataset>/package-seed-<seed>/checkpoints/`. These commands use the package environment, where only a few updates were tested. To train as in the recorded runs, use the second environment from [Install](#install): replace `uv run --package layoutganpp --extra training traingen` with `"$LAYOUTGANPP_AUDIT_VENV/bin/python" -m traingen.lightning.cli`.
-
-Before a long run, train for two batches to check that a checkpoint is saved:
-
-```bash
-CUDA_VISIBLE_DEVICES=<gpu-index> CUBLAS_WORKSPACE_CONFIG=:4096:8 UV_FROZEN=1 uv run --package layoutganpp --extra training traingen fit --config models/layoutganpp/configs/training/layoutganpp_magazine.yaml --trainer.max_epochs=1 --trainer.limit_train_batches=2 --trainer.limit_val_batches=2
-```
 
 ### Rerun the step-by-step checks
 
