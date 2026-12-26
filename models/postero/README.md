@@ -77,8 +77,8 @@ The agent does not draw posters or find empty areas in an image. The original re
 
 ## Bias, Risks, and Limitations
 
-- With the default settings, one call can return a mix of several layouts. The agent asks the LLM again until it has at least 10 boxes in total or has made 10 calls. It returns all boxes together, so you can get more or fewer than 10.
-- If no answer is valid, the agent raises `RuntimeError`.
+- With the default settings, one call can return a mix of several layouts. The agent asks the LLM again until it has at least 10 boxes in total or has made 10 calls. It skips answers it cannot use, such as text without an SVG. It returns all boxes together, so you can get more or fewer than 10.
+- If no answer can be used, the agent raises `RuntimeError`. If an answer contains an SVG with broken XML, the call stops at once with `xml.etree.ElementTree.ParseError`, without asking again. Catch both.
 - `bbox`, `mask`, and `num_elements` are accepted but ignored.
 - Each call handles one poster. The canvas size must match the configuration, which is 513x750 by default.
 - Layout quality depends on the LLM and on the examples.

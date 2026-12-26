@@ -11,7 +11,7 @@ This guide runs the original PosterLLaVA model on the QB-Poster validation set a
 
 It does not compare generated layouts, because this package cannot load the released weights.
 
-The comparison with the original code needs no GPU and no weights. To run only that part, use the command under [Run Parity Checks](#run-parity-checks).
+The comparison with the original code needs no GPU and no weights. To run only that part, use the single test command at the end of [Run Parity Checks](#run-parity-checks).
 
 ## Prerequisites
 
@@ -22,7 +22,7 @@ Generate References also needs the items below. Put the files in place before yo
 | Item                         | Where it comes from                                                                           | Where to put it                                               |
 | ---------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | Released weights, 24.9 GiB   | [posterllava/posterllava_v0](https://huggingface.co/posterllava/posterllava_v0)               | `pretrained_model/posterllava_v0`                             |
-| QB-Poster images             | Links in the [original README](https://github.com/PosterLLaVA/PosterLLaVA) | `vendor/posterllava/data`                                     |
+| QB-Poster images             | Links in the [original README](https://github.com/PosterLLaVA/PosterLLaVA)                    | `vendor/posterllava/data`                                     |
 | QB-Poster validation prompts | Written by `data/qbposter/get_prompt.py` in the original repository                           | `vendor/posterllava/data/qbposter/qbposter_val_instruct.json` |
 | One CUDA GPU                 | Set `GPU_ID` to its index or UUID                                                             | None                                                          |
 | Python with old library pins | The commands below                                                                            | `.cache/posterllava/vendor-venv`                              |
@@ -112,6 +112,8 @@ The script starts pytest twice:
 
 - The first run compares prompts, token ids, image preparation, and JSON parsing on small inputs. It should report `1 passed`.
 - The second run repeats that test and reads the answers from Generate References. It should report `2 passed`, and it fails if the answers are missing.
+
+To run only the first test, use `PARITY_REQUIRE=1 uv run --package posterllava --with pytest pytest models/posterllava/tests/vendor_parity -m vendor_parity -k cpu_prompt_token_parser_and_padding_contract`. If you have not run any script yet, first get the original code with `git submodule update --init vendor/posterllava`.
 
 ## Results and Limitations
 

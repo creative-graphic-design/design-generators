@@ -48,7 +48,7 @@ LayouSyn, introduced in the paper Lay-Your-Scene (ICCV 2025), decides where the 
 
 LayouSyn starts from random boxes and refines them over a number of denoising steps, guided by an embedding of the caption and one embedding per object. The aspect ratio of the image is a separate input.
 
-The result has the repository's [common output fields](https://github.com/creative-graphic-design/design-generators/blob/main/docs/conventions.md#public-outputs): normalized center `xywh` boxes, labels, a mask, and `id2label`. Each batch has 60 box slots, and the mask marks the ones that hold your objects.
+The result has the repository's [common output fields](https://github.com/creative-graphic-design/design-generators/blob/main/docs/conventions.md#public-outputs): normalized center `xywh` boxes, labels, a mask, and `id2label`. Each layout has 60 box slots, and the mask marks the ones that hold your objects.
 
 - **Developed by:** Divyansh Srivastava, Xiang Zhang, He Wen, Chenru Wen, and Zhuowen Tu.
 - **Shared by:** creative-graphic-design.

@@ -6,7 +6,7 @@ The comparison uses one fixed input: the caption "a person sitting on a bench" w
 
 ## Prerequisites
 
-Run all commands from the repository root on a machine with Git, `uv`, and one CUDA GPU. Choose the GPU with `export CUDA_VISIBLE_DEVICES=<index>`. The scripts stop if it is unset or lists more than one device.
+Run all commands from the repository root on a machine with Git, `uv`, and one CUDA GPU. Choose the GPU with `export CUDA_VISIBLE_DEVICES=<index>`. The three steps that need a GPU stop if it is unset or lists more than one device.
 
 | Step                | Availability and required inputs           | Runtime and extras                             | Resources and evidence | Outputs                                            |
 | ------------------- | ------------------------------------------ | ---------------------------------------------- | ---------------------- | -------------------------------------------------- |
