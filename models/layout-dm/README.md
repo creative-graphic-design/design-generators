@@ -40,13 +40,17 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-LayoutDM (CVPR 2023) is a discrete diffusion model for controllable UI and document layout generation, exposed as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
+LayoutDM generates mobile screen and document layouts. You can generate one from scratch, fix the element types or sizes, or complete a partial layout. The paper appeared at CVPR 2023. This package offers it as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-style pipeline.
+
+The authors released trained weights. The converted versions are not on the Hub yet, so you convert the weights yourself with one script.
 
 ## Model Details
 
 ### Model Description
 
-LayoutDM is a discrete diffusion layout generator for controllable UI and document layouts. It denoises tokenized element categories, positions, and sizes, with condition aliases for unconditional, label, label-size, completion, and refinement workflows. Public outputs use normalized center `xywh` boxes in `[0, 1]`, dataset-local integer labels, a valid-element `mask`, and `id2label`.
+LayoutDM is a discrete diffusion model. It writes a layout as a sequence of tokens: element type, position, width and height for each element. Generation starts with every token masked and fills the tokens in over 100 steps.
+
+The output has up to 25 elements: boxes (`bbox`), integer labels (`labels`), a flag that marks the slots in use (`mask`), and the label names (`id2label`). Boxes are center `xywh` values between 0 and 1.
 
 - **Developed by:** Naoto Inoue et al.
 - **Shared by:** creative-graphic-design.
@@ -57,9 +61,9 @@ LayoutDM is a discrete diffusion layout generator for controllable UI and docume
 ### Model Sources
 
 - **Repository:** [LayoutDM repository](https://github.com/CyberAgentAILab/layout-dm)
-- **Paper:** [CVPR 2023 paper page](https://openaccess.thecvf.com/content/CVPR2023/html/Inoue_LayoutDM_Discrete_Diffusion_Model_for_Controllable_Layout_Generation_CVPR_2023_paper.html)
+- **Paper:** [LayoutDM: Discrete Diffusion Model for Controllable Layout Generation](https://openaccess.thecvf.com/content/CVPR2023/html/Inoue_LayoutDM_Discrete_Diffusion_Model_for_Controllable_Layout_Generation_CVPR_2023_paper.html)
 - **Project page:** [LayoutDM project page](https://cyberagentailab.github.io/layout-dm/)
-- **Starter checkpoint bundle:** [layoutdm_starter.zip](https://github.com/CyberAgentAILab/layout-dm/releases/download/v1.0.0/layoutdm_starter.zip)
+- **Released weights:** [layoutdm_starter.zip](https://github.com/CyberAgentAILab/layout-dm/releases/download/v1.0.0/layoutdm_starter.zip)
 
 ## Supported Checkpoints
 
@@ -68,42 +72,46 @@ LayoutDM is a discrete diffusion layout generator for controllable UI and docume
 | RICO25     | [`creative-graphic-design/layoutdm-rico25`](https://huggingface.co/creative-graphic-design/layoutdm-rico25)       | not-published |
 | PubLayNet  | [`creative-graphic-design/layoutdm-publaynet`](https://huggingface.co/creative-graphic-design/layoutdm-publaynet) | not-published |
 
+The authors released three training seeds per dataset. The conversion uses seed 0.
+
 ## Uses
 
 ### Direct Use
 
-Use LayoutDM to generate, complete, or refine RICO25 mobile UI and PubLayNet document layouts under unconditional, label, label-size, completion, or refinement conditions.
+Use LayoutDM to generate or edit layouts of mobile app screens (RICO25) or document pages (PubLayNet). `condition_type` sets the task:
 
-LayoutDM supports controllable discrete diffusion over layout tokens. The converted checkpoints follow the original release for RICO25 mobile UI layouts and PubLayNet document page layouts, both with at most 25 elements.
+| `condition_type` | Inputs                            | Effect                                                                     |
+| ---------------- | --------------------------------- | -------------------------------------------------------------------------- |
+| `unconditional`  | none                              | generates types, positions and sizes                                       |
+| `label`          | `labels`, `bbox`, optional `mask` | keeps the types and generates positions and sizes                          |
+| `label_size`     | `labels`, `bbox`, optional `mask` | keeps the types and sizes and generates positions                          |
+| `completion`     | `labels`, `bbox`, optional `mask` | keeps the given elements and adds more                                     |
+| `refinement`     | `labels`, `bbox`, optional `mask` | currently the same as `completion`: keeps the given elements and adds more |
 
-| `condition_type`                                                 | Required inputs          | Effect                                              |
-| ---------------------------------------------------------------- | ------------------------ | --------------------------------------------------- |
-| `unconditional`                                                  | none                     | samples labels and geometry                         |
-| `label`                                                          | `labels`, `bbox`, `mask` | keeps labels fixed and samples geometry             |
-| `label_size`                                                     | `labels`, `bbox`, `mask` | keeps labels and element sizes fixed                |
-| `completion`                                                     | `labels`, `bbox`, `mask` | preserves provided elements and fills the remainder |
-| `refinement`                                                     | `labels`, `bbox`, `mask` | refines an existing layout                          |
-| `text`, `content_image`, `relation`, `hierarchical`, `retrieval` | not applicable           | raises `NotImplementedError`                        |
+Other condition types, such as `text`, `content_image` and `relation`, are not supported and raise an error.
 
 ### Downstream Use
 
-Generated layouts may feed rendering, design tooling, layout evaluation, or downstream content placement systems after task-specific validation.
+The boxes can be rendered as screen or page mockups. [Layout-Corrector](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-corrector/README.md) uses LayoutDM as its generator.
 
 ### Out-of-Scope Use
 
-Do not use LayoutDM for content-aware poster placement over images, layouts exceeding 25 elements, or production UI layouts without accessibility and visual review.
+LayoutDM does not look at images or read text, so it cannot place elements around the content of a poster or photo. It cannot generate more than 25 elements.
 
 ## Bias, Risks, and Limitations
 
-Generated layouts inherit the label vocabularies, 25-element cap, and annotation limits of RICO25 and PubLayNet.
+- Refinement does not work yet. The original code keeps only the types and moves positions and sizes near the given ones. This package keeps the given elements as they are.
+- Positions and sizes are rounded to a fixed set of values learned from the training data, so boxes are not exact to the pixel.
+- The model knows only the element types of RICO25 or PubLayNet.
+- Generated elements can overlap or be misaligned.
 
 ### Recommendations
 
-Re-run the agreement-check suite against the original implementation before publishing converted checkpoints or comparing new results.
+Generate several layouts with different `seed` values and choose among them.
 
 ## How to Get Started with the Model
 
-Install the package directly from this repository. The command includes shared packages when they are not published on PyPI.
+Install the package with the shared `laygen` library:
 
 ```bash
 pip install \
@@ -111,7 +119,7 @@ pip install \
   "layout-dm @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/layout-dm"
 ```
 
-Clone this repository, install the workspace member, and run the download and conversion steps in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/REPRODUCING.md). Those steps create `.cache/layout-dm/converted/layoutdm-rico25`.
+Then clone the repository and follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/REPRODUCING.md) to download and convert the released weights. The RICO25 pipeline is written to `.cache/layout-dm/converted/layoutdm-rico25`.
 
 ```bash
 git clone https://github.com/creative-graphic-design/design-generators.git
@@ -119,6 +127,8 @@ cd design-generators
 uv sync --package layout-dm
 uv run --package layout-dm python
 ```
+
+Generate a layout from scratch:
 
 ```python
 from layout_dm import LayoutDMPipeline
@@ -133,6 +143,8 @@ print(out.labels.shape)
 print(out.id2label[int(out.labels[out.mask][0])])
 ```
 
+Generate positions and sizes for three given element types. The values in `bbox` are placeholders here, because this mode ignores them:
+
 ```python
 labels = [[1, 2, 3]]
 bbox = [[[0.2, 0.2, 0.1, 0.1], [0.5, 0.5, 0.2, 0.2], [0.7, 0.7, 0.1, 0.2]]]
@@ -146,77 +158,29 @@ print(out.bbox.shape)
 
 ### Training Data
 
-| Dataset   | Dataset ID                                                                                               | Notes                                                    |
-| --------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| RICO25    | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico)           | ui-screenshots-and-hierarchies-with-semantic-annotations |
-| PubLayNet | [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet) | default                                                  |
+| Dataset   | Dataset ID                                                                                                                                                               | Notes                                |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| RICO25    | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico), configuration `ui-screenshots-and-hierarchies-with-semantic-annotations` | Mobile app screens, 25 element types |
+| PubLayNet | [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet)                                                                 | Document pages, 5 element types      |
 
 ### Training Procedure
 
-Package-local training reproduction is tracked in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/TRAINING.md). Exact step-level numeric agreement currently covers a fixed PubLayNet-style synthetic batch; deterministic loader checks cover tokenizer, loader row encoding, and preprocessed stream reader agreement for local fixtures; the full-run statistical comparison is pending.
-
-#### Preprocessing
-
-Inputs and outputs are normalized to the public layout schema at package boundaries. Boxes, tokens, prompts, or analog bits that follow the original implementation stay inside package adapters and fixtures used for agreement checks.
-
-#### Training Hyperparameters
-
-- **Training regime:** original upstream training; not rerun in this repository.
-
-#### Speeds, Sizes, Times
-
-Training-time and carbon measurements are unknown.
+The released weights were trained by the authors. This package can also train LayoutDM on both datasets for 50 epochs. Models trained here score close to models trained with the original code and to the released weights. The differences are small: on PubLayNet this package scores slightly better, and on RICO25 with given element types slightly worse. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/TRAINING.md) has the commands and full results.
 
 ## Evaluation
 
-### Testing Data, Factors & Metrics
-
-#### Testing Data
-
-Agreement checks use local-only generated fixtures and converted checkpoint directories. Large generated tensors, images, weights, and downloaded artifacts are not committed.
-
-#### Factors
-
-Agreement results are reported separately by dataset, checkpoint, condition mode, seed, or prompt fixture where the package has recorded evidence.
-
-#### Metrics
-
-Metrics are exact tensor equality, exact token or byte equality, or an explicitly stated numeric tolerance against the original implementation.
-
 ### Parity Results
 
-| Dataset   |                                             Tokenizer exact |                                         Deterministic exact | Denoiser logits assertion              |
-| --------- | ----------------------------------------------------------: | ----------------------------------------------------------: | -------------------------------------- |
-| RICO25    | 1 sample (25 elements x 5 attributes = 125 token positions) | 1 sample (25 elements x 5 attributes = 125 token positions) | `torch.allclose(atol=1e-5, rtol=1e-5)` |
-| PubLayNet | 1 sample (25 elements x 5 attributes = 125 token positions) | 1 sample (25 elements x 5 attributes = 125 token positions) | `torch.allclose(atol=1e-5, rtol=1e-5)` |
+The converted weights give the same result as the original code on one test layout per dataset. The comparison covers one pass through the network and one complete generation that always takes the most likely token (`sampling="deterministic"`). The default random sampling was not compared token by token.
 
-The deterministic sequence check uses the non-default argmax sampling mode (`sampling="deterministic"`), not the pipeline's stochastic default.
+| Dataset   | Tokens of an encoded layout | Tokens of a generated layout | Network output                      |
+| --------- | --------------------------- | ---------------------------- | ----------------------------------- |
+| RICO25    | all 125 equal               | all 125 equal                | equal within `atol=1e-5, rtol=1e-5` |
+| PubLayNet | all 125 equal               | all 125 equal                | equal within `atol=1e-5, rtol=1e-5` |
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/REPRODUCING.md) for the commands that download original-implementation assets, generate reference outputs, run agreement checks, convert checkpoints, and smoke-test local loading. See [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/TRAINING.md) for package-local LightningCLI training reproduction.
-
-## Environmental Impact
-
-No new model training is performed by these conversion packages. Conversion and parity costs depend on the selected checkpoint and local hardware.
-
-## Technical Specifications
-
-### Model Architecture and Objective
-
-LayoutDM represents each layout as discrete category, position, and size tokens and denoises those tokens through a discrete diffusion process. The processor normalizes aliases from the original implementation, such as `gen_t`, `gen_ts`, `partial`, and `refine`, into public condition modes before decoding generated tokens into normalized boxes and labels.
-
-### Compute Infrastructure
-
-Agreement-check commands are intended for one explicitly selected GPU when the original implementation requires CUDA.
-
-#### Hardware
-
-CPU is sufficient for import and most smoke tests. CUDA is required for heavyweight agreement checks when the original implementation requires it.
-
-#### Software
-
-Use `uv run --package layout-dm ...` from the repository root so workspace dependency sources and extras resolve correctly.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/REPRODUCING.md) downloads and converts the released weights, loads them, and reruns the comparison with the original code.
 
 ## License
 
