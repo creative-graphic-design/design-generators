@@ -144,7 +144,7 @@ tensor([[[0.5000, 0.6000, 0.6000, 0.6000]]])
 
 ### Training Data
 
-The authors fine-tuned LLaVA 1.5 on about 71,000 layouts.
+The authors fine-tuned LLaVA 1.5 on about 71,000 layouts. The counts come from the [original README](https://github.com/PosterLLaVA/PosterLLaVA).
 
 | Data                 | Layouts | Type                                     |
 | -------------------- | ------: | ---------------------------------------- |

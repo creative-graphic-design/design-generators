@@ -15,7 +15,11 @@ The comparison with the original code needs no GPU and no weights. To run only t
 
 ## Prerequisites
 
-Run all commands from the repository root on a machine with `uv`. The wrappers fetch the original code into `vendor/posterllava`.
+Run all commands from the repository root on a machine with `uv`. First get the original code. Git cannot fetch it once other files are in that folder.
+
+```bash
+git submodule update --init vendor/posterllava
+```
 
 Generate References also needs the items below. Put the files in place before you start.
 
@@ -113,7 +117,7 @@ The script starts pytest twice:
 - The first run compares prompts, token ids, image preparation, and JSON parsing on small inputs. It should report `1 passed`.
 - The second run repeats that test and reads the answers from Generate References. It should report `2 passed`, and it fails if the answers are missing.
 
-To run only the first test, use `PARITY_REQUIRE=1 uv run --package posterllava --with pytest pytest models/posterllava/tests/vendor_parity -m vendor_parity -k cpu_prompt_token_parser_and_padding_contract`. If you have not run any script yet, first get the original code with `git submodule update --init vendor/posterllava`.
+To run only the first test, use `PARITY_REQUIRE=1 uv run --package posterllava --with pytest pytest models/posterllava/tests/vendor_parity -m vendor_parity -k cpu_prompt_token_parser_and_padding_contract`.
 
 ## Results and Limitations
 

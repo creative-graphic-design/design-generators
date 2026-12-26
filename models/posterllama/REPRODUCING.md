@@ -17,14 +17,14 @@ For the comparison alone, run only [Run Parity Checks](#run-parity-checks). The 
 
 Run all commands from the repository root on a machine with `uv`. Fetch the original code with `git submodule update --init vendor/posterllama`.
 
-Convert Checkpoints also needs two large downloads: the authors' checkpoint, described under Get Assets, and a CodeLlama or Llama 2 model in `models/codeLlama-7b-hf`. The step only checks that they exist.
+Convert Checkpoints also needs the authors' checkpoint, described under Get Assets, and a folder named `models/codeLlama-7b-hf`. The step only checks that both exist, so an empty folder is enough: `mkdir -p models/codeLlama-7b-hf`. Do not put a language model there. While that folder holds files, every `uv run` in this repository stops with an error about a missing `pyproject.toml`.
 
 | Step                | Availability and required inputs          | Runtime and extras             | Resources and evidence | Outputs                                           |
 | ------------------- | ----------------------------------------- | ------------------------------ | ---------------------- | ------------------------------------------------- |
 | Get Assets          | Runnable                                  | `uv run --package posterllama` | Network                | File list, or the downloaded checkpoint           |
 | Check Data          | Not applicable: the checks use no dataset | None                           | None                   | None                                              |
 | Generate References | Runnable                                  | `uv run --package posterllama` | CPU, original code     | `.cache/posterllama/reference/prompt_parser.json` |
-| Convert Checkpoints | Runnable                                  | `uv run --package posterllama` | CPU, both downloads    | `.cache/posterllama/converted`                    |
+| Convert Checkpoints | Runnable                                  | `uv run --package posterllama` | CPU, checkpoint file   | `.cache/posterllama/converted`                    |
 | Smoke-Test Loading  | Runnable                                  | `uv run --package posterllama` | CPU                    | One printed shape                                 |
 | Run Parity Checks   | Runnable                                  | `uv run --package posterllama` | CPU, original code     | Two pytest results                                |
 
