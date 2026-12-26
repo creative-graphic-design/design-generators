@@ -73,6 +73,8 @@ The output has up to 16 elements per poster: boxes (`bbox`), integer labels (`la
 | PKU PosterLayout CGB-DM | `creative-graphic-design/cgb-dm-pku-posterlayout` | not-published |
 | CGL CGB-DM              | `creative-graphic-design/cgb-dm-cgl`              | not-published |
 
+Training is complete for both datasets, but the weights are not on the Hub yet. PKU PosterLayout training is unstable, as explained under [Training Procedure](#training-procedure).
+
 ## Uses
 
 ### Direct Use

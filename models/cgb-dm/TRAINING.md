@@ -79,7 +79,7 @@ uv run --package cgb-dm models/cgb-dm/scripts/smoke_from_pretrained.py \
   --path .cache/cgb-dm/converted/pku
 ```
 
-Replace `example.ckpt` with your checkpoint. The second command runs one sampling step and prints the shape of the boxes.
+Replace `example.ckpt` with your checkpoint. Training saves it in `lightning_logs/version_0/checkpoints/` under the output directory; the number grows with each run. The second command runs one sampling step and prints the shape of the boxes.
 
 ## Reproduction Results
 
