@@ -13,4 +13,4 @@ if [[ $# -ne 1 || -z "$1" || "$1" == *,* ]]; then printf 'Usage: bash %s "$GPU_I
 GPU_ID="$1"
 export CUDA_VISIBLE_DEVICES="$GPU_ID"
 
-uv run --package layoutganpp pytest models/layoutganpp/tests/vendor_parity -m vendor_parity -q
+uv run --package layoutganpp --with pytest pytest models/layoutganpp/tests/vendor_parity -m vendor_parity -q

@@ -207,7 +207,7 @@ def test_parity_keeps_module_markers_and_flags(
     assert call["cuda"] == "0"
     _assert_uv(
         call,
-        "run --package lace pytest models/lace/tests/vendor_parity/"
+        "run --package lace --with pytest pytest models/lace/tests/vendor_parity/"
         "test_lace_parity.py -m vendor_parity -vv -rs",
     )
 

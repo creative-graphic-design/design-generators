@@ -32,7 +32,7 @@ main() {
     return 2
   fi
 
-  uv run --package layout-dm pytest models/layout-dm/tests/vendor_parity -m vendor_parity -rs
+  uv run --package layout-dm --with pytest pytest models/layout-dm/tests/vendor_parity -m vendor_parity -rs
 }
 
 main "$@"

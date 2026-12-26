@@ -138,11 +138,11 @@ def _argv(*lines: str) -> list[str]:
             "run-parity-checks.sh",
             [
                 _argv(
-                    "run --package layout-fid pytest models/layout-fid/tests",
+                    "run --package layout-fid --with pytest pytest models/layout-fid/tests",
                     "-m 'not vendor_parity'",
                 ),
                 _argv(
-                    "run --package layout-fid --extra vendor pytest",
+                    "run --package layout-fid --extra vendor --with pytest pytest",
                     "models/layout-fid/tests/vendor_parity -m vendor_parity -rs",
                 ),
             ],

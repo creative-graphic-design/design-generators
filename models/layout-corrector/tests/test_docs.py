@@ -63,7 +63,7 @@ def test_readme_includes_reproducible_vendor_parity_commands():
     )
     assert 'export CUDA_VISIBLE_DEVICES="$1"' in parity_wrapper
     assert (
-        "uv run --package layout-corrector --extra vendor pytest \\\n"
+        "uv run --package layout-corrector --extra vendor --with pytest pytest \\\n"
         "    models/layout-corrector/tests/vendor_parity \\\n"
         "    -q -m vendor_parity -s" in parity_wrapper
     )

@@ -49,7 +49,7 @@ def test_reproducibility_code_fences_are_tagged():
             "uv run --package layout-dm models/layout-dm/scripts/smoke_from_pretrained.py --path .cache/layout-dm/converted/layoutdm-rico25 --path .cache/layout-dm/converted/layoutdm-publaynet",
         ],
         "run-parity-checks.sh": [
-            "uv run --package layout-dm pytest models/layout-dm/tests/vendor_parity -m vendor_parity -rs",
+            "uv run --package layout-dm --with pytest pytest models/layout-dm/tests/vendor_parity -m vendor_parity -rs",
         ],
     }
     for script_name, expected_commands in wrapper_commands.items():

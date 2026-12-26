@@ -183,6 +183,8 @@ def test_wrappers_preserve_commands_and_paths(
                 "run",
                 "--package",
                 "layout-vae",
+                "--with",
+                "pytest",
                 "pytest",
                 "models/layout-vae/tests/vendor_parity",
                 "-m",

@@ -25,7 +25,7 @@ main() {
   fi
   export CUDA_VISIBLE_DEVICES="$1"
 
-  uv run --package layout-diffusion pytest \
+  uv run --package layout-diffusion --with pytest pytest \
     models/layout-diffusion/tests -m vendor_parity
 }
 

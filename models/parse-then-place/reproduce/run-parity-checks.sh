@@ -38,7 +38,7 @@ main() {
     cd -- "$repo_root"
     PARSE_THEN_PLACE_ORIGINAL_ROOT=.cache/parse-then-place/assets \
         PARSE_THEN_PLACE_REFERENCE_DIR=.cache/parse-then-place/reference/rico-finetune \
-        uv run --package parse-then-place pytest models/parse-then-place/tests/vendor_parity -m vendor_parity
+        uv run --package parse-then-place --with pytest pytest models/parse-then-place/tests/vendor_parity -m vendor_parity
 }
 
 main "$@"

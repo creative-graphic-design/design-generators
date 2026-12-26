@@ -27,7 +27,7 @@ main() {
   fi
 
   export CUDA_VISIBLE_DEVICES="$1"
-  uv run --package layout-corrector --extra vendor pytest \
+  uv run --package layout-corrector --extra vendor --with pytest pytest \
     models/layout-corrector/tests/vendor_parity \
     -q -m vendor_parity -s
 }

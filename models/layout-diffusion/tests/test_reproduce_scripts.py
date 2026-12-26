@@ -209,6 +209,8 @@ def test_reproduce_scripts_forward_existing_commands_to_fakes(
                         "run",
                         "--package",
                         "layout-diffusion",
+                        "--with",
+                        "pytest",
                         "pytest",
                         "models/layout-diffusion/tests",
                         "-m",

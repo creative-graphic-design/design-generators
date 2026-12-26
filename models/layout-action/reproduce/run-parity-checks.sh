@@ -34,7 +34,7 @@ main() {
   export LAYOUT_ACTION_REFERENCE_DIR=.cache/layout-action/references
   export CUDA_VISIBLE_DEVICES="$gpu_id"
 
-  uv run --package layout-action pytest \
+  uv run --package layout-action --with pytest pytest \
     models/layout-action/tests -m vendor_parity
 }
 

@@ -33,10 +33,10 @@ main() {
       RADM_ORIGINAL_CHECKPOINT=.cache/radm/original/radm_cgl.pth \
       RADM_REFERENCE_DIR=.cache/radm/reference/cgl \
       RADM_VENDOR_ROOT=./vendor/radm \
-      uv run --package radm pytest models/radm/tests/vendor_parity -m vendor_parity
+      uv run --package radm --with pytest pytest models/radm/tests/vendor_parity -m vendor_parity
   else
     RADM_VENDOR_ROOT=./vendor/radm \
-      uv run --package radm pytest models/radm/tests/vendor_parity -m vendor_parity -rs
+      uv run --package radm --with pytest pytest models/radm/tests/vendor_parity -m vendor_parity -rs
   fi
 }
 

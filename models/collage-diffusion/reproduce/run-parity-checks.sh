@@ -19,7 +19,7 @@ main() {
     return 2
   fi
 
-  uv run --package collage-diffusion pytest \
+  uv run --package collage-diffusion --with pytest --with pytest-cov pytest \
     models/collage-diffusion/tests \
     -m "not vendor_parity and not integration" \
     --cov=collage_diffusion \

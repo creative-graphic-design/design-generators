@@ -25,7 +25,7 @@ main() {
 
   UV_NO_SYNC=1 PYTHONPATH=vendor/structured-diffusion-guidance \
     PARITY_REQUIRE=1 SDG_COMPARE_RESOLUTION=64 \
-    uv run --package structure-diffusion pytest \
+    uv run --package structure-diffusion --with pytest pytest \
       models/structure-diffusion/tests/vendor_parity/test_cpu_image_parity.py \
       -m vendor_parity -vv -s
 
@@ -87,7 +87,7 @@ PY
 
   UV_NO_SYNC=1 PYTHONPATH=vendor/structured-diffusion-guidance \
     PARITY_REQUIRE=1 SDG_COMPARE_RESOLUTION=512 \
-    uv run --package structure-diffusion pytest \
+    uv run --package structure-diffusion --with pytest pytest \
       models/structure-diffusion/tests/vendor_parity/test_cpu_image_parity.py \
       -m vendor_parity -vv -s
 }

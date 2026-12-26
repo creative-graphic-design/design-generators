@@ -39,7 +39,7 @@ ASSET_SCOPES = (
     (("up-detr",), "--include model --include up-detr"),
     (("all",), "--include all"),
 )
-PARITY_COMMAND = "--extra vendor pytest models/layout-detr/tests/vendor_parity -m vendor_parity --no-cov"
+PARITY_COMMAND = "--extra vendor --with pytest --with pytest-cov pytest models/layout-detr/tests/vendor_parity -m vendor_parity --no-cov"
 RecordedCommand = dict[str, str | list[str] | None]
 
 

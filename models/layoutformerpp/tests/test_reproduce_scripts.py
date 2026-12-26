@@ -108,6 +108,8 @@ def test_reproduce_wrappers_preserve_commands_and_fail_fast(
             "run",
             "--package",
             "layoutformerpp",
+            "--with",
+            "pytest",
             "pytest",
             "models/layoutformerpp/tests/vendor_parity",
             "-m",

@@ -58,6 +58,8 @@ CASES = [
             "run",
             "--package",
             "layout-gpt",
+            "--with",
+            "pytest",
             "pytest",
             "models/layout-gpt/tests/vendor_parity",
             "-m",

@@ -182,6 +182,8 @@ def test_reproduction_scripts_preserve_the_documented_recipe(tmp_path: Path) -> 
             "vendor",
             "--with",
             "pytz",
+            "--with",
+            "pytest",
             "pytest",
             "models/cgb-dm/tests/vendor_parity",
             "-m",
