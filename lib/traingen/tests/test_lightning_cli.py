@@ -100,6 +100,9 @@ def test_all_trainer_batch_limits_parse_integer_one_and_keep_defaults() -> None:
     defaults = parser.parse_args([]).as_dict()["trainer"]
     assert [defaults[name] for name in names] == [None, None, None, None, 0.0]
     assert type(defaults["overfit_batches"]) is float
+    help_text = " ".join(parser.format_help().split())
+    assert "--trainer.limit_train_batches" in help_text
+    assert "float = fraction, int = num_batches" in help_text
 
 
 def test_lightning_cli_class_imports_lightning_lazily(monkeypatch) -> None:
@@ -143,14 +146,16 @@ def test_main_uses_yaml_class_path_mode(monkeypatch: pytest.MonkeyPatch) -> None
         sys.exit(main(["fit", "--config", "config.yaml"]))
 
     assert exit_info.value.code is None
-    assert calls[0]["parser_class"] is dict
-    assert {key: value for key, value in calls[0].items() if key != "parser_class"} == {
-        "model_class": None,
-        "datamodule_class": None,
-        "subclass_mode_model": True,
-        "subclass_mode_data": True,
-        "args": ["fit", "--config", "config.yaml"],
-    }
+    assert calls == [
+        {
+            "model_class": None,
+            "datamodule_class": None,
+            "parser_class": dict,
+            "subclass_mode_model": True,
+            "subclass_mode_data": True,
+            "args": ["fit", "--config", "config.yaml"],
+        }
+    ]
 
 
 def test_console_script_entry_point_loads_main() -> None:

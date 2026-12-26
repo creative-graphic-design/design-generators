@@ -67,15 +67,22 @@ def lightning_argument_parser_class() -> type[LightningArgumentParser]:
                 skip=set(limit_names),
                 sub_configs=True,
             )
+            trainer_group = self.groups[nested_key]
+            trainer_doc = lightning_class.__init__.__doc__ or ""
 
             for name in limit_names:
                 # Put int first so jsonargparse preserves counts while accepting fractions.
-                self.add_argument(
+                trainer_group.add_argument(
                     f"--{nested_key}.{name}",
                     type=Union[int, float, None]
                     if name != "overfit_batches"
                     else Union[int, float],
                     default=trainer_parameters[name].default,
+                    help=next(
+                        line.strip().partition(":")[2].strip()
+                        for line in trainer_doc.splitlines()
+                        if line.strip().startswith(f"{name}:")
+                    ),
                 )
 
             return [*arguments, *(f"{nested_key}.{name}" for name in limit_names)]
