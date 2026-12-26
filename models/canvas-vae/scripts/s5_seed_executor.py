@@ -1452,6 +1452,10 @@ def build_run_job(
             "package_checkpoint_selection",
             manifest.get("package_checkpoint_selection"),
         )
+        checkpoint_expectation = run.get(
+            "package_checkpoint_expectation",
+            manifest.get("package_checkpoint_expectation"),
+        )
         if selection is not None:
             if not isinstance(selection, dict):
                 raise ExecutorError("package_checkpoint_selection must be an object")
@@ -1476,10 +1480,8 @@ def build_run_job(
             checkpoint_path = f"{training_root}/checkpoints/{filename}"
         else:
             checkpoint_path = f"{training_root}/checkpoints/last.ckpt"
-            checkpoint_expectation = run.get(
-                "package_checkpoint_expectation",
-                manifest.get("package_checkpoint_expectation"),
-            )
+
+        if selection is None or checkpoint_expectation is not None:
             if not isinstance(checkpoint_expectation, dict):
                 raise ExecutorError(
                     "manifest package_checkpoint_expectation is required"
@@ -1531,7 +1533,7 @@ def build_run_job(
         ]
         training_root = f"{output_root}/original-training"
         env_lines += (f"mkdir -p {shlex.quote(training_root)}",)
-        checkpoint_path = f"{training_root}/checkpoints/final.ckpt"
+        checkpoint_path = f"{training_root}/checkpoints/best.ckpt"
     else:
         raise ExecutorError(f"unsupported CanvasVAE run system: {system}")
 
@@ -1627,9 +1629,28 @@ def build_run_job(
         )
 
     if system == "package":
-        if package_checkpoint_selection is not None:
+        post_train_lines = []
+        if checkpoint_max_epochs is not None:
+            checkpoint_gate = (
+                "uv run --frozen --no-sync --project /content/repo --package canvas-vae --extra training "
+                'python -m canvas_vae.training.checkpoints "$last_checkpoints" '
+                f"--max-epochs {checkpoint_max_epochs} "
+                f"--expected-global-step {checkpoint_global_step}"
+            )
+            post_train_lines += [
+                f"last_checkpoints=\"$(find {shlex.quote(training_root)} -path '*/checkpoints/last.ckpt' -type f -print)\"",
+                'test "$(printf \'%s\\n\' "$last_checkpoints" | wc -l)" -eq 1',
+                'test -s "$last_checkpoints"',
+                checkpoint_gate,
+            ]
+
+        if package_checkpoint_selection is None:
+            post_train_lines.append(
+                f'cp -- "$last_checkpoints" {shlex.quote(epoch_500_checkpoint)}'
+            )
+        else:
             filename = cast(str, package_checkpoint_selection["filename"])
-            post_train_lines = [
+            post_train_lines += [
                 'selected_checkpoints="$(find '
                 + shlex.quote(training_root)
                 + " -path "
@@ -1638,23 +1659,6 @@ def build_run_job(
                 'test "$(printf \'%s\\n\' "$selected_checkpoints" | wc -l)" -eq 1',
                 'test -s "$selected_checkpoints"',
                 f'cp -- "$selected_checkpoints" {shlex.quote(epoch_500_checkpoint)}',
-            ]
-        else:
-            if checkpoint_max_epochs is None or checkpoint_global_step is None:
-                raise ExecutorError("package checkpoint gate was not configured")
-
-            checkpoint_gate = (
-                "uv run --frozen --no-sync --project /content/repo --package canvas-vae --extra training "
-                'python -m canvas_vae.training.checkpoints "$last_checkpoints" '
-                f"--max-epochs {checkpoint_max_epochs} "
-                f"--expected-global-step {checkpoint_global_step}"
-            )
-            post_train_lines = [
-                f"last_checkpoints=\"$(find {shlex.quote(training_root)} -path '*/checkpoints/last.ckpt' -type f -print)\"",
-                'test "$(printf \'%s\\n\' "$last_checkpoints" | wc -l)" -eq 1',
-                'test -s "$last_checkpoints"',
-                checkpoint_gate,
-                f'cp -- "$last_checkpoints" {shlex.quote(epoch_500_checkpoint)}',
             ]
     else:
         post_train_lines = [

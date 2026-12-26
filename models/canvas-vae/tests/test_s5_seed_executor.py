@@ -522,6 +522,32 @@ def test_crello_package_training_dry_run_selects_validation_best_checkpoint() ->
     assert "repository .venv exists; refusing environment drift" in command
 
 
+def test_rico_template_jobs_select_validation_best_checkpoint() -> None:
+    configs = EXECUTOR.REPOSITORY_ROOT / "models" / "canvas-vae" / "configs"
+    manifest = json.loads(
+        (configs / "training" / "s5_rico_launch_manifest.template.json").read_text()
+    )
+    jobs = {
+        run["run_id"]: EXECUTOR.build_run_job(
+            manifest, run, "a" * 40, "segment-001", resume_checkpoint=None
+        )
+        for run in manifest["runs"]
+    }
+
+    assert len(jobs) == 6
+    for run_id, job in jobs.items():
+        copy_step = job[job.index(" > /content/out/logs/") :]
+        assert "/checkpoints/best.ckpt" in copy_step
+        assert "/checkpoints/final.ckpt" not in copy_step
+        if "package" in run_id:
+            assert 'cp -- "$selected_checkpoints"' in copy_step
+            assert 'cp -- "$last_checkpoints"' not in copy_step
+            # The last checkpoint still proves that all 500 epochs ran.
+            completion = 'canvas_vae.training.checkpoints "$last_checkpoints"'
+            limits = "--max-epochs 500 --expected-global-step 22500"
+            assert f"{completion} {limits}" in copy_step
+
+
 def test_crello_package_postprocess_converts_selected_checkpoint() -> None:
     manifest = {
         "dataset": "crello",
