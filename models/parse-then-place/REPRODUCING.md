@@ -45,7 +45,7 @@ Write both stages in the layout that `from_pretrained` expects. The step also do
 bash models/parse-then-place/reproduce/convert-checkpoints.sh
 ```
 
-A successful conversion does not mean that the parser weights were loaded. The script skips every parser weight whose name a plain T5 does not know, without a message. The original code saves names that start with `model.`, and a plain T5 accepts only names without that prefix. The names in the authors' real file were not checked, so the number of weights that load is unknown.
+A successful conversion does not mean that the parser weights were loaded. The script skips parser weights that it does not recognize, without a message. The [README](https://github.com/creative-graphic-design/design-generators/blob/main/models/parse-then-place/README.md#bias-risks-and-limitations) explains why.
 
 ## Smoke-Test Loading
 

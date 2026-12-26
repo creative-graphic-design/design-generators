@@ -67,7 +67,7 @@ Run the original code and the package on the same query and compare them. The te
 bash models/layout-gpt/reproduce/run-parity-checks.sh
 ```
 
-The tests are skipped, not failed, if the original code is missing. Check that pytest reports `3 passed`.
+Two of the three tests need the original code. They are skipped, not failed, if it is missing. Check that pytest reports `3 passed`.
 
 ## Results and Limitations
 

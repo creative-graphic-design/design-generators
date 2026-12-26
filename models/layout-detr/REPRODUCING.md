@@ -36,7 +36,7 @@ Download the released checkpoint from the authors' Google Drive.
 bash models/layout-detr/reproduce/get-assets.sh
 ```
 
-This guide needs nothing else. The script can also fetch files for training. Add `up-detr` for the starting weights, or `all` for those weights and the full Ad Banner dataset of 14.7 GB.
+This guide needs nothing else. The script can also fetch files for training. Add `up-detr` for the starting weights, or `all` for those weights and the full Ad Banner dataset. The authors give 14.7 GB as the size of the dataset.
 
 ## Check Data
 
