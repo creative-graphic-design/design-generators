@@ -103,7 +103,11 @@ def test_all_trainer_batch_limits_parse_integer_one_and_keep_defaults() -> None:
     assert type(defaults["overfit_batches"]) is float
     help_text = " ".join(parser.format_help().split())
     assert "--trainer.limit_train_batches" in help_text
-    assert "Fraction as float, number of batches as int." in help_text
+    for phase in ("training", "validation", "test", "prediction"):
+        assert (
+            f"Batches per device for {phase}: fraction as float, count as int."
+            in help_text
+        )
 
 
 def test_lightning_cli_class_imports_lightning_lazily(monkeypatch) -> None:

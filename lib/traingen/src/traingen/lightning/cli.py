@@ -49,10 +49,13 @@ def lightning_argument_parser_class() -> type[LightningArgumentParser]:
                     lightning_class, nested_key, subclass_mode, required
                 )
 
-            limit_names = tuple(
-                f"limit_{phase}_batches"
-                for phase in ("train", "val", "test", "predict")
-            ) + ("overfit_batches",)
+            phases = (
+                ("limit_train_batches", "training"),
+                ("limit_val_batches", "validation"),
+                ("limit_test_batches", "test"),
+                ("limit_predict_batches", "prediction"),
+            )
+            limit_names = tuple(name for name, _ in phases)
             trainer_parameters = signature(lightning_class).parameters
             arguments = self.add_class_arguments(
                 lightning_class,
@@ -63,18 +66,18 @@ def lightning_argument_parser_class() -> type[LightningArgumentParser]:
                 sub_configs=True,
             )
             trainer_group = self.groups[nested_key]
-            for name in limit_names:
-                # Put int first so jsonargparse preserves counts while accepting fractions.
+            for name, phase in phases:
                 trainer_group.add_argument(
                     f"--{nested_key}.{name}",
-                    type=Union[int, float, None]
-                    if name != "overfit_batches"
-                    else Union[int, float],
+                    type=Union[int, float, None],
                     default=trainer_parameters[name].default,
-                    help="Fraction as float, number of batches as int.",
+                    help=f"Batches per device for {phase}: fraction as float, count as int.",
                 )
 
-            return [*arguments, *(f"{nested_key}.{name}" for name in limit_names)]
+            return [
+                *arguments,
+                *(f"{nested_key}.{name}" for name in limit_names),
+            ]
 
     return TraingenLightningArgumentParser
 
