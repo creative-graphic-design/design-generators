@@ -37,7 +37,12 @@ The CanvasVAE package writes three files:
 
 To find the row order, go through the splits in the order `train`, `val`, `test`. Within a split, sort the documents by `document_id` as UTF-8 bytes, and keep the element order of each document. Each image ID gets a row where it first appears.
 
-Encode the distinct images in this order in batches of 32. Fill the last batch by repeating the last image, and drop the extra rows. TensorFlow can return slightly different values for the same image in batches of different sizes, so a fixed batch size keeps the file repeatable.
+Encode the distinct images in this order in batches of 32. TensorFlow can return slightly different values for the same image in batches of different sizes, so a fixed batch size keeps the file repeatable.
+
+The two CanvasVAE scripts that write the file treat the last batch differently:
+
+- [`write_crello_fixture.py`](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/scripts/write_crello_fixture.py), used for the comparison with the original code, fills it by repeating the last image and drops the extra rows.
+- [`prepare_crello_s5_embeddings.py`](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/scripts/prepare_crello_s5_embeddings.py), used for full training, encodes it as a smaller batch.
 
 The files contain no images, but they are derived from Crello. Do not redistribute them.
 

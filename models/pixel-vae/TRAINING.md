@@ -9,7 +9,7 @@ tags:
 
 This guide shows how to train PixelVAE on Crello and export the image encoder that CanvasVAE uses.
 
-It is not yet known whether training with this package gives the same quality as the original TensorFlow code. One 250-epoch run of each system has finished, with seed 0, but neither was evaluated on the test set. The planned comparison with three runs per system is [deferred because of its compute cost](https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6719758806). On CPU, single training steps from the same weights agree with the original code within fixed limits.
+It is not yet known whether training with this package gives the same quality as the original TensorFlow code. One 250-epoch run of each system has finished, with seed 0, but neither was evaluated on the test set. The planned comparison with three runs per system is [deferred because of its compute cost](https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6719758806). On CPU, single training steps from the same weights stay within fixed limits of the original code, but some of these limits are large.
 
 Run commands from the repository root. Data, logs, checkpoints, and embeddings go under `.cache/pixel-vae/` and are not committed.
 
@@ -24,6 +24,8 @@ To also run the original TensorFlow code for the comparison, add two extras:
 ```bash
 uv sync --package pixel-vae --extra training --extra vendor --extra parity
 ```
+
+The `vendor` extra installs TensorFlow, which makes training stop with an error. Before you train, run the first command again to remove it.
 
 ## Data
 
@@ -97,7 +99,7 @@ A resumed run writes to a new `version_N` directory and starts a new `best.ckpt`
 
 ### Run the CPU Comparison
 
-This command checks single training steps against the original code. [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/REPRODUCING.md) explains the steps and the output. First move or remove `.cache/pixel-vae/crello-dataset-v1.zip` and `.cache/pixel-vae/crello-v1-tfrecords`. The script stops if either of them or its output directory exists. Replace `<full-sha>` with the output of `git rev-parse HEAD`.
+This command checks single training steps against the original code. [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/REPRODUCING.md) explains the steps and the output. First move or remove `.cache/pixel-vae/crello-dataset-v1.zip` and `.cache/pixel-vae/crello-v1-tfrecords`. The script stops if either of them or its output directory exists. Replace `<full-sha>` with the output of `git rev-parse HEAD`. The script installs TensorFlow, so run the first command under [Install](#install) again before you train.
 
 ```bash
 PIXELVAE_PARITY_DIR=.cache/pixel-vae/parity/run-<full-sha> \
@@ -139,10 +141,10 @@ There is one config, in `models/pixel-vae/configs/training/`.
 
 The full comparison with the original code has not been run, so there are no test scores.
 
-| Dataset   | System   | Status                                                                                                                                                          | Finished training    | Validation reconstruction loss          |
-| --------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | --------------------------------------- |
-| Crello v1 | original | `not-yet-run (three-seed trainings deferred for compute limit: https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6719758806)` | 250 epochs, one seed | 184.7 at epoch 250, from latent means   |
-| Crello v1 | package  | `not-yet-run (three-seed trainings deferred for compute limit: https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6719758806)` | 250 epochs, one seed | 193.7 at epoch 249, from random latents |
+| Dataset   | System   | Status                                                                                                                                                          | Seed scope      | Primary metrics | Loss evidence                                                                                  | Artifact summary                                                            |
+| --------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | --------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Crello v1 | original | `not-yet-run (three-seed trainings deferred for compute limit: https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6719758806)` | Training seed 0 | No test scores  | 250 epochs finished. Validation reconstruction loss 184.70 at epoch 250, from latent means     | None                                                                        |
+| Crello v1 | package  | `not-yet-run (three-seed trainings deferred for compute limit: https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6719758806)` | Training seed 0 | No test scores  | 250 epochs finished. Validation reconstruction loss 193.7491 at epoch 249, from random latents | Not published; checksums in [Regeneration Metadata](#regeneration-metadata) |
 
 Do not compare the two loss values. The original code computes validation from the mean of the latent distribution. The package run drew random latent vectors instead, which also affected the choice of its best checkpoint. The package now uses the mean, like the original.
 
@@ -152,9 +154,9 @@ The [CanvasVAE comparison on Crello](https://github.com/creative-graphic-design/
 
 The planned comparison follows the original evaluation.
 
-| Dataset   | System | Evaluator                                                               | Test split     | Checkpoint-selection rule             | Sample count                    |
-| --------- | ------ | ----------------------------------------------------------------------- | -------------- | ------------------------------------- | ------------------------------- |
-| Crello v1 | both   | Reconstruction loss, KL divergence, and total loss of the original code | Crello v1 test | Lowest validation reconstruction loss | Three training seeds per system |
+| Dataset   | System | Evaluator                                                               | Test split     | Checkpoint-selection rule             | Sample count                                      |
+| --------- | ------ | ----------------------------------------------------------------------- | -------------- | ------------------------------------- | ------------------------------------------------- |
+| Crello v1 | both   | Reconstruction loss, KL divergence, and total loss of the original code | Crello v1 test | Lowest validation reconstruction loss | All images of the test split; number not recorded |
 
 ## Validation Stages
 
@@ -189,7 +191,7 @@ This table is generated from [`training-evidence.yaml`](https://github.com/creat
 ## Scheduler and Recipe Notes
 
 - **Optimizer:** Adam with the Keras update rule and a constant learning rate of 1e-4. There is no schedule or warmup.
-- **Loss:** reconstruction of alpha and of the RGB values of pixels that are not fully transparent, plus 100 times the KL divergence. An L2 penalty of 1e-6 applies to the two dense layers that predict the latent distribution.
+- **Loss:** reconstruction of alpha, and of RGB where alpha is at least 16 out of 255, plus 100 times the KL divergence. An L2 penalty of 1e-6 applies to the two dense layers that predict the latent distribution.
 - **Validation:** after every epoch.
 - **Precision:** 32-bit floats, without mixed precision. PyTorch still lets the GPU use the lower-precision TF32 format for convolutions, which is its default.
 - **Not used:** there is no timestep sampler and no moving average of the weights.
@@ -198,7 +200,7 @@ This table is generated from [`training-evidence.yaml`](https://github.com/creat
 
 The main process fixes the shuffle order, so the number of workers does not change it. A test checks that the first 20 batches are the same with six workers at epochs 1 and 11.
 
-Six workers are the default because they were the fastest in a test on a machine with eight virtual CPUs: 22.0 batches per second, against 7.8, 10.7, and 18.2 with 0, 2, and 4 workers. The GPU speed was not measured.
+Six workers are the default because they were the fastest in a test on a machine with eight virtual CPUs: 22.009 batches per second, against 7.754, 10.676, and 18.213 with 0, 2, and 4 workers. Each value was measured over 128 batches. The GPU speed was not measured.
 
 ## Seed Policy
 

@@ -1,6 +1,6 @@
 # Reproducing the PixelVAE CPU Comparison
 
-This walkthrough checks that PixelVAE computes the same embeddings, losses, and training steps as the original [CanvasVAE TensorFlow code](https://github.com/CyberAgentAILab/canvas-vae). It also creates the converted encoder that the README example loads.
+This walkthrough compares the embeddings, losses, and training steps of PixelVAE with the original [CanvasVAE TensorFlow code](https://github.com/CyberAgentAILab/canvas-vae). It also creates the converted encoder that the README example loads.
 
 PixelVAE has no released weights. All steps use TensorFlow's initial weights for seed 0, so the converted encoder is untrained. To train the model, use [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/TRAINING.md).
 

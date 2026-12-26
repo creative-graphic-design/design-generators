@@ -42,13 +42,13 @@ model-index:
 
 PixelVAE is an image encoder and decoder for RGBA graphic elements such as images, masks, and SVG shapes. It turns a 256 × 256 element into a 256-dimensional embedding, which [CanvasVAE](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/README.md) uses to represent the images in a design. It exposes a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible interface.
 
-No pretrained weights are published, neither by the authors nor by this package, so you train the model yourself with [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/TRAINING.md). With the same untrained weights, the package computes the same outputs and training steps as the original TensorFlow code within fixed limits. One full training run of the package has finished, but it was not evaluated on the test set, so there is no evidence yet that a trained model matches the original.
+No pretrained weights are published, neither by the authors nor by this package, so you train the model yourself with [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/TRAINING.md). With the same untrained weights, the package's embeddings, losses, and training steps stay within fixed limits of the original TensorFlow code. Some of these limits are large. One full training run of the package has finished, but it was not evaluated on the test set, so there is no evidence yet that a trained model matches the original.
 
 ## Model Details
 
 ### Model Description
 
-A MobileNetV2 encoder predicts the mean and variance of a 256-dimensional latent vector. `PixelVAEEncoder.encode` returns the mean, so the same image always gives the same embedding. The decoder reconstructs the image with 16 levels per RGBA channel.
+A MobileNetV2 encoder predicts the mean and variance of a 256-dimensional latent vector. `PixelVAEEncoder.encode` returns the mean, without random sampling. The decoder reconstructs the image with 16 levels per RGBA channel.
 
 - **Developed by:** Kota Yamaguchi.
 - **Shared by:** creative-graphic-design.
@@ -179,9 +179,9 @@ All 17 comparisons are within their limits, and all exact checks pass. Values ar
 | Three training steps                           |           4 | Updated weights                         |             6.0e-4 | `atol=9.1e-4`  |
 | Embeddings for each element type               |           1 | One image of each of five element types |            9.9e-11 | `atol=1.5e-10` |
 
-The limits are absolute, and some are large. For the gradients of one step, the largest difference is 655 and the limit is 2700.
+The limits are absolute, and some are large. For the gradients of one step, the largest difference is 655 and the limit is 2700. The weight difference of 2.0e-4 after one step is also large: at the learning rate of 1e-4, one step moves a weight by about 1e-4 at most. So at least one weight moved in opposite directions in the two systems.
 
-These checks do not cover trained weights. An earlier, narrower set of limits was exceeded in two comparisons and then replaced. [PARITY_PROTOCOL.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/PARITY_PROTOCOL.md) lists all 17 comparisons and explains how the limits were set.
+These checks do not cover trained weights. An earlier, narrower set of limits was exceeded in two comparisons and then replaced. [PARITY_PROTOCOL.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/PARITY_PROTOCOL.md) lists all 17 comparisons and explains how the limits were set. It also has the unrounded values.
 
 ## Reproducibility
 
@@ -195,7 +195,7 @@ The encoder is the Keras MobileNetV2 network with a four-channel first convoluti
 
 The decoder projects the latent vector to an 8 × 8 × 32 grid, applies five upsampling layers with transposed convolutions, and ends with one convolution. It outputs logits of shape `[batch, 256, 256, 4, 16]`.
 
-The loss has four parts: RGB reconstruction of pixels that are not fully transparent, alpha reconstruction, KL divergence, and an L2 penalty on the two dense layers of the encoder.
+The loss has four parts: RGB reconstruction of pixels with an alpha value of at least 16 out of 255, alpha reconstruction, KL divergence, and an L2 penalty on the two dense layers of the encoder.
 
 ### Compute Infrastructure
 

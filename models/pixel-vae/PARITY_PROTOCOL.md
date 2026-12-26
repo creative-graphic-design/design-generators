@@ -6,27 +6,27 @@ All 17 numerical comparisons are within their limits, and all exact checks pass.
 
 ## Results
 
-Each measured value is the largest absolute difference between the two systems over all compared elements and images. Values are rounded. The test images were not used to compute the limits.
+Each measured value is the largest absolute difference between the two systems over all compared elements and images. The test images were not used to compute the limits.
 
 | Stage | What is compared                                        | Largest difference |   Limit |
 | ----- | ------------------------------------------------------- | -----------------: | ------: |
-| S1    | Posterior mean, which is the embedding                  |            9.9e-11 | 1.4e-10 |
-| S1    | Posterior log-variance                                  |            8.3e-11 | 1.2e-10 |
-| S1    | Decoder logits                                          |            1.9e-13 | 2.7e-13 |
-| S1    | Reconstruction loss                                     |            0.00024 |  0.0019 |
+| S1    | Posterior mean, which is the embedding                  |    9.878804025e-11 | 1.4e-10 |
+| S1    | Posterior log-variance                                  |    8.309553740e-11 | 1.2e-10 |
+| S1    | Decoder logits                                          |    1.857917032e-13 | 2.7e-13 |
+| S1    | Reconstruction loss                                     |     0.000244140625 |  0.0019 |
 | S1    | KL divergence                                           |                  0 |       0 |
-| S1    | Total loss                                              |            0.00024 |  0.0019 |
-| S2    | Training loss before the update                         |               0.23 |     1.6 |
-| S2    | Gradients of all trainable weights                      |                655 |    2700 |
-| S2    | First Adam moments                                      |                 65 |     270 |
-| S2    | Second Adam moments                                     |                408 |    5700 |
-| S2    | Weights after the update                                |            0.00020 | 0.00031 |
-| S2    | Batch-normalization means and variances                 |             0.0017 |  0.0043 |
-| S3    | Loss of each step                                       |                1.1 |     4.9 |
-| S3    | Posterior means of each step                            |               0.49 |    0.89 |
-| S3    | Weights after each step                                 |            0.00060 | 0.00091 |
-| S3    | Batch-normalization means and variances after each step |             0.0060 |   0.011 |
-| S4    | Posterior means for one image of each element type      |            9.9e-11 | 1.5e-10 |
+| S1    | Total loss                                              |     0.000244140625 |  0.0019 |
+| S2    | Training loss before the update                         |           0.234375 |     1.6 |
+| S2    | Gradients of all trainable weights                      |      654.694641113 |    2700 |
+| S2    | First Adam moments                                      |       65.469459534 |     270 |
+| S2    | Second Adam moments                                     |      408.149932861 |    5700 |
+| S2    | Weights after the update                                |     0.000200033188 | 0.00031 |
+| S2    | Batch-normalization means and variances                 |     0.001727998257 |  0.0043 |
+| S3    | Loss of each step                                       |        1.116088867 |     4.9 |
+| S3    | Posterior means of each step                            |     0.489781439304 |    0.89 |
+| S3    | Weights after each step                                 |     0.000600405037 | 0.00091 |
+| S3    | Batch-normalization means and variances after each step |     0.006030142307 |   0.011 |
+| S4    | Posterior means for one image of each element type      |    9.878805413e-11 | 1.5e-10 |
 
 The stages are:
 
@@ -35,7 +35,7 @@ The stages are:
 - **S3:** three training steps in a row.
 - **S4:** the real Crello images of all five element types.
 
-These are absolute differences, so a value only has meaning next to the size of the quantity itself. The result files also report relative differences for S1, but not for the other stages.
+These are absolute differences, so a value only has meaning next to the size of the quantity itself. For example, the first training step moves a weight by about 1e-4 at most, because the learning rate is 1e-4. The largest weight difference after one step is twice as large, so at least one weight moved in opposite directions in the two systems. The result files also report relative differences for S1, but not for the other stages.
 
 A second, independent run used the same limits and also passed all 17 comparisons. Eleven of its values differed slightly from the table.
 
