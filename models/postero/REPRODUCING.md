@@ -1,41 +1,40 @@
 # Reproducing PosterO Checks
 
-These steps compare PosterO's prompt construction, exemplar selection, SVG parsing, and retry behavior with deterministic records and the original implementation. The default checks use a fake provider and make no provider calls. They do not measure generated layout quality. PosterO has no learned checkpoint; the saved artifact contains prompt and parser configuration. The checks use in-memory records and need no dataset or checkpoint inputs.
+This guide checks that the package builds the same prompt, picks the same example, and reads SVG answers in the same way as the original PosterO code. It also checks that both ask the LLM again after an invalid answer.
 
-Workflow order: select the original source, generate reference metadata, save the prompt configuration, smoke-test local loading, then run parity checks.
+The checks use one small made-up case and fixed answers instead of an LLM. They need no GPU, dataset, or LLM account, and they say nothing about layout quality.
 
 ## Prerequisites
 
-Run commands from the repository root. The pinned `vendor/postero` submodule supplies the original implementation. If it is empty or uninitialized, set `POSTERO_VENDOR_ROOT` to an initialized PosterO checkout outside the repository. The reference and parity scripts use that variable when set and otherwise use `vendor/postero`. Keep real provider outputs and large assets outside git.
-
-Install package dependencies with:
+Run all commands from the repository root on a machine with `uv`. Install the package and fetch the original code:
 
 ```bash
 uv sync --package postero
+git submodule update --init vendor/postero
 ```
 
-The `vendor` extra supplies dependencies for the original-code checks.
+If you already have a copy of the original repository, set `POSTERO_VENDOR_ROOT` to its path instead of fetching it.
 
-| Step                      | Availability and required inputs                                                            | Runtime and extras                    | Resources and evidence                                       | Outputs                                                          |
-| ------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------- |
-| Get Assets                | Not applicable: deterministic checks need no downloaded datasets or learned checkpoints.    | Pinned vendor source described above. | No dataset or learned weights.                               | No generated assets.                                             |
-| Check Data                | Not applicable: deterministic checks use in-memory records and need no dataset preparation. | No dataset runtime.                   | CPU fixture records only.                                    | No data artifacts.                                               |
-| Generate References       | Runnable                                                                                    | `postero` with `--extra vendor`       | CPU; deterministic fake provider; no GPU or API credentials. | `models/postero/tests/vendor_parity/golden_metadata.json`        |
-| Save Prompt Configuration | Runnable                                                                                    | `postero`                             | CPU; no provider call or GPU.                                | `.cache/postero/prompt-config/postero_config.json`               |
-| Smoke-Test Loading        | Runnable                                                                                    | `postero`                             | CPU; deterministic fake provider; no GPU or API credentials. | `.cache/postero/smoke/postero_config.json` and the output shape. |
-| Run Parity Checks         | Runnable                                                                                    | `postero` with `--extra vendor`       | CPU; deterministic fake provider; no GPU or API credentials. | Pytest result for prompt, exemplar, parser, and retry checks.    |
+| Step                      | Availability and required inputs           | Runtime and extras                        | Resources and evidence | Outputs                                                   |
+| ------------------------- | ------------------------------------------ | ----------------------------------------- | ---------------------- | --------------------------------------------------------- |
+| Get Assets                | Not applicable: there are no weights       | None                                      | None                   | None                                                      |
+| Check Data                | Not applicable: the case is in the package | None                                      | None                   | None                                                      |
+| Generate References       | Runnable                                   | `uv run --package postero --extra vendor` | CPU, original code     | `models/postero/tests/vendor_parity/golden_metadata.json` |
+| Save Prompt Configuration | Runnable                                   | `uv run --package postero`                | CPU                    | `.cache/postero/prompt-config/postero_config.json`        |
+| Smoke-Test Loading        | Runnable                                   | `uv run --package postero`                | CPU                    | One printed shape                                         |
+| Run Parity Checks         | Runnable                                   | `uv run --package postero --extra vendor` | CPU, original code     | Pytest result                                             |
 
 ## Get Assets
 
-Not applicable: deterministic checks need no downloaded datasets or learned checkpoints.
+Not applicable: PosterO has no weights, and the checks use no dataset.
 
 ## Check Data
 
-Not applicable: deterministic checks use in-memory records and need no dataset preparation.
+Not applicable: the test case is part of the package.
 
 ## Generate References
 
-This command writes golden metadata from deterministic records and the original implementation.
+Run the original code on the test case and save its results. You can skip this step, because the file is already in the repository. Running it overwrites that file, so use `git diff` to see whether anything changed.
 
 ```bash
 bash models/postero/reproduce/generate-references.sh
@@ -43,7 +42,7 @@ bash models/postero/reproduce/generate-references.sh
 
 ## Save Prompt Configuration
 
-This command saves prompt and parser configuration under `.cache/postero/prompt-config`.
+Write the default prompt and parser settings to a JSON file.
 
 ```bash
 bash models/postero/reproduce/save-prompt-configuration.sh
@@ -51,20 +50,30 @@ bash models/postero/reproduce/save-prompt-configuration.sh
 
 ## Smoke-Test Loading
 
-This command saves and reloads the prompt configuration, then prints the deterministic output shape.
+Save the settings, load them again with `from_pretrained`, and run the agent with a fixed answer. The script prints the shape of the boxes.
 
 ```bash
 bash models/postero/reproduce/smoke-test-loading.sh
 ```
 
+```text
+torch.Size([1, 10, 4])
+```
+
+The fixed answer has one box. The default settings collect 10 boxes, so the agent asks 10 times and returns the same box 10 times.
+
 ## Run Parity Checks
 
-The required vendor-parity suite compares prompt construction, exemplar selection, parsing, and retry calls.
+Run the original code and the package on the test case and compare both with the saved results.
 
 ```bash
 bash models/postero/reproduce/run-parity-checks.sh
 ```
 
+It should report `1 passed`. The test fails if the original code is missing.
+
 ## Results and Limitations
 
-The golden metadata records prompt identity, selected exemplars, parsed layout values, and retry calls. The parity test checks these values against the original implementation and the package. Provider-generated layouts and dataset-level quality are outside this procedure.
+The prompt text, the chosen example, the label and box of the parsed answer, and the number of LLM calls after an invalid answer are all the same.
+
+The case uses the flat prompt form (`plain`) and ranks examples by label. The nested form and feature ranking, which are the package defaults, are not compared with the original code. Answers from a real LLM are not covered.
