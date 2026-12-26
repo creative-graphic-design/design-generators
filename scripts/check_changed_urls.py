@@ -21,6 +21,7 @@ VCS_GIT_REVISION_RE = re.compile(
     r"^(?P<repo>https?://[^\s<>'\"\\]+?\.git)@(?P<revision>[^/?#]+)(?:[?#].*)?$"
 )
 TRAILING_PUNCTUATION = ".,;:!?`"
+CLOSING_TO_OPENING_BRACKET = {")": "(", "]": "[", "}": "{"}
 
 TRANSIENT_STATUS_MIN = 500
 HARD_FAIL_STATUSES = {404, 410}
@@ -67,7 +68,12 @@ UrlChecker = Callable[[str], UrlCheckResult]
 def normalize_url(raw_url: str) -> str:
     """Strip punctuation that commonly follows URLs in prose or Markdown."""
     url = raw_url.rstrip(TRAILING_PUNCTUATION)
-    while url.endswith((")", "]", "}")) and url.count("(") < url.count(")"):
+    while url and url[-1] in CLOSING_TO_OPENING_BRACKET:
+        closing_bracket = url[-1]
+        opening_bracket = CLOSING_TO_OPENING_BRACKET[closing_bracket]
+        if url.count(closing_bracket) <= url.count(opening_bracket):
+            break
+
         url = url[:-1]
 
     return url
