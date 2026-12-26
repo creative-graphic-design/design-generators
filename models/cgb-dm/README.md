@@ -89,6 +89,8 @@ Use CGB-DM to propose where text, logos and underlays could go on a poster backg
 | `completion`              | `labels`, `bbox`         | a random part of the given elements, 20% by default (`completion_ratio`) |
 | `refinement`              | `labels`, `bbox`         | currently everything, so the input layout comes back unchanged           |
 
+You get one layout per image. `num_elements` and `batch_size` are accepted but have no effect.
+
 ### Downstream Use
 
 The boxes can be filled with real text and logos in a poster editor, or used to compare content-aware layout models.
@@ -101,7 +103,7 @@ CGB-DM returns boxes, not a finished poster: it does not write text or draw grap
 
 - On PKU PosterLayout, training often gives a model that never places an underlay. This happened in 3 of 4 runs of the original code and 4 of 5 runs of this package.
 - Refinement does not work yet. The original code adds a little noise to the boxes and then runs six sampling steps with nothing held fixed, so the layout can change. This package holds every input value fixed.
-- For a CGL model, the names in `id2label` do not match the labels. The labels run from 1 to 4, but the names start at 0. For example, the authors' scoring code treats 3 as an underlay, while `id2label` calls it an embellishment. Use the labels 1 to 4 in your input too: an element with label 0 is treated as an empty slot.
+- For a CGL model, the names in `id2label` do not match the labels. The labels run from 1 to 4, but the names start at 0. In the authors' drawing and scoring code, 1 is text, 2 is logo, 3 is underlay and 4 is embellishment. Use these numbers in your input too: an element with label 0 is treated as an empty slot.
 - The model was trained on images with the original text and graphics removed, and with precomputed saliency maps. A plain image without a saliency map differs from its training data.
 - Images are resized to 384×256 pixels (height × width), so posters with another aspect ratio are distorted.
 
@@ -155,7 +157,7 @@ The authors provide one archive with both datasets, prepared for this model: ima
 | Dataset          | Dataset ID                                                                                                             | Element types                       |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | PKU PosterLayout | [`creative-graphic-design/PKU-PosterLayout`](https://huggingface.co/datasets/creative-graphic-design/PKU-PosterLayout) | text, logo, underlay                |
-| CGL              | [`creative-graphic-design/CGL-Dataset`](https://huggingface.co/datasets/creative-graphic-design/CGL-Dataset)           | logo, text, underlay, embellishment |
+| CGL              | [`creative-graphic-design/CGL-Dataset`](https://huggingface.co/datasets/creative-graphic-design/CGL-Dataset)           | text, logo, underlay, embellishment |
 
 ### Training Procedure
 
@@ -165,7 +167,9 @@ This package can train CGB-DM on both datasets for 500 epochs, as the authors do
 
 ### Parity Results
 
-Given the same weights and inputs, one pass through the network gives exactly the same output as the original code. The complete 100-step sampling was not compared value by value. The table shows how closely a training step agrees and how fully trained models compare.
+Given the same weights and inputs, one pass through the network gives exactly the same output as the original code. The complete 100-step sampling was not compared value by value.
+
+The table shows how closely a training step agrees and how fully trained models compare. The three training-step rows test only this package's training code: both sides use a copy of the original network. Gradients through this package's own network were not compared.
 
 | Dataset          | What was compared                          | Amount                         | Result                                              |
 | ---------------- | ------------------------------------------ | ------------------------------ | --------------------------------------------------- |

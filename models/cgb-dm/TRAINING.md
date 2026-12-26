@@ -83,7 +83,7 @@ Replace `example.ckpt` with your checkpoint. Training saves it in `lightning_log
 
 ## Reproduction Results
 
-All scores are the mean and standard deviation over evaluation seeds 1, 2 and 3, rounded. The files in the last column hold the full values.
+All scores are the mean and standard deviation over evaluation seeds 1, 2 and 3, rounded to six decimals. The files in the last column hold the full values.
 
 `s5-practical-reproduction` is this repository's [status code](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md#dataset-coverage) for scores within an agreed limit. No limit was recorded before these runs, so the status here means only that the comparison of fully trained models is complete. `recipe-unstable (documented)` means that the original training itself gives unstable results between seeds.
 
@@ -108,27 +108,27 @@ The last column of each table is the score that the original training script wro
 
 CGL, 6,055 validation images per evaluation seed:
 
-| Metric |        Original |         Package | Original training log |
-| ------ | --------------: | --------------: | --------------------: |
-| `val`  | 0.9991 ± 0.0001 | 0.9992 ± 0.0000 |                0.9989 |
-| `ove`  | 0.0018 ± 0.0000 | 0.0018 ± 0.0002 |                0.0023 |
-| `undl` | 0.9975 ± 0.0008 | 0.9964 ± 0.0013 |                0.9962 |
-| `unds` | 0.9835 ± 0.0016 | 0.9876 ± 0.0027 |                0.9821 |
-| `occ`  | 0.1159 ± 0.0003 | 0.1164 ± 0.0003 |                0.1157 |
-| `rea`  | 0.0058 ± 0.0001 | 0.0060 ± 0.0001 |                0.0053 |
+| Metric |            Original |             Package | Original training log |
+| ------ | ------------------: | ------------------: | --------------------: |
+| `val`  | 0.999097 ± 0.000109 | 0.999213 ± 0.000044 |              0.998943 |
+| `ove`  | 0.001795 ± 0.000044 | 0.001790 ± 0.000203 |              0.002324 |
+| `undl` | 0.997452 ± 0.000849 | 0.996399 ± 0.001292 |              0.996198 |
+| `unds` | 0.983453 ± 0.001646 | 0.987553 ± 0.002680 |              0.982091 |
+| `occ`  | 0.115873 ± 0.000318 | 0.116357 ± 0.000279 |              0.115683 |
+| `rea`  | 0.005768 ± 0.000118 | 0.005971 ± 0.000115 |              0.005327 |
 
 The ranges of one standard deviation around the means overlap for every metric. The spread comes from sampling only. It does not show how much the scores change between training runs.
 
 PKU PosterLayout, 1,000 validation images per evaluation seed, for training seed 42. This is the only seed that gave a model with underlays in both versions:
 
-| Metric |        Original |         Package | Original training log |
-| ------ | --------------: | --------------: | --------------------: |
-| `val`  | 1.0000 ± 0.0000 | 1.0000 ± 0.0000 |                1.0000 |
-| `ove`  | 0.0023 ± 0.0002 | 0.0033 ± 0.0008 |                0.0027 |
-| `undl` | 0.9964 ± 0.0014 | 0.9993 ± 0.0003 |                0.9965 |
-| `unds` | 0.9724 ± 0.0007 | 0.9914 ± 0.0015 |                0.9788 |
-| `occ`  | 0.1275 ± 0.0009 | 0.1167 ± 0.0006 |                0.1272 |
-| `rea`  | 0.0157 ± 0.0003 | 0.0142 ± 0.0003 |                0.0153 |
+| Metric |            Original |             Package | Original training log |
+| ------ | ------------------: | ------------------: | --------------------: |
+| `val`  | 1.000000 ± 0.000000 | 1.000000 ± 0.000000 |              1.000000 |
+| `ove`  | 0.002286 ± 0.000156 | 0.003293 ± 0.000801 |              0.002727 |
+| `undl` | 0.996406 ± 0.001368 | 0.999345 ± 0.000284 |              0.996477 |
+| `unds` | 0.972385 ± 0.000736 | 0.991428 ± 0.001467 |              0.978788 |
+| `occ`  | 0.127496 ± 0.000878 | 0.116661 ± 0.000648 |              0.127215 |
+| `rea`  | 0.015695 ± 0.000349 | 0.014180 ± 0.000295 |              0.015321 |
 
 Five of the six package scores are outside the original's range (mean ± one standard deviation). `ove` is worse; `undl`, `unds`, `occ` and `rea` are better. For `unds` and `occ`, the two models differ by more than ten times the spread over evaluation seeds.
 
@@ -168,7 +168,7 @@ The configs follow the authors' settings:
 | Gradient clipping | 1.0                                       | 1.0            |
 | Parameters        | 47.9 million                              | about the same |
 
-In the training data, class 0 means an empty slot and the element types start at 1. The pipeline marks empty slots in `mask`. For PKU PosterLayout, its labels start at 0 and match `id2label`. For CGL, they still start at 1 and do not match `id2label`; see the [README](https://github.com/creative-graphic-design/design-generators/blob/main/models/cgb-dm/README.md#bias-risks-and-limitations).
+In the training data, class 0 means an empty slot and the element types start at 1. The pipeline marks empty slots in `mask`. For PKU PosterLayout, its labels start at 0 and match `id2label`. For CGL, they still start at 1 (1 text, 2 logo, 3 underlay, 4 embellishment) and do not match `id2label`; see the [README](https://github.com/creative-graphic-design/design-generators/blob/main/models/cgb-dm/README.md#bias-risks-and-limitations).
 
 ## Seed Policy
 
@@ -178,7 +178,7 @@ In the training data, class 0 means an empty slot and the element types start at
 
 ## Validation Stages
 
-The comparison with the original code had six stages, named S0 to S5. S0 to S2 use PKU PosterLayout only, and S3 and S4 do not compare results with the original code.
+The comparison with the original code had six stages, named S0 to S5. S0 to S2 use PKU PosterLayout only, and S3 and S4 do not compare results with the original code. In S2, and for the loss in S1, both sides use a copy of the original network, so these stages test only this package's training code.
 
 | Stage | What it checks                                                        | Result                                                                                        |
 | ----- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |

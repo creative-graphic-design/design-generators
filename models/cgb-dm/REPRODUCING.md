@@ -20,7 +20,7 @@ Run the commands from the repository root. Before you start:
 | Generate References | Runnable                            | `cgb-dm`                                    | One GPU; the PKU PosterLayout data          | Metadata and image list under `.cache/cgb-dm/reference/` |
 | Convert Checkpoints | Runnable                            | `cgb-dm`                                    | Your checkpoint                             | `.cache/cgb-dm/converted/pku/`                           |
 | Smoke-Test Loading  | Runnable                            | `cgb-dm`                                    | The converted pipeline                      | Printed shape of the boxes                               |
-| Run Parity Checks   | Runnable                            | `cgb-dm` with the `vendor` extra and `pytz` | One GPU; data, image list and original code | Pytest report                                            |
+| Run Parity Checks   | Runnable                            | `cgb-dm` with the `vendor` and `training` extras, and `pytz` | One GPU; data, image list and original code | Pytest report                                            |
 
 ## Get Assets
 
@@ -70,4 +70,4 @@ bash models/cgb-dm/reproduce/run-parity-checks.sh
 
 ## Results and Limitations
 
-The checks cover PKU PosterLayout only: the first three training examples, one pass through the network, and one training step. They use newly initialized weights, not your converted checkpoint. They do not check CGL, the complete 100-step sampling, or the quality of the layouts.
+The checks cover PKU PosterLayout only: the first three training examples, one pass through the network, and one training step. They use newly initialized weights, not your converted checkpoint. In the training step, both sides use a copy of the original network, so it checks only this package's training code. The checks do not cover CGL, the complete 100-step sampling, or the quality of the layouts.

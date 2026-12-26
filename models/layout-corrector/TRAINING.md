@@ -41,8 +41,8 @@ bash models/layout-dm/reproduce/get-assets.sh
 
 | Dataset   | Source                                                                                                                                           | Config or path                                                                                                    |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| RICO25    | LayoutDM authors' release, made from [creative-graphic-design/Rico](https://huggingface.co/datasets/creative-graphic-design/Rico) data           | `datasets/rico25-max25/processed/{train,val,test}.pt`; `pretrained_weights/layoutdm_rico/0/best_model.pt`         |
-| PubLayNet | LayoutDM authors' release, made from [creative-graphic-design/PubLayNet](https://huggingface.co/datasets/creative-graphic-design/PubLayNet) data | `datasets/publaynet-max25/processed/{train,val,test}.pt`; `pretrained_weights/layoutdm_publaynet/0/best_model.pt` |
+| RICO25    | LayoutDM authors' release; the dataset is also on the Hub as [creative-graphic-design/Rico](https://huggingface.co/datasets/creative-graphic-design/Rico)           | `datasets/rico25-max25/processed/{train,val,test}.pt`; `pretrained_weights/layoutdm_rico/0/best_model.pt`         |
+| PubLayNet | LayoutDM authors' release; the dataset is also on the Hub as [creative-graphic-design/PubLayNet](https://huggingface.co/datasets/creative-graphic-design/PubLayNet) | `datasets/publaynet-max25/processed/{train,val,test}.pt`; `pretrained_weights/layoutdm_publaynet/0/best_model.pt` |
 | Crello    | [cyberagent/crello](https://huggingface.co/datasets/cyberagent/crello)                                                                           | no config; not run yet ([issue 426](https://github.com/creative-graphic-design/design-generators/issues/426))     |
 
 ## Configs
@@ -126,7 +126,7 @@ This is how the scores above were computed:
 | --------- | ------ | ---------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------- | -------------------------------------------------------------- |
 | RICO25    | both   | original `corrector_test_eval.py` and `calc_metrics.py`                                        | TEST       | released LayoutDM and corrector with seed 0 | 1,000 with nothing given; 4,218 with types or types and sizes  |
 | PubLayNet | both   | original `corrector_test_eval.py` and `calc_metrics.py`                                        | TEST       | released LayoutDM and corrector with seed 0 | 1,000 with nothing given; 11,142 with types or types and sizes |
-| Crello    | both   | not run ([issue 426](https://github.com/creative-graphic-design/design-generators/issues/426)) | none       | no released files for the evaluation        | not measured                                                   |
+| Crello    | both   | not run ([issue 426](https://github.com/creative-graphic-design/design-generators/issues/426)) | none       | no approved starter-kit evaluation assets   | not measured                                                   |
 
 Both scripts are in `vendor/layout-corrector/bin/`. The original code names the three settings `unconditional`, `c` and `cwh`. The runs use 100 steps, correction at steps 10, 20 and 30, batch size 512, and no Gumbel noise. For layouts from scratch, the original script always generates 1,000.
 
@@ -152,7 +152,7 @@ These settings are the same for RICO25 and PubLayNet:
 ## Seed Policy
 
 - **Initial weights (S0):** seed 123.
-- **Training steps (S1 to S3):** seed 42975. Both versions draw their own random numbers; none are shared or reset between steps.
+- **Training steps (S1 to S3):** seed 42975. In S1 and S2, the random state is saved before the original runs and restored before the package runs, so both draw the same numbers. In S3, each version draws its own numbers, and none are shared or reset between steps.
 - **Order of the data (S4):** seed 314159.
 - **Generating layouts for the scores (S4):** seed 0.
 
@@ -163,8 +163,8 @@ The comparison with the original code was planned in six stages, named S0 to S5.
 | Stage | What it checks                                                                       | Result                                                                                 |
 | ----- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
 | S0    | Initial weights, settings and data                                                   | equal                                                                                  |
-| S1    | One forward pass, the loss and the gradients                                         | equal                                                                                  |
-| S2    | One optimizer step                                                                   | equal                                                                                  |
+| S1    | One forward pass and the loss                                                        | equal                                                                                  |
+| S2    | The gradients and one optimizer step                                                 | equal                                                                                  |
 | S3    | 300 training steps with validation and the learning-rate schedule                    | equal bit for bit                                                                      |
 | S4    | The order of the training data, and the layouts and scores with the released weights | equal                                                                                  |
 | S5    | Fully trained models                                                                 | stopped; see [Why Full Training Was Not Compared](#why-full-training-was-not-compared) |

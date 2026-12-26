@@ -46,6 +46,8 @@ mkdir -p ~/.cache/huggingface/datasets
 ln -s <cache-directory>/creative-graphic-design___pku-poster_layout ~/.cache/huggingface/datasets/
 ```
 
+Without a link, add `--data.cache_dir=<cache-directory>` to the training command and set `DSGAN_HF_CACHE=<cache-directory>` for the comparison commands. `s3-production-wiring` still needs the link, because it always reads the home directory.
+
 If several versions of the dataset are cached, the code uses only the last one in name order. The revision above is the one used for the results on this page.
 
 Images are resized to 350 × 240 pixels, and the two saliency maps are merged by taking the larger value at each pixel. Elements marked `INVALID` are left out.
@@ -227,7 +229,7 @@ This repository checks training in [six stages](https://github.com/creative-grap
 
 **S1 and S2.** The two box losses must be exactly equal. The classification loss varies from run to run, so the quantities it affects must only stay within [a limit](#scheduler-and-recipe-notes).
 
-**S3, training command.** The third S3 check runs `traingen fit` for at most one epoch. It passes because the command finished, saved its settings and a checkpoint, and stepped both learning-rate schedules. It says nothing about training quality.
+**S3, training command.** The third S3 check runs `traingen fit` for at most one epoch. It passes because the command finished, saved a checkpoint, and stepped both learning-rate schedules. It says nothing about training quality.
 
 **S4, data.** All 78 training batches match in order, images, labels, boxes, and masks. For the 227 test batches only the images were compared, because that split has no annotations. They match too. The original code fills its last test batch with three repeated images; these are removed before scoring.
 
@@ -247,6 +249,8 @@ In each step the generator is updated before the discriminator. The adversarial 
 **Random numbers.** In both systems, NumPy draws the classes of the starting layouts, and PyTorch draws their boxes and shuffles the training data. The original code uses the global random states of the two libraries. This package uses its own seeded generators, one for NumPy and one for PyTorch. With seed 0, both systems give the same batches for the 300 steps compared.
 
 **Limit for S1, S2, and the comparison with resets.** Each system is run at least 12 times in separate processes. The largest and the median difference between the systems must be no larger than the same figures within one system, taking the system that varies more. This replaces an earlier rule, under which the difference had to stay within the variation of both systems. The limit was set before the runs reported here, but after earlier runs had failed a test of exact equality ([record](https://github.com/creative-graphic-design/design-generators/issues/425#issuecomment-6099781204)). The comparison with resets uses only one repeat per step, so it does not follow this rule fully.
+
+S2 also checks every single value, so it can fail although the largest and the median difference are within the limit. No gradient may differ between the systems by more than it varies within the system that varies more. The same holds for each updated weight, unless its gradient changes sign between runs and the Adam formula explains the difference exactly. At least one weight with such a sign change must be found and explained this way.
 
 ## Seed Policy
 

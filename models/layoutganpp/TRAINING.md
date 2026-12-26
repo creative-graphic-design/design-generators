@@ -32,14 +32,13 @@ Run all commands from the repository root. To train with this package:
 UV_FROZEN=1 uv sync --package layoutganpp --extra training
 ```
 
-To also run the original code for comparison:
+To compare with the original code or to compute the test scores, you also need the original code and a second environment. Get the code with:
 
 ```bash
-UV_FROZEN=1 uv sync --package layoutganpp --extra training --extra vendor
 git submodule update --init vendor/const-layout
 ```
 
-The recorded runs used Python 3.11.16, Torch 2.8.0 and Torchvision 0.23.0 with CUDA 12.8. The repository's lock file does not pin that Torch build, so the commands below create a separate environment for it. You need it only to compare with the original code and to compute the test scores.
+The recorded runs used Python 3.11.16, Torch 2.8.0 and Torchvision 0.23.0 with CUDA 12.8. The repository's lock file does not pin that Torch build, so the commands below create the second environment for it.
 
 ```bash
 LAYOUTGANPP_AUDIT_VENV=<your audit venv>
@@ -296,7 +295,7 @@ grep -F '`Trainer.fit` stopped: `max_epochs=1` reached.' .cache/layoutganpp/trai
 
 ### Train with this package
 
-This loop trains all three datasets with the three recorded seeds. To train one model, reduce the two lists; keep only datasets that you have prepared. Set `LAYOUTGANPP_RUN_ROOT` to a new directory for each set of runs.
+This loop trains all three datasets with the three recorded seeds. To train one model, reduce the two lists; keep only datasets that you have prepared. Set `LAYOUTGANPP_RUN_ROOT` to a new directory for each set of runs. Run the short check below this loop first.
 
 ```bash
 RUN_ROOT="${LAYOUTGANPP_RUN_ROOT:-.cache/layoutganpp/reproduction}"
