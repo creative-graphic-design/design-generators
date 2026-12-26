@@ -21,7 +21,7 @@ What this does not show:
 - **Other seeds** were not tested.
 - **Losses of the full runs** were not compared. The two programs write their losses at different steps, so the logs have no step in common. We compared losses in separate runs of 1,500 updates instead, and all 540 logged values are identical. [Issue 504](https://github.com/creative-graphic-design/design-generators/issues/504) tracks matching the logging steps.
 
-To train a model, read [Install](#install), [Data](#data) and [Train with this package](#train-with-this-package). The other sections describe the comparison.
+To train a model, read [Install](#install), [Data](#data) and [Train with this package](#train-with-this-package). These sections use the first install command below. The other sections describe the comparison and the scoring, which need a second environment.
 
 ## Install
 
@@ -38,7 +38,7 @@ UV_FROZEN=1 uv sync --package layoutganpp --extra training --extra vendor
 git submodule update --init vendor/const-layout
 ```
 
-The recorded runs used Python 3.11.16, Torch 2.8.0 and Torchvision 0.23.0 with CUDA 12.8. The repository's lock file does not pin that Torch build, so the commands below create a separate environment for it. The comparison commands in this document use this environment.
+The recorded runs used Python 3.11.16, Torch 2.8.0 and Torchvision 0.23.0 with CUDA 12.8. The repository's lock file does not pin that Torch build, so the commands below create a separate environment for it. You need it only to compare with the original code and to compute the test scores.
 
 ```bash
 LAYOUTGANPP_AUDIT_VENV=<your audit venv>
@@ -103,6 +103,7 @@ The three full configs use the original settings: batch size 64, noise size 4, a
 
 - **Length:** a fixed number of epochs, worked out before training: 200,000 times the batch size of 64, divided by the number of training layouts, rounded up. This gives 3,843 epochs for Magazine, 393 for RICO13 and 80 for PubLayNet. The last batch of an epoch is smaller, so the runs make slightly more than 200,000 updates: 203,679, 200,430 and 200,720.
 - **Validation:** the full validation split is scored after the first epoch, then at the first epoch end at least 10,000 updates after the previous one, and after the last epoch.
+- **Losses:** this repository's rule for full training also asks for equal losses at every logged step of the full runs. That comparison was not possible, as explained at the top. The 540 equal losses from separate runs of 1,500 updates, and the equal weights and optimizer states of all nine full runs, [replace it](https://github.com/creative-graphic-design/design-generators/issues/424#issuecomment-6633854669).
 - **Checkpoint:** only the checkpoint with the highest validation Maximum IoU is kept.
 - **Update order:** the generator is updated before the discriminator in every step.
 - **Not used:** learning-rate schedule, weight averaging (EMA), mixed precision and gradient clipping.
@@ -183,7 +184,7 @@ In S4, both systems generated layouts for the full test sets from the authors' r
 
 ## Reproduction Results
 
-The status `s5-bit-parity` means that the original and package runs match bit for bit in the selected weights, optimizer states and test predictions. As explained at the top, the losses were compared in separate shorter runs.
+The status `s5-bit-parity` means that the original and package runs match bit for bit in the selected weights, optimizer states and test predictions. The [status normally](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md#dataset-coverage) also requires equal losses. Here the losses of the full runs were not compared; [separate runs of 1,500 updates](#scheduler-and-recipe-notes) stand in for them.
 
 The table shows the mean and sample standard deviation over the three training seeds. The values are the same for the original code and this package.
 
@@ -209,13 +210,16 @@ Scores for each seed, again the same for both systems:
 
 ### Comparison Scope
 
-The original evaluator scored both systems on the full test split. The original code generated its layouts with its own `generate.py`; this package used `LayoutGANPPPipeline`.
+The original evaluator scored both systems on the full test split. The original code generated its layouts with its own `generate.py`; this package used `LayoutGANPPPipeline`. `predictions.pkl` is the file of generated layouts. The checkpoint rules are quoted from the run records; `val_maximum_iou` is the validation Maximum IoU.
 
-| Dataset   | System | Evaluator                               | Test split      | Checkpoint-selection rule      | Sample count |
-| --------- | ------ | --------------------------------------- | --------------- | ------------------------------ | ------------ |
-| Magazine  | both   | original `eval.py`                      | full test split | highest validation Maximum IoU | 392          |
-| RICO13    | both   | original `eval.py`, dataset name `rico` | full test split | highest validation Maximum IoU | 3,834        |
-| PubLayNet | both   | original `eval.py`                      | full test split | highest validation Maximum IoU | 4,226        |
+| Dataset   | System   | Evaluator                                                               | Test split      | Checkpoint-selection rule                                                                                                                                                | Sample count |
+| --------- | -------- | ----------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
+| Magazine  | original | `vendor/const-layout/eval.py magazine predictions.pkl --batch_size 64`  | full test split | retain the single checkpoint with maximum validation val_maximum_iou; use the complete validation split at the shipped vendor cadence and include final-epoch validation | 392          |
+| Magazine  | package  | `vendor/const-layout/eval.py magazine predictions.pkl --batch_size 64`  | full test split | single best checkpoint by val_maximum_iou (mode=max, save_top_k=1)                                                                                                       | 392          |
+| RICO13    | original | `vendor/const-layout/eval.py rico predictions.pkl --batch_size 64`      | full test split | retain the single checkpoint with maximum validation val_maximum_iou; use the complete validation split at the shipped vendor cadence and include final-epoch validation | 3,834        |
+| RICO13    | package  | `vendor/const-layout/eval.py rico predictions.pkl --batch_size 64`      | full test split | single best checkpoint by val_maximum_iou (mode=max, save_top_k=1)                                                                                                       | 3,834        |
+| PubLayNet | original | `vendor/const-layout/eval.py publaynet predictions.pkl --batch_size 64` | full test split | retain the single checkpoint with maximum validation val_maximum_iou; use the complete validation split at the shipped vendor cadence and include final-epoch validation | 4,226        |
+| PubLayNet | package  | `vendor/const-layout/eval.py publaynet predictions.pkl --batch_size 64` | full test split | single best checkpoint by val_maximum_iou (mode=max, save_top_k=1)                                                                                                       | 4,226        |
 
 ## Regeneration Metadata
 
@@ -255,10 +259,11 @@ These SHA-256 values identify the recorded files:
 | `.cache/layoutganpp/converted/layoutganpp-magazine/model.safetensors`                  | `d67c74bc343807da702b3f9d55a9d8c5827d7c1d9e05218c7c91d8c87b6449a0` |
 | `.cache/layoutganpp/converted/layoutganpp-rico13/model.safetensors`                    | `8a1eff18b0312cce15edca0b5dd3edcf42101a25f269c74c5380fc0554076e2a` |
 | `.cache/layoutganpp/converted/layoutganpp-publaynet/model.safetensors`                 | `bb96b5bd536fcfebe915768738e3bb2ddb46b852c4b5d272506a85afbe1092fc` |
+| Copy of `run_vendor_full.py` that made the original runs                               | `4c1445161a463be10462daae11e38c9be3ef9aaad7bf8be6f8872089369ac5f3` |
 
 ## Training Commands
 
-Replace `<gpu-index>` with the index of the GPU to use. Set `LAYOUTGANPP_AUDIT_VENV` to the environment from [Install](#install).
+Replace `<gpu-index>` with the index of the GPU to use. The first two sections use the package environment. For the others, set `LAYOUTGANPP_AUDIT_VENV` to the second environment from [Install](#install).
 
 ### Test the installation
 
@@ -273,17 +278,16 @@ grep -F '`Trainer.fit` stopped: `max_epochs=1` reached.' .cache/layoutganpp/trai
 
 ### Train with this package
 
-This loop trains all three datasets with the three recorded seeds. To train one model, reduce the two lists. Set `LAYOUTGANPP_RUN_ROOT` to a new directory for each set of runs.
+This loop trains all three datasets with the three recorded seeds. To train one model, reduce the two lists; keep only datasets that you have prepared. Set `LAYOUTGANPP_RUN_ROOT` to a new directory for each set of runs.
 
 ```bash
-AUDIT_PYTHON="$(cd "$LAYOUTGANPP_AUDIT_VENV" && pwd)/bin/python"
 RUN_ROOT="${LAYOUTGANPP_RUN_ROOT:-.cache/layoutganpp/reproduction}"
 for dataset in magazine rico13 publaynet; do
   for seed in 42004 42005 42006; do
     RUN_DIR="$RUN_ROOT/$dataset/package-seed-$seed"
     CALLBACKS="$(printf '[{\"class_path\":\"layoutganpp.training.callbacks.LayoutGANPPVendorSchedule\",\"init_args\":{\"iterations\":200000}},{\"class_path\":\"lightning.pytorch.callbacks.ModelCheckpoint\",\"init_args\":{\"dirpath\":\"%s/checkpoints\",\"filename\":\"epoch={epoch:06d}-step={step:08d}-iou={val_maximum_iou:.6f}\",\"monitor\":\"val_maximum_iou\",\"mode\":\"max\",\"save_top_k\":1,\"auto_insert_metric_name\":false}}]' "$RUN_DIR")"
-    CUDA_VISIBLE_DEVICES=<gpu-index> CUBLAS_WORKSPACE_CONFIG=:4096:8 \
-      "$AUDIT_PYTHON" -m traingen.lightning.cli fit \
+    CUDA_VISIBLE_DEVICES=<gpu-index> CUBLAS_WORKSPACE_CONFIG=:4096:8 UV_FROZEN=1 \
+      uv run --package layoutganpp --extra training traingen fit \
       --config "models/layoutganpp/configs/training/layoutganpp_${dataset}.yaml" \
       --seed_everything "$seed" --data.init_args.seed 42003 \
       --trainer.default_root_dir "$RUN_DIR" --trainer.callbacks "$CALLBACKS"
@@ -291,7 +295,13 @@ for dataset in magazine rico13 publaynet; do
 done
 ```
 
-The best checkpoint is in `<run root>/<dataset>/package-seed-<seed>/checkpoints/`. Before a long run, try the short run shown under "Checkpoint Smoke Command" in the [Stage Evidence](#stage-evidence) table. It checks that a checkpoint is saved.
+The best checkpoint is in `<run root>/<dataset>/package-seed-<seed>/checkpoints/`. The recorded runs used Torch 2.8.0. The package environment has a newer Torch, so the last digits of your results can differ from the recorded ones.
+
+Before a long run, train for two batches to check that a checkpoint is saved:
+
+```bash
+CUDA_VISIBLE_DEVICES=<gpu-index> CUBLAS_WORKSPACE_CONFIG=:4096:8 UV_FROZEN=1 uv run --package layoutganpp --extra training traingen fit --config models/layoutganpp/configs/training/layoutganpp_magazine.yaml --trainer.max_epochs=1 --trainer.limit_train_batches=2 --trainer.limit_val_batches=2
+```
 
 ### Rerun the step-by-step checks
 
@@ -339,7 +349,7 @@ for pair in magazine:magazine rico13:rico publaynet:publaynet; do
 done
 ```
 
-Then train. The original code scores validation with the FID networks downloaded under [Rerun the step-by-step checks](#rerun-the-step-by-step-checks). The script stops if the output of a run already exists. The recorded runs used an earlier copy of this script with the same seeding.
+Then train. The original code scores validation with the FID networks downloaded under [Rerun the step-by-step checks](#rerun-the-step-by-step-checks). The script stops if the output of a run already exists. The recorded runs used an earlier copy of this script with the same seeding. Its hash is listed under [Regeneration Metadata](#regeneration-metadata).
 
 ```bash
 AUDIT_PYTHON="$(cd "$LAYOUTGANPP_AUDIT_VENV" && pwd)/bin/python"
