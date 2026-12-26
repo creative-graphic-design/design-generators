@@ -69,7 +69,7 @@ bash models/flex-dm/reproduce/smoke-test-loading.sh
 
 ## Run Parity Checks
 
-The script compares every saved layer probe for all documented tasks, then runs the complete vendor-parity suite with required evidence enabled. The suite executes every saved forward step and layer probe. All 17 checks must pass without skips.
+The script compares every saved layer probe for all documented tasks, then runs the 17 released-checkpoint checks with required evidence enabled. Training validation commands are listed separately in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/flex-dm/TRAINING.md). All 17 checks must pass without skips.
 
 ```bash
 bash models/flex-dm/reproduce/run-parity-checks.sh

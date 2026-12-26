@@ -10,7 +10,7 @@ set -Eeuo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd -- "$script_dir/../../.."
 
-# @description Compare probes and run the required vendor-parity suite.
+# @description Compare probes and run the released-checkpoint parity checks.
 # @noargs
 # @option --help Display usage without running comparisons or tests.
 # @example
@@ -43,7 +43,7 @@ main() {
     uv run --locked --no-sync --package flex-dm models/flex-dm/scripts/probe_layer_parity.py --mode compare-torch --dataset rico --task "$task" --probe-dir ".cache/flex-dm/probes/rico-$task"
   done
 
-  PARITY_REQUIRE=1 uv run --package flex-dm --locked --no-sync --group dev pytest models/flex-dm/tests/vendor_parity -m vendor_parity
+  PARITY_REQUIRE=1 uv run --package flex-dm --locked --no-sync --group dev pytest models/flex-dm/tests/vendor_parity/test_flex_dm_parity.py -m vendor_parity
 }
 
 main "$@"
