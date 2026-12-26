@@ -93,7 +93,7 @@ Pick the checkpoint for your dataset (RICO25 for mobile UI screens, PubLayNet fo
 | `label`          | `labels`                              | boxes for those elements                |
 | `label_size`     | `labels` and `bbox`                   | positions for elements of those sizes   |
 | `relation`       | `labels` and `relations`              | boxes that aim to satisfy the relations |
-| `completion`     | `labels` and `bbox` of a few elements | those elements plus new ones            |
+| `completion`     | `labels` and `bbox` of a few elements | a full layout based on those elements   |
 | `refinement`     | `labels` and `bbox` of a noisy layout | a cleaned-up version of the layout      |
 
 `labels` is one list per layout, such as `labels=[["Text", "Image"]]`. `bbox` has one box per label. Boxes are normalized by default. For pixel boxes, pass `normalized=False` and `canvas_size=(width, height)`.
@@ -103,7 +103,7 @@ Each relation is a tuple `(source_label, source_index, target_label, target_inde
 - Labels in a relation are the checkpoint's own ids, which start at 1. They are not the zero-based ids in the output. `layoutformerpp.labels.RICO25_LABEL_TRANSLATION.public_to_sequence` and `PUBLAYNET_LABEL_TRANSLATION` hold the mapping.
 - An index counts elements with the same label, starting at 1.
 - Relation types are 0 smaller, 1 equal size, 2 larger, 3 top, 4 center, 5 bottom, 6 left and 7 right.
-- A source label of `0` means the canvas. `(0, 1, 1, 1, 3)` places the first element with label id 1 at the top of the canvas.
+- A source label of `0` means the canvas. `(0, 1, 1, 1, 3)` places the first element with label id 1 at the top of the canvas. With the canvas, only types 1, 3, 4 and 5 restrict the result. The other types are accepted without an error, but no rule enforces them.
 - The source element must come before the target in `labels`.
 
 ### Downstream Use
@@ -116,6 +116,7 @@ LayoutFormer++ sees only boxes and labels. It cannot place elements around the c
 
 ## Bias, Risks, and Limitations
 
+- `completion` does not force the given elements to stay unchanged. Compare the result with your input if you need them exactly.
 - Relations are not guaranteed. In models trained with this package, about 15% of the requested relations on RICO25 and 5% on PubLayNet were not met.
 - In label, label-size and relation batches larger than one, the layouts affect each other. When decoding steps back, it cuts every layout in the batch to the same length.
 - Elements whose label is not recognized are dropped, with a warning. The original code keeps them with an error label, so element counts and scores can differ from it.

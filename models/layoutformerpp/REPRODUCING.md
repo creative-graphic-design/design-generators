@@ -6,7 +6,11 @@ If you only want to generate layouts, do Get Assets, Convert Checkpoints and Smo
 
 ## Prerequisites
 
-Run every command from the repository root. Set up the environment and the original code first:
+Run every command from the repository root. Set up the environment first:
+
+- `uv sync --package layoutformerpp`
+
+Only [Run Parity Checks](#run-parity-checks) needs more packages and the original code:
 
 - `uv sync --package layoutformerpp --extra vendor --extra training`
 - `git submodule update --init vendor/ms-layout-generation`
