@@ -316,7 +316,9 @@ The four seed-3 runs used the launcher script with uncommitted changes, describe
 
 The original code is [microsoft/LayoutGeneration at 1498ff30](https://github.com/microsoft/LayoutGeneration/commit/1498ff300710b4fc204aece537582d37ca447fc7).
 
-Checkpoints, predictions and run records are too large for git. They stay on the machines that ran them and cannot be downloaded. The main records are:
+Checkpoints, predictions and run records are too large for git. They stay on the machines that ran them and cannot be downloaded.
+
+The table lists the main records. Their paths start at `.cache/layoutformerpp/s5/` in the repository checkout that made the runs. The exceptions are the last package evaluations, `package-full-test-eval-20261219T101642Z/` and `label-size-b-seed3-resume-20261223T115945+0900-package-evaluation/`, which are in a separate output folder.
 
 | Record                                                                                | Path in the run outputs                                                                        |
 | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
