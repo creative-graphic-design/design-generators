@@ -10,11 +10,11 @@ Run commands from the repository root. Everything runs on CPU and writes to `.ca
 
 ## Prerequisites
 
-Get the original source code, then install the package with TensorFlow CPU 2.15.1 (`vendor`) and the comparison tools (`parity`).
+Get the original source code, then install the package with TensorFlow CPU 2.15.1 (`vendor`), the comparison tools (`parity`), and the libraries that the package tests import (`training`). Run Parity Checks also needs a `python` command of version 3.11 or newer.
 
 ```bash
 git submodule update --init vendor/canvas-vae
-uv sync --package pixel-vae --extra vendor --extra parity
+uv sync --package pixel-vae --extra vendor --extra parity --extra training
 ```
 
 | Step                | Availability and required inputs                                | Runtime and extras                              | Resources and evidence            | Outputs                                                                                  |
@@ -23,8 +23,8 @@ uv sync --package pixel-vae --extra vendor --extra parity
 | Check Data          | Runnable                                                        | `vendor`; needs the archive from Get Assets     | CPU; disk for the extracted files | `.cache/pixel-vae/crello-v1-dimensions.json` and `.cache/pixel-vae/crello-v1-tfrecords/` |
 | Generate References | Not applicable: Run Parity Checks runs the original code itself | None                                            | None                              | None                                                                                     |
 | Convert Checkpoints | Runnable                                                        | `vendor`                                        | CPU                               | `.cache/pixel-vae/converted/`                                                            |
-| Smoke-Test Loading  | Runnable                                                        | `pytest`; needs the converted encoder           | CPU                               | Test result and printed embedding size                                                   |
-| Run Parity Checks   | Runnable                                                        | `vendor`, `parity`; needs no downloaded archive | CPU; network access; 3 GB         | `.cache/pixel-vae/parity/run-<commit>/`                                                  |
+| Smoke-Test Loading  | Runnable                                                        | `training`; needs the converted encoder         | CPU                               | Test result and printed embedding size                                                   |
+| Run Parity Checks   | Runnable                                                        | all three extras; needs no downloaded archive   | CPU; network access; 3 GB         | `.cache/pixel-vae/parity/run-<commit>/`                                                  |
 
 ## Get Assets
 

@@ -148,7 +148,7 @@ torch.Size([1, 256]) torch.float32
 
 #### Preprocessing
 
-The original preprocessing selects the PNG previews of image, mask, and SVG elements and removes exact duplicates within each split. This gives 89,545 training and 11,690 validation images. The image processor scales the RGBA bytes to values between 0 and 1.
+The original preprocessing selects the PNG previews of image, mask, and SVG elements and removes exact duplicates within each split. This gives 89,545 training, 11,690 validation, and 11,428 test images. The image processor scales the RGBA bytes to values between 0 and 1.
 
 #### Training Hyperparameters
 

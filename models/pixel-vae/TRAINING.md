@@ -127,7 +127,17 @@ The script needs `uv` 0.12.22, one GPU, and batch size 64. It takes its inputs a
 - **Working directory:** `PIXELVAE_WORK_ROOT`, which defaults to the current directory. `COLAB_JOB_WORK_ROOT` must contain exactly one `<job-name>/logs/job.log`.
 - **Comparison with the original code:** the first segment also runs 300 steps of both systems side by side and records the differences, without a limit. After a change to the training code, update the report's SHA-256 in the script and set `PIXELVAE_RUN_LOCKSTEP=1` to repeat this.
 
-The script does not upload its results. After you upload a segment, check the uploaded `last.ckpt` with `models/pixel-vae/scripts/audit_hub_checkpoint.py`. Run it with `CUDA_VISIBLE_DEVICES=` because it fails if it sees a GPU, and set `--minimum-step` to a step that the checkpoint must exceed. Compare the SHA-256 and step that it prints with `checkpoints.last_sha256` and `segment.global_step` in the segment's report, `reports/segment-eNNN.json`. Then start the next segment from that file.
+The script does not upload its results. After you upload a segment, check the uploaded `last.ckpt`:
+
+```bash
+CUDA_VISIBLE_DEVICES= uv run --package pixel-vae --extra training \
+  models/pixel-vae/scripts/audit_hub_checkpoint.py \
+  --repo <owner>/<repo> --checkpoint <file-in-repo> --revision <commit> \
+  --minimum-step <last-step-of-the-previous-segment> \
+  --output .cache/pixel-vae/segment-audit.json
+```
+
+It needs a stored Hub token, and it fails if it sees a GPU or if the checkpoint's step is not above `--minimum-step`; use 0 for the first segment. Compare the SHA-256 and step that it prints with `checkpoints.last_sha256` and `segment.global_step` in the segment's report, `reports/segment-eNNN.json`. Then start the next segment from that file.
 
 ## Configs
 
@@ -141,10 +151,10 @@ There is one config, in `models/pixel-vae/configs/training/`.
 
 The full comparison with the original code has not been run, so there are no test scores.
 
-| Dataset   | System   | Status                                                                                                                                                          | Seed scope      | Primary metrics | Loss evidence                                                                                  | Artifact summary                                                            |
-| --------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | --------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Crello v1 | original | `not-yet-run (three-seed trainings deferred for compute limit: https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6719758806)` | Training seed 0 | No test scores  | 250 epochs finished. Validation reconstruction loss 184.70 at epoch 250, from latent means     | None                                                                        |
-| Crello v1 | package  | `not-yet-run (three-seed trainings deferred for compute limit: https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6719758806)` | Training seed 0 | No test scores  | 250 epochs finished. Validation reconstruction loss 193.7491 at epoch 249, from random latents | Not published; checksums in [Regeneration Metadata](#regeneration-metadata) |
+| Dataset   | System   | Status                                                                                                                                                                     | Seed scope      | Primary metrics | Loss evidence                                                                                  | Artifact summary                                                            |
+| --------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | --------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Crello v1 | original | `not-yet-run (planned S5 three-seed trainings deferred for compute limit: https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6719758806)` | Training seed 0 | No test scores  | 250 epochs finished. Validation reconstruction loss 184.70 at epoch 250, from latent means     | None                                                                        |
+| Crello v1 | package  | `not-yet-run (planned S5 three-seed trainings deferred for compute limit: https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6719758806)` | Training seed 0 | No test scores  | 250 epochs finished. Validation reconstruction loss 193.7491 at epoch 249, from random latents | Not published; checksums in [Regeneration Metadata](#regeneration-metadata) |
 
 Do not compare the two loss values. The original code computes validation from the mean of the latent distribution. The package run drew random latent vectors instead, which also affected the choice of its best checkpoint. The package now uses the mean, like the original.
 
@@ -154,9 +164,9 @@ The [CanvasVAE comparison on Crello](https://github.com/creative-graphic-design/
 
 The planned comparison follows the original evaluation.
 
-| Dataset   | System | Evaluator                                                               | Test split     | Checkpoint-selection rule             | Sample count                                      |
-| --------- | ------ | ----------------------------------------------------------------------- | -------------- | ------------------------------------- | ------------------------------------------------- |
-| Crello v1 | both   | Reconstruction loss, KL divergence, and total loss of the original code | Crello v1 test | Lowest validation reconstruction loss | All images of the test split; number not recorded |
+| Dataset   | System | Evaluator                                                               | Test split     | Checkpoint-selection rule             | Sample count  |
+| --------- | ------ | ----------------------------------------------------------------------- | -------------- | ------------------------------------- | ------------- |
+| Crello v1 | both   | Reconstruction loss, KL divergence, and total loss of the original code | Crello v1 test | Lowest validation reconstruction loss | 11,428 images |
 
 ## Validation Stages
 
