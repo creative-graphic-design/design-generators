@@ -40,13 +40,17 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-LayoutFlow (ECCV 2024) is a flow-matching model for generating RICO25 mobile UI and PubLayNet document layouts. It generates boxes via ODE integration with a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
+LayoutFlow generates mobile screen and document layouts. It can generate one from scratch, place elements whose types or sizes you give, vary an existing layout, or adjust a rough one. The paper appeared at ECCV 2024. This package offers it as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-style pipeline.
+
+The authors released trained weights. The converted versions are not on the Hub yet, so you convert the weights yourself with one script.
 
 ## Model Details
 
 ### Model Description
 
-LayoutFlow is a continuous-flow `diffusers` pipeline that predicts layout vector fields for RICO25 and PubLayNet. It supports unconditional and conditional generation through normalized condition aliases while converting layout coordinate conventions into the shared public schema. Public outputs use normalized center `xywh` boxes in `[0, 1]`, dataset-local integer labels, a valid-element `mask`, and `id2label`.
+LayoutFlow is a flow-matching model. It starts from random values for every element and moves them step by step to a finished layout, with 99 small updates by default. Boxes and element types are both represented as continuous numbers, and the types are rounded back to labels at the end.
+
+The output has 20 slots per layout: boxes (`bbox`), integer labels (`labels`), a flag that marks the slots in use (`mask`), and label names (`id2label`; the RICO25 names are [wrong](#bias-risks-and-limitations)). Boxes are center `xywh` values between 0 and 1. Label 0 stands for an empty slot. The element types start at 1.
 
 - **Developed by:** Julian Jorge Andrade Guerreiro et al.
 - **Shared by:** creative-graphic-design.
@@ -57,9 +61,9 @@ LayoutFlow is a continuous-flow `diffusers` pipeline that predicts layout vector
 ### Model Sources
 
 - **Repository:** [LayoutFlow repository](https://github.com/julianguerreiro/LayoutFlow)
-- **Paper:** [arXiv 2403.18187](https://arxiv.org/abs/2403.18187)
+- **Paper:** [LayoutFlow: Flow Matching for Layout Generation](https://arxiv.org/abs/2403.18187)
 - **Project page:** [LayoutFlow project page](https://julianguerreiro.github.io/layoutflow/)
-- **Original checkpoint host:** [JulianGuerreiro/LayoutFlow](https://huggingface.co/JulianGuerreiro/LayoutFlow)
+- **Released weights:** [JulianGuerreiro/LayoutFlow](https://huggingface.co/JulianGuerreiro/LayoutFlow)
 
 ## Supported Checkpoints
 
@@ -68,41 +72,70 @@ LayoutFlow is a continuous-flow `diffusers` pipeline that predicts layout vector
 | RICO25     | [`creative-graphic-design/layout-flow-rico25`](https://huggingface.co/creative-graphic-design/layout-flow-rico25)       | not-published |
 | PubLayNet  | [`creative-graphic-design/layout-flow-publaynet`](https://huggingface.co/creative-graphic-design/layout-flow-publaynet) | not-published |
 
+The authors state that the released weights are not the ones used in the paper. They trained the model again after changing their code.
+
 ## Uses
 
 ### Direct Use
 
-Use LayoutFlow to generate unconditional or conditional RICO25 mobile UI and PubLayNet document layouts with flow matching.
+Use LayoutFlow to generate or edit layouts of mobile app screens (RICO25) or document pages (PubLayNet). `condition_type` sets the task:
 
-The original method models layouts as continuous flow-matching trajectories over normalized boxes and analog-bit category labels, then solves the generation path with an increasing-time ODE from `t=0` to `t=1`.
+| `condition_type` | Inputs                   | Effect                                                          |
+| ---------------- | ------------------------ | --------------------------------------------------------------- |
+| `unconditional`  | `num_elements`           | generates types, positions and sizes                            |
+| `label`          | `labels`, `mask`         | keeps the types and generates positions and sizes               |
+| `label_size`     | `labels`, `bbox`, `mask` | keeps the types and sizes and generates positions               |
+| `completion`     | `labels`, `bbox`, `mask` | keeps some of the given elements and generates the others again |
+| `refinement`     | `labels`, `bbox`, `mask` | keeps the types and adjusts positions and sizes                 |
+
+`mask` marks which of your elements are real. You can pass `num_elements` instead. Always pass one of the two: without them, the pipeline fills all 20 slots, even if you give only three labels.
+
+`completion` chooses at random which elements it keeps, and you cannot choose them yourself. It keeps a fifth of them, rounded down, but at least one if there are two or more. A layout of two to nine elements therefore keeps only one.
 
 ### Downstream Use
 
-Generated layouts may feed rendering, design tooling, layout evaluation, or downstream content placement systems after task-specific validation.
+The boxes can be rendered as screen or page mockups, or used to compare layout generation models.
 
 ### Out-of-Scope Use
 
-Do not use LayoutFlow for content-aware poster placement over images, pixel-level rendering, or production UI layouts without accessibility and visual review.
+LayoutFlow does not look at images or read text, so it cannot place elements around the content of a poster or photo. It cannot generate more than 20 elements.
 
 ## Bias, Risks, and Limitations
 
-Generated layouts inherit the label vocabularies, element distributions, and annotation limits of RICO25 and PubLayNet.
+- The names in `id2label` are wrong for RICO25. This package and the original code list them in an order that does not match the authors' data files. Use the [RICO25 Label IDs](#rico25-label-ids) instead. The names for PubLayNet are correct.
+- The model does not choose the number of elements.
+- The pipeline does not report missing or surplus inputs. Without `labels`, the conditions that need them treat every type as 0. More than 20 elements are cut off.
+- The model knows only the element types of RICO25 or PubLayNet.
+- Generated elements can overlap or be misaligned.
+- A complete generation was not compared with the original code step by step. Only single passes through the network were.
+
+### RICO25 Label IDs
+
+In the RICO25 data, and so in the RICO25 model, the ids have the order of LayoutFormer++, whose data split the authors use:
+
+| Ids      | Element types, in this order                                      |
+| -------- | ----------------------------------------------------------------- |
+| 1 to 5   | Text, Image, Icon, List Item, Text Button                         |
+| 6 to 10  | Toolbar, Web View, Input, Card, Advertisement                     |
+| 11 to 15 | Background Image, Drawer, Radio Button, Checkbox, Multi-Tab       |
+| 16 to 20 | Pager Indicator, Modal, On/Off Switch, Slider, Map View           |
+| 21 to 25 | Button Bar, Video, Bottom Navigation, Number Stepper, Date Picker |
 
 ### Recommendations
 
-Re-run the agreement-check suite against the original implementation before publishing converted checkpoints or comparing new results.
+Results are random unless you pass `seed` or `generator`. Generate several layouts with different `seed` values and choose among them.
 
 ## How to Get Started with the Model
 
-Install the package directly from this repository. The command includes shared packages when they are not published on PyPI.
+Install the package with the shared `laygen` library:
 
 ```bash
 pip install \
-  "laygen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/laygen" \
-  "layout-flow @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/layout-flow"
+  "laygen @ https://github.com/creative-graphic-design/design-generators/archive/main.zip#subdirectory=lib/laygen" \
+  "layout-flow @ https://github.com/creative-graphic-design/design-generators/archive/main.zip#subdirectory=models/layout-flow"
 ```
 
-Clone this repository, install the workspace member, and run the download and conversion steps in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-flow/REPRODUCING.md). Those steps create `.cache/layout-flow/converted/rico25`.
+Then clone the repository and follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-flow/REPRODUCING.md) to download and convert the released weights. The RICO25 pipeline is written to `.cache/layout-flow/converted/rico25`.
 
 ```bash
 git clone https://github.com/creative-graphic-design/design-generators.git
@@ -111,89 +144,71 @@ uv sync --package layout-flow
 uv run --package layout-flow python
 ```
 
+Generate a layout with eight elements:
+
 ```python
 from layout_flow import LayoutFlowPipeline
 
 path = ".cache/layout-flow/converted/rico25"
 # After Hub publication: from_pretrained("creative-graphic-design/layout-flow-rico25")
 pipe = LayoutFlowPipeline.from_pretrained(path)
-out = pipe(batch_size=1, seed=0)
+out = pipe(batch_size=1, num_elements=8, seed=0)
 
 print(out.bbox)
 print(out.labels)
 print(out.mask)
 ```
 
+`out.bbox` has shape `(1, 20, 4)`. Skip the slots where `out.mask` is `False`.
+
+To choose the element types yourself, pass their ids. This places a toolbar, two texts and a text button:
+
+```python
+import torch
+
+labels = torch.tensor([[6, 1, 1, 5]])
+out = pipe(batch_size=1, condition_type="label", labels=labels, num_elements=4, seed=0)
+
+print(out.bbox[out.mask])
+```
+
 ## Training Details
 
 ### Training Data
 
-| Dataset   | Dataset ID                                                                                               | Notes                                                    |
-| --------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| RICO25    | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico)           | ui-screenshots-and-hierarchies-with-semantic-annotations |
-| PubLayNet | [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet) | default                                                  |
+The authors trained on their own splits of these datasets, which they publish with the weights:
 
-The released LayoutFlow checkpoints were trained on the RICO and PubLayNet splits distributed by the original authors; this repository aligns dataset metadata to the org datasets above.
+| Dataset   | Dataset ID                                                                                                                                                               | Notes                                |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| RICO25    | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico), configuration `ui-screenshots-and-hierarchies-with-semantic-annotations` | Mobile app screens, 25 element types |
+| PubLayNet | [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet)                                                                 | Document pages, 5 element types      |
 
 ### Training Procedure
 
-This package includes package-local LightningCLI configs for reproducing LayoutFlow training. See [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-flow/TRAINING.md) for config names, seed modes, launch commands, staged agreement checks, and trained-checkpoint conversion.
+The released weights were trained by the authors. This package can also train LayoutFlow on both datasets. Three models per dataset were trained with this package and three with the original code, under the same settings. The table shows their mean FID, the distance between generated and real layouts (lower is better):
 
-#### Speeds, Sizes, Times
+| Dataset   | This package | Original code | Released weights |
+| --------- | -----------: | ------------: | ---------------: |
+| RICO25    |         5.71 |          6.39 |             2.23 |
+| PubLayNet |        13.65 |         13.94 |             8.68 |
 
-Training-time and carbon measurements are unknown.
+For FID, the difference between the two versions is smaller than the standard deviation over three training runs of either version. Both have a much worse FID than the released weights, so use those to generate layouts. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-flow/TRAINING.md) has the commands and full results.
 
 ## Evaluation
 
-### Testing Data, Factors & Metrics
-
-#### Testing Data
-
-Agreement checks use local-only generated fixtures and converted checkpoint directories. Large generated tensors, images, weights, and downloaded artifacts are not committed.
-
-#### Factors
-
-Agreement results are reported separately by dataset, checkpoint, condition mode, seed, or prompt fixture where the package has recorded evidence.
-
-#### Metrics
-
-Metrics are exact tensor equality, exact token or byte equality, or an explicitly stated numeric tolerance against the original implementation.
-
 ### Parity Results
 
-| Dataset                | Compared path                                                                      |                                       Cases | Assertion                                                             |
-| ---------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------: | --------------------------------------------------------------------- |
-| PubLayNet              | Original-implementation `LayoutDMBackbone` vector field vs. converted vector field |                           1 synthetic batch | `max_abs <= 1e-6` (`atol=1e-6`), `max_rel <= 1e-5` (`rtol=1e-5`)      |
-| RICO25                 | Original-implementation `LayoutDMBackbone` vector field vs. converted vector field |                           1 synthetic batch | `max_abs <= 1e-6` (`atol=1e-6`), `max_rel <= 1e-5` (`rtol=1e-5`)      |
-| Training parity stages | LightningCLI training wrapper vs. original-implementation training protocol        | 1 synthetic PubLayNet-shaped batch on selected CUDA device | static state exact, fixed-batch trace exact, one optimizer step exact |
+With the released weights, the network gives the same output as the original code, within a small tolerance. It also computes the same training step, which was tested on a small network with the same starting weights in both versions.
 
-Agreement checks compare the released checkpoints against the original `LayoutDMBackbone` vector-field path. The local pipeline uses `LayoutFlowEulerScheduler` for inference, but no committed agreement check compares an Euler trajectory against the original implementation.
+| Dataset   | What was compared                              | Amount            | Result                              |
+| --------- | ---------------------------------------------- | ----------------- | ----------------------------------- |
+| RICO25    | Network output with the released weights       | 1 generated batch | equal within `atol=1e-6, rtol=1e-5` |
+| PubLayNet | Network output with the released weights       | 1 generated batch | equal within `atol=1e-6, rtol=1e-5` |
+| PubLayNet | Loss and one optimizer step of a small network | 1 generated batch | equal                               |
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-flow/REPRODUCING.md) for the commands that download original-implementation assets, generate reference outputs, run agreement checks, convert checkpoints, and smoke-test local loading.
-
-## Environmental Impact
-
-No new model training is performed by these conversion packages. Conversion and agreement-check costs depend on the selected checkpoint and local hardware.
-
-## Technical Specifications
-
-### Model Architecture and Objective
-
-LayoutFlow models layouts as continuous vectors and predicts the flow field used to sample element boxes and labels. The processor accepts unconditional and conditional aliases such as `gen_t`, `cat_cond`, and `size_cond`, then converts layout coordinate conventions to normalized center `xywh` outputs.
-
-### Compute Infrastructure
-
-Agreement-check commands are intended for one explicitly selected GPU when the original implementation requires CUDA.
-
-#### Hardware
-
-CPU is sufficient for import and most smoke tests. CUDA is required for heavyweight agreement checks when the original implementation requires it.
-
-#### Software
-
-Use `uv run --package layout-flow ...` from the repository root so workspace dependency sources and extras resolve correctly.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-flow/REPRODUCING.md) downloads and converts the released weights, loads the converted pipelines, and reruns the comparisons in the table above. They use the network directly, not the converted pipelines.
 
 ## License
 
