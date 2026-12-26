@@ -10,6 +10,7 @@ pytest.importorskip("lightning")
 pytest.importorskip("traingen_parity")
 
 from layout_diffusion import LayoutDiffusionConfig
+from layout_diffusion.labels import default_id2label
 from layout_diffusion.training.datamodule import LayoutDiffusionDataModule
 from layout_diffusion.training.lightning_module import LayoutDiffusionTrainingModule
 from layout_diffusion.training.parity import (
@@ -22,6 +23,8 @@ from traingen.lightning.cli import main
 from traingen_parity.trace import build_step_trace
 
 pytestmark = pytest.mark.training
+
+CONFIG_DIR = Path("models") / "layout-diffusion" / "configs" / "training"
 
 
 def tiny_config() -> LayoutDiffusionConfig:
@@ -362,6 +365,71 @@ def test_trainer_fit_steps_scheduler_ema_and_checkpoint(tmp_path: Path) -> None:
         ckpt.last_model_path, map_location="cpu", weights_only=False
     )
     assert "layout_diffusion_ema_state_dict" in checkpoint
+
+
+@pytest.mark.parametrize("dataset_name", ["rico25", "publaynet"])
+def test_shipped_config_saves_model_of_last_step(
+    dataset_name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    steps_per_epoch = 3
+    max_steps = 2 * steps_per_epoch + 2
+    batch_size = 2
+    vocab_file = _write_vendor_like_vocab(
+        tmp_path / "data", list(default_id2label(dataset_name).values())
+    )
+    logged_val_losses: set[float] = set()
+
+    def worsening_validation_step(
+        module: LayoutDiffusionTrainingModule,
+        batch: dict[str, torch.Tensor],
+        batch_idx: int,
+    ) -> None:
+        del batch_idx
+        val_loss = float(module.current_epoch)
+        logged_val_losses.add(val_loss)
+        module.log("val_loss", val_loss, batch_size=len(batch["input_ids"]))
+
+    monkeypatch.setattr(
+        LayoutDiffusionTrainingModule, "validation_step", worsening_validation_step
+    )
+    tiny_network = {
+        "hidden_size": 16,
+        "num_attention_heads": 4,
+        "num_hidden_layers": 1,
+        "intermediate_size": 32,
+    }
+    # One extra batch: the shipped configs skip the first training batch.
+    synthetic_size = batch_size * (steps_per_epoch + 1)
+
+    main(
+        [
+            "fit",
+            f"--config={CONFIG_DIR / f'layout_diffusion_{dataset_name}.yaml'}",
+            "--trainer.accelerator=cpu",
+            "--trainer.max_epochs=-1",
+            f"--trainer.max_steps={max_steps}",
+            "--trainer.logger=false",
+            "--trainer.enable_progress_bar=false",
+            "--trainer.enable_model_summary=false",
+            f"--trainer.default_root_dir={tmp_path}",
+            f"--model.init_args.vocab_file={vocab_file}",
+            f"--data.init_args.vocab_file={vocab_file}",
+            f"--data.init_args.synthetic_size={synthetic_size}",
+            f"--data.init_args.batch_size={batch_size}",
+            "--data.init_args.num_workers=0",
+            *(
+                f"--{owner}.init_args.config.init_args.{name}={value}"
+                for owner in ("model", "data")
+                for name, value in tiny_network.items()
+            ),
+        ]
+    )
+
+    assert logged_val_losses == {0.0, 1.0}
+    checkpoint = torch.load(
+        tmp_path / "checkpoints" / "last.ckpt", map_location="cpu", weights_only=False
+    )
+    assert checkpoint["global_step"] == max_steps
 
 
 def test_datamodule_synthetic_loaders_and_cli_help() -> None:
