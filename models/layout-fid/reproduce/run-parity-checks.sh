@@ -19,10 +19,10 @@ main() {
     return 2
   fi
 
-  uv run --package layout-fid pytest \
+  uv run --package layout-fid --with pytest pytest \
     models/layout-fid/tests -m "not vendor_parity"
   PARITY_REQUIRE=1 \
-    uv run --package layout-fid --extra vendor pytest \
+    uv run --package layout-fid --extra vendor --with pytest pytest \
     models/layout-fid/tests/vendor_parity \
     -m vendor_parity -rs
 }

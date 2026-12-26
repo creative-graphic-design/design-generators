@@ -28,7 +28,7 @@ main() {
   local gpu_id="$1"
   export CUDA_VISIBLE_DEVICES="$gpu_id"
   export PARITY_REQUIRE=1
-  uv run --package housegan \
+  uv run --package housegan --with pytest \
     pytest models/housegan/tests -m vendor_parity
 }
 

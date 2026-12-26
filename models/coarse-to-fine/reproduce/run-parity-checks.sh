@@ -29,7 +29,7 @@ main() {
   local GPU_ID="$1"
   export CUDA_VISIBLE_DEVICES="$GPU_ID"
 
-  uv run --package coarse-to-fine pytest \
+  uv run --package coarse-to-fine --with pytest pytest \
     models/coarse-to-fine/tests/vendor_parity \
     -m vendor_parity \
     -q

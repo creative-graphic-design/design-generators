@@ -143,7 +143,7 @@ def test_parity_seed_vendor_and_path_arguments(fake_commands: FakeCommands) -> N
     calls = _calls(root)
     assert calls[0] == [
         "3",
-        *"run --package ralf --extra vendor pytest models/ralf/tests/vendor_parity -m vendor_parity -q".split(),
+        *"run --package ralf --extra vendor --with pytest pytest models/ralf/tests/vendor_parity -m vendor_parity -q".split(),
     ]
     rows = calls[1:]
     assert len(rows) == 3 and all(row[0] == "3" for row in rows)

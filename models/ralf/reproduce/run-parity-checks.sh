@@ -67,7 +67,7 @@ Run each dataset-condition row. Relation uses seeds 0, 1, and 2; other condition
   fi
 
   export CUDA_VISIBLE_DEVICES="$gpu_id"
-  uv run --package ralf --extra vendor pytest models/ralf/tests/vendor_parity -m vendor_parity -q
+  uv run --package ralf --extra vendor --with pytest pytest models/ralf/tests/vendor_parity -m vendor_parity -q
 
   if [[ "$condition" == relation ]]; then
     for seed in 0 1 2; do

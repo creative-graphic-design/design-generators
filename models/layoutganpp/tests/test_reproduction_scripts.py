@@ -135,6 +135,8 @@ EXPECTED_COMMANDS = {
             "run",
             "--package",
             "layoutganpp",
+            "--with",
+            "pytest",
             "pytest",
             "models/layoutganpp/tests/vendor_parity",
             "-m",

@@ -193,6 +193,8 @@ def test_cpu_wrappers_forward_the_documented_commands(
                 "run",
                 "--package",
                 "parse-then-place",
+                "--with",
+                "pytest",
                 "pytest",
                 "models/parse-then-place/tests/vendor_parity",
                 "-m",

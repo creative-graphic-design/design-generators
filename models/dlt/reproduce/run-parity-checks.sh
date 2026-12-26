@@ -30,7 +30,7 @@ main() {
     return 2
   fi
 
-  PARITY_REQUIRE=1 uv run --package dlt --extra vendor \
+  PARITY_REQUIRE=1 uv run --package dlt --extra vendor --with pytest \
     pytest models/dlt/tests/vendor_parity -m vendor_parity
 }
 

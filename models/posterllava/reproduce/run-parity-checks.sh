@@ -27,11 +27,11 @@ main() {
   fi
 
   git submodule update --init vendor/posterllava
-  PARITY_REQUIRE=1 uv run --package posterllava pytest \
+  PARITY_REQUIRE=1 uv run --package posterllava --with pytest pytest \
     models/posterllava/tests/vendor_parity \
     -m vendor_parity \
     -k cpu_prompt_token_parser_and_padding_contract
-  PARITY_REQUIRE=1 uv run --package posterllava pytest \
+  PARITY_REQUIRE=1 uv run --package posterllava --with pytest pytest \
     models/posterllava/tests/vendor_parity \
     -m vendor_parity
 }

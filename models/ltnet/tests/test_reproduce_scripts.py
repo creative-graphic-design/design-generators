@@ -244,7 +244,7 @@ def test_wrappers_forward_the_original_commands_and_arguments(
             _command(
                 "uv",
                 root_cwd,
-                "run --package ltnet pytest models/ltnet/tests/vendor_parity "
+                "run --package ltnet --with pytest pytest models/ltnet/tests/vendor_parity "
                 "-m vendor_parity -rs",
             ),
         ]

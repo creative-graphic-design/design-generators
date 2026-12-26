@@ -20,7 +20,7 @@ main() {
   cd -- "$script_dir/../../.."
 
   LAYOUTFORMERPP_ORIGINAL_DIR=.cache/layoutformerpp/original \
-    uv run --package layoutformerpp pytest \
+    uv run --package layoutformerpp --with pytest pytest \
     models/layoutformerpp/tests/vendor_parity \
     -m vendor_parity \
     -q

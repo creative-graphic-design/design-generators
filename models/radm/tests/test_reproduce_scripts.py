@@ -39,7 +39,7 @@ EXPECTED_COMMANDS = {
         "--path .cache/radm/converted/cgl"
     ),
     "run-parity-checks.sh": (
-        "run --package radm pytest models/radm/tests/vendor_parity -m vendor_parity -rs"
+        "run --package radm --with pytest pytest models/radm/tests/vendor_parity -m vendor_parity -rs"
     ),
 }
 GPU_ARGUMENTS = {

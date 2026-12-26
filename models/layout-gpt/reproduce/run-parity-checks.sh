@@ -23,7 +23,7 @@ main() {
     return 2
   fi
 
-  uv run --package layout-gpt pytest models/layout-gpt/tests/vendor_parity -m vendor_parity
+  uv run --package layout-gpt --with pytest pytest models/layout-gpt/tests/vendor_parity -m vendor_parity
 }
 
 main "$@"

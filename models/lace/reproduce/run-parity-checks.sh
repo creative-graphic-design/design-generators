@@ -25,7 +25,7 @@ main() {
   fi
 
   export CUDA_VISIBLE_DEVICES="$1"
-  uv run --package lace pytest \
+  uv run --package lace --with pytest pytest \
     models/lace/tests/vendor_parity/test_lace_parity.py \
     -m vendor_parity -vv -rs
 }

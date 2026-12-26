@@ -36,7 +36,7 @@ main() {
     LAYOUT_DETR_CHECKPOINT=.cache/layout-detr/original/checkpoints/layoutdetr_ad_banner.pkl \
     LAYOUT_DETR_REFERENCE_DIR=.cache/layout-detr/reference/lumber2 \
     LAYOUT_DETR_CONVERTED_DIR=.cache/layout-detr/converted/layout-detr-ad-banner-strict \
-    uv run --package layout-detr --extra vendor pytest \
+    uv run --package layout-detr --extra vendor --with pytest --with pytest-cov pytest \
     models/layout-detr/tests/vendor_parity -m vendor_parity --no-cov
 }
 

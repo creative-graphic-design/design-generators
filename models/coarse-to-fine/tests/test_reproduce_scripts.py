@@ -151,6 +151,8 @@ def test_asset_and_parity_scripts_keep_their_package_commands(tmp_path: Path) ->
         "run",
         "--package",
         "coarse-to-fine",
+        "--with",
+        "pytest",
         "pytest",
         "models/coarse-to-fine/tests/vendor_parity",
         "-m",

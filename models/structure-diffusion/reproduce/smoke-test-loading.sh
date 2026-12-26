@@ -23,7 +23,7 @@ main() {
     return 2
   fi
 
-  UV_NO_SYNC=1 uv run --package structure-diffusion pytest \
+  UV_NO_SYNC=1 uv run --package structure-diffusion --with pytest pytest \
     models/structure-diffusion/tests/test_pipeline_structure_diffusion.py::test_pipeline_save_pretrained_from_pretrained_round_trip -q
 }
 

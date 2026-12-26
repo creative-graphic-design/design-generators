@@ -16,5 +16,5 @@ export CUDA_VISIBLE_DEVICES="$1"
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd -- "$script_dir/../../.."
 
-uv run --package ltnet pytest \
+uv run --package ltnet --with pytest pytest \
   models/ltnet/tests/vendor_parity -m vendor_parity -rs

@@ -139,6 +139,8 @@ def test_scripts_preserve_commands_and_environment(tmp_path: Path) -> None:
                 "dlt",
                 "--extra",
                 "vendor",
+                "--with",
+                "pytest",
                 "pytest",
                 "models/dlt/tests/vendor_parity",
                 "-m",

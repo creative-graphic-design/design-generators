@@ -187,7 +187,7 @@ def test_parity_script_stops_when_first_suite_fails(
     assert len(calls) == 3
     _assert_args(
         calls[2],
-        "--extra training --extra vendor pytest "
+        "--extra training --extra vendor --with pytest pytest "
         "models/layout-flow/tests/vendor_parity/test_layout_flow_training_parity.py "
         "-m 'vendor_parity and training' -rs",
     )
