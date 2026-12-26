@@ -9,7 +9,10 @@ If you only want to generate layouts, do Get Assets, Convert Checkpoints and Smo
 Run every command from the repository root. Set up the environment and the original code first:
 
 - `uv sync --package layoutformerpp --extra vendor --extra training`
+- `uv pip install pytest`
 - `git submodule update --init vendor/ms-layout-generation`
+
+The package does not install `pytest` itself. Without it, Run Parity Checks stops with `Failed to spawn: pytest`. If you run `uv sync` again, install `pytest` again too.
 
 The original code calls the tasks `gen_t` (label), `gen_ts` (label and size), `gen_r` (relation), `refinement`, `completion` and `ugen` (unconditional). Directory names use these names. All outputs go under `.cache/layoutformerpp/`, which git ignores.
 
@@ -81,7 +84,7 @@ bash models/layoutformerpp/reproduce/smoke-test-loading.sh
 
 ## Run Parity Checks
 
-Compare the converted models with the original code. The script runs every test in `models/layoutformerpp/tests/vendor_parity`.
+Compare the converted models with the original code. The script runs the tests marked `vendor_parity` in `models/layoutformerpp/tests/vendor_parity`.
 
 ```bash
 bash models/layoutformerpp/reproduce/run-parity-checks.sh
@@ -89,11 +92,11 @@ bash models/layoutformerpp/reproduce/run-parity-checks.sh
 
 The tests fall into three groups with different needs:
 
-| Tests                                | What they need                                                                                                                                                                                               | Without it |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
-| Checkpoint comparisons               | original code and downloaded checkpoints                                                                                                                                                                     | skipped    |
-| Pipeline comparisons on RICO samples | also `test.pt` in the original repository's `LayoutDiffusion/data/raw_datasets/rico/pre_processed_20_25/` directory                                                                                          | skipped    |
-| Training comparisons                 | one visible Tesla V100 GPU, the processed datasets, and the environment described in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutformerpp/TRAINING.md) | many fail  |
+| Tests                                | What they need                                                                                                                                                                                               | Without it                                    |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
+| Checkpoint comparisons               | original code and downloaded checkpoints                                                                                                                                                                     | skipped                                       |
+| Pipeline comparisons on RICO samples | also `test.pt` in the original repository's `LayoutDiffusion/data/raw_datasets/rico/pre_processed_20_25/` directory                                                                                          | skipped; without the original code, they fail |
+| Training comparisons                 | one visible Tesla V100 GPU, the processed datasets, and the environment described in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutformerpp/TRAINING.md) | many fail                                     |
 
 To run only the first two groups, use `uv run --package layoutformerpp pytest models/layoutformerpp/tests/vendor_parity/test_reference_logits.py -m vendor_parity -q`. They run on the CPU. Set `LAYOUTFORMERPP_PARITY_DEVICE` to run the RICO sample comparisons on another device.
 

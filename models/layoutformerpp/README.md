@@ -46,7 +46,7 @@ LayoutFormer++ (CVPR 2023) generates mobile UI and document layouts from the con
 
 ### Model Description
 
-LayoutFormer++ is an encoder-decoder Transformer that treats a layout as a sequence of tokens. The encoder reads the constraints as text-like tokens. The decoder writes one element at a time: its label, then its left, top, width and height on a 128x128 grid. For label and label-size tasks, decoding only allows tokens that fit the constraints. For relation tasks, it also steps back and tries again when no likely token fits.
+LayoutFormer++ is an encoder-decoder Transformer that treats a layout as a sequence of tokens. The encoder reads the constraints as text-like tokens. The decoder writes one element at a time: its label, then its left, top, width and height on a 128x128 grid. For the label, label-size, relation and refinement tasks, decoding only allows tokens that fit the constraints. By default, the first three of these also step back and try again when no likely token fits.
 
 The output holds boxes (`bbox`), integer labels (`labels`), a flag that marks the valid entries (`mask`), and the label names (`id2label`). Boxes are center `xywh` values between 0 and 1.
 
@@ -117,14 +117,16 @@ LayoutFormer++ sees only boxes and labels. It cannot place elements around the c
 ## Bias, Risks, and Limitations
 
 - Relations are not guaranteed. In models trained with this package, about 15% of the requested relations on RICO25 and 5% on PubLayNet were not met.
-- For relation batches larger than one, the layouts affect each other: when decoding steps back to fix a relation, it cuts every layout in the batch to the same length.
+- In label, label-size and relation batches larger than one, the layouts affect each other. When decoding steps back, it cuts every layout in the batch to the same length.
 - Elements whose label is not recognized are dropped, with a warning. The original code keeps them with an error label, so element counts and scores can differ from it.
 - A box can extend past the edge of the canvas, because position and size are predicted separately.
 - Training used layouts of at most 20 elements. The element types and typical arrangements are those of RICO25 and PubLayNet.
 
 ### Recommendations
 
-Generate relation layouts one at a time, and check the relations you need in the result. For varied samples, use `unconditional` or `completion`; the other tasks return the same layout every time unless you pass `do_sample=True`.
+Generate label, label-size and relation layouts one at a time. Check the relations you need in the result.
+
+Every task except `refinement` samples by default, so repeated calls can give different layouts. Pass `seed` to get the same layout again, or `do_sample=False` to always take the most likely token. For varied `refinement` results, pass `do_sample=True`.
 
 ## How to Get Started with the Model
 
@@ -175,7 +177,7 @@ print(out.id2label)
 
 The authors trained the released checkpoints. This package can also train all six tasks on both datasets.
 
-We trained every dataset and task with the original code and with this package, using three or four seeds each. For every test metric, the range of scores from this package overlaps the range from the original code. The runs are not identical, because the original code does not fix the seed of its initial weights. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutformerpp/TRAINING.md) has the commands and scores.
+We trained every dataset and task with the original code and with this package, using three seeds each, or four for PubLayNet label and label-size. For every test metric, the range of scores from this package overlaps the range from the original code. With three seeds, one metric in each of those two PubLayNet tasks did not overlap, so we added the fourth seed under a rule fixed beforehand. The runs are not identical, because the original code does not fix the seed of its initial weights. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutformerpp/TRAINING.md) has the commands and scores.
 
 ## Evaluation
 
@@ -204,7 +206,7 @@ The table compares each converted checkpoint with the original code. "Score diff
 | PubLayNet | completion             | rebuilt    | identical    |              0.0 | identical                   |
 | PubLayNet | unconditional (`ugen`) | rebuilt    | identical    |              0.0 | identical                   |
 
-The authors published a vocabulary file only for the label and relation tasks. For the other tasks, the converter rebuilds the vocabulary from the dataset labels.
+"Rebuilt" means that the authors published no vocabulary file, so the converter rebuilds it from the dataset labels.
 
 ## Reproducibility
 
