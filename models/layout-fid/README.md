@@ -95,6 +95,7 @@ Use Layout FID to score a set of generated RICO25 or PubLayNet layouts against t
 
 ## Bias, Risks, and Limitations
 
+- `compute_fid` needs the evaluator loaded from a folder on your computer. Reference statistics are not read from a Hub ID, so it raises `ValueError` there.
 - `compute_fid` needs at least two layouts and raises `ValueError` for one. A meaningful score needs many more.
 - Only the first 20 elements of a layout are used. The rest are dropped without a warning.
 - Label ids must follow the evaluator's own order. Ids in another order give a wrong score without an error, unless you also pass `id2label`, which is checked.
@@ -169,8 +170,8 @@ Features were compared on one small batch of made-up layouts per dataset, with `
 
 | Dataset   | Largest feature difference | Validation statistics | FID of real test against real validation layouts |
 | --------- | -------------------------: | --------------------- | -----------------------------------------------: |
-| RICO25    |                          0 | identical             |                                             2.10 |
-| PubLayNet |                          0 | identical             |                                             8.10 |
+| RICO25    |                          0 | identical             |                                     2.0987218740 |
+| PubLayNet |                          0 | identical             |                                     8.1038132169 |
 
 The last column shows how far apart two sets of real layouts are with this evaluator. The two datasets are on different scales, so do not compare scores between them.
 
