@@ -12,17 +12,25 @@
 [![uv](https://img.shields.io/static/v1?label=uv&message=workspace&color=informational&logo=uv&logoColor=white)](https://docs.astral.sh/uv/)
 ![models](https://img.shields.io/static/v1?label=models&message=39&color=purple)
 
-design-generators ports layout, poster, and graphic-design generation research repositories into framework-specific packages for [`🤗transformers`](https://huggingface.co/docs/transformers/index), [`🧨diffusers`](https://huggingface.co/docs/diffusers/index), and [`🤖pydantic-ai`](https://ai.pydantic.dev/) that can load converted weights or prompt configuration and run inference through a consistent public schema.
+Run published research models for layout, poster, and graphic design from Python, without setting up each paper's own repository. Each model is a separate package built on [`🤗transformers`](https://huggingface.co/docs/transformers/index), [`🧨diffusers`](https://huggingface.co/docs/diffusers/index), or [`🤖pydantic-ai`](https://ai.pydantic.dev/). You load it with `from_pretrained` and call it.
+
+For most models you first download the authors' checkpoint and convert it with the commands in the package. Some packages have converted weights on the Hugging Face Hub, and some have no checkpoint because they prompt a language model or only change how an existing image model runs. A few, such as CanvasVAE and CGB-DM, have no published weights at all, so you must train them first.
 
 ## Highlights
 
-- ⚡ **Run in minutes**: converted weights load with [`from_pretrained`](https://huggingface.co/docs/transformers/main_classes/model); no original-repository setup required.
-- 📐 **One output schema**: generation models share a single interface with [`jaxtyping`-shaped](https://docs.kidger.site/jaxtyping/) tensor annotations.
-- ✅ **Reference-verified**: our ports are numerically checked against the [original implementations](https://github.com/creative-graphic-design/design-generators/tree/main/vendor/) through [agreement checks](https://creative-graphic-design.github.io/design-generators/#reproducibility) with [copy-pasteable reproduction commands per package](https://creative-graphic-design.github.io/design-generators/#models).
+- ⚡ **Familiar loading**: converted weights load with [`from_pretrained`](https://huggingface.co/docs/transformers/main_classes/model), without the original repository.
+- 📐 **One layout format**: every layout model returns the same fields for boxes, labels, and padding. Tensor shapes are written in the type annotations with [`jaxtyping`](https://docs.kidger.site/jaxtyping/).
+- ✅ **Compared with the original code**: each package README says [what was compared](#reproducibility) and how closely it matches.
 
 ## Models
 
-Framework and dataset details are maintained in each package README and linked from the [Models documentation](https://creative-graphic-design.github.io/design-generators/#models). Layout-generation `Task` badges describe checkpoint sharing across accepted conditions, and layout-generation `Content` badges indicate whether inference uses a canvas/background image or saliency input; image-generation `Task` badges show `text-to-image` or `image-to-image`, while `Content` lists the accepted conditioning inputs. See [the model catalog classification conventions](docs/conventions.md#model-catalog-classification).
+Each model name opens its README, which covers the framework, datasets, and checkpoints. How to read the badges:
+
+- `Task` for layout models: whether one checkpoint serves several kinds of input or each kind needs its own.
+- `Content` for layout models: whether the model looks at a canvas image, a background image, or a saliency map.
+- `Task` for image models: `text-to-image` or `image-to-image`. `Content` then lists the inputs that guide the image.
+
+The exact definitions are in [Conventions](docs/conventions.md#model-catalog-classification).
 
 | Model                                                        | Task                                                                                                             | Content                                                                                                                          | Venue                                                                                                                               | Ckpt                                                                                                                                             | Train                                                                                                                                               |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -83,7 +91,7 @@ Install the shared layout library directly from this repository:
 pip install "laygen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/laygen"
 ```
 
-Model packages depend on workspace libraries that are not published on PyPI, so install `laygen` together with the model package:
+The shared libraries are not on PyPI, so install `laygen` together with the model package:
 
 ```bash
 pip install \
@@ -97,7 +105,7 @@ from layout_dm import LayoutDMPipeline
 print(LayoutDMPipeline.__name__)
 ```
 
-For development, clone the repository and run member commands from the repository root with `uv run --package <member> ...`; each package documents its reproduction workflow in `REPRODUCING.md`.
+To develop, clone the repository and run commands from its root with `uv run --package <member> ...`. [Getting Started](docs/getting-started.md) converts a checkpoint and generates a first layout.
 
 ```bash
 git clone https://github.com/creative-graphic-design/design-generators.git
@@ -109,15 +117,17 @@ uv run --package layout-dm pytest models/layout-dm/tests -m "not vendor_parity a
 
 ### Reproducibility
 
-Every port is verified against the original implementation: agreement checks (the repository's `vendor_parity` tests) compare package outputs with references generated by running the original implementation in [`vendor/`](vendor/). Each package's `REPRODUCING.md` shows how to reproduce the check, and its README reports the resulting comparison numbers.
+Most ports have been compared with the original implementation: both run on the same inputs, and the outputs are checked against each other. What was compared differs by package, and some comparisons are partial or missing. For example, the output of RADM's pipeline has not been compared. The `Parity Results` section of each README says what was checked.
+
+Each package's `REPRODUCING.md` gives the commands. In the repository these comparisons are the tests marked `vendor_parity`, and [`vendor/`](vendor/) holds many of the original repositories. Collage Diffusion was compared with the authors' notebook, and that comparison is not stored here, so you cannot rerun it.
 
 ### Training
 
-For models we reproduce by training ourselves, each package provides PyTorch Lightning modules, [`LightningCLI`](https://lightning.ai/docs/pytorch/stable/cli/lightning_cli.html) configs, and package-specific training commands. Shared training helpers live in `lib/traingen`, parity helpers live in `lib/traingen-parity`, and runnable workflows are documented in each package's `TRAINING.md`.
+Models marked `train` in the table can be trained here. Those packages include PyTorch Lightning modules and [`LightningCLI`](https://lightning.ai/docs/pytorch/stable/cli/lightning_cli.html) configs, and their `TRAINING.md` has the commands and results.
 
 ### Extension
 
-Extend by installing pinned released packages and subclassing; never copy framework or repository source trees into your project and mutate them in place. This applies to human developers and AI coding agents alike; see [Extending](docs/extending.md).
+To change a model's behavior, install a pinned release and subclass its public classes. Never copy framework or repository source trees into your project and edit them there. This applies to people and AI coding agents alike; see [Extending](docs/extending.md).
 
 ## Documentation
 
@@ -125,4 +135,4 @@ See the [design-generators documentation](https://creative-graphic-design.github
 
 ## License
 
-Repository code is licensed under Apache-2.0; see [LICENSE](LICENSE). Converted weights, datasets, and vendored upstream code carry their original licenses.
+Repository code is licensed under Apache-2.0; see [LICENSE](LICENSE). Converted weights, datasets, and the original code under `vendor/` keep their own licenses.

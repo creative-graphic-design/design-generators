@@ -11,37 +11,34 @@ tags:
   <img src="assets/teaser.svg" alt="Creative Graphic Design Generators teaser" width="100%">
 </p>
 
-design-generators ports layout, poster, and graphic-design generation research repositories into framework-specific packages for [`🤗transformers`](https://huggingface.co/docs/transformers/index), [`🧨diffusers`](https://huggingface.co/docs/diffusers/index), and [`🤖pydantic-ai`](https://ai.pydantic.dev/) that can load converted weights or prompt configuration and run inference through a consistent public schema.
+Run published research models for layout, poster, and graphic design from Python, without setting up each paper's own repository. Each model is a separate package built on [`🤗transformers`](https://huggingface.co/docs/transformers/index), [`🧨diffusers`](https://huggingface.co/docs/diffusers/index), or [`🤖pydantic-ai`](https://ai.pydantic.dev/). You load it with `from_pretrained` and call it.
+
+For most models you first download the authors' checkpoint and convert it with the commands in the package. Some packages have converted weights on the Hugging Face Hub, and some have no checkpoint because they prompt a language model or only change how an existing image model runs. A few, such as CanvasVAE and CGB-DM, have no published weights at all, so you must train them first.
 
 ## Highlights
 
-- ⚡ **Run in minutes**: converted weights load with [:simple-huggingface:`from_pretrained`](https://huggingface.co/docs/transformers/main_classes/model); no original-repository setup required.
-- 📐 **One output schema**: generation models share a single interface with [:material-check-network:`jaxtyping`-shaped](https://docs.kidger.site/jaxtyping/) tensor annotations.
-- ✅ **Reference-verified**: our ports are numerically checked against the [original implementations](https://github.com/creative-graphic-design/design-generators/tree/main/vendor/) through [:material-check-decagram:agreement checks](#reproducibility) with [copy-pasteable reproduction commands per package](#models).
+- ⚡ **Familiar loading**: converted weights load with [:simple-huggingface:`from_pretrained`](https://huggingface.co/docs/transformers/main_classes/model), without the original repository.
+- 📐 **One layout format**: every layout model returns the same fields for boxes, labels, and padding. Tensor shapes are written in the type annotations with [:material-check-network:`jaxtyping`](https://docs.kidger.site/jaxtyping/).
+- ✅ **Compared with the original code**: each package README says [:material-check-decagram:what was compared](#reproducibility) and how closely it matches.
 
 ## Models
 
 ### Layout-generation badges
 
-- Layout-generation Task and Content badges summarize each model's generation behavior.
-- 🎯 marks layout-generation Task badges.
+- 🎯 Task: whether one checkpoint serves several kinds of input or each kind needs its own.
+- 🖼️ Content: whether the model looks at a canvas image, a background image, or a saliency map.
 
 ### Image-generation badges
 
-- Image-generation Task and Content badges summarize generation modes and conditioning.
-- 🎨 marks image-generation Task badges.
-- Image-generation Content badges list conditioning values.
-- 📝 marks text conditioning.
-- 🧩 marks layers plus text.
+- 🎨 Task: `text-to-image` or `image-to-image`.
+- Content: the inputs that guide the image. 📝 marks text, and 🧩 marks layers, with or without text.
 
 ### Links and metadata
 
-- The model name opens the on-site API page.
-- The Docs link opens the package README.
-- The Weights column links to each package's `REPRODUCING.md`, which describes its available checkpoints, configurations, and reproduction artifacts.
-- The Training link opens each package's reproduction record.
-- The reproduction record states whether full training was in scope and verified.
-- See [the model catalog classification conventions](conventions.md#model-catalog-classification) for task, conditioning, and metadata rules.
+- The model name opens its API page, and the Docs link opens its README.
+- The Weights column opens `REPRODUCING.md`: which checkpoints exist and how to get and convert them.
+- The Training column opens `TRAINING.md` for models that can be trained here: how to train, and whether full training was done and verified.
+- The exact badge definitions are in [Conventions](conventions.md#model-catalog-classification).
 
 | Model                                                   | Task                                                                                                             | Content                                                                                                                          | Venue                                                                                                                               | Weights                                                                                                                                                                                                                 | Training                                                                                                                                                                                                                   | Paper                                                                                                                                                                         | Docs                                                                                                                  |
 | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -102,7 +99,7 @@ Install the shared layout library directly from this repository:
 pip install "laygen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/laygen"
 ```
 
-Model packages depend on workspace libraries that are not published on PyPI, so install `laygen` together with the model package:
+The shared libraries are not on PyPI, so install `laygen` together with the model package:
 
 ```bash
 pip install \
@@ -116,7 +113,7 @@ from layout_dm import LayoutDMPipeline
 print(LayoutDMPipeline.__name__)
 ```
 
-For development, clone the repository and run member commands from the repository root with [`uv run --package <member> ...`](https://docs.astral.sh/uv/concepts/projects/workspaces/); each package documents its reproduction workflow in `REPRODUCING.md`.
+To develop, clone the repository and run commands from its root with [`uv run --package <member> ...`](https://docs.astral.sh/uv/concepts/projects/workspaces/):
 
 ```bash
 git clone https://github.com/creative-graphic-design/design-generators.git
@@ -126,30 +123,32 @@ uv run --package layout-dm pytest models/layout-dm/tests -m "not vendor_parity a
 
 ## Getting started
 
-The [Getting Started](getting-started/) guide explains the complete installation and first-inference workflow.
+The [Getting Started](getting-started/) guide installs the repository, converts a checkpoint, and generates a first layout.
 
 ## How the repository is organized
 
-The [architecture guide](architecture/) explains the boundary between shared libraries and model packages, while [Conventions](conventions/) defines the common public output schema and conditioning names.
+The [architecture guide](architecture/) says what belongs in the shared libraries and what belongs in a model package. [Conventions](conventions/) defines the output fields and input names that all layout models share.
 
 ## Policies
 
 ### Reproducibility
 
-Every port is verified against the original implementation: agreement checks (the repository's `vendor_parity` tests) compare package outputs with references generated by running the original implementation in [`vendor/`](https://github.com/creative-graphic-design/design-generators/tree/main/vendor/). Each package's `REPRODUCING.md` shows how to reproduce the check, and its README reports the resulting comparison numbers.
+Most ports have been compared with the original implementation: both run on the same inputs, and the outputs are checked against each other. What was compared differs by package, and some comparisons are partial or missing. For example, the output of RADM's pipeline has not been compared. The `Parity Results` section of each README says what was checked.
+
+Each package's `REPRODUCING.md` gives the commands. In the repository these comparisons are the tests marked `vendor_parity`, and [`vendor/`](https://github.com/creative-graphic-design/design-generators/tree/main/vendor/) holds many of the original repositories. Collage Diffusion was compared with the authors' notebook, and that comparison is not stored here, so you cannot rerun it.
 
 ### Training
 
-For models trained in this repository, the [training reproduction guide](training-reproduction/) defines the shared protocol and each package's `TRAINING.md` records its workflow. Shared helpers live in `lib/traingen`; parity helpers live in `lib/traingen-parity`.
+Models marked `train` in the table can be trained here, and their `TRAINING.md` has the commands and results. The [training reproduction guide](training-reproduction/) defines how such training is compared with the original code.
 
 ### Extension
 
-Extend by installing pinned released packages and subclassing; never copy framework or repository source trees into your project and mutate them in place. This applies to human developers and AI coding agents alike; see [Extending](extending/).
+To change a model's behavior, install a pinned release and subclass its public classes. Never copy framework or repository source trees into your project and edit them there. This applies to people and AI coding agents alike; see [Extending](extending/).
 
 ## API reference
 
-See the [design-generators documentation](https://creative-graphic-design.github.io/design-generators/) for guides and the [API reference](api/) for workspace libraries and model packages.
+The [API reference](api/) covers the shared libraries and every model package.
 
 ## License
 
-Repository code is licensed under Apache-2.0; see [LICENSE](https://github.com/creative-graphic-design/design-generators/blob/main/LICENSE). Converted weights, datasets, and vendored upstream code carry their original licenses.
+Repository code is licensed under Apache-2.0; see [LICENSE](https://github.com/creative-graphic-design/design-generators/blob/main/LICENSE). Converted weights, datasets, and the original code under `vendor/` keep their own licenses.

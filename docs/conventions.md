@@ -7,23 +7,39 @@ tags:
 
 # Conventions
 
-This project exposes research implementations through package interfaces that behave like regular Transformers or Diffusers components. Public code should be importable, documented, and runnable without reading the original vendor repository.
+Every model package here behaves like a regular Transformers or Diffusers component, and all layout models share the same inputs and outputs. This page lists the rules that keep it that way. Public code should be importable, documented, and runnable without reading the original implementation, which this repository calls the *vendor* code.
 
-For setup and first inference, start with [Getting Started](getting-started/).
+- [User Interface](#user-interface) covers what the packages accept and return.
+- [Contributor Conventions](#contributor-conventions) covers how to build and document a package.
+
+To install a package and run it, start with [Getting Started](getting-started/).
 
 ## User Interface
 
-These conventions apply to generated outputs and public pipeline arguments.
+These rules apply to generated outputs and public pipeline arguments.
 
 ### Public Outputs
 
-Layout generation APIs return the common schema fields `bbox`, `labels`, `mask`, and `id2label`. Persist `id2label` in the model config and model card. Optional fields include `sequences`, `scores`, `trajectory`, and `intermediates`.
+Every layout generation API returns the same four fields:
+
+| Field | Meaning |
+| --- | --- |
+| `bbox` | Normalized center `xywh` coordinates in `[0, 1]`, even when the vendor code uses `ltwh`, `ltrb`, bins, analog bits, or text tokens internally. |
+| `labels` | Integer label ids. |
+| `mask` | `True` marks a valid element. Padding is shown by `mask`, not by a reserved public label id. |
+| `id2label` | The name of each label id. Persist it in the model config and model card. |
+
+Optional fields include `sequences`, `scores`, `trajectory`, and `intermediates`.
 
 Transformers-style APIs return `laygen.modeling_outputs.LayoutGenerationOutput`; Diffusers pipelines return `laygen.pipelines.pipeline_output.LayoutGenerationOutput`. Both output classes are explicit dataclasses with matching field names, order, and defaults; neither has an `extras` field. Tests validate each output with `laygen.common.testing.assert_layout_output_schema`.
 
-Transformers-side layout pipelines inherit from `laygen.pipelines.LayoutGenerationPipeline` rather than `transformers.Pipeline`. The shared base handles root [`PretrainedConfig`](https://huggingface.co/docs/transformers/main_classes/configuration) loading, declared subfolder components, [`save_pretrained`](https://huggingface.co/docs/transformers/main_classes/model), `to(device, dtype)`, and generator-over-seed precedence; each model package implements its own `__call__` orchestration and returns the canonical Transformers-style layout output.
+Transformers-side layout pipelines inherit from `laygen.pipelines.LayoutGenerationPipeline` rather than `transformers.Pipeline`. The shared base handles:
 
-Public `bbox` values are normalized center `xywh` coordinates in `[0, 1]`, even when vendor code uses `ltwh`, `ltrb`, bins, analog bits, or text tokens internally. Public `mask=True` means a valid element, and padding is represented by `mask` rather than a reserved public label id.
+- loading the root [`PretrainedConfig`](https://huggingface.co/docs/transformers/main_classes/configuration) and declared subfolder components;
+- [`save_pretrained`](https://huggingface.co/docs/transformers/main_classes/model) and `to(device, dtype)`;
+- the rule that a generator takes precedence over a seed.
+
+Each model package implements its own `__call__` and returns the Transformers-style layout output.
 
 ```python
 import torch
@@ -47,7 +63,7 @@ Text
 
 ### Conditioning
 
-Canonical `condition_type` names are:
+`condition_type` says what the user supplies to guide generation. The canonical names are:
 
 - `unconditional`: generate a layout without user-provided element constraints.
 - `label`: condition on element categories.
@@ -64,23 +80,28 @@ Unsupported conditions should raise explicit errors. `generator` is the reproduc
 
 #### Model catalog classification
 
-Each model README has one classification line in the form `- **Model type:** <category>; task: <task>; conditioning: <values>.` For layout-generation models, `Content` is `content-agnostic` when package inference uses no canvas/background image or saliency input. It is `content-aware` when package inference uses a canvas/background image or saliency input. Element-level image or text feature fields, such as Flex-DM's feature infilling, do not affect this classification.
+The model tables in the root README and the docs index classify each model by `Task` and `Content`. They come from the one classification line that each model README has: `- **Model type:** <category>; task: <task>; conditioning: <values>.`
 
-For layout-generation models, `Task` is classified as follows:
+For layout-generation models, `Content` depends on what inference uses:
 
-- `task-agnostic`: one trained checkpoint or configuration serves every accepted generation condition by applying the condition at inference; this value requires two or more accepted generation conditions.
-- `task-aware`: a separate checkpoint or training run exists for each accepted generation condition; this value requires two or more accepted generation conditions.
-- `single-task`: the package accepts exactly one condition; packages whose `conditioning:` value of the model card's `Model type:` line is `none` count as single-task because their only accepted condition is `content_image`.
+- `content-aware`: package inference uses a canvas/background image or saliency input.
+- `content-agnostic`: package inference uses neither. Element-level image or text feature fields, such as Flex-DM's feature infilling, do not affect this classification.
+
+For layout-generation models, `Task` has these values:
+
+- `task-agnostic`: one trained checkpoint or configuration serves every accepted generation condition by applying the condition at inference. This value requires two or more accepted conditions. The literature sometimes uses the term for the same property.
+- `task-aware`: a separate checkpoint or training run exists for each accepted generation condition. This value requires two or more accepted conditions.
+- `single-task`: the package accepts exactly one condition. This includes packages whose `conditioning:` value is `none`, because their only accepted condition is `content_image`.
 - `evaluation`: the package evaluates layouts rather than generating them.
 - `saliency`: the package predicts saliency rather than generating layouts.
 
-Image-generation models use `image generation` as the `Model type` category. Their task is `text-to-image` or `image-to-image`. Their conditioning values are `layers` and `text`. List `layers` before `text` when both are accepted. In the model catalog, join the conditioning values with a plus sign in the `Content` column. In model cards, `pipeline_tag` matches the task value. Every `model-index` result's `task.type` also matches the task value. `layers` describes layer-based image input. It is not a layout `condition_type`.
+Image-generation models follow these rules:
 
-Use block-style YAML in model-card `model-index` frontmatter. Indent nested fields by two spaces. Use the canonical field order. Scalar values, including JSON-style double-quoted strings, contain only printable ASCII (`0x20`–`0x7E`). The `devharness check model-readmes` command uses only the standard library to validate this frontmatter. It reserializes the parsed block in canonical form. It rejects any byte-level difference with an explicit format error.
+- The `Model type` category is `image generation`, and the task is `text-to-image` or `image-to-image`.
+- The conditioning values are `layers` and `text`. List `layers` before `text` when both are accepted. The `Content` column of the model tables joins them with a plus sign.
+- In model cards, `pipeline_tag` and the `task.type` of every `model-index` result match the task value.
 
-The literature sometimes uses `task-agnostic` for the same single-checkpoint property used by this catalog.
-
-The `conditioning:` value of the model card's `Model type:` line may use these catalog-only values, which are not `condition_type` arguments:
+The `conditioning:` value may use these catalog-only values, which are not `condition_type` arguments:
 
 - `evaluation`: evaluate layouts rather than generate them.
 - `layers`: describe layer-based image input to an image-generation model.
@@ -89,9 +110,11 @@ The `conditioning:` value of the model card's `Model type:` line may use these c
 
 Model cards may list `content_image` as a conditioning value; use `none` when it is the package's only accepted condition.
 
+Write `model-index` frontmatter in model cards as block-style YAML, with nested fields indented by two spaces and in the canonical field order. Scalar values, including JSON-style double-quoted strings, contain only printable ASCII (`0x20`–`0x7E`). `devharness check model-readmes` compares the block with its canonical form and fails on any byte-level difference. It does not edit the file.
+
 ### Pipeline arguments
 
-Layout pipelines expose the following keyword-only arguments. The initial layout interface is called v1; v2 adds the multimodal inputs below. Use precise shaped annotations and explicit model-specific keywords in implementations, rather than a catch-all `**kwargs` signature.
+Every layout pipeline exposes the keyword-only arguments in this table, called v1. Expose them even when some combinations are unsupported, and reject those combinations explicitly. Use precise shaped annotations and explicit model-specific keywords, not a catch-all `**kwargs` signature.
 
 | Arguments                                                  | Requirement                                                                                 |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -103,33 +126,51 @@ Layout pipelines expose the following keyword-only arguments. The initial layout
 | `num_inference_steps=None`                                 | Optional generation-step override where supported.                                          |
 | `output_type="dataclass"`, `return_intermediates=False`    | Return the canonical output or its dictionary form; keep auxiliary data in `intermediates`. |
 
-Expose the agreed v1 arguments even when some combinations are unsupported; reject those combinations explicitly. For v2, add only the relevant inputs: `prompt`, `content`, `image`, `saliency`, `scene_graph`, `relations`, `hierarchy`, `retrieval`, `retrieval_examples`, or `label_texts`. Each package's pipeline API documentation must state the accepted shape and meaning of every v2 input it exposes. Open-vocabulary labels use request-local ids; batched outputs use one batch-local union with per-example maps in `intermediates["id2label_per_example"]`.
+Multimodal models add v2 inputs, but only the relevant ones: `prompt`, `content`, `image`, `saliency`, `scene_graph`, `relations`, `hierarchy`, `retrieval`, `retrieval_examples`, or `label_texts`. Each package's pipeline API documentation must state the accepted shape and meaning of every v2 input it exposes.
+
+Open-vocabulary labels use ids that are local to the request. A batched output uses one label map for the whole batch, with per-example maps in `intermediates["id2label_per_example"]`.
 
 ### Model and serialization rules
 
-Every `PreTrainedModel` implements `forward`. Keep multi-model or decoded-text orchestration in the pipeline, and expose only standard model `forward` and token-level `generate` entrypoints. Layout-level methods such as `generate_layout` belong on the pipeline's `__call__`. Stateful constrained decoding may remain an internal model helper called by the pipeline.
+Models:
 
-Keep standard `save_pretrained` and `from_pretrained` machinery; justify any unavoidable override in the model plan and PR. Require an explicit config or derive it from a loaded artifact such as `model.config`, rather than synthesizing a fallback config. Use framework suffixes such as `ForConditionalGeneration` only when the class satisfies the corresponding forward/generate behavior.
+- Every `PreTrainedModel` implements `forward`. Expose only the standard `forward` and token-level `generate` entry points.
+- Keep work that combines several models or decoded text in the pipeline. Layout-level methods such as `generate_layout` belong in the pipeline's `__call__`. Stateful constrained decoding may stay an internal model helper that the pipeline calls.
+- Use framework suffixes such as `ForConditionalGeneration` only when the class has the matching forward/generate behavior.
 
-Discrete layout tokenizers inherit `transformers.PreTrainedTokenizer` unless the model plan documents a concrete conflict. Use synthetic token strings, standard padding/mask tokens, and `encode_layout()`/`decode_layout()` for layout conversion. Serialize auxiliary data such as cluster centers with tokenizer files, and preserve float64 decode paths where numerical agreement requires them. Processors use `transformers.ProcessorMixin` where applicable.
+Saving, loading, and configs:
+
+- Keep the standard `save_pretrained` and `from_pretrained` code. Justify any unavoidable override in the model plan and PR.
+- Require an explicit config, or derive it from a loaded artifact such as `model.config`. Do not make up a fallback config.
+
+Tokenizers and processors:
+
+- Discrete layout tokenizers inherit `transformers.PreTrainedTokenizer` unless the model plan documents a concrete conflict.
+- Use synthetic token strings, standard padding/mask tokens, and `encode_layout()`/`decode_layout()` for layout conversion.
+- Serialize auxiliary data such as cluster centers with the tokenizer files. Keep float64 decode paths where numerical agreement requires them.
+- Processors use `transformers.ProcessorMixin` where applicable.
 
 ### Seeded Sampling
 
-Seeded sampling uses a CPU `torch.Generator` when the caller supplies a seed. The shared `laygen.common.randomness` wrappers (`randn`, `rand`, `randint`, `randperm`, `multinomial`, `bernoulli`, `normal`, and `poisson`) draw on an explicit generator's device, or on the requested output device when no generator is supplied, and then move the result to the requested device and dtype. Explicit generators keep their identity and device, so a CUDA generator remains a CUDA-local stream while a CPU generator gives the same stream for CPU and GPU targets. When a CPU generator samples GPU-resident tensor arguments, `multinomial`, `bernoulli`, `normal`, and `poisson` copy those arguments device-to-host for the CPU draw, synchronizing the stream, and copy the result host-to-device on every draw; this cost is paid on every step of discrete-diffusion and autoregressive decode loops.
+When the caller supplies a seed, sampling uses a CPU `torch.Generator`, so the same seed gives the same random stream for CPU and GPU targets.
+
+The shared wrappers in `laygen.common.randomness` are `randn`, `rand`, `randint`, `randperm`, `multinomial`, `bernoulli`, `normal`, and `poisson`. They work as follows:
+
+- With an explicit generator, they draw on the generator's device. Without one, they draw on the requested output device. They then move the result to the requested device and dtype.
+- An explicit generator keeps its identity and device, so a CUDA generator remains a CUDA-local stream.
+- A CPU generator is slow when the arguments are GPU tensors. `multinomial`, `bernoulli`, `normal`, and `poisson` copy the arguments to the CPU, which synchronizes the GPU stream, and copy the result back on every draw. Discrete-diffusion and autoregressive decode loops pay this cost at every step.
 
 ### Dataset References
 
-Approved shared dataset sources and selection rules are listed in [Data Sources](data-sources.md). Model processors own dataset-specific loading and normalization so sources can change without changing model code.
+[Data Sources](data-sources.md) lists the approved shared sources and how to choose one. Model processors own dataset-specific loading and normalization, so a source can change without changing model code.
 
 ## Contributor Conventions
 
-These conventions apply when adding or maintaining workspace packages.
-
-The framework-selection and module-name rules below are mandatory for packages added to or maintained inside `design-generators`. A downstream project is not required to follow them merely because it consumes `laygen` or `traingen`; downstream projects may opt in.
+These rules apply when you add or maintain a package in this repository. The framework-selection and module-name rules are mandatory here. Downstream projects that only use `laygen` or `traingen` do not have to follow them, but may opt in.
 
 ### Choosing a model framework
 
-Choose the framework from the model's generation process and checkpoint contract, not from the nearest example package.
+Choose the framework from how the model generates and what its checkpoint contains, not from the nearest example package.
 
 - Diffusion and flow-matching models use Diffusers. A denoiser follows [`ModelMixin`](https://huggingface.co/docs/diffusers/api/models/overview) and [`ConfigMixin`](https://huggingface.co/docs/diffusers/api/configuration), a Diffusers noising process follows [`SchedulerMixin`](https://huggingface.co/docs/diffusers/api/schedulers/overview), and diffusion generation uses [`DiffusionPipeline`](https://huggingface.co/docs/diffusers/api/diffusion_pipeline). Add a repository scheduler when no built-in scheduler expresses the required process.
 - Pass schedulers through `from_pretrained(..., scheduler=...)` and do not assign `pipeline.scheduler` after loading. When a method requires a particular scheduler, construct it from package-owned settings and make the pipeline reject incompatible scheduler types.
@@ -141,7 +182,19 @@ Choose the framework from the model's generation process and checkpoint contract
 
 ### Workspace Packages
 
-Shared Transformers-style layout outputs use `laygen.modeling_outputs`, Transformers-side layout pipelines subclass `laygen.pipelines.LayoutGenerationPipeline`, Diffusers pipeline outputs use `laygen.pipelines.pipeline_output`, utility functions use `laygen.common`, neural-network modules live under `laygen.nn`, and scheduler adapters live under `laygen.schedulers`. Poster and content-aware helpers use `posgen.common` when shared code is needed.
+Shared code lives in these modules:
+
+| Shared code | Module |
+| --- | --- |
+| Transformers-style layout outputs | `laygen.modeling_outputs` |
+| Base class for Transformers-side layout pipelines | `laygen.pipelines.LayoutGenerationPipeline` |
+| Diffusers pipeline outputs | `laygen.pipelines.pipeline_output` |
+| Utility functions | `laygen.common` |
+| Neural-network modules | `laygen.nn` |
+| Scheduler adapters | `laygen.schedulers` |
+| Poster and content-aware helpers, when shared code is needed | `posgen.common` |
+
+[Shared library architecture](architecture.md) says which package owns which behavior.
 
 ### Model package module names
 
@@ -157,11 +210,12 @@ Under `src/<python_package>/`, add only the modules the package uses:
 - Name direct modules for their responsibility. Use only the names allowed by the [module-naming check](https://github.com/creative-graphic-design/design-generators/blob/main/scripts/check_module_naming.py).
 - Name pytest files `test_<subject>.py`; a package-name suffix is optional.
 
-Record the reason in the model issue plan when a public runtime or package layout needs an exception, and keep direct module names within the naming check's accepted names.
+When a public runtime or package layout needs an exception, record the reason in the model issue plan. Direct module names must still be ones the naming check accepts.
 
-Select member-specific environments using [Workspace](https://github.com/creative-graphic-design/design-generators/blob/main/AGENTS.md#workspace).
+Related rules:
 
-Vendor handling follows the [model-conversion package rules](https://github.com/creative-graphic-design/design-generators/blob/main/.agents/skills/design-generators-model-conversion/SKILL.md#package-and-interface).
+- [Workspace](https://github.com/creative-graphic-design/design-generators/blob/main/AGENTS.md#workspace) says how to select the environment for one package.
+- The [model-conversion package rules](https://github.com/creative-graphic-design/design-generators/blob/main/.agents/skills/design-generators-model-conversion/SKILL.md#package-and-interface) cover vendor code.
 
 ### Code style
 
@@ -173,13 +227,9 @@ Fixtures follow the [model-conversion parity procedure](https://github.com/creat
 
 ### Documentation
 
-Follow the [documentation skill's frontmatter requirements](https://github.com/creative-graphic-design/design-generators/blob/main/.agents/skills/design-generators-documentation/SKILL.md#api-and-docs-site) for docs-site pages.
-
-Use the [documentation skill](https://github.com/creative-graphic-design/design-generators/blob/main/.agents/skills/design-generators-documentation/SKILL.md) for model README requirements.
-
-README reproducibility follows the [documentation skill](https://github.com/creative-graphic-design/design-generators/blob/main/.agents/skills/design-generators-documentation/SKILL.md). Package `TRAINING.md` files follow the separate [training reproduction protocol](training-reproduction.md).
-
-Follow the [documentation skill's public API docstring guidance](https://github.com/creative-graphic-design/design-generators/blob/main/.agents/skills/design-generators-documentation/SKILL.md#api-and-docs-site).
+- Model READMEs, including how they describe reproducibility, follow the [documentation skill](https://github.com/creative-graphic-design/design-generators/blob/main/.agents/skills/design-generators-documentation/SKILL.md).
+- Package `TRAINING.md` files follow the [training reproduction protocol](training-reproduction.md).
+- Docs-site page frontmatter and public API docstrings follow the skill's [API and docs site](https://github.com/creative-graphic-design/design-generators/blob/main/.agents/skills/design-generators-documentation/SKILL.md#api-and-docs-site) section.
 
 #### Model documentation boundaries
 
