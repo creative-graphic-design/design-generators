@@ -1,79 +1,212 @@
 # LayoutDM Training
 
-This guide covers package-local LightningCLI training configs, trained-checkpoint conversion, and the staged S0-S5 reproduction protocol for LayoutDM. It follows the repository [training reproduction protocol](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md).
+This package can train LayoutDM on RICO25 and PubLayNet with the settings of the original code (50 epochs). The main score is FID, the distance between generated and real layouts; lower is better. These are the average scores for layouts generated from scratch:
 
-Run commands from the repository root. Training data, logs, generated checkpoints, converted local pipelines, and evaluation artifacts stay under `.cache/layout-dm`.
+| Dataset   | Trained with this package | Trained with the original code | Weights released by the authors |
+| --------- | ------------------------: | -----------------------------: | ------------------------------: |
+| RICO25    |                      7.23 |                           7.11 |                            6.78 |
+| PubLayNet |                     11.53 |                          12.06 |                           13.32 |
+
+- **RICO25:** the scores of the two versions overlap over eight training seeds each. The released weights score better than both. When the element types are given, this package is slightly worse than the original code (FID 3.51 against 3.39).
+- **PubLayNet:** this package scores better than the original code over three training seeds each, and the two ranges do not overlap. The released weights score worse than both.
+
+Checkpoints trained with this package cannot be used with `LayoutDMPipeline` yet, because the conversion script reads only the weights released by the authors. To generate layouts, use the converted released weights from [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/REPRODUCING.md).
+
+Run all commands from the repository root. Data, checkpoints and results go under `.cache/layout-dm/`, which git ignores.
 
 ## Install
-
-```bash
-uv sync --package layout-dm --extra training
-```
-
-Install the `vendor` extra only when rerunning staged parity against `vendor/layout-dm`.
 
 ```bash
 uv sync --package layout-dm --extra training --extra vendor
 ```
 
-### GPU Environment
+The `vendor` extra is needed even if you only train this package. It installs `torch-geometric`, which reads the authors' prepared data.
 
-So far, the only verified GPU setup used driver
-`575.57.08`, which is compatible with CUDA 12.9-era wheels. The repository
-default torch build is `cu130` (CUDA 13.0), and GPU initialization on that
-verified setup fails with `driver too old (found 12090)`. Keep the
-repository torch pins and lockfile at their defaults, but before launching GPU
-training in this environment, install a driver-compatible CUDA 12 torch wheel
-such as `cu126` into the execution environment. This is a local runtime change
-only; do not commit lockfile or `pyproject.toml` changes for the temporary torch
-replacement.
+To rerun the comparison with the original code, also check that code out:
+
+```bash
+git submodule update --init vendor/layout-dm
+```
+
+The repository installs PyTorch built for CUDA 13.0. If training stops with `driver too old`, install a PyTorch build that your GPU driver supports, such as `cu126`, in your environment. Do not commit that change.
 
 ## Data
 
-The training datamodule supports two data sources:
+Download the authors' archive first. It holds the prepared training data and the bins used to turn positions and sizes into tokens, which every config except `smoke.yaml` reads.
 
-- `hf`: approved Hugging Face datasets for development and smoke checks.
-- `processed`: preprocessed LayoutDM `.pt` splits under `<data-dir>/<dataset>-max<S>/processed/{train,val,test}.pt`. Use this source for S5 so package-local training and original-code training consume the same sample stream.
+```bash
+bash models/layout-dm/reproduce/get-assets.sh
+```
 
-| Dataset   | Source                              | Config                                                     |
-| --------- | ----------------------------------- | ---------------------------------------------------------- |
-| RICO25    | `creative-graphic-design/Rico`      | `ui-screenshots-and-hierarchies-with-semantic-annotations` |
-| PubLayNet | `creative-graphic-design/PubLayNet` | default                                                    |
+| Dataset   | Source                                                                                                   | Config or path                                                 |
+| --------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| RICO25    | `creative-graphic-design/Rico`, configuration `ui-screenshots-and-hierarchies-with-semantic-annotations` | `rico25-max25/processed/{train,val,test}.pt` in the archive    |
+| PubLayNet | `creative-graphic-design/PubLayNet`, default configuration                                               | `publaynet-max25/processed/{train,val,test}.pt` in the archive |
 
-The `smoke.yaml` config uses a synthetic local dataset and does not download RICO25 or PubLayNet.
+`--data.init_args.dataset_source` selects where the data comes from:
+
+- `processed` reads the authors' prepared files. Use it to train on the same data as the original code.
+- `hf` (default) downloads the dataset from Hugging Face. The results below do not use it.
 
 ## Configs
 
-Training configs live under `models/layout-dm/configs/training`.
+The configs are in `models/layout-dm/configs/training`.
 
-| Config                                  | Dataset             | Seed mode       | Purpose                                          |
-| --------------------------------------- | ------------------- | --------------- | ------------------------------------------------ |
-| `layoutdm_rico25.yaml`                  | RICO25              | `default`       | Regular LightningCLI training.                   |
-| `layoutdm_publaynet.yaml`               | PubLayNet           | `default`       | Regular LightningCLI training.                   |
-| `layoutdm_rico25_deterministic.yaml`    | RICO25              | `deterministic` | Deterministic short run for parity/debug checks. |
-| `layoutdm_publaynet_deterministic.yaml` | PubLayNet           | `deterministic` | Deterministic short run for parity/debug checks. |
-| `smoke.yaml`                            | PubLayNet synthetic | `deterministic` | CPU smoke config for CLI wiring.                 |
+| Config                                  | Dataset        | Seed mode     | Purpose                                            |
+| --------------------------------------- | -------------- | ------------- | -------------------------------------------------- |
+| `layoutdm_rico25.yaml`                  | RICO25         | default       | Full training                                      |
+| `layoutdm_publaynet.yaml`               | PubLayNet      | default       | Full training                                      |
+| `layoutdm_rico25_deterministic.yaml`    | RICO25         | deterministic | Two batches, for debugging with repeatable results |
+| `layoutdm_publaynet_deterministic.yaml` | PubLayNet      | deterministic | Two batches, for debugging with repeatable results |
+| `smoke.yaml`                            | generated data | deterministic | A short run on the CPU, to test the installation   |
+
+## Training Commands
+
+Train on RICO25. The config sets no seed, so choose one:
+
+```bash
+CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-dm --extra training --extra vendor \
+  traingen fit \
+  --config models/layout-dm/configs/training/layoutdm_rico25.yaml \
+  --seed_everything <seed> \
+  --data.init_args.dataset_source=processed \
+  --data.init_args.processed_data_dir=.cache/layout-dm/original/download/datasets \
+  --trainer.accelerator=gpu --trainer.devices=1 \
+  --trainer.default_root_dir=.cache/layout-dm/training-runs/rico25
+```
+
+Train on PubLayNet:
+
+```bash
+CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-dm --extra training --extra vendor \
+  traingen fit \
+  --config models/layout-dm/configs/training/layoutdm_publaynet.yaml \
+  --seed_everything <seed> \
+  --data.init_args.dataset_source=processed \
+  --data.init_args.processed_data_dir=.cache/layout-dm/original/download/datasets \
+  --trainer.accelerator=gpu --trainer.devices=1 \
+  --trainer.default_root_dir=.cache/layout-dm/training-runs/publaynet
+```
+
+Test the installation on generated data:
+
+```bash
+CUDA_VISIBLE_DEVICES="" uv run --package layout-dm --extra training \
+  traingen fit \
+  --config models/layout-dm/configs/training/smoke.yaml \
+  --trainer.default_root_dir=.cache/layout-dm/training-runs/smoke
+```
+
+Convert the released RICO25 weights and load them once:
+
+```bash
+uv run --package layout-dm --extra convert \
+  models/layout-dm/scripts/convert_original_checkpoint.py \
+  --dataset rico25 \
+  --starter-dir .cache/layout-dm/original/download \
+  --output-dir .cache/layout-dm/converted/layoutdm-rico25
+uv run --package layout-dm models/layout-dm/scripts/smoke_from_pretrained.py \
+  --path .cache/layout-dm/converted/layoutdm-rico25
+```
+
+## Reproduction Results
+
+The table compares the FID of 1,000 layouts generated from scratch per trained model. Lower is better. Values are the mean and standard deviation over training seeds, rounded.
+
+`s5-practical-reproduction` is this repository's [status code](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md#dataset-coverage) for full-training scores within an accepted threshold. No threshold was recorded before these runs, so here it only means that the comparison is complete.
+
+| Dataset   | Status                      | Seed scope        | Original FID |  Package FID | Ranges over seeds              | Released weights FID |
+| --------- | --------------------------- | ----------------- | -----------: | -----------: | ------------------------------ | -------------------: |
+| RICO25    | `s5-practical-reproduction` | training-seed n=8 |  7.11 ± 0.37 |  7.23 ± 0.26 | overlap                        |          6.78 ± 0.13 |
+| PubLayNet | `s5-practical-reproduction` | training-seed n=3 | 12.06 ± 0.17 | 11.53 ± 0.19 | do not overlap; package better |         13.32 ± 0.31 |
+
+The last column is the same measurement on the weights the authors released, over their three training seeds. It is for orientation and is not part of the comparison.
+
+Welch's t-test between the original and the package gives p = 0.48 for RICO25 and p = 0.04 for PubLayNet. All p-values on this page are exploratory: no test was planned before the runs. They cover only these training seeds, and a high p-value does not show that the versions are equal.
+
+Three more metrics look at each layout on its own. Lower is better for all three:
+
+- **Alignment** measures how far elements are from sharing an edge or a center line.
+- **Overlap** measures how much the elements cover each other.
+- **mIoU** is the average overlap between pairs of elements, relative to their joint area.
+
+On both datasets, the package is slightly worse than the original code on Alignment and slightly better on the other two. Each cell shows the original, the package, and the released weights:
+
+| Dataset   | Alignment              | Overlap             | mIoU                |
+| --------- | ---------------------- | ------------------- | ------------------- |
+| RICO25    | 0.0019, 0.0022, 0.0024 | 0.844, 0.838, 0.837 | 0.194, 0.193, 0.190 |
+| PubLayNet | 0.0020, 0.0021, 0.0022 | 0.130, 0.124, 0.139 | 0.076, 0.073, 0.077 |
+
+For PubLayNet, the ranges of these three metrics overlap between the original and the package. For RICO25, these ranges are not recorded.
+
+### Generating From Given Elements
+
+These scores do not describe `LayoutDMPipeline`. The sampler of the original code generated the layouts, for models trained with either version. This matters for `refinement`: the original sampler moves positions and sizes, while `LayoutDMPipeline` currently returns the given elements as they are and adds more.
+
+These RICO25 results use the same eight training seeds. The names in brackets are those of the original code.
+
+| Mode                        | Original FID | Package FID | Welch p (exploratory) | Released weights FID |
+| --------------------------- | -----------: | ----------: | --------------------: | -------------------: |
+| `label` (`c`)               |  3.39 ± 0.08 | 3.51 ± 0.11 |                  0.03 |          3.45 ± 0.09 |
+| `completion` (`partial`)    |  8.13 ± 0.61 | 8.15 ± 0.38 |                  0.95 |          8.92 ± 0.26 |
+| `refinement` (`refinement`) |  4.64 ± 0.10 | 4.70 ± 0.19 |                  0.44 |          4.85 ± 0.13 |
+
+With given types (`label`), this package is slightly worse: the mean difference is 0.12, with a 95% confidence interval of 0.03 to 0.22. The ranges over seeds still overlap. For comparison, two groups of four seeds of the same version differ by more than 0.10 (original) or 0.14 (package) in one of ten splits.
+
+The difference does not come from exporting the checkpoint. Generating 4,218 layouts from a checkpoint before and after export gives identical results.
+
+Two more metrics compare the generated layouts with real ones: Maximum IoU by how well the boxes match, and DocSim by how similar whole layouts are. Higher is better for both. Each cell shows the original, the package, and the released weights:
+
+| Mode         | Maximum IoU         | DocSim              |
+| ------------ | ------------------- | ------------------- |
+| `label`      | 0.276, 0.274, 0.275 | 0.167, 0.167, 0.167 |
+| `completion` | 0.595, 0.603, 0.587 | 0.092, 0.092, 0.087 |
+| `refinement` | 0.340, 0.341, 0.341 | 0.197, 0.197, 0.197 |
+
+Maximum IoU for `label` is slightly lower for this package, a borderline difference (exploratory Welch p = 0.055). The other five differences have exploratory p-values from 0.12 to 0.79.
+
+### How the Scores Were Measured
+
+- All scores come from the original sampler and evaluation code, with 100 generation steps, random sampling at temperature 1.0, and the FID network from the authors' archive (FIDNetV3).
+- Alignment and overlap are the LayoutGAN++ variants of the original code, and mIoU is its `average_iou-VTN` output.
+- Standard deviations are population standard deviations over training seeds.
 
 ## Scheduler and Recipe Notes
 
-LayoutDM uses the original training recipe with the package-local denoiser initialization matched to the original `normal_(0, 0.02)` linear and embedding scheme. Scheduler cadence and optimizer-step behavior are covered by the S2/S3 checks when those checks are run.
+The configs follow the original settings:
+
+| Setting           | RICO25 and PubLayNet                                                               |
+| ----------------- | ---------------------------------------------------------------------------------- |
+| Epochs            | 50                                                                                 |
+| Batch size        | 64                                                                                 |
+| Optimizer         | AdamW, learning rate 5e-4, betas (0.9, 0.98), weight decay 0.1                     |
+| Schedule          | `ReduceLROnPlateau` on the validation loss, factor 0.5, patience 2, threshold 0.01 |
+| Gradient clipping | 1.0                                                                                |
+
+Keep the weight initialization if you change the network. Linear and embedding weights start from a normal distribution with standard deviation 0.02, as in the original code. With PyTorch's default initialization, RICO25 FID is about 1.9 higher than with the original code (9.03 against 7.11).
 
 ## Seed Policy
 
-RICO25 S5 evidence is reported at `training-seed n=8`. PubLayNet S5 evidence covers `training-seed n=3`. Conditional RICO25 metrics use the same n=8 trained seed set.
+- **Training:** eight seeds per version on RICO25 and three on PubLayNet.
+- **Released weights:** the authors' seeds 0, 1 and 2.
+- **Given elements:** the same eight RICO25 models as above.
 
 ## Validation Stages
 
-| Stage | Scope                                      | Purpose                                                                                                                            |
-| ----- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| S0    | Static config and initialized state parity | Confirms package-local topology, parameter state, optimizer groups, scheduler defaults, and dataset encoding.                      |
-| S1    | Fixed-batch pre-optimizer trace parity     | Confirms timestep sampling, `q_sample`, denoiser output, posterior KL, auxiliary loss, and total loss before optimizer mutation.   |
-| S2    | One optimizer-step parity                  | Confirms gradients, clipped gradients, optimizer state, post-step params, and learning rate.                                       |
-| S3    | Short deterministic multi-batch run        | Confirms loader, scheduler, clipping, and checkpoint wiring.                                                                       |
-| S4    | Deterministic loader stream                | Confirms sample order, transforms, masks, padding, dataset-local class ids, and validation stream.                                 |
-| S5    | Full-run statistical comparison            | Compares full RICO25 and PubLayNet learning behavior against the original-code checkpoints under the original evaluation protocol. |
+The comparison with the original code had six stages, named S0 to S5. S0 to S2 use one generated batch in the style of PubLayNet.
+
+| Stage | What it checks                                                                      | Result                                            |
+| ----- | ----------------------------------------------------------------------------------- | ------------------------------------------------- |
+| S0    | Network structure, initial weights, optimizer and scheduler settings, data encoding | equal                                             |
+| S1    | One forward pass and the loss                                                       | equal                                             |
+| S2    | One optimizer step                                                                  | equal                                             |
+| S3    | Several training steps in a row                                                     | not run                                           |
+| S4    | Encoding of data rows and reading of prepared files, on small test files            | equal                                             |
+| S5    | Fully trained models                                                                | see [Reproduction Results](#reproduction-results) |
 
 ## Stage Evidence
+
+This table lists the recorded command and output file for each stage. It still marks S5 as pending, and its S5 result text is also outdated. Use the results above.
 
 <!-- training-stage-evidence:generated:start -->
 | Stage | Status   | Command                                                                                                                                                                                                                                                                                                                             | Checkpoint Smoke Command | Full-run Config | Artifact                                                                 | Result                                                                                                                                                                     | Checkpoint Path | Checkpoint SHA-256 |
@@ -86,65 +219,27 @@ RICO25 S5 evidence is reported at `training-seed n=8`. PubLayNet S5 evidence cov
 | S5    | pending  | `CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-dm --extra training traingen fit --config models/layout-dm/configs/training/layoutdm_<rico25\|publaynet>.yaml --data.init_args.dataset_source=processed --data.init_args.processed_data_dir=.cache/layout-dm/original-data --trainer.accelerator=gpu --trainer.devices=1` | not required             | not required    | `.cache/layout-dm/full-run/`                                             | RICO25 is statistically reproduced at training-seed n=8; PubLayNet is accepted at training-seed n=3 with no over-FID regression.                                           | not required    | not required       |
 <!-- training-stage-evidence:generated:end -->
 
-## Reproduction Results
+## Rerun the Comparison
 
-LayoutDM package training has exact S0-S2 numeric parity on a fixed PubLayNet-style synthetic batch. S4 checks tokenizer/loader row encoding and preprocessed-stream reader parity on local fixtures. RICO25 S5 covers eight training seeds; PubLayNet covers three under the original FIDNetV3 protocol. Matching original `normal_(0, 0.02)` initialization for linear and embedding weights gives a RICO25 FID mean gap of +0.1252 at n=8. The FID ranges overlap, and Welch's test does not reject equality (`t=0.7331`, `p=0.4768`). PyTorch-default initialization gives a RICO25 FID gap of +1.9209 (`ours=9.0264`, `vendor=7.1055`, `p=0.0005`) with no range overlap. Matching initialization resolves the established RICO25 over-FID failure.
+Run the training checks against the original code. They run on the CPU.
 
-PubLayNet evidence covers training-seed n=3. Ours-initfix has lower FID than the original-code result (`delta=-0.5308`, Welch `t=-2.9589`, `p=0.0426`, with no FID range overlap), so this is not statistically identical. The difference favors the package. Alignment, Overlap, and mIoU show no significant gap (`p>0.18`) and have overlapping ranges. The overall S5 verdict is complete. RICO25 is statistically reproduced at n=8; PubLayNet is accepted at n=3 without an over-FID regression or a package-worse failure.
+```bash
+CUDA_VISIBLE_DEVICES="" PARITY_REQUIRE=1 \
+  uv run --package layout-dm --extra training --extra vendor --with pytest pytest \
+  models/layout-dm/tests/vendor_parity/test_layout_dm_training_parity.py \
+  -m "vendor_parity and training" -rs
+```
 
-RICO25 conditional generation uses the same n=8 seeds and the original `trainer.test` and `eval.py` paths. The original names are `cond=c` for category conditioning, `cond=partial` for completion, and `cond=refinement` for noisy-layout refinement. Completion and refinement reproduce statistically on FID and task metrics. Category-conditioned generation has a small Welch-significant FID gap against ours-initfix: `delta=+0.1217`, `p=0.0346`, bootstrap 95% CI `[+0.0304, +0.2190]`. The FID ranges overlap, so this is close but not strict FID equality. Direct and re-exported checkpoints produce identical outputs on 4,218 layouts under original `trainer.test cond=c` settings; SHA-256s match. Settings are `temperature=1.0`, `num_timesteps=100`, and `sampling=random`, with original mask construction. The residual is not a conditioning-route, setting, or export bug. The best-supported interpretation is that `cond=c` is sensitive to small trained-weight endpoint differences. Its +0.1217 FID gap is near the same-method variation estimated from c-mode seeds. Completion, refinement, and unconditional generation remain equivalent.
+Run the package's own tests, which do not need the original code:
 
-| Dataset   | Status                      | Scope       | Original-implementation FID |         Ours FID |   Δ FID | Welch p | Alignment original implementation → ours | Overlap original implementation → ours | mIoU original implementation → ours | Verdict                                     |
-| --------- | --------------------------- | ----------- | --------------------------: | ---------------: | ------: | ------: | ---------------------------------------: | -------------------------------------: | ----------------------------------: | ------------------------------------------- |
-| RICO25    | `s5-practical-reproduction` | n=8 initfix |             7.1055 ± 0.3673 |  7.2307 ± 0.2632 | +0.1252 |  0.4768 |                          0.0019 → 0.0022 |                        0.8438 → 0.8379 |                     0.1941 → 0.1931 | statistically equivalent                    |
-| PubLayNet | `s5-practical-reproduction` | n=3 initfix |            12.0617 ± 0.1665 | 11.5308 ± 0.1915 | -0.5308 |  0.0426 |                          0.0020 → 0.0021 |                        0.1295 → 0.1240 |                     0.0759 → 0.0727 | ours lower-FID side; no over-FID regression |
-
-RICO25 and PubLayNet metrics use the original implementation's `cond=unconditional`, `num_uncond_samples=1000`, `num_timesteps=100` evaluation path with FIDNetV3. Alignment and Overlap are the original implementation's `LayoutGAN++` variants; mIoU is reported from the original implementation's `average_iou-VTN` output. Standard deviations use population standard deviation over the reported training seeds.
-
-| Mode         | Original-implementation FID |        Ours FID |   Δ FID | Welch p | maximum_iou original implementation → ours | DocSim original implementation → ours | Verdict                                                |
-| ------------ | --------------------------: | --------------: | ------: | ------: | -----------------------------------------: | ------------------------------------: | ------------------------------------------------------ |
-| `c`          |             3.3863 ± 0.0825 | 3.5080 ± 0.1088 | +0.1217 |  0.0346 |                            0.2763 → 0.2739 |                       0.1673 → 0.1670 | close, but not strict FID equality; route is identical |
-| `partial`    |             8.1341 ± 0.6067 | 8.1523 ± 0.3817 | +0.0182 |  0.9477 |                            0.5945 → 0.6029 |                       0.0918 → 0.0921 | equivalent                                             |
-| `refinement` |             4.6356 ± 0.1029 | 4.7018 ± 0.1922 | +0.0662 |  0.4392 |                            0.3404 → 0.3409 |                       0.1971 → 0.1973 | equivalent                                             |
-
-Overall S5 verdict: matching the original `normal_(0, 0.02)` denoiser initialization resolves the RICO25 high-FID failure. RICO25 unconditional generation is statistically equivalent at n=8. PubLayNet is accepted at n=3 because the FID difference is in the lower-FID direction for ours, with no over-FID regression. Conditional RICO25 completion and refinement are equivalent; category-conditioned `cond=c` remains close but not strictly FID-equal, and route identity shows this is a trained-weight endpoint residual rather than a conditioning-path or export bug.
-
-RICO25 conditional metrics use `num_timesteps=100`, `sampling=random`, and the original FIDNetV3 evaluation path. For `cond=c`, FID is `t=2.3580`, `p=0.0346`, with overlapping per-seed ranges; `maximum_iou` is borderline lower for ours (`p=0.0550`) and `DocSim` is not significantly different (`p=0.1760`). Same-method c-FID spread from the existing eight seeds is of comparable scale: exact 4-vs-4 within-method splits have mean absolute gaps of `0.0652` for ours and `0.0519` for the original implementation, with p90 `0.1376` and `0.1018`; same-method bootstrap absolute-gap p95 is `0.1062` for ours and `0.0812` for the original implementation, and ours p97.5 is `0.1210`. For `cond=partial`, FID is `p=0.9477`, `maximum_iou` is `p=0.1282`, and `DocSim` is `p=0.7897`. For `cond=refinement`, FID is `p=0.4392`, `maximum_iou` is `p=0.5377`, and `DocSim` is `p=0.1189`.
-
-### Authors' Released-Checkpoint Reference
-
-Use the authors' [LayoutDM v1.0.0 release archive](https://github.com/CyberAgentAILab/layout-dm/releases/download/v1.0.0/layoutdm_starter.zip). It contains `pretrained_weights/layoutdm_rico/{0,1,2}/best_model.pt` and `pretrained_weights/layoutdm_publaynet/{0,1,2}/best_model.pt`. The archive was produced from the pinned [CyberAgentAILab/layout-dm vendor commit](https://github.com/CyberAgentAILab/layout-dm/tree/873b5eebe4c61862e5c08a10859accf65a168dfd). Archive and checkpoint SHA-256 values are listed below. RICO25 and PubLayNet unconditional metrics use the original `cond=unconditional`, `num_uncond_samples=1000`, and `num_timesteps=100` path with FIDNetV3. Alignment and Overlap use the original LayoutGAN++ variants. mIoU comes from the original `average_iou-VTN` output. The RICO25 conditional reference uses `cond=c`, `cond=partial`, and `cond=refinement`, with 100 timesteps, random sampling, temperature 1.0, and original mask construction. Reported means and population SDs cover released seeds 0, 1, and 2 (n=3).
-
-| File                              | SHA-256                                                            |
-| --------------------------------- | ------------------------------------------------------------------ |
-| RICO25 `best_model.pt`, seed 0    | `7759bdf9e05cccef7a6a7e4260adc50f8c1ef6e6faa10351b79fb63f6b51c853` |
-| RICO25 `best_model.pt`, seed 1    | `072437756fb4ea687cbfee42ddc07357649b1ab053b2b280470150f74f62c911` |
-| RICO25 `best_model.pt`, seed 2    | `fe48ff6091915bf1d871422dc8483a469598ef085ec3edacd75d270cb1b36b68` |
-| PubLayNet `best_model.pt`, seed 0 | `9f7aee8ca600cc7cc96182affc85f96ebafc2b41a9ae72b05dfacfd64e89791d` |
-| PubLayNet `best_model.pt`, seed 1 | `f1ec096c6d9d7df803b08c5db5db8a7563ac48c32c17d021afcfe645b9dada0e` |
-| PubLayNet `best_model.pt`, seed 2 | `732100c2b1700720db20c1f063103f1c6af8a44d8bdda28daea8405e01ad756b` |
-| `layoutdm_starter.zip`            | `357a0b8cd305793164ae4e9da1033ac1b687bfd46a53716673b32c83280c443b` |
-
-Verify downloaded files with `sha256sum -c` using these table values.
-
-These values are reference only and are excluded from the package/original statistical test.
-
-| Dataset   |              FID |       Alignment |         Overlap |            mIoU |
-| --------- | ---------------: | --------------: | --------------: | --------------: |
-| RICO25    |  6.7755 ± 0.1298 | 0.0024 ± 0.0011 | 0.8372 ± 0.0161 | 0.1896 ± 0.0011 |
-| PubLayNet | 13.3220 ± 0.3105 | 0.0022 ± 0.0000 | 0.1386 ± 0.0026 | 0.0768 ± 0.0016 |
-
-Reference interpretation: PubLayNet's released-checkpoint FID is 13.3220 versus 12.0617 for the section's original-implementation S5 result, so the released reference is higher; the released seeds 0/1/2 (n=3) are compared with our S5 seeds (n=3).
-
-| RICO25 mode  |             FID |     maximum_iou |          DocSim |
-| ------------ | --------------: | --------------: | --------------: |
-| `c`          | 3.4540 ± 0.0931 | 0.2752 ± 0.0006 | 0.1674 ± 0.0005 |
-| `partial`    | 8.9231 ± 0.2557 | 0.5872 ± 0.0165 | 0.0868 ± 0.0028 |
-| `refinement` | 4.8509 ± 0.1255 | 0.3414 ± 0.0007 | 0.1971 ± 0.0000 |
+```bash
+uv run --package layout-dm --extra training --with pytest --with beartype pytest \
+  models/layout-dm/tests -m "not vendor_parity and not integration" -q
+```
 
 ## Regeneration Metadata
 
-Evidence locations:
+The results above come from these files, which are not in the repository:
 
 ```text
 .cache/layout-dm/training-runs/
@@ -155,67 +250,19 @@ Evidence locations:
 .cache/layout-dm/full-run/eval/rico25_c_route_identity/
 ```
 
-## Training Commands
-
-### Reproducing These Results
-
-Run the local CI training checks.
+The released weights come from [`layoutdm_starter.zip`](https://github.com/CyberAgentAILab/layout-dm/releases/download/v1.0.0/layoutdm_starter.zip). To check your download, run this command:
 
 ```bash
-uv run --package layout-dm --extra training --with pytest pytest \
-  models/layout-dm/tests -m "not vendor_parity and not integration" -q
-CUDA_VISIBLE_DEVICES="" uv run --package layout-dm --extra training \
-  traingen fit \
-  --config models/layout-dm/configs/training/smoke.yaml
+echo "357a0b8cd305793164ae4e9da1033ac1b687bfd46a53716673b32c83280c443b  .cache/layout-dm/original/layoutdm_starter.zip" | sha256sum -c
 ```
 
-Run the staged agreement checks against the original implementation after the submodule and local assets are available.
+The archive holds these weights under `download/pretrained_weights/`:
 
-```bash
-git submodule update --init vendor/layout-dm
-CUDA_VISIBLE_DEVICES="" PARITY_REQUIRE=1 \
-  uv run --package layout-dm --extra training --extra vendor --with pytest pytest \
-  models/layout-dm/tests/vendor_parity/test_layout_dm_training_parity.py \
-  -m "vendor_parity and training" -rs
-```
-
-Start a regular RICO25 package-local training run.
-
-```bash
-CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-dm --extra training \
-  traingen fit \
-  --config models/layout-dm/configs/training/layoutdm_rico25.yaml \
-  --data.init_args.dataset_source=processed \
-  --data.init_args.processed_data_dir=.cache/layout-dm/original-data \
-  --trainer.accelerator=gpu --trainer.devices=1 \
-  --trainer.default_root_dir=.cache/layout-dm/training-runs/rico25
-```
-
-Start a regular PubLayNet package-local training run.
-
-```bash
-CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-dm --extra training \
-  traingen fit \
-  --config models/layout-dm/configs/training/layoutdm_publaynet.yaml \
-  --data.init_args.dataset_source=processed \
-  --data.init_args.processed_data_dir=.cache/layout-dm/original-data \
-  --trainer.accelerator=gpu --trainer.devices=1 \
-  --trainer.default_root_dir=.cache/layout-dm/training-runs/publaynet
-```
-
-Convert a trained package checkpoint to a local Diffusers pipeline directory.
-
-```bash
-uv run --package layout-dm --extra convert \
-  models/layout-dm/scripts/convert_original_checkpoint.py \
-  --dataset rico25 \
-  --starter-dir .cache/layout-dm/starter/layoutdm_starter \
-  --output-dir .cache/layout-dm/converted/layoutdm-rico25
-```
-
-Smoke-test local loading.
-
-```bash
-uv run --package layout-dm models/layout-dm/scripts/smoke_from_pretrained.py \
-  --model-dir .cache/layout-dm/converted/layoutdm-rico25
-```
+| File                                 | SHA-256                                                            |
+| ------------------------------------ | ------------------------------------------------------------------ |
+| `layoutdm_rico/0/best_model.pt`      | `7759bdf9e05cccef7a6a7e4260adc50f8c1ef6e6faa10351b79fb63f6b51c853` |
+| `layoutdm_rico/1/best_model.pt`      | `072437756fb4ea687cbfee42ddc07357649b1ab053b2b280470150f74f62c911` |
+| `layoutdm_rico/2/best_model.pt`      | `fe48ff6091915bf1d871422dc8483a469598ef085ec3edacd75d270cb1b36b68` |
+| `layoutdm_publaynet/0/best_model.pt` | `9f7aee8ca600cc7cc96182affc85f96ebafc2b41a9ae72b05dfacfd64e89791d` |
+| `layoutdm_publaynet/1/best_model.pt` | `f1ec096c6d9d7df803b08c5db5db8a7563ac48c32c17d021afcfe645b9dada0e` |
+| `layoutdm_publaynet/2/best_model.pt` | `732100c2b1700720db20c1f063103f1c6af8a44d8bdda28daea8405e01ad756b` |

@@ -1,30 +1,32 @@
-# Reproducing LayoutDM Agreement
+# Reproducing LayoutDM
 
-This guide walks a contributor through LayoutDM agreement checks for RICO25 and PubLayNet from a fresh checkout. It generates references with the original implementation, converts both starter checkpoints, and compares the package outputs with those fixtures; it does not reproduce training.
+This guide downloads the LayoutDM weights that the authors released, converts them for this package, loads them, and compares this package with the original code. It covers RICO25 and PubLayNet. It does not train a model; see [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/TRAINING.md) for that.
 
-| Dataset   | Checkpoint path under `download/`         | Reference fixtures                                         | Converted pipeline                               |
-| --------- | ----------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------ |
-| RICO25    | `pretrained_weights/layoutdm_rico/0`      | `models/layout-dm/tests/vendor_parity/fixtures/rico25/`    | `.cache/layout-dm/converted/layoutdm-rico25/`    |
-| PubLayNet | `pretrained_weights/layoutdm_publaynet/0` | `models/layout-dm/tests/vendor_parity/fixtures/publaynet/` | `.cache/layout-dm/converted/layoutdm-publaynet/` |
+Workflow order: get assets, check data, generate references, convert checkpoints, smoke-test loading, then run parity checks.
 
-Workflow order: get assets, skip the non-applicable data check, generate references, convert checkpoints, smoke-test local loading, then run parity checks.
+To only use the model, run Get Assets, Convert Checkpoints and Smoke-Test Loading.
 
-Run the commands from the repository root. The reference and parity steps each take one visible CUDA device index or UUID as an argument. Generated reference fixtures stay under `models/layout-dm/tests/vendor_parity/fixtures/`; converted checkpoints stay under `.cache/layout-dm/converted/`.
+| Dataset   | Released weights, under `.cache/layout-dm/original/download/` | Converted pipeline                               |
+| --------- | ------------------------------------------------------------- | ------------------------------------------------ |
+| RICO25    | `pretrained_weights/layoutdm_rico/0`                          | `.cache/layout-dm/converted/layoutdm-rico25/`    |
+| PubLayNet | `pretrained_weights/layoutdm_publaynet/0`                     | `.cache/layout-dm/converted/layoutdm-publaynet/` |
 
 ## Prerequisites
 
-| Step                | Availability and required inputs                                                                                                   | Runtime and extras                                                                                 | Resources and evidence                                                                      | Outputs                                                                                            |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Get Assets          | Runnable                                                                                                                           | Git submodule support; network access; `uv` package `layout-dm`                                    | Ordinary host; the command initializes the original source and downloads the release bundle | `vendor/layout-dm` and `.cache/layout-dm/original/`, including the extracted `download/` directory |
-| Check Data          | Not applicable: the package has no independent data-preparation command; the reference script creates its fixed synthetic layouts. | None                                                                                               | No separate data-preparation evidence is produced.                                          | None                                                                                               |
-| Generate References | Runnable                                                                                                                           | Downloaded starter bundle and initialized source; `uv` package `layout-dm` with the `vendor` extra | One selected CUDA device; the reference script executes the original implementation         | Tokenizer, denoiser, deterministic sample, and metadata fixtures for RICO25 and PubLayNet          |
-| Convert Checkpoints | Runnable                                                                                                                           | Downloaded starter bundle; `uv` package `layout-dm` with the `convert` extra                       | Ordinary host; conversion loads original checkpoint files and saves local pipelines         | `.cache/layout-dm/converted/layoutdm-rico25/` and `.cache/layout-dm/converted/layoutdm-publaynet/` |
-| Smoke-Test Loading  | Runnable                                                                                                                           | Both converted checkpoint directories; `uv` package `layout-dm`                                    | Ordinary host; each pipeline loads and runs one deterministic inference step                | Printed output shapes and a local `README.md` in each converted directory                          |
-| Run Parity Checks   | Runnable                                                                                                                           | Generated fixtures for both datasets; `uv` package `layout-dm`                                     | One selected CUDA device; the vendor-parity tests compare package outputs with the fixtures | Pytest results for the documented vendor-parity selection                                          |
+Run the commands from the repository root. Set `GPU_ID` to the index or UUID of one CUDA device for the two steps that need a GPU.
+
+| Step                | Availability and required inputs     | Runtime and extras                   | Resources and evidence                                                 | Outputs                                                                             |
+| ------------------- | ------------------------------------ | ------------------------------------ | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Get Assets          | Runnable                             | `layout-dm`                          | Network access                                                         | `vendor/layout-dm` and `.cache/layout-dm/original/`                                 |
+| Check Data          | Not applicable: no dataset is needed | none                                 | none                                                                   | none                                                                                |
+| Generate References | Runnable                             | `layout-dm` with the `vendor` extra  | One GPU; the downloaded weights                                        | Outputs of the original code under `models/layout-dm/tests/vendor_parity/fixtures/` |
+| Convert Checkpoints | Runnable                             | `layout-dm` with the `convert` extra | The downloaded weights                                                 | Two pipelines under `.cache/layout-dm/converted/`                                   |
+| Smoke-Test Loading  | Runnable                             | `layout-dm`                          | Both converted pipelines                                               | Printed shapes of boxes and labels                                                  |
+| Run Parity Checks   | Runnable                             | `layout-dm`                          | One GPU; both converted pipelines and the outputs of the original code | Pytest report                                                                       |
 
 ## Get Assets
 
-This initializes the `vendor/layout-dm` submodule pinned by this checkout, downloads `layoutdm_starter.zip`, and extracts the original release bundle for the later reference and conversion steps.
+This checks out the original code and downloads and extracts `layoutdm_starter.zip`, which holds the weights.
 
 ```bash
 bash models/layout-dm/reproduce/get-assets.sh
@@ -32,16 +34,11 @@ bash models/layout-dm/reproduce/get-assets.sh
 
 ## Check Data
 
-Not applicable: the package has no independent data-preparation command; the reference script creates its fixed synthetic layouts.
+Not applicable: the next step creates the test layouts it needs.
 
 ## Generate References
 
-This runs the vendored `vendor/layout-dm` implementation for RICO25 and PubLayNet with deterministic sampling, seed 0, and batch size 1. Set `GPU_ID` to one CUDA device index or UUID visible on your machine; the script applies it to both runs. It writes local-only parity fixtures for both datasets:
-
-- `models/layout-dm/tests/vendor_parity/fixtures/<dataset>/tokenizer_io.pt`
-- `models/layout-dm/tests/vendor_parity/fixtures/<dataset>/denoiser_forward.pt`
-- `models/layout-dm/tests/vendor_parity/fixtures/<dataset>/sample_unconditional.pt`
-- `models/layout-dm/tests/vendor_parity/fixtures/<dataset>/meta.json`
+This runs the original code on one test layout per dataset and saves its output. The files `tokenizer_io.pt`, `denoiser_forward.pt`, `sample_unconditional.pt` and `meta.json` are written for each dataset.
 
 ```bash
 bash models/layout-dm/reproduce/generate-references.sh "$GPU_ID"
@@ -49,9 +46,7 @@ bash models/layout-dm/reproduce/generate-references.sh "$GPU_ID"
 
 ## Convert Checkpoints
 
-This converts the RICO25 and PubLayNet checkpoints from the downloaded starter bundle into local `Diffusers` pipeline directories. Each output contains model weights, tokenizer files, scheduler and processor configuration, and a `README.md` model card.
-
-Expected local output roots:
+This converts the released weights of both datasets into pipeline directories for `from_pretrained`:
 
 ```text
 .cache/layout-dm/converted/layoutdm-rico25/
@@ -64,7 +59,7 @@ bash models/layout-dm/reproduce/convert-checkpoints.sh
 
 ## Smoke-Test Loading
 
-This loads both converted pipeline directories with `from_pretrained` and runs one deterministic inference step for each checkpoint.
+This loads both converted pipelines, runs one generation step, and prints the shapes of the boxes and labels.
 
 ```bash
 bash models/layout-dm/reproduce/smoke-test-loading.sh
@@ -72,18 +67,26 @@ bash models/layout-dm/reproduce/smoke-test-loading.sh
 
 ## Run Parity Checks
 
-Run the package's vendor-parity test selection with both generated fixture sets. Set `GPU_ID` to one CUDA device index or UUID visible on your machine; the script applies it to the test process.
+This compares the converted pipelines with the saved output of the original code.
 
 ```bash
 bash models/layout-dm/reproduce/run-parity-checks.sh "$GPU_ID"
 ```
 
-Expected vendor-parity result with both fixture sets present:
+All six comparisons must pass:
 
 ```text
 6 passed
 ```
 
+Pytest also lists skipped tests. Three of them compare how boxes are rounded to tokens, and run only if `scikit-learn` is installed and `LAYOUT_DM_CACHE` is set to `.cache/layout-dm/original/download`. The others compare training and are covered in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/TRAINING.md#rerun-the-comparison).
+
 ## Results and Limitations
 
-The reference fixtures and converted pipeline directories are local artifacts. This workflow checks the documented RICO25 and PubLayNet cases; it does not train a model or publish checkpoints.
+For each dataset, three tests compare the two versions:
+
+- A layout is encoded to the same tokens and decoded to the same boxes.
+- The network output is equal within `1e-5`.
+- A complete generation that always takes the most likely token gives the same tokens.
+
+They do not compare the default random sampling, the generation modes with given elements, or the quality of the layouts.
