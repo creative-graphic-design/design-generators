@@ -39,76 +39,77 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=blocked&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-PosterLlama (ECCV 2024) generates content-aware poster layouts by conditioning a CodeLLaMA/LLaMA-family language model on a background image to emit HTML/SVG `<rect>` elements.
+PosterLlama (ECCV 2024) places text, logos, and other elements on a poster background. It gives a language model the image and a text prompt, and the model answers with HTML code that contains one `<rect>` per element.
+
+This package does not run the model yet. It builds the prompts and turns PosterLlama's HTML answers into boxes and labels. To generate layouts, use the [original repository](https://github.com/jaepoong/PosterLlama).
 
 ## Model Details
 
 ### Model Description
 
-PosterLlama combines a MiniGPT-style vision-to-language adapter, a DINOv2/EVA
-visual encoder path, and a CodeLLaMA/LLaMA-family language model. The public
-package surface is a `PosterLlamaProcessor` plus `PosterLlamaPipeline`: the
-processor builds HTML/SVG layout prompts and parses generated `<rect>` elements,
-while the pipeline owns local runtime generation after conversion.
+The original model joins an image encoder (DINOv2 by default) to a 7B language model, CodeLlama or Llama 2.
 
-- **Developed by:** PosterLlama authors.
-- **Converted and maintained by:** creative-graphic-design.
+`PosterLlamaProcessor` writes the prompt text and parses the answer. The result has the repository's [common output fields](https://github.com/creative-graphic-design/design-generators/blob/main/docs/conventions.md#public-outputs): normalized center `xywh` boxes, labels, a mask, and `id2label`.
+
+- **Developed by:** Jaejung Seol, SeoJun Kim, and Jaejun Yoo.
 - **Shared by:** creative-graphic-design.
 - **Model type:** content-aware; task: task-agnostic; conditioning: unconditional, label, label_size, completion, refinement.
-- **Language(s) (NLP):** English prompt metadata.
-- **License:** source and converted-weight redistribution are unverified.
+- **Language(s) (NLP):** English prompts.
+- **License:** not stated by the authors for the code or the weights.
 
 ### Model Sources
 
 - **Paper:** [PosterLlama: Bridging Design Ability of Language Model to Content-Aware Layout Generation](https://arxiv.org/abs/2404.00995)
 - **Original implementation:** [PosterLlama repository](https://github.com/jaepoong/PosterLlama)
-- **Raw checkpoint:** [poong/PosterLlama](https://huggingface.co/poong/PosterLlama)
+- **Released weights:** [poong/PosterLlama](https://huggingface.co/poong/PosterLlama)
 
 ## Supported Checkpoints
 
-| Checkpoint                 | Hub ID                                    | Status                                |
-| -------------------------- | ----------------------------------------- | ------------------------------------- |
-| Raw PosterLlama state dict | `poong/PosterLlama`                       | public source checkpoint              |
-| CGL recipe artifact        | `creative-graphic-design/posterllama-cgl` | not published; redistribution blocked |
+No checkpoint runs with this package. The authors' weights work with their own code and also need a CodeLlama or Llama 2 model.
 
-The raw checkpoint is a `pytorch_model.bin` state dict. Local conversion also
-requires explicit CodeLLaMA or Llama-2-family backbone access and the selected
-vision encoder assets.
+| Checkpoint               | Hub ID                                    | Status                                |
+| ------------------------ | ----------------------------------------- | ------------------------------------- |
+| Authors' weights         | `poong/PosterLlama`                       | public; for the original code only    |
+| Version for this package | `creative-graphic-design/posterllama-cgl` | not published; redistribution blocked |
+
+Publication is blocked because the authors' license is unknown.
 
 ## Uses
 
 ### Direct Use
 
-Use PosterLlama to generate content-aware poster layouts from a background image as structured HTML/SVG `<rect>` elements, or use `PosterLlamaProcessor` to format prompts and parse generated markup into normalized layout boxes.
+Use `PosterLlamaProcessor` to write PosterLlama prompts and to read the HTML that the original model returns.
+
+The prompt can ask the model to:
+
+- choose everything from the image (`content_image`, the default, or `unconditional`)
+- place elements with given labels (`label`) or given labels and sizes (`label_size`)
+- find sizes for elements with given positions (`refinement`)
 
 ### Downstream Use
 
-Poster generation systems can call the processor parser to normalize
-PosterLlama-style pixel `ltwh` rectangles into normalized center `xywh` boxes,
-dataset-local labels, mask, and `id2label`.
+The parsed boxes and labels can feed a poster renderer or a layout evaluation script.
 
 ### Out-of-Scope Use
 
-Do not publish converted weights or model cards for redistributed artifacts
-until source-checkpoint, backbone, and adapter license terms are reviewed.
-Text-only generation is not a supported condition for this package.
+`PosterLlamaPipeline` cannot create a layout for your image. It ignores the image and returns a fixed text that was stored when the pipeline was saved. Without a stored text, it raises `RuntimeError`.
+
+Conditions based on text descriptions, relations, hierarchies, or retrieved examples are not supported.
 
 ## Bias, Risks, and Limitations
 
-Outputs inherit the CGL label vocabulary, the source prompt templates, and the
-base language model's generation behavior. Full 7B inference requires locally
-prepared backbone, vision-encoder, and adapter weights on a GPU.
+- The conversion script does not convert weights. It only checks that the files exist and saves the settings and a sample answer.
+- The default labels are those of the CGL dataset: logo, text, underlay, embellishment, and highlighted text.
+- `completion` does not complete a partial layout. It uses the original prompt for recovering a layout, but keeps only the labels. The boxes and the `mask` you pass are not written into the prompt.
+- The pipeline parses only the first answer of a batch.
 
 ### Recommendations
 
-Record the exact raw checkpoint path, backbone path, generation arguments, seed,
-and parser version for any reported result. Prefer deterministic generation
-settings before comparing sampled outputs.
+Check the terms of the authors' weights and of the CodeLlama or Llama 2 model before you use them.
 
 ## How to Get Started with the Model
 
-Install the package directly from this repository. The command includes `laygen`
-and `posgen` because they are shared workspace libraries.
+Install the package and its two shared libraries:
 
 ```bash
 pip install \
@@ -117,13 +118,15 @@ pip install \
   "posterllama @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/posterllama"
 ```
 
+This example needs no weights. It asks for the position of one text box with a known size, then parses a sample answer.
+
 ```python
 from posterllama import PosterLlamaConfig, PosterLlamaProcessor
 
 config = PosterLlamaConfig(canvas_size=(360, 504))
 processor = PosterLlamaProcessor.from_config(config)
 prompt = processor.build_prompt(
-    condition_type="cond_cate_size_to_pos",
+    condition_type="label_size",
     labels=["text"],
     bbox=[[[0.5, 0.5, 0.3, 0.1]]],
 )
@@ -134,105 +137,53 @@ print(prompt)
 print(layout.bbox)
 ```
 
-Clone this repository and run the local smoke script after conversion:
+It prints the prompt, with `<FILL_…>` marks for the values the model should choose, and the parsed box:
 
-```bash
-git clone https://github.com/creative-graphic-design/design-generators.git
-cd design-generators
-uv sync --package posterllama
-uv run --package posterllama models/posterllama/scripts/smoke_from_pretrained.py \
-  .cache/posterllama/converted
+```text
+I want to generate layout in poster design format. please generate the layout html according to the categories and size and image I provide (in html format):
+###bbox html: <body> <svg width="360" height="504"> <rect data-category="text", x="<FILL_1>", y="<FILL_2>", width="108", height="50.4"/> </svg> </body> <MID>
+tensor([[[0.1667, 0.0794, 0.2778, 0.0794]]])
 ```
 
 ## Training Details
 
 ### Training Data
 
-| Dataset | Dataset ID                                                                                                   | Notes                                              |
-| ------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
-| CGL     | [`creative-graphic-design/CGL-Dataset`](https://huggingface.co/datasets/creative-graphic-design/CGL-Dataset) | poster element labels used by the recipe interface |
-
-The package records CGL labels through `posgen.common`. PKU-PosterLayout remains
-metadata-only for this initial package until checkpoint evidence confirms a
-PKU-trained PosterLlama artifact.
+| Dataset | Dataset ID                                                                                                   | Role                                |
+| ------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------- |
+| CGL     | [`creative-graphic-design/CGL-Dataset`](https://huggingface.co/datasets/creative-graphic-design/CGL-Dataset) | poster layouts for the second stage |
 
 ### Training Procedure
 
-No training is performed by this package. The local conversion path records the
-raw checkpoint and backbone requirements needed for inference.
-
-#### Speeds, Sizes, Times
-
-Prompt construction and parsing are CPU-only. Full inference uses 7B-class
-backbone weights and should be run with an explicitly selected GPU.
+The authors trained in two stages, first on image captions and then on poster layouts. This package has no training code.
 
 ## Evaluation
 
-### Testing Data, Factors & Metrics
-
-#### Testing Data
-
-Unit tests use synthetic prompts and representative generated HTML/SVG snippets. Prompt/parser parity requires the original source templates and `html_to_ui.get_bbox()` from a local source checkout. Generated text, tensors, images, checkpoints, and large references are not committed.
-
-#### Factors
-
-Checks are separated by condition alias, parser strictness, canvas source,
-label mapping, and generation settings.
-
-#### Metrics
-
-Metrics include prompt byte identity, parser `ltwh`/label identity, normalized
-box values, schema output fields, and local `save_pretrained` to
-`from_pretrained` smoke loading.
-
 ### Parity Results
 
-| Check                   |                                   Cases | Match criterion                                                                   | Result                                                     |
-| ----------------------- | --------------------------------------: | --------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Prompt construction     |                     5 condition aliases | Byte-exact against original source templates                                      | passed in prompt/parser parity                             |
-| HTML/SVG parser         | 1 source parser case plus unit coverage | `html_to_ui.get_bbox()` `ltwh`/label identity and public normalized center `xywh` | passed in prompt/parser parity and unit tests              |
-| Original GPU generation |                       0 committed cases | Original `generate.py` run with fixed local assets                                | blocked until local 7B assets and GPU window are available |
+The prompts and the parsed boxes match the original code exactly in the cases below. Layout generation was not compared, because this package cannot generate layouts.
+
+| Check       |       Cases | Criterion                               | Result |
+| ----------- | ----------: | --------------------------------------- | ------ |
+| Prompt text |   5 prompts | same bytes as the original templates    | 5/5    |
+| HTML parser | 1 rectangle | same box and label as the original code | 1/1    |
+
+The five prompts cover every condition except `content_image`, which uses the same template as `unconditional`.
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/posterllama/REPRODUCING.md) for the commands that inspect source assets, generate prompt/parser references, run parity checks, convert local artifacts, and smoke-test local loading.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/posterllama/REPRODUCING.md) has the commands to repeat these comparisons on a CPU.
 
-## Environmental Impact
+## License
 
-No model training is performed by this package. Full inference and original-code
-parity require local 7B-class backbone assets.
-
-## Technical Specifications
-
-### Model Architecture and Objective
-
-The recipe constructs HTML/SVG prompts for unconditional, label, label-size,
-completion, refinement, and content-image conditions. Generated `<rect>` tags
-are parsed as pixel `ltwh` boxes and returned as normalized center `xywh`
-layouts.
-
-### Compute Infrastructure
-
-Prompt and parser checks run on CPU. Original-code generation parity requires a
-single selected GPU and local raw checkpoint/backbone paths.
-
-### Hardware
-
-CPU is sufficient for processor/parser tests. Full inference requires hardware
-appropriate for CodeLLaMA/LLaMA-family 7B checkpoints.
-
-### Software
-
-The normal package depends on `torch`, [`🤗transformers`](https://huggingface.co/docs/transformers/index), `huggingface-hub`, `laygen`, and `posgen`. The `vendor` extra isolates MiniGPT-style reference dependencies such as PEFT, Deepspeed, DINO/EVA helpers, and parity-only pins.
+The package code is Apache-2.0. The original repository has no license file, and the page of the released weights names no license.
 
 ## Citation
 
-### BibTeX
-
 ```bibtex
-@inproceedings{qin2024posterllama,
+@inproceedings{seol2024posterllama,
   title = {PosterLlama: Bridging Design Ability of Language Model to Content-Aware Layout Generation},
-  author = {Qin, Zhe and others},
+  author = {Seol, Jaejung and Kim, SeoJun and Yoo, Jaejun},
   booktitle = {European Conference on Computer Vision},
   year = {2024}
 }
