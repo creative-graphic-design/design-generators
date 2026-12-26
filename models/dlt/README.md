@@ -41,13 +41,17 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=practical-reproduction&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-DLT (Diffusion Layout Transformer) is a model for content-agnostic 2D layout generation. It jointly denoises bounding boxes and element categories through a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
+DLT (Diffusion Layout Transformer) generates document and screen layouts. It produces element boxes and element types together, and you can fix the types, or the types and sizes, in advance. This package offers it as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-style pipeline.
+
+The authors have not released trained weights, and none are on the Hub yet. To use the pipeline today, you need a model that you trained with the original code.
 
 ## Model Details
 
 ### Model Description
 
-DLT denoises bounding boxes and category tokens with coupled continuous and discrete diffusion. The public pipeline returns normalized center `xywh` boxes in `[0, 1]`, dataset-local integer labels, a valid-element `mask`, and `id2label`. Supported condition types are `unconditional`, `label`, and `label_size`; original aliases `all`, `whole_box`, and `loc` normalize to those canonical names.
+DLT is a diffusion transformer that removes noise from a layout step by step. It treats boxes as continuous values and element types as discrete tokens, and refines both at the same time.
+
+The output has 9 element slots for PubLayNet and RICO13: boxes (`bbox`), integer labels (`labels`), a flag that marks the slots in use (`mask`), and the label names (`id2label`). Boxes are center `xywh` values between 0 and 1. Unused slots have label 0, which is also the first real label, so always use `mask` to skip them.
 
 - **Developed by:** Elad Levi, Eli Brosh, Mykola Mykhailych, and Meir Perez.
 - **Shared by:** creative-graphic-design.
@@ -58,58 +62,75 @@ DLT denoises bounding boxes and category tokens with coupled continuous and disc
 ### Model Sources
 
 - **Repository:** [DLT repository](https://github.com/wix-incubator/DLT)
-- **Paper:** [arXiv 2303.03755](https://arxiv.org/abs/2303.03755)
+- **Paper:** [DLT: Conditioned layout generation with Joint Discrete-Continuous Diffusion Layout Transformer](https://arxiv.org/abs/2303.03755)
 
 ## Supported Checkpoints
 
-| Checkpoint | Hub ID                                  | Status                                                     |
-| ---------- | --------------------------------------- | ---------------------------------------------------------- |
-| PubLayNet  | `creative-graphic-design/dlt-publaynet` | not-published                                              |
-| RICO13     | `creative-graphic-design/dlt-rico13`    | not-published                                              |
-| Magazine   | `creative-graphic-design/dlt-magazine`  | not yet available: polygon and train-only handling pending |
+| Checkpoint | Hub ID                                  | Status        |
+| ---------- | --------------------------------------- | ------------- |
+| PubLayNet  | `creative-graphic-design/dlt-publaynet` | not-published |
+| RICO13     | `creative-graphic-design/dlt-rico13`    | not-published |
+| Magazine   | `creative-graphic-design/dlt-magazine`  | not-published |
 
 ## Uses
 
 ### Direct Use
 
-Use DLT to generate unconditional, label-conditioned, or label-and-size-conditioned document and UI layouts.
+Use DLT to sample layouts of document pages (PubLayNet) or mobile app screens (RICO13). `condition_type` sets what you fix in advance:
+
+| `condition_type` | Name in the original code | Inputs                  | What stays fixed            |
+| ---------------- | ------------------------- | ----------------------- | --------------------------- |
+| `unconditional`  | `all`                     | optional `num_elements` | nothing                     |
+| `label`          | `whole_box`               | `labels`, `bbox`        | element types               |
+| `label_size`     | `loc`                     | `labels`, `bbox`        | element types and box sizes |
+
+The `label` and `label_size` modes raise an error without `bbox`, but they do not use all of it. `label` ignores the box values, so any values of the right shape work. `label_size` uses only the widths and heights.
+
+Layouts are sampled at random. Set `seed` to get the same layout again.
 
 ### Downstream Use
 
-Converted DLT checkpoints can serve as layout priors for document and UI generation systems that consume normalized boxes, labels, masks, and dataset-local label metadata.
+The boxes can be rendered as page or screen mockups, or used to compare layout generation models.
 
 ### Out-of-Scope Use
 
-DLT is not a content-aware poster model and does not inspect rendered text or image saliency. The package is not intended for production publishing decisions without dataset-specific evaluation.
+DLT does not look at images or read text, so it cannot place elements around the content of a poster or photo.
 
 ## Bias, Risks, and Limitations
 
-DLT inherits the layout distributions and annotation limits of its training datasets. RICO13 uses the original-code 13-label mapping, and Magazine support remains limited until polygon and train-only handling are completed.
+- There is no ready-to-use checkpoint.
+- Keep the default of 100 steps. A smaller `num_inference_steps` does not spread the steps over the noise levels. It leaves out the noisiest ones, although generation still starts from pure noise.
+- The model does not choose the number of elements. If you do not set `num_elements`, every layout made without conditions gets 9.
+- A checkpoint trained with this package cannot be converted for the pipeline yet. The conversion script reads only the format that the original code saves.
+- On PubLayNet, models trained with this package differed from each other more than models trained with the original code. FID, the distance between generated and real layouts, changed by 17% to 46% between training seeds, against 2% to 4%. There were three training runs per version. The runs of this package come from a separate series whose settings are not recorded, so this may not fully apply to the current config.
+- Training on Magazine is not supported yet. The package cannot handle its polygon shapes or its missing validation split.
+- RICO13 uses 13 of the element types in RICO. Other types cannot be generated.
+- For RICO13, the names in `id2label` do not match the original code. For example, label 0 is Toolbar in the original code, but `id2label` calls it Text. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/dlt/TRAINING.md#data) lists the correct names.
 
 ### Recommendations
 
-Evaluate generated layouts on the target dataset and condition mode before using them in downstream tools. Keep generated checkpoint directories and reference assets outside git.
+Compare several samples with different `seed` values, and check them for overlapping elements before you use them.
 
 ## How to Get Started with the Model
 
-Install the shared layout library and DLT package directly from this repository:
+To use the package in your own project, install it with the shared `laygen` library:
 
 ```bash
 pip install \
-  "laygen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/laygen" \
-  "dlt @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/dlt"
+  "laygen @ https://github.com/creative-graphic-design/design-generators/archive/main.zip#subdirectory=lib/laygen" \
+  "dlt @ https://github.com/creative-graphic-design/design-generators/archive/main.zip#subdirectory=models/dlt"
 ```
 
-The Hub checkpoints are not published yet. Clone the repository, install the workspace member, and run the download and conversion steps in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/dlt/REPRODUCING.md). Those steps create `.cache/dlt/converted/publaynet`.
+You also need a converted model. Clone the repository and follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/dlt/REPRODUCING.md) to convert a PubLayNet model that you trained with the original code. The result is in `.cache/dlt/converted/publaynet`.
 
 ```bash
 git clone https://github.com/creative-graphic-design/design-generators.git
 cd design-generators
 uv sync --package dlt
-uv run --package dlt \
-  models/dlt/scripts/smoke_from_pretrained.py \
-  --path .cache/dlt/converted/publaynet
+uv run --package dlt python
 ```
+
+In Python, load the converted model and sample a layout:
 
 ```python
 from dlt import DLTPipeline
@@ -120,32 +141,40 @@ out = pipe(batch_size=1, condition_type="unconditional", seed=0)
 print(out.bbox.shape, out.labels.shape, out.mask.shape)
 ```
 
+`out.bbox` has shape `(1, 9, 4)`. Skip the slots where `out.mask` is `False`.
+
 ## Training Details
 
 ### Training Data
 
-PubLayNet uses [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet). RICO13 uses [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico) with `name="ui-screenshots-and-hierarchies-with-semantic-annotations"` and the DLT label mapping. Magazine uses [`creative-graphic-design/magazine`](https://huggingface.co/datasets/creative-graphic-design/magazine) after polygon handling is enabled.
+| Dataset   | Dataset ID                                                                                                                                                               | Notes                                |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| PubLayNet | [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet)                                                                 | Document pages, 5 element types      |
+| RICO13    | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico), configuration `ui-screenshots-and-hierarchies-with-semantic-annotations` | Mobile app screens, 13 element types |
+| Magazine  | [`creative-graphic-design/magazine`](https://huggingface.co/datasets/creative-graphic-design/magazine)                                                                   | Not supported yet                    |
 
 ### Training Procedure
 
-Training uses [PyTorch Lightning](https://lightning.ai/docs/pytorch/stable/) through the shared [LightningCLI](https://lightning.ai/docs/pytorch/stable/cli/lightning_cli.html) entry point and full `class_path` YAML configs. See [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/dlt/TRAINING.md) for smoke, PubLayNet, and RICO13 commands.
+This package can train DLT on PubLayNet and RICO13. Each comparison with the original code uses one model per version, trained for 800 epochs. On PubLayNet, the model trained here is worse: FID is 4.4% higher, and elements overlap 10% more. On RICO13, FID is almost the same (3.48 against 3.49). Another model trained here may score much worse on PubLayNet; see [Limitations](#bias-risks-and-limitations). [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/dlt/TRAINING.md) has the commands and full results.
 
 ## Evaluation
 
 ### Parity Results
 
-| Check                                                                                                                                                                                               |                                          Cases | Match criterion                                                                                                                                                                                                                    | Result                                                                                                                                                                                                                                                     |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Scheduler mapping and transition matrices                                                                                                                                                           |                             1 synthetic config | exact tensor equality                                                                                                                                                                                                              | local unit test passed                                                                                                                                                                                                                                     |
-| Fixed training step                                                                                                                                                                                 |                              1 synthetic batch | finite scalar loss and trace fields                                                                                                                                                                                                | local training test passed                                                                                                                                                                                                                                 |
-| PubLayNet full-run checkpoint evaluation | 3 evaluation seeds | independently trained checkpoint vs original implementation | practical training reproduction: loss delta `-0.0001`, FID delta `+0.1051`, overlap delta `+0.0024`, alignment delta `+0.0003`, IoU delta `+0.0000` |
-| RICO13 full-run checkpoint evaluation | 3 evaluation seeds | independently trained checkpoint vs original implementation | practical training reproduction: loss delta `-0.0049`, FID delta `-0.0103`, overlap delta `-0.0167`, alignment delta `-0.0001`, IoU delta `-0.0225` |
+Each number compares a model trained with this package to one trained with the original code. The two models have different weights, so this is a practical training reproduction and the scores cannot match exactly. No pass threshold was recorded before the runs. FID is the distance between generated and real layouts, and the validation loss is the training loss on layouts not used for training. Lower is better for both. Values are rounded means and standard deviations over three evaluation seeds.
 
-Full-run PubLayNet and RICO13 evaluations show practical training reproduction within same-implementation seed variation. See [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/dlt/TRAINING.md) for seed tables, checkpoint selection details, and residual diagnostics.
+| Dataset   | Trained with  |         FID | Validation loss |
+| --------- | ------------- | ----------: | --------------: |
+| PubLayNet | original code | 2.38 ± 0.05 |   1.807 ± 0.023 |
+| PubLayNet | this package  | 2.49 ± 0.05 |   1.807 ± 0.022 |
+| RICO13    | original code | 3.49 ± 0.11 |   1.811 ± 0.044 |
+| RICO13    | this package  | 3.48 ± 0.15 |   1.806 ± 0.040 |
+
+The ranges on RICO13 overlap. On PubLayNet, this package has a higher FID with each of the three evaluation seeds. With the same RICO13 weights, this package and the original code get exactly the same scores.
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/dlt/REPRODUCING.md) to download source assets, generate reference metadata, run agreement checks, convert checkpoints, and smoke-test loading. See [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/dlt/TRAINING.md) for staged training evidence and PubLayNet/RICO13 verdicts; Magazine training reproduction is not yet claimed.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/dlt/REPRODUCING.md) converts and loads a trained PubLayNet model. It then checks that a new model has the same structure and starting weights as in the original code, and that one forward pass gives the same loss. It does not reproduce the scores above.
 
 ## License
 
@@ -155,7 +184,7 @@ The original DLT implementation is Apache-2.0. This converted package is Apache-
 
 ```bibtex
 @inproceedings{levi2023dlt,
-  title = {Discrete-Continuous Layout Transformer for Layout Generation},
+  title = {DLT: Conditioned layout generation with Joint Discrete-Continuous Diffusion Layout Transformer},
   author = {Levi, Elad and Brosh, Eli and Mykhailych, Mykola and Perez, Meir},
   booktitle = {Proceedings of the IEEE/CVF International Conference on Computer Vision},
   year = {2023}
