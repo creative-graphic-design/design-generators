@@ -158,7 +158,7 @@ The `rico` checkpoint uses the 13 RICO labels of the original code, listed under
 
 The authors trained the released checkpoints. This package can also train LayoutGAN++ on all three datasets.
 
-We trained each dataset with the original code and with this package, using three seeds each. For every seed, the selected weights and the test-set predictions were bit-for-bit identical. Other seeds were not tested. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutganpp/TRAINING.md) has the commands and scores.
+We trained each dataset with the original code and with this package, using three seeds each. For every seed, the selected weights and the test-set predictions were bit-for-bit identical. Both ran in the same environment, with Torch 2.8.0. Other seeds and other Torch versions were not tested. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutganpp/TRAINING.md) has the commands and scores.
 
 ## Evaluation
 

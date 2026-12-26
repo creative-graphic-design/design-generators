@@ -261,6 +261,23 @@ These SHA-256 values identify the recorded files:
 | `.cache/layoutganpp/converted/layoutganpp-rico13/model.safetensors`                    | `8a1eff18b0312cce15edca0b5dd3edcf42101a25f269c74c5380fc0554076e2a` |
 | `.cache/layoutganpp/converted/layoutganpp-publaynet/model.safetensors`                 | `bb96b5bd536fcfebe915768738e3bb2ddb46b852c4b5d272506a85afbe1092fc` |
 | Copy of `run_vendor_full.py` that made the original runs                               | `4c1445161a463be10462daae11e38c9be3ef9aaad7bf8be6f8872089369ac5f3` |
+| Copy of `generate_package_predictions.py` that made the predictions                    | `89b6b7565059e4ec81cd75f6e2543d54150c6047cd3b281999ff9ac3f7f40b35` |
+| Copy of `run_package_eval.sh` that scored the package runs                             | `afa9d27451187196a5db082150b2f0071dfdba8e274911fe6d6cb1f1e4cfb186` |
+
+The first checkpoint of each package run, with its validation Maximum IoU (higher is better):
+
+| Dataset   | Update | Seed 42004 | Seed 42005 | Seed 42006 |
+| --------- | -----: | ---------: | ---------: | ---------: |
+| Magazine  |     53 |   0.018488 |   0.012531 |   0.038391 |
+| RICO13    |    510 |   0.093320 |   0.042822 |   0.099648 |
+| PubLayNet |  2,509 |   0.020764 |   0.044078 |   0.047212 |
+
+Both systems gave these values in the 300-update check (S3). They have no limit. In a separate 20-step check, memory use grew by at most 0.393216 MB between steps 5 and 20.
+
+| Value in the 300-update check            |             Generator |        Discriminator |
+| ---------------------------------------- | --------------------: | -------------------: |
+| Largest gradient norm                    |    38.545345306396484 |   41.789974212646484 |
+| Largest change of a weight in one update | 3.699585795402527e-05 | 3.61613929271698e-05 |
 
 ## Training Commands
 
