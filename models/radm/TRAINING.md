@@ -277,20 +277,6 @@ Both systems were scored on all 1,035 test images with one sampling step, class 
 
 The package run keeps the checkpoint with the lowest validation loss. Validation runs only once, after step 250,000, so this is always the final checkpoint.
 
-### Earlier loss comparison
-
-An earlier check compared the losses of the first 1,500 updates, with three seeds per system. It is not part of the result above. The two systems did not get the same input: the package loaded the text features, but the original code did not, because its [dataset path contained a dot](#data).
-
-After the first 500 steps, the package's loss was 4% to 7% higher than the original's. The columns with step ranges give the package loss divided by the original loss. Whether the missing text features explain the difference was not tested.
-
-The package runs already included two corrections to the package: [gradient clipping](https://github.com/creative-graphic-design/design-generators/pull/470) and [loading the pretrained backbone](https://github.com/creative-graphic-design/design-generators/pull/474). In the current loss check, [stage S3](#how-the-comparison-was-made), both systems load the text features. Newer runs pass it; these earlier runs do not.
-
-| Seed | Steps 0–499 | Steps 500–999 | Steps 1000–1499 | Package median loss | Original median loss |
-| ---- | ----------: | ------------: | --------------: | ------------------: | -------------------: |
-| 1    |       0.978 |         1.043 |           1.056 |              14.362 |               13.722 |
-| 2    |       1.004 |         1.071 |           1.057 |              14.498 |               13.245 |
-| 3    |       0.973 |         1.058 |           1.055 |              14.253 |               12.812 |
-
 ## How the comparison was made
 
 Before the full training runs, the package and the original code were compared step by step. The checks form six stages, named S0 to S5, each building on the one before.
