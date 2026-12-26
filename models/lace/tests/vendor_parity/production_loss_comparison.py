@@ -6,19 +6,27 @@ import argparse
 import hashlib
 import importlib
 import json
+import os
 from pathlib import Path
 import runpy
 import statistics
 import subprocess
 import sys
 from collections.abc import Callable, Iterable, Mapping
+from functools import wraps
 from types import FrameType
-from typing import Iterator, TypedDict, cast
+from typing import TYPE_CHECKING, Iterator, TypedDict, cast
 from unittest.mock import patch
 
 import torch
 import yaml
+from lightning.pytorch import Callback, LightningModule, Trainer
+from lightning.pytorch.utilities.types import STEP_OUTPUT
 from torch.utils.data import DataLoader
+
+if TYPE_CHECKING:
+    from lace.training.datamodule import LaceDataModule
+    from lace.training.lightning_module import LaceTrainingModule
 
 ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_UPDATES = 1500
@@ -137,6 +145,13 @@ def _resolved_recipe() -> dict[str, object]:
     }
 
 
+def require_matching_recipes(
+    original: Mapping[str, object], package: Mapping[str, object]
+) -> None:
+    if original.get("resolved_recipe") != package.get("resolved_recipe"):
+        raise ValueError("cannot score LACE loss comparison with different recipes")
+
+
 def _git_commit(path: Path) -> str:
     command = ["git", "-C", str(path), "rev-parse", "HEAD"]
     return subprocess.check_output(command, text=True).strip()
@@ -184,6 +199,96 @@ def _write_summary(
     (output_root / "summary.json").write_text(
         json.dumps(summary, indent=2, sort_keys=True) + "\n"
     )
+
+
+class ProductionLossCallback(Callback):
+    """Record package objectives after completed optimizer updates."""
+
+    def __init__(self) -> None:
+        self.output_root = Path(os.environ["LACE_PRODUCTION_OUTPUT_ROOT"])
+        self.seed = int(os.environ["LACE_PRODUCTION_SEED"])
+        self.dataset = os.environ.get("LACE_PRODUCTION_DATASET", "publaynet")
+        self.target_updates = int(
+            os.environ.get("LACE_PRODUCTION_UPDATES", DEFAULT_UPDATES)
+        )
+        self.updates: list[UpdateRecord] = []
+        self.batch_ids: list[str] = []
+        self.initial_state_sha256 = ""
+        self.stream = None
+
+    def setup(
+        self, trainer: Trainer, pl_module: LightningModule, stage: str | None = None
+    ) -> None:
+        del trainer, pl_module
+        if stage == "fit":
+            self.output_root.mkdir(parents=True, exist_ok=True)
+            self.stream = (self.output_root / "updates.jsonl").open("w")
+
+    def on_fit_start(self, trainer: Trainer, pl_module: LightningModule) -> None:
+        del trainer
+        model = cast(torch.nn.Module, getattr(pl_module, "model"))
+        self.initial_state_sha256 = _state_sha256(model.state_dict())
+
+    def on_train_batch_start(
+        self,
+        trainer: Trainer,
+        pl_module: LightningModule,
+        batch: Mapping[str, object],
+        batch_idx: int,
+    ) -> None:
+        del pl_module, batch_idx
+        if "optimizer_recipe" not in OBSERVATIONS:
+            OBSERVATIONS["optimizer_recipe"] = _optimizer_recipe(trainer.optimizers[0])
+        self.batch_ids = _batch_ids(batch)
+        if not OBSERVATIONS.get("first_loader_sample_ids"):
+            OBSERVATIONS["first_loader_sample_ids"] = list(self.batch_ids)
+
+    def on_train_batch_end(
+        self,
+        trainer: Trainer,
+        pl_module: LightningModule,
+        outputs: STEP_OUTPUT,
+        batch: Mapping[str, object],
+        batch_idx: int,
+    ) -> None:
+        del outputs, batch, batch_idx
+        if trainer.accumulate_grad_batches != 1:
+            raise RuntimeError("production comparison requires one update per batch")
+        step = int(trainer.global_step)
+        if step != len(self.updates) + 1:
+            raise RuntimeError(f"expected update {len(self.updates) + 1}, got {step}")
+        trace = cast(dict[str, torch.Tensor], getattr(pl_module, "latest_step_trace"))
+        record: UpdateRecord = {
+            "step": step,
+            "batch_ids": list(self.batch_ids),
+            "objective": float(trace["train_loss"].detach().item()),
+        }
+        self.updates.append(record)
+        if self.stream is None:
+            raise RuntimeError("package loss trace was not opened")
+        self.stream.write(json.dumps(record, separators=(",", ":")) + "\n")
+        self.stream.flush()
+        if step == self.target_updates:
+            trainer.should_stop = True
+
+    def on_train_end(self, trainer: Trainer, pl_module: LightningModule) -> None:
+        del trainer, pl_module
+        if self.stream is not None:
+            self.stream.close()
+            self.stream = None
+        if len(self.updates) != self.target_updates:
+            raise RuntimeError(
+                f"expected {self.target_updates} updates, got {len(self.updates)}"
+            )
+        _write_summary(
+            self.output_root,
+            "package",
+            self.seed,
+            self.dataset,
+            self.updates,
+            self.initial_state_sha256,
+            sys.argv,
+        )
 
 
 class _RecordedLoader:
@@ -327,16 +432,152 @@ def run_original(seed: int, output_root: Path, dataset: str) -> None:
     )
 
 
+def run_package(seed: int, output_root: Path, dataset: str) -> None:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    os.environ.update(
+        {
+            "LACE_PRODUCTION_OUTPUT_ROOT": str(output_root),
+            "LACE_PRODUCTION_SEED": str(seed),
+            "LACE_PRODUCTION_DATASET": dataset,
+            "LACE_PRODUCTION_UPDATES": str(DEFAULT_UPDATES),
+        }
+    )
+    model_module = importlib.import_module("lace.training.lightning_module")
+    original_init = cast(Callable[..., None], model_module.LaceTrainingModule.__init__)
+
+    @wraps(original_init)
+    def observed_init(
+        self: LaceTrainingModule, *args: object, **kwargs: object
+    ) -> None:
+        OBSERVATIONS["pre_model_torch_rng_sha256"] = _rng_digest()
+        original_init(self, *args, **kwargs)
+        OBSERVATIONS["model_recipe"] = _model_recipe(self.model)
+        OBSERVATIONS["module_batch_size"] = self.batch_size
+
+    setattr(model_module.LaceTrainingModule, "__init__", observed_init)
+    data_module = importlib.import_module("lace.training.datamodule")
+    original_train_loader = cast(
+        Callable[["LaceDataModule"], DataLoader[dict[str, torch.Tensor | list[str]]]],
+        data_module.LaceDataModule.train_dataloader,
+    )
+
+    def observed_loader(
+        self: LaceDataModule,
+    ) -> DataLoader[dict[str, torch.Tensor | list[str]]]:
+        OBSERVATIONS["pre_loader_torch_rng_sha256"] = _rng_digest()
+        loader = original_train_loader(self)
+        OBSERVATIONS["loader_recipe"] = _loader_recipe(loader)
+        return loader
+
+    setattr(data_module.LaceDataModule, "train_dataloader", observed_loader)
+    cli_args = f"""fit --config models/lace/configs/training/lace_{dataset}.yaml
+        --seed_everything={seed} --model.init_args.seed_mode=default
+        --model.init_args.seed={seed} --data.init_args.loader_seed={LOADER_SEED}
+        --data.init_args.processed_data_dir=.cache/lace/data/{dataset}-max25/processed
+        --trainer.max_steps={DEFAULT_UPDATES}
+        --trainer.limit_train_batches={DEFAULT_UPDATES}
+        --trainer.default_root_dir={output_root}
+        --trainer.callbacks+=production_loss_comparison.ProductionLossCallback
+    """.split()
+    sys.argv = ["traingen", *cli_args]
+    importlib.import_module("traingen.lightning.cli").main(args=cli_args)
+
+
+def score_loss_comparison(
+    original_paths: list[Path], package_paths: list[Path]
+) -> dict[str, object]:
+    if len(original_paths) != 3 or len(package_paths) != 3:
+        raise ValueError("the recorded rule requires three matched seeds per system")
+
+    original = [json.loads(path.read_text()) for path in original_paths]
+    package = [json.loads(path.read_text()) for path in package_paths]
+    if [item["training_seed"] for item in original] != [0, 1, 2] or [
+        item["training_seed"] for item in package
+    ] != [0, 1, 2]:
+        raise ValueError("the recorded rule requires matched training seeds 0, 1, 2")
+    for original_summary, package_summary in zip(original, package, strict=True):
+        require_matching_recipes(original_summary, package_summary)
+
+    summaries = original + package
+    recipe = original[0]["resolved_recipe"]
+    if any(item["resolved_recipe"] != recipe for item in summaries):
+        raise ValueError("cannot score runs whose measured recipes vary by seed")
+    if any(item["optimizer_updates"] != DEFAULT_UPDATES for item in summaries):
+        raise ValueError("all scored runs must contain the recorded update count")
+    batch_hashes = {item["batch_sequence_sha256"] for item in summaries}
+    if len(batch_hashes) != 1:
+        raise ValueError("all scored runs must use the same verified batch sequence")
+
+    original_medians = [item["per_seed_objective_median"] for item in original]
+    package_medians = [item["per_seed_objective_median"] for item in package]
+    lower, upper = min(original_medians), max(original_medians)
+    width = upper - lower
+    allowed = [lower - width, upper + width]
+    package_median = statistics.median(package_medians)
+    initial_state_matches = [
+        original_summary["initial_model_state_sha256"]
+        == package_summary["initial_model_state_sha256"]
+        for original_summary, package_summary in zip(original, package, strict=True)
+    ]
+
+    update_differences = []
+    for original_summary, package_summary in zip(original, package, strict=True):
+        original_trace = (
+            (ROOT / original_summary["updates_path"]).read_text().splitlines()
+        )
+        package_trace = (
+            (ROOT / package_summary["updates_path"]).read_text().splitlines()
+        )
+        if (
+            len(original_trace) != DEFAULT_UPDATES
+            or len(package_trace) != DEFAULT_UPDATES
+        ):
+            raise ValueError("each scored trace must contain exactly 1,500 updates")
+        original_updates = [json.loads(line) for line in original_trace]
+        package_updates = [json.loads(line) for line in package_trace]
+        update_differences.append(
+            sum(
+                left["objective"] != right["objective"]
+                for left, right in zip(original_updates, package_updates, strict=True)
+            )
+        )
+
+    return {
+        "gate": "pass" if allowed[0] <= package_median <= allowed[1] else "fail",
+        "original_range": [lower, upper],
+        "original_range_width": width,
+        "expanded_allowed_range": allowed,
+        "package_medians": package_medians,
+        "package_median": package_median,
+        "batch_sequence_sha256": next(iter(batch_hashes)),
+        "initial_state_hashes_match_by_seed": initial_state_matches,
+        "objective_updates_differ_by_seed": update_differences,
+        "optimizer_updates_per_run": DEFAULT_UPDATES,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--arm", choices=("original",), required=True)
-    parser.add_argument("--seed", type=int, choices=(0, 1, 2), required=True)
+    parser.add_argument("--arm", choices=("original", "package"))
+    parser.add_argument("--seed", type=int, choices=(0, 1, 2))
     parser.add_argument(
         "--dataset", choices=("publaynet", "rico25"), default="publaynet"
     )
-    parser.add_argument("--output-root", type=Path, required=True)
+    parser.add_argument("--output-root", type=Path)
+    parser.add_argument("--score-summaries", nargs=6, type=Path)
     args = parser.parse_args()
-    run_original(args.seed, args.output_root, args.dataset)
+    if args.score_summaries:
+        result = score_loss_comparison(
+            args.score_summaries[:3], args.score_summaries[3:]
+        )
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return
+    if args.arm is None or args.seed is None or args.output_root is None:
+        parser.error("training requires --arm, --seed and --output-root")
+    if args.arm == "original":
+        run_original(args.seed, args.output_root, args.dataset)
+    else:
+        run_package(args.seed, args.output_root, args.dataset)
 
 
 if __name__ == "__main__":

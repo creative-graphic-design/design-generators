@@ -48,3 +48,11 @@ def test_recipe_helpers_observe_yaml_dimension_and_built_components(
     assert comparison._model_recipe(model)["dim_transformer"] == expected_dim
     assert comparison._loader_recipe(loader)["batch_size"] == 2
     assert comparison._optimizer_recipe(optimizer)["lr"] == learning_rate
+
+
+def test_loss_scoring_refuses_mismatched_measured_recipes() -> None:
+    original = {"resolved_recipe": {"model": {"dim_transformer": 1024}}}
+    package = {"resolved_recipe": {"model": {"dim_transformer": 512}}}
+
+    with pytest.raises(ValueError, match="different recipes"):
+        comparison.require_matching_recipes(original, package)
