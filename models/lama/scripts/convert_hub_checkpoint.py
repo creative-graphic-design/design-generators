@@ -17,10 +17,16 @@ CFG_SHA: Final[str] = "4fdeed49926e13b101c4dd9e193acec9e58677dfdb4ba49dd6a3a8927
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--checkpoint",
+        choices=["big-lama"],
+        required=True,
+        help="Name of the released checkpoint.",
+    )
+    parser.add_argument(
         "--source-checkpoint",
         type=Path,
         required=True,
-        help="Path to the released big-lama checkpoint.",
+        help="Path to the released big-lama archive.",
     )
     parser.add_argument(
         "--output-dir",
