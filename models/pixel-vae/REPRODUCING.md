@@ -1,87 +1,98 @@
-# Reproducing PixelVAE CPU agreement
+# Reproducing the PixelVAE CPU Comparison
 
-PixelVAE checks CPU agreement with the pinned [CanvasVAE TensorFlow source](https://github.com/CyberAgentAILab/canvas-vae) using the deterministic untrained state and, optionally, a supplied local checkpoint. The acceptance runner measures fixed model, encoder, and training-path cases; it does not train PixelVAE or claim a released checkpoint. Run commands from the repository root in a CPU environment with enough temporary disk for the private 2.99 GB Crello v1 archive and extracted TFRecords. Keep source data, checkpoints, and parity outputs under `.cache/pixel-vae/`; do not commit or publish them. Store required run evidence only in the project's private artifact repository.
+This walkthrough checks that PixelVAE computes the same embeddings, losses, and training steps as the original [CanvasVAE TensorFlow code](https://github.com/CyberAgentAILab/canvas-vae). It also creates the converted encoder that the README example loads.
 
-Workflow order: Prerequisites, Get Assets, Check Data, Generate References, Convert Checkpoints, Smoke-Test Loading, Run Parity Checks, and Results and Limitations. Get Assets and Check Data provide a standalone source audit. The full parity runner performs its own source download and audit and requires a fresh cache, so use the standalone audit or the full runner in a given cache pass.
+PixelVAE has no released weights. All steps use TensorFlow's initial weights for seed 0, so the converted encoder is untrained. To train the model, use [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/TRAINING.md).
+
+Workflow order: to get only the converted encoder, run Prerequisites, Convert Checkpoints, and Smoke-Test Loading. To run the comparison, run Prerequisites and Run Parity Checks. Get Assets and Check Data are optional and check the Crello archive on its own.
+
+Run commands from the repository root. Everything runs on CPU and writes to `.cache/pixel-vae/`. The comparison needs disk space for the 3 GB archive and its extracted records.
 
 ## Prerequisites
 
-Initialize the read-only `vendor/canvas-vae` source submodule at the revision pinned by this repository's gitlink, then install the CPU vendor and parity dependencies. The `vendor` extra supplies TensorFlow CPU 2.15.1; the `parity` extra supplies the Keras-compatible optimizer and trace utilities.
-
-| Step                | Availability and required inputs                                                                       | Runtime and extras                                                                                  | Resources and evidence                                                         | Outputs                                                                                                                |
-| ------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| Get Assets          | Runnable                                                                                               | Network access; `curl`, `stat`, and `sha256sum`                                                     | CPU; archive size and SHA-256                                                  | `.cache/pixel-vae/crello-dataset-v1.zip`                                                                               |
-| Check Data          | Runnable                                                                                               | Requires downloaded archive; `uv` with the `pixel-vae` member and `vendor` extra                    | CPU; archive digest, source counts, and PNG dimensions                         | `.cache/pixel-vae/crello-v1-dimensions.json` and `.cache/pixel-vae/crello-v1-tfrecords/`                               |
-| Generate References | Not applicable: original TensorFlow references are generated with comparison inside Run Parity Checks. | —                                                                                                   | CPU; isolated acceptance runner                                                | Reference and comparison reports under the selected parity directory                                                   |
-| Convert Checkpoints | Runnable                                                                                               | Optional local TensorFlow checkpoint prefix; `uv` with `vendor` extra                               | CPU; TensorFlow conversion                                                     | `.cache/pixel-vae/converted/` and its `encoder/` subdirectory                                                          |
-| Smoke-Test Loading  | Runnable                                                                                               | Requires converted encoder; `uv` with `pytest` and `pytest-cov`                                     | CPU; package tests and encoder load                                            | Test report and printed latent dimension                                                                               |
-| Run Parity Checks   | Runnable                                                                                               | Requires initialized submodule, `vendor` and `parity` extras, and a fresh cache; `uv` with `pytest` | CPU; isolated diagnostics, calibration, frozen limits, and held-out comparison | Archive audit, selection manifest and sidecars, diagnostic and calibration records, frozen limits, and held-out report |
+Get the original source code, then install the package with TensorFlow CPU 2.15.1 (`vendor`) and the comparison tools (`parity`).
 
 ```bash
 git submodule update --init vendor/canvas-vae
 uv sync --package pixel-vae --extra vendor --extra parity
 ```
 
-The encoder is a separate workspace member so CanvasVAE can load its embeddings independently. The [training reproduction protocol](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md) describes the shared evidence stages. [PARITY_PROTOCOL.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/PARITY_PROTOCOL.md) fixes PixelVAE's CPU metrics, selection rule, and limits before comparison.
+| Step                | Availability and required inputs                                | Runtime and extras                              | Resources and evidence            | Outputs                                                                                  |
+| ------------------- | --------------------------------------------------------------- | ----------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------- |
+| Get Assets          | Runnable                                                        | `curl`                                          | Network access; 3 GB              | `.cache/pixel-vae/crello-dataset-v1.zip`                                                 |
+| Check Data          | Runnable                                                        | `vendor`; needs the archive from Get Assets     | CPU; disk for the extracted files | `.cache/pixel-vae/crello-v1-dimensions.json` and `.cache/pixel-vae/crello-v1-tfrecords/` |
+| Generate References | Not applicable: Run Parity Checks runs the original code itself | None                                            | None                              | None                                                                                     |
+| Convert Checkpoints | Runnable                                                        | `vendor`                                        | CPU                               | `.cache/pixel-vae/converted/`                                                            |
+| Smoke-Test Loading  | Runnable                                                        | `pytest`; needs the converted encoder           | CPU                               | Test result and printed embedding size                                                   |
+| Run Parity Checks   | Runnable                                                        | `vendor`, `parity`; needs no downloaded archive | CPU; network access; 3 GB         | `.cache/pixel-vae/parity/run-<commit>/`                                                  |
 
 ## Get Assets
 
-The standalone preflight uses the public `crello-dataset-v1.zip` archive as private reproduction input. Do not redistribute the archive or extracted records.
-
-| File                    | SHA-256                                                            |
-| ----------------------- | ------------------------------------------------------------------ |
-| `crello-dataset-v1.zip` | `f6cab2d0c4d888f5082e3b19cfa841c6f483cecdfcbc02a30bc87bd3393cf91e` |
+Download the Crello v1 archive. The script checks its size and prints its SHA-256.
 
 ```bash
 bash models/pixel-vae/reproduce/get-assets.sh
 ```
 
-The wrapper verifies the expected 2,989,732,284-byte size and prints the archive digest. The digest is recorded in the [Crello launch manifest template](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/configs/training/s5_crello_launch_manifest.template.json).
+Compare the printed value with this one. The next step also checks it.
+
+| File                    | SHA-256                                                            |
+| ----------------------- | ------------------------------------------------------------------ |
+| `crello-dataset-v1.zip` | `f6cab2d0c4d888f5082e3b19cfa841c6f483cecdfcbc02a30bc87bd3393cf91e` |
+
+Do not redistribute the archive or files made from it.
 
 ## Check Data
 
-The audit verifies the archive digest and source document counts, extracts the TFRecords, decodes every element PNG to RGBA, and reports malformed or non-256 × 256 examples by element type.
+Check the archive's SHA-256 and document counts, extract it, and decode every PNG. The script reports images that are invalid or not 256 × 256.
 
 ```bash
 bash models/pixel-vae/reproduce/check-data.sh
 ```
 
-Invalid archive content fails the audit. The full runner repeats the audit and rejects existing archive, extraction, or output paths. Start it from a fresh `.cache/pixel-vae/` state after the standalone preflight.
-
 ## Generate References
 
-Not applicable: original TensorFlow references are generated with comparison inside Run Parity Checks.
+Not applicable: the comparison in Run Parity Checks runs the original TensorFlow code itself, so there are no reference files to create first.
 
 ## Convert Checkpoints
 
-The default conversion uses TensorFlow seed 0 to convert the deterministic untrained state into the full model and an independently loadable encoder. To convert a supplied original checkpoint, pass `--checkpoint` followed by its local checkpoint prefix.
+Create the original model with seed 0 and convert its untrained weights.
 
 ```bash
 bash models/pixel-vae/reproduce/convert-checkpoints.sh
 ```
 
-The converter writes `conversion.json`, `config.json`, and safetensors weights under `.cache/pixel-vae/converted/`; encoder-only files are under `.cache/pixel-vae/converted/encoder/`.
+The full model is saved in `.cache/pixel-vae/converted/` and the encoder alone in `.cache/pixel-vae/converted/encoder/`. If you have a trained checkpoint from the original code, add `--checkpoint` and its path prefix.
 
 ## Smoke-Test Loading
 
-Run the non-parity package suite and load the converted encoder through `from_pretrained`.
+Run the package tests, then load the converted encoder with `from_pretrained`.
 
 ```bash
 bash models/pixel-vae/reproduce/smoke-test-loading.sh
 ```
 
-The encoder returns the float32 posterior mean with shape `[batch, 256]`; the smoke command prints `256`. Use `eval()` and `torch.inference_mode()` for deterministic embedding export. The posterior log-variance remains available in the model output for parity diagnostics.
+The last line of the output is the size of the embedding, `256`.
 
 ## Run Parity Checks
 
-The wrapper always writes to `.cache/pixel-vae/parity/run-<current commit SHA>` and ignores any inherited `PIXELVAE_PARITY_DIR`. The runner keeps synthetic selector tests, member coverage checks, archive audit, input planning, a report-only diagnostic, three fresh calibrations, frozen limits, and a fresh held-out process. [PARITY_PROTOCOL.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/PARITY_PROTOCOL.md) fixes input selection and metric bounds.
+Compare the package with the original code. If you ran Get Assets or Check Data, first remove `.cache/pixel-vae/crello-dataset-v1.zip` and `.cache/pixel-vae/crello-v1-tfrecords/`. The script downloads the archive itself and stops if these files or its output directory exist.
 
 ```bash
 bash models/pixel-vae/reproduce/run-parity-checks.sh
 ```
 
-The runner writes the audit, plan manifest, diagnostic report, three pre-comparison input selections, calibration records, frozen limits, and held-out report beneath the selected parity directory. Each calibration and held-out comparison runs in a separate process. The limit utility checks each selection sidecar against its metric record. It rejects repeated S1 or training IDs, unexpected indexes, mismatched source-state digests, differing configurations or TensorFlow versions, and same-process records.
+The script does the following:
+
+- It runs the package tests, then downloads and checks the archive.
+- It chooses the images for every run and saves the list.
+- It compares both systems on three sets of training images and computes the limits from the differences.
+- It compares both systems on test images with these limits. The script fails if a difference is above its limit.
+
+Results are saved in `.cache/pixel-vae/parity/run-<commit>/`, where `<commit>` is the current commit. The limits are in `calibration/limits.json`.
 
 ## Results and Limitations
 
-This walkthrough records commands and output locations; it does not claim that a new parity run has completed. The default converted state is deterministic and untrained. Full-run calibration and held-out claims require the frozen selection limits and reports from the acceptance runner. The encoder-only artifact supports independent `from_pretrained` loading for downstream embedding use.
+The recorded comparison passes. All 17 differences on test images are within their limits, and the converted weights and decoded pixels match exactly. [PARITY_PROTOCOL.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/PARITY_PROTOCOL.md) lists the differences and explains how the images and limits are chosen.
+
+The comparison covers untrained weights and at most three training steps. It does not show how good trained embeddings are, or whether full training matches the original code. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/TRAINING.md) has the status of full training.
