@@ -5,34 +5,38 @@ tags:
   - Reproducibility
 ---
 
-# Reproduce LaMa inference agreement
+# Reproduce LaMa conversion and parity
 
-This workflow converts the released `big-lama` checkpoint and compares [`🤗transformers`](https://huggingface.co/docs/transformers/index) with the pinned LaMa implementation on the same device. Set `CUDA_VISIBLE_DEVICES` to one visible GPU, or export it empty for CPU; keep checkpoints, images, and generated references outside git.
-
-| Checkpoint | Task             | Inputs                                                        | Agreement scope                                              |
-| ---------- | ---------------- | ------------------------------------------------------------- | ------------------------------------------------------------ |
-| `big-lama` | Image inpainting | Upstream image/mask pairs plus a deterministic odd-sized case | Preprocessing and completed-image tensors on the same device |
+This guide converts the released `big-lama` checkpoint to [`🤗transformers`](https://huggingface.co/docs/transformers/index) and compares it with the authors' code. On a CPU, the two gave exactly the same results on all three test images.
 
 Workflow order: Prerequisites, Get Assets, Check Data, Generate References, Convert Checkpoints, Smoke-Test Loading, Run Parity Checks, then Results and Limitations.
 
 ## Prerequisites
 
-Clone the repository, then run commands from its root. Initialize the pinned `vendor/lama` source with `git submodule update --init vendor/lama`, then install the package and reference dependencies with `uv sync --package lama --extra vendor`.
+You need Git, `uv`, `curl`, `unzip`, and Python with `pip`. Run every command from the repository root.
 
-Run reference generation and package comparison on one machine with either one GPU or a CPU. For CUDA, select one GPU with `CUDA_VISIBLE_DEVICES`; leave it empty for CPU, and keep the same setting for both steps.
+First download the authors' code, install the package, and choose a device. An empty `CUDA_VISIBLE_DEVICES` selects the CPU; to use a GPU, set it to one GPU index.
 
-| Step                | Availability and required inputs                            | Runtime and extras                                                                          | Resources and evidence                                  | Outputs                                                                   |
-| ------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Get Assets          | Runnable                                                    | Python with `gdown`; internet access.                                                       | Network access; no accelerator needed.                  | Checkpoint under `.cache/lama/source`; images under `.cache/lama/inputs`. |
-| Check Data          | Not applicable: image and mask pairs are supplied directly. | None.                                                                                       | No separate data-check runtime.                         | None.                                                                     |
-| Generate References | Runnable                                                    | `uv --package lama --extra vendor`; source, checkpoint, images, and `CUDA_VISIBLE_DEVICES`. | One selected GPU or CPU; choose the device explicitly.  | `.cache/lama/references/reference.pt` and `reference.json`.               |
-| Convert Checkpoints | Runnable                                                    | `uv --package lama`; extracted checkpoint from Get Assets.                                  | CPU; conversion loads checkpoint tensors on CPU.        | `.cache/lama/converted/big-lama` and conversion report.                   |
-| Smoke-Test Loading  | Runnable                                                    | `uv --package lama`; converted checkpoint.                                                  | CPU; local files only.                                  | Eval-mode pipeline load result.                                           |
-| Run Parity Checks   | Runnable                                                    | `uv --package lama`; reference, converted checkpoint, and `CUDA_VISIBLE_DEVICES`.           | Same selected GPU or CPU used for reference generation. | Exact tensor comparisons and package test results.                        |
+```bash
+git submodule update --init vendor/lama
+uv sync --package lama --extra vendor
+export CUDA_VISIBLE_DEVICES=
+```
+
+Keep the same setting for the whole walkthrough. The results can only match exactly when both sides run on the same device.
+
+| Step                | Availability and required inputs              | Runtime and extras     | Resources and evidence             | Outputs                                                         |
+| ------------------- | --------------------------------------------- | ---------------------- | ---------------------------------- | --------------------------------------------------------------- |
+| Get Assets          | Runnable                                      | `curl`; `unzip`; `pip` | Network                            | `.cache/lama/source` and `.cache/lama/inputs`                   |
+| Check Data          | Not applicable: there is no dataset to check. | None                   | None                               | None                                                            |
+| Generate References | Runnable                                      | `lama` with `vendor`   | CPU or one GPU                     | `reference.pt` and `reference.json` in `.cache/lama/references` |
+| Convert Checkpoints | Runnable                                      | `lama`                 | CPU                                | `.cache/lama/converted/big-lama`                                |
+| Smoke-Test Loading  | Runnable                                      | `lama`                 | CPU                                | None                                                            |
+| Run Parity Checks   | Runnable                                      | `lama`                 | Same device as Generate References | Test results                                                    |
 
 ## Get Assets
 
-Download and extract both archives before running the checks. The script writes them under `.cache/lama/`. Record the extracted `config.yaml` and `models/best.ckpt` digests with parity artifacts. The upstream test images are supplied separately.
+This step downloads the checkpoint from a [fixed version of the `smartywu/big-lama` copy](https://huggingface.co/smartywu/big-lama/commit/05cb2be7f8dbe6ca7c6e78f4fc827a4b2baaa4a9) and the authors' test images from Google Drive. It also installs `gdown` into your current Python environment with `pip`.
 
 ```bash
 bash models/lama/reproduce/get-assets.sh
@@ -40,54 +44,48 @@ bash models/lama/reproduce/get-assets.sh
 
 ## Check Data
 
-Not applicable: the reference generator uses the supplied image and mask pairs directly.
+Not applicable: the next step reads the downloaded images and masks directly.
 
 ## Generate References
 
-The runner adds a deterministic odd-sized image and mask to the first two sorted upstream image and mask pairs.
+This step runs the authors' code on two of their test images and on one synthetic image with odd dimensions, and saves the results.
 
 ```bash
 bash models/lama/reproduce/generate-references.sh
 ```
 
-The metadata records the source revision, checkpoint and config digests, device, PyTorch version, case count, and comparison rule. Keep the tensor fixture and JSON metadata with private parity results; neither belongs in git.
+`reference.json` records the device, the PyTorch version, and the checksums of the checkpoint and its configuration file.
 
 ## Convert Checkpoints
 
-Convert the extracted directory containing `config.yaml` and `models/best.ckpt`.
+This step converts the checkpoint into a model folder that `from_pretrained` can load. It stops if any weight is missing or unexpected.
 
 ```bash
 bash models/lama/reproduce/convert-checkpoints.sh
 ```
 
-Conversion fails if generator tensors are missing or unexpected. The output contains the standard `transformers` model and processor files plus `conversion_report.json` with checkpoint and tensor-key metadata. The checkpoint mirror is pinned for conversion metadata to the [recorded revision](https://huggingface.co/smartywu/big-lama/commit/05cb2be7f8dbe6ca7c6e78f4fc827a4b2baaa4a9).
-
 ## Smoke-Test Loading
 
-Load the converted artifact through the public pipeline without network access.
+This step checks that the converted model loads from disk. It prints nothing when it works.
 
 ```bash
 bash models/lama/reproduce/smoke-test-loading.sh
 ```
 
-The smoke test confirms that the local pipeline loads in evaluation mode.
-
 ## Run Parity Checks
 
-Keep `CUDA_VISIBLE_DEVICES` set as it was for reference generation. Missing reference assets fail the required vendor-parity run.
+This step uses `pytest` to compare the converted model with the saved results, then runs the package's conversion and pipeline tests.
 
 ```bash
 bash models/lama/reproduce/run-parity-checks.sh
 ```
 
-The tests require bitwise equality for preprocessing and completed-image tensors with the same device, dtype, checkpoint, config, and inputs. They also run conversion and pipeline tests, including a local `save_pretrained`/`from_pretrained` round trip. Skipped tests and rounded values do not establish parity.
+The comparison passes only if the prepared images, the masks, and the final images are bit for bit the same. It fails if a file from an earlier step is missing.
 
 ## Results and Limitations
 
-This guide documents the reproduction procedure; it does not claim a new parity run. The result covers the named checkpoint and image/mask cases only.
+All three test images matched exactly on a CPU. No GPU result is recorded here. The comparison covers this checkpoint and these images only, and it does not measure how good the filled areas look.
 
-**Source correspondence.**
+The saved results come from the [authors' code at a fixed commit](https://github.com/advimman/lama/tree/786f5936b27fb3dacd2b1ad799e4de968ea697e7). The [reference script](https://github.com/creative-graphic-design/design-generators/blob/main/models/lama/scripts/generate_reference_outputs.py) builds their network and uses their padding function. It repeats their masking and compositing steps itself, so that it does not need their training code.
 
-The reference follows the [pinned LaMa source](https://github.com/advimman/lama/tree/786f5936b27fb3dacd2b1ad799e4de968ea697e7). Its runner instantiates the configured generator, loads checkpoint tensors, and follows the upstream padding, masked-input, and image-compositing path.
-
-The runner avoids imports from the upstream training-data stack. The package implements the configured 18-block generator and converts its generator tensors. Fourier-convolution layers remain package-local because the `timm` model catalog does not include FFC, preserving the checkpoint mapping.
+This package has its own Fourier convolution layers, because the `timm` library does not include them.

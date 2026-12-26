@@ -38,19 +38,21 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=published-weights&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)
 
-MVANet (Multi-View Aggregation Network) predicts high-resolution foreground masks from RGB images. It provides a [`🤗transformers`](https://huggingface.co/docs/transformers/index) model, image processor, and segmentation pipeline.
+MVANet (Multi-View Aggregation Network, CVPR 2024) takes an RGB image and predicts a high-resolution mask that separates the foreground from the background. It loads as a [`🤗transformers`](https://huggingface.co/docs/transformers/index) model and pipeline.
 
 ## Model Details
 
 ### Model Description
 
-MVANet combines distant and close-up image views in one encoder-decoder. It predicts a dichotomous foreground mask. Inference resizes images to 1024 × 1024 by default, applies horizontal-flip and three-scale test-time augmentation, averages logits, applies sigmoid, and returns a mask at the input dimensions. `MVANetConfig.input_size` can set a different square size that is at least 128 and divisible by 32.
+MVANet looks at the whole image and at close-up crops of it in one network, so it can find the object and still draw fine edges.
+
+The pipeline resizes the image to 1024 × 1024 and runs the model six times: at three scales, each with and without a horizontal flip. It averages the six results and returns one foreground probability per pixel at the size of your image.
 
 - **Developed by:** Qian Yu, Xiaoqi Zhao, Youwei Pang, Lihe Zhang, and Huchuan Lu.
 - **Shared by:** creative-graphic-design.
 - **Model type:** content-aware; task: saliency; conditioning: saliency.
 - **Language(s) (NLP):** not applicable.
-- **License:** the upstream source code is MIT licensed. The authors released `Model_80.pth`, but its license is not stated.
+- **License:** The authors' code is under the MIT license. They do not state a license for the released weights, `Model_80.pth`.
 
 ### Model Sources
 
@@ -68,102 +70,91 @@ MVANet combines distant and close-up image views in one encoder-decoder. It pred
 
 ### Direct Use
 
-Predict a foreground mask from an RGB image as an aid to image editing and graphic-design workflows.
+Give the model an RGB image to get a foreground mask for background removal or cutout.
 
 ### Downstream Use
 
-Downstream applications can use the mask to isolate a foreground subject before composing a design.
+Use the mask as an alpha channel when placing the foreground in a new design.
 
 ### Out-of-Scope Use
 
-The model does not identify object categories, understand image semantics, or guarantee accurate masks for every domain.
+The model only separates foreground from background. It does not name objects or tell several foreground objects apart.
 
 ## Bias, Risks, and Limitations
 
-The release describes DIS5K training and evaluation, including DIS-TE1 through DIS-TE4 and DIS-VD. It does not identify the training subset used for this checkpoint. Performance outside the reported image domain is unknown.
+- The model was trained on one dataset, DIS5K. How well it works on other kinds of images has not been measured here.
+- The pipeline runs the model six times per image, so it is slower than a single pass.
 
 ### Recommendations
 
-Review masks on the intended image domain before using them in a production workflow.
+Try the model on images like yours, and look closely at fine edges before publishing a cutout.
 
 ## How to Get Started with the Model
 
-Install the package from the repository and load a local converted checkpoint. Follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/mvanet/REPRODUCING.md) to convert the released weights.
-The reproduction instructions save the converted checkpoint to `.cache/mvanet/converted`.
+Install the package and the shared library it uses:
 
 ```bash
 pip install "laygen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/laygen" "mvanet @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/mvanet"
 ```
 
-```bash
-git clone https://github.com/creative-graphic-design/design-generators.git
-cd design-generators
-uv sync --package mvanet
-```
-
-```text
-mvanet MVANetModel
-```
+Load the checkpoint from the Hub and predict a mask:
 
 ```python
 from PIL import Image
 from mvanet import MVANetImageProcessor, MVANetModel, MVANetPipeline
 
-model = MVANetModel.from_pretrained(".cache/mvanet/converted").to("cuda").eval()
+model = (
+    MVANetModel.from_pretrained(
+        "creative-graphic-design/mvanet-dis5k", subfolder="checkpoints/DIS5K"
+    )
+    .to("cuda")
+    .eval()
+)
 processor = MVANetImageProcessor()
 segmenter = MVANetPipeline(model=model, image_processor=processor)
 result = segmenter(Image.new("RGB", (517, 381), "white"))
 print(result["mask"].shape)
-
-# After Hub publication: from_pretrained("creative-graphic-design/mvanet-dis5k", subfolder="checkpoints/DIS5K")
 ```
 
 ```text
 torch.Size([381, 517])
 ```
 
+The mask has the same height and width as the input image. Replace `Image.new(...)` with `Image.open("input.png")` to use your own image.
+
+To convert the authors' weights yourself, follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/mvanet/REPRODUCING.md).
+
 ## Training Details
 
 ### Training Data
 
-The source repository reports DIS5K training and tests on DIS-TE1, DIS-TE2, DIS-TE3, DIS-TE4, and DIS-VD. It does not identify the subset used for `Model_80.pth`.
+The authors trained on DIS5K and tested on DIS-TE1, DIS-TE2, DIS-TE3, DIS-TE4, and DIS-VD. They do not say which part of DIS5K was used to train `Model_80.pth`.
 
 ### Training Procedure
 
-This package converts released weights and does not train the model.
+This package has no training code. It runs the weights released by the authors.
 
 ## Evaluation
 
 ### Testing Data, Factors & Metrics
 
-#### Testing Data
-
-The parity inputs are a deterministic synthetic 1024 × 1024 RGB image, a deterministic synthetic 517 × 381 RGB image, and a 4160 × 3120 natural forest photograph from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Image_of_a_forest.jpg), published under CC0 1.0. Dataset-level metrics are not claimed.
-
-#### Factors
-
-The comparison covers the three parity inputs, all six flip and scale augmentations, and the final probability mask restored to each original image size.
-
-#### Metrics
-
-Parity compares source and package outputs on the same normalized tensor, their preprocessing tensors, and end-to-end float masks restored to the original image size. The sigmoid-mask maximum absolute error must be at most `1e-4`, with at least `99.99%` agreement after thresholding at `0.5`; preprocessing tensors must match exactly. These acceptance limits follow the [issue #591 parity amendment](https://github.com/creative-graphic-design/design-generators/issues/591#issuecomment-7373636067). Differences in the source's returned 8-bit image are recorded separately and do not define a pass criterion.
+The comparison with the authors' code used three images: two made of random noise (1024 × 1024 and 517 × 381) and one [forest photograph](https://commons.wikimedia.org/wiki/File:Image_of_a_forest.jpg) (4160 × 3120, CC0 1.0). Accuracy on DIS5K was not measured.
 
 ### Parity Results
 
-An independent CPU rerun confirmed tolerance-based agreement for all three cases under the stated parity criteria.
+The converted model gave nearly the same masks as the authors' code on all three images, run on a CPU. An independent second run confirmed this. A mask counts as matching when no probability differs by more than 0.0001 (`atol=1e-4`) and at least 99.99% of pixels fall on the same side of a 0.5 threshold.
 
-| Check                    |    Cases | Criterion                                                                                                                                                                                     | Result                                                                                                               |
-| ------------------------ | -------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Same-tensor model output | 3 images | Sigmoid-mask maximum absolute error (`atol=1e-4`) and agreement ≥ `99.99%` ([parity limits](https://github.com/creative-graphic-design/design-generators/issues/591#issuecomment-7373636067)) | CPU: maximum error `2.26497650e-6`; `100%` threshold agreement                                                       |
-| Preprocessing            | 3 images | Exact normalized tensor equality                                                                                                                                                              | CPU: exact equality in all cases; maximum error `0`                                                                  |
-| End-to-end float mask    | 3 images | Sigmoid-mask maximum absolute error (`atol=1e-4`) and agreement ≥ `99.99%` ([parity limits](https://github.com/creative-graphic-design/design-generators/issues/591#issuecomment-7373636067)) | CPU: maximum error `9.83476639e-7`; `100%` threshold agreement                                                       |
-| Returned 8-bit mask      | 3 images | Diagnostic comparison                                                                                                                                                                         | CPU: 78 pixels differ across cases; maximum float difference was `0.003921572118997574`; not an acceptance criterion |
+| What was compared                                   | Matching images | Largest difference | Pixel agreement |
+| --------------------------------------------------- | --------------: | -----------------: | --------------: |
+| Preprocessed image                                  |          3 of 3 |          0 (exact) |            100% |
+| Mask, both models given the same preprocessed image |          3 of 3 |           `2.3e-6` |            100% |
+| Mask from the full pipeline, at the original size   |          3 of 3 |           `9.8e-7` |            100% |
 
-The three-case CPU run used Python `3.11.18`, PyTorch `2.13.0+cu130`, NumPy `2.4.6`, Pillow `12.3.0`, torchvision `0.28.0+cu130`, and `ttach==0.0.3`; the parity runner sets one PyTorch thread. In a controlled 1024 × 1024 comparison on an AMD EPYC 7B12 CPU with these versions, changing only PyTorch CPU dispatch from AVX2 to `default` changed the same-tensor maximum error from `1.6689300537109375e-6` to `1.519918441772461e-6`, the end-to-end maximum error from `3.8743019104003906e-7` to `3.5762786865234375e-7`, and the diagnostic 8-bit difference count from 8 to 4 pixels. Both runs had exact preprocessing and `100%` binary agreement. These measurements show that reported low-`1e-6` errors and 8-bit counts can vary with CPU dispatch; parity is judged only by the stated float-mask and binary-agreement limits.
+Differences are rounded. The pipeline rounds the final mask to 256 gray levels, as the authors' code does. After this rounding, 78 pixels in the three masks differ by one level.
 
 ## Reproducibility
 
-Run the asset, conversion, reference, parity, and loading commands in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/mvanet/REPRODUCING.md).
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/mvanet/REPRODUCING.md) has the commands to convert the weights and repeat the comparison.
 
 ## Citation
 

@@ -25,90 +25,77 @@ base_model: CompVis/stable-diffusion-v1-4
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=published-code-only&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)
 
-StructureDiffusion (ICLR 2023) is a training-free text-to-image method that improves multi-object and attribute binding in Stable Diffusion. It guides cross-attention with linguistic phrase structure in a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline.
+StructureDiffusion (ICLR 2023) changes how Stable Diffusion reads a prompt, so that each color or attribute goes to the right object. For "a red car and a white sheep", it should paint the car red and the sheep white. It needs no training. This version is a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline that runs on Stable Diffusion 1.4.
 
 ## Model Details
 
 ### Model Description
 
-StructureDiffusion parses each English prompt into noun phrases via constituency or scene-graph parsing. It encodes both the full prompt and individual phrases, combining their cross-attention keys and values during denoising. `StructureDiffusionPipeline` extends [`diffusers.StableDiffusionPipeline`](https://huggingface.co/docs/diffusers/api/pipelines/stable_diffusion/text2img) with `parser_type` and `conjunction` options on top of the [Stable Diffusion 1.4 checkpoint](https://huggingface.co/CompVis/stable-diffusion-v1-4).
+StructureDiffusion first finds the noun phrases in your prompt, such as "a red car" and "a white sheep". It encodes each phrase separately, as well as the full prompt. While the image is being made, the model uses these separate encodings, which helps to keep an attribute with its own noun.
 
 - **Developed by:** Weixi Feng et al.
 - **Shared by:** creative-graphic-design.
 - **Model type:** image generation; task: text-to-image; conditioning: text.
 - **Language(s) (NLP):** English prompts.
-- **License:** Apache-2.0.
-- **Reference implementation license:** MIT.
-- **Base checkpoint:** CompVis Stable Diffusion v1.4; its weights have separate CreativeML OpenRAIL-M terms.
+- **License:** Apache-2.0 for this package. The authors' code is MIT, and the Stable Diffusion 1.4 weights are CreativeML OpenRAIL-M.
 
 ### Model Sources
 
-- **Repository:** [official Structured Diffusion Guidance implementation](https://github.com/weixi-feng/Structured-Diffusion-Guidance/tree/773b2ba068c6cc60443d5d747a725413c8c9d46f)
-- **Paper:** [arXiv:2212.05032](https://arxiv.org/abs/2212.05032)
-- **Released base weights:** [CompVis/stable-diffusion-v1-4](https://huggingface.co/CompVis/stable-diffusion-v1-4)
+- **Repository:** [weixi-feng/Structured-Diffusion-Guidance](https://github.com/weixi-feng/Structured-Diffusion-Guidance)
+- **Paper:** [Training-Free Structured Diffusion Guidance for Compositional Text-to-Image Synthesis](https://arxiv.org/abs/2212.05032)
+- **Base weights:** [CompVis/stable-diffusion-v1-4](https://huggingface.co/CompVis/stable-diffusion-v1-4)
 
 ## Supported Checkpoints
 
-| Checkpoint                           | Hub ID                                        | Status                                                                         |
-| ------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------ |
-| Stable Diffusion v1.4                | `CompVis/stable-diffusion-v1-4`               | Gated base checkpoint; load with `from_pretrained` after access is approved.   |
-| Structure Diffusion package artifact | `creative-graphic-design/structure-diffusion` | Published code only; this package does not upload Structure Diffusion weights. |
+| Artifact                  | Hub ID                                                                                                              | Status                            |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `diffusers` pipeline code | [`creative-graphic-design/structure-diffusion`](https://huggingface.co/creative-graphic-design/structure-diffusion) | published-code-only               |
+| Stable Diffusion 1.4      | [`CompVis/stable-diffusion-v1-4`](https://huggingface.co/CompVis/stable-diffusion-v1-4)                             | published by its original authors |
 
 ## Uses
 
 ### Direct Use
 
-Use the pipeline for research inference on English prompts that describe multiple objects, attributes, or relations. The method changes cross-attention conditioning and does not train or fine-tune Stable Diffusion weights.
+Use the pipeline for English prompts that name several objects, each with its own color or attribute. The [examples](#examples) show that it helps with some seeds and not with others, so make several images and choose.
 
 ### Downstream Use
 
-Use generated images as draft visual material for creative-design workflows after inspecting them for prompt adherence and content suitability.
+Use the images as drafts for posters, illustrations, or other design work, after checking that they show what you asked for.
 
 ### Out-of-Scope Use
 
-Do not treat generated images as verified depictions of real people or events, or use them as evidence that prompt attributes were rendered correctly. The pipeline does not provide an image safety guarantee.
+The pipeline does not control where objects appear, and it does not guarantee that every object in the prompt is drawn. Do not present its images as records of real people or events.
 
 ## Bias, Risks, and Limitations
 
-Generation behavior inherits the training data, biases, and restrictions of the selected Stable Diffusion checkpoint. The default constituency parser is English-only and requires the [Stanza](https://stanfordnlp.github.io/stanza/) English tokenizer, POS, and constituency models to be installed separately. Scene-graph parsing is an optional extra with its own [spaCy](https://spacy.io/) English model prerequisite. Outputs vary with the checkpoint, parser, scheduler, device, precision, and library versions.
+- In our examples, structured guidance is not consistently better than plain Stable Diffusion 1.4.
+- Only the first sentence of a prompt is searched for noun phrases with the default parser. Prompts are also converted to lower case.
+- Results carry the biases and limits of Stable Diffusion 1.4.
 
 ### Recommendations
 
-Inspect generated images before downstream use, and record the checkpoint revision, parser, scheduler, dimensions, seed, and inference steps when comparing results.
+Put all objects in one sentence. To compare two results fairly, keep the parser, scheduler, image size, seed, and number of steps the same.
 
 ## How to Get Started with the Model
 
-Install the package from this repository archive and download the English parser models before the first inference:
+Install the package, then download the English models of [Stanza](https://stanfordnlp.github.io/stanza/), the parser that finds the noun phrases:
 
 ```bash
 pip install "structure-diffusion @ https://github.com/creative-graphic-design/design-generators/archive/main.zip#subdirectory=models/structure-diffusion"
 python -c "import stanza; stanza.download('en', processors='tokenize,pos,constituency')"
 ```
 
-This package has no learned checkpoints. It loads the gated Stable Diffusion 1.4 checkpoint separately. To work from the repository checkout:
-
-```bash
-git clone https://github.com/creative-graphic-design/design-generators.git
-cd design-generators
-uv sync --package structure-diffusion
-```
-
-[`CompVis/stable-diffusion-v1-4`](https://huggingface.co/CompVis/stable-diffusion-v1-4) is a gated model. Request access and accept its CreativeML OpenRAIL-M terms on the model page before downloading its weights. Set `HF_TOKEN_FILE` to a private file containing a token that can access the checkpoint.
+There are no learned checkpoints for StructureDiffusion itself. The code below downloads the Stable Diffusion 1.4 weights and the pipeline code from the Hub. `trust_remote_code=True` lets `diffusers` run that code, so read the [pipeline files](https://huggingface.co/creative-graphic-design/structure-diffusion/tree/main) first.
 
 ```python
-import os
-from pathlib import Path
-
 import torch
 from diffusers import DiffusionPipeline
 
-token = Path(os.environ["HF_TOKEN_FILE"]).read_text().strip()
 pipe = DiffusionPipeline.from_pretrained(
     "CompVis/stable-diffusion-v1-4",
     revision="133a221b8aa7292a167afc5127cb63fb5005638b",
     custom_pipeline="creative-graphic-design/structure-diffusion",
     torch_dtype=torch.float32,
-    token=token,
     trust_remote_code=True,
 )
 pipe.to("cuda")
@@ -128,15 +115,28 @@ print("image size: {}x{}".format(image.size[0], image.size[1]))
 image size: 512x512
 ```
 
-The default constituency parser needs the English Stanza model assets downloaded separately with the command above. The optional scene-graph parser is available through the scene-graph extra and requires its spaCy English model. See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/structure-diffusion/REPRODUCING.md) for local testing and CPU comparison instructions.
+You can change two settings:
+
+| Setting       | Values                                  | Effect                                                                                                                  |
+| ------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `parser_type` | `constituency` (default), `scene_graph` | How noun phrases are found. `scene_graph` needs the `scene-graph` extra and an English [spaCy](https://spacy.io/) model |
+| `conjunction` | `False` (default), `True`               | `True` uses the phrases in a second way described in the paper; the example images use it                               |
+
+To work from a clone of the repository instead:
+
+```bash
+git clone https://github.com/creative-graphic-design/design-generators.git
+cd design-generators
+uv sync --package structure-diffusion
+```
 
 ## Examples
 
-The gallery compares `diffusers.StableDiffusionPipeline` with `StructureDiffusionPipeline` using the same prompt and seed. It includes every output for seeds `42`, `0`, `1`, and `2` for each prompt. The results vary by seed and do not show a consistent compositional improvement from structured guidance. For the car and sheep prompt, the sheep is absent from both seed-42 images; at seed 0 the structured result shows only part of a sheep, at seed 1 the baseline shows a sheep while the structured result does not, and both show a sheep at seed 2. For the backpack and elephant prompt, the baseline shows both objects while the structured result omits the elephant at seed 42; both omit the backpack at seed 0 and the elephant at seed 1; at seed 2 both show the objects, with the elephant more fully visible in the structured result. For the fruit prompt, neither pipeline clearly shows a banana at seeds 42, 0, or 1; at seed 2 both show several apples and banana-like shapes. The prompts are taken from Figure 1 (car and sheep; backpack and elephant) and Figure 13 (fruit examples) of the [paper](https://openreview.net/pdf?id=PUIqjT4rzq7). All outputs are shown without selecting among seeds.
+These images compare plain Stable Diffusion 1.4 with StructureDiffusion on three prompts from the [paper](https://openreview.net/pdf?id=PUIqjT4rzq7). Each prompt was run with seeds 42, 0, 1, and 2, and all results are shown. Structured guidance helps with some seeds and hurts with others.
 
 ### A red car and a white sheep
 
-Source: [Figure 1, attribute leakage](https://openreview.net/pdf?id=PUIqjT4rzq7).
+StructureDiffusion shows part of a sheep at seed 0, but loses the sheep that plain Stable Diffusion draws at seed 1. Neither draws a sheep at seed 42, and both do at seed 2.
 
 | Seed | Stable Diffusion v1.4                                                                                                                                                                                                              | StructureDiffusion                                                                                                                                                                                                            |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -147,7 +147,7 @@ Source: [Figure 1, attribute leakage](https://openreview.net/pdf?id=PUIqjT4rzq7)
 
 ### A blue backpack and a brown elephant
 
-Source: [Figure 1, missing objects](https://openreview.net/pdf?id=PUIqjT4rzq7).
+At seed 42, plain Stable Diffusion shows both objects, but StructureDiffusion leaves out the elephant. Both leave out the backpack at seed 0 and the elephant at seed 1. At seed 2 both show the two objects, and the elephant is easier to see with StructureDiffusion.
 
 | Seed | Stable Diffusion v1.4                                                                                                                                                                                                                                | StructureDiffusion                                                                                                                                                                                                                              |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -158,7 +158,7 @@ Source: [Figure 1, missing objects](https://openreview.net/pdf?id=PUIqjT4rzq7).
 
 ### A green apple and a red banana
 
-Source: [Figure 13, CC-500 qualitative results](https://openreview.net/pdf?id=PUIqjT4rzq7).
+Neither shows a clear banana at seeds 42, 0, or 1. At seed 2 both show several apples and shapes that look like bananas.
 
 | Seed | Stable Diffusion v1.4                                                                                                                                                                                                                    | StructureDiffusion                                                                                                                                                                                                                  |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -167,13 +167,12 @@ Source: [Figure 13, CC-500 qualitative results](https://openreview.net/pdf?id=PU
 | 1    | ![Stable Diffusion v1.4, seed 1, A green apple and a red banana](https://huggingface.co/datasets/creative-graphic-design/documentation-images/resolve/main/structure-diffusion/stable-diffusion-v1-4-green-apple-red-banana-seed1.png)   | ![StructureDiffusion, seed 1, A green apple and a red banana](https://huggingface.co/datasets/creative-graphic-design/documentation-images/resolve/main/structure-diffusion/structure-diffusion-green-apple-red-banana-seed1.png)   |
 | 2    | ![Stable Diffusion v1.4, seed 2, A green apple and a red banana](https://huggingface.co/datasets/creative-graphic-design/documentation-images/resolve/main/structure-diffusion/stable-diffusion-v1-4-green-apple-red-banana-seed2.png)   | ![StructureDiffusion, seed 2, A green apple and a red banana](https://huggingface.co/datasets/creative-graphic-design/documentation-images/resolve/main/structure-diffusion/structure-diffusion-green-apple-red-banana-seed2.png)   |
 
-Every image uses the [pinned CompVis Stable Diffusion 1.4 checkpoint](https://huggingface.co/CompVis/stable-diffusion-v1-4/commit/133a221b8aa7292a167afc5127cb63fb5005638b). It uses the checkpoint's PNDM scheduler (`skip_prk_steps=True`), 30 steps, 512×512 resolution, guidance scale `7.5`, and CPU float32. The structured pipeline uses the constituency parser with `conjunction=True`; the baseline uses `diffusers.StableDiffusionPipeline`. The weights use the CreativeML OpenRAIL-M license. Image files are hosted in the public documentation-images dataset and are not committed here.
+### Make the example images
 
-This code recreates all displayed pairs with the same prompts and seeds. Set `HF_TOKEN_FILE` to a private file containing a Hugging Face token after accepting the checkpoint's access terms. Install the package and download the English Stanza parser models as shown above before running it.
+The images above were made on a CPU with 30 steps, guidance scale 7.5, 512×512 pixels, and `conjunction=True`. This script makes the same pairs on a GPU, so small differences are possible. Install the package and the parser models first.
 
 ```python
 import gc
-import os
 from pathlib import Path
 
 import torch
@@ -191,9 +190,6 @@ EXAMPLES = (
 )
 SEEDS = (42, 0, 1, 2)
 
-torch.set_num_threads(2)
-token = Path(os.environ["HF_TOKEN_FILE"]).read_text().strip()
-
 
 def make_generator(seed):
     return torch.Generator(device="cpu").manual_seed(seed)
@@ -203,7 +199,6 @@ baseline = StableDiffusionPipeline.from_pretrained(
     MODEL_ID,
     revision=MODEL_REVISION,
     torch_dtype=torch.float32,
-    token=token,
 )
 baseline.to("cuda")
 for slug, prompt in EXAMPLES:
@@ -224,7 +219,6 @@ structured = StructureDiffusionPipeline.from_pretrained(
     MODEL_ID,
     revision=MODEL_REVISION,
     torch_dtype=torch.float32,
-    token=token,
 )
 structured.to("cuda")
 for slug, prompt in EXAMPLES:
@@ -246,50 +240,32 @@ for slug, prompt in EXAMPLES:
 
 ### Training Data
 
-This method adds no training data or learned weights. The selected Stable Diffusion checkpoint retains its original data provenance and terms.
+There is no training data. The method uses Stable Diffusion 1.4 without training it.
 
 ### Training Procedure
 
-No training or checkpoint conversion is performed by this package. It loads the released pipeline-format base checkpoint and changes the denoising pipeline's text-conditioning path.
+There is no training step.
 
 ## Evaluation
 
-### Testing Data, Factors & Metrics
-
-The independent CPU comparison covers 64×64 and 512×512 outputs for `A red car and a white sheep`, seed 42, 10 PNDM steps through the PLMS path in `diffusers`, guidance scale 7.5, and CPU float32 execution. Each reference/package pair receives the same precomputed starting latent. The vendor demo calls `preprocess_prompts` before parsing and token alignment, which lowercases the prompt; its `get_token_alignment_map` helper is case-sensitive only when called directly with mismatched prompt and tokenizer casing. The package also accepts capitalized input.
-
-The test directly compares vendor-derived noun phrases and token spans, and compares independently assembled key/value conditioning with the package conditioning. For the image comparison, a separate base `diffusers` pipeline uses the pinned vendor attention processors to generate the reference image; the test compares that final image with the `StructureDiffusionPipeline` output. It does not capture or compare per-layer attention outputs. Both model loading and sampling use `diffusers`, so this checks structured conditioning and its end-to-end image result without reproducing the vendor checkpoint loader or sampler implementation.
-
 ### Parity Results
 
-| Check                                                | Cases | Criterion                                                                          | Result                                                                                                                                                                                         |
-| ---------------------------------------------------- | ----: | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 64×64 CPU image output against the reference image   |     1 | Exact phrase and token-span match; K/V max difference ≤ `1e-6`; image MAE < `1e-3` | `a red car` / `a white sheep`; spans `[1, 4)` / `[5, 8)`; 1 key / 3 values; K/V max differences `0.0` / `0.0`; pixel max/mean/RMS differences `0.0` / `0.0` / `0.0`; bit-exact, SHA-256 match. |
-| 512×512 CPU image output against the reference image |     1 | Exact phrase and token-span match; K/V max difference ≤ `1e-6`; image MAE < `1e-3` | `a red car` / `a white sheep`; spans `[1, 4)` / `[5, 8)`; 1 key / 3 values; K/V max differences `0.0` / `0.0`; pixel max/mean/RMS differences `0.0` / `0.0` / `0.0`; bit-exact, SHA-256 match. |
+The pipeline makes exactly the same images as the authors' method, bit for bit, in the two cases tested. Both used the prompt "A red car and a white sheep", seed 42, 10 steps, and a CPU.
 
-Inputs, initial latents, measurements, and runtimes are in the [formal parity result](https://github.com/creative-graphic-design/design-generators/issues/485#issuecomment-6608854871). Both resolutions were bit-exact: package and reference image SHA-256 values matched.
+| What was compared           | 64×64             | 512×512           |
+| --------------------------- | ----------------- | ----------------- |
+| Noun phrases found          | Same              | Same              |
+| Position of phrases in text | Same              | Same              |
+| Encoded text                | Difference 0      | Difference 0      |
+| Final image                 | Same, bit for bit | Same, bit for bit |
+
+For the authors' side, their phrase code and attention code ran inside the standard `diffusers` pipeline. The test therefore does not cover how their own program loads the model or runs the sampling steps. It also does not cover `conjunction=True` or the scene-graph parser. It compares two programs and does not measure image quality.
+
+The inputs and measurements are in the [recorded result](https://github.com/creative-graphic-design/design-generators/issues/485#issuecomment-6608854871).
 
 ## Reproducibility
 
-Run the CPU comparison test in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/structure-diffusion/REPRODUCING.md) to compare noun phrases, token spans, and K/V conditioning directly, then compare final generated images using the same scheduler, seed, and initial latent. A separate base `diffusers` pipeline runs the pinned reference attention processors to generate the reference image; the test does not compare per-layer attention outputs. `diffusers` supplies model loading and sampling in both paths, so the result does not claim parity with the reference checkpoint loader or sampler. The independently reviewed comparison on commit `786fcf6` matched phrase and span outputs exactly, had zero measured K/V differences, and produced bit-exact 64×64 and 512×512 images with identical SHA-256 values.
-
-## Environmental Impact
-
-No model training is performed. The formal standard-CPU comparison took 126.777 seconds at 64×64 and 948.902 seconds at 512×512; no GPU comparison is included.
-
-## Technical Specifications
-
-### Model Architecture and Objective
-
-The pipeline retains Stable Diffusion's VAE, CLIP text encoder, U-Net, and scheduler. It extracts phrase spans, encodes each phrase independently, aligns phrase tokens to the full prompt, and applies the official method's attention-map and value-composition rules in U-Net cross-attention layers.
-
-### Compute Infrastructure
-
-The package supports CPU and accelerator execution with `diffusers`. Comparison timings measure test-process runtime on CPU and exclude setup time and GPU performance.
-
-#### Software
-
-Runtime dependencies are declared in `models/structure-diffusion/pyproject.toml`. The default parser requires Stanza models; scene-graph parsing also requires the optional `scene-graph` extra and its spaCy model.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/structure-diffusion/REPRODUCING.md) has the commands to repeat this comparison on a CPU. The two runs took about 2 and 16 minutes.
 
 ## Citation
 
