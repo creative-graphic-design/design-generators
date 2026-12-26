@@ -42,13 +42,17 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-CGB-DM (Content and Graphic Balance Diffusion Model) generates poster layouts from background images, saliency maps, and layout constraints. Based on LayoutDiT, it exposes a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
+CGB-DM (Content and Graphic Balance Diffusion Model) places text, logos and underlays on a poster background image. An underlay is the shape drawn behind a text to keep it readable. The authors now call the model LayoutDiT. This package offers it as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-style pipeline.
+
+The authors have not released trained weights, and the weights trained here are not on the Hub yet. To use the model, you must train it first.
 
 ## Model Details
 
 ### Model Description
 
-CGB-DM generates poster layouts from content images, saliency information, and optional layout constraints. The package exposes `CGBDMTransformerModel`, `CGBDMProcessor`, `CGBDMScheduler`, and `CGBDMPipeline`; public outputs use normalized center `xywh` boxes in `[0, 1]`, dataset-local integer labels, a valid-element `mask`, and `id2label`.
+CGB-DM is a diffusion transformer. It starts from random boxes and class scores and refines them in 100 steps. At each step it looks at the background image, a saliency map that marks the important image regions, and a box around those regions. It also predicts a weight that balances the image against the layout.
+
+The output has up to 16 elements per poster: boxes (`bbox`), integer labels (`labels`), a flag that marks the slots in use (`mask`), and the label names (`id2label`). Boxes are center `xywh` values between 0 and 1.
 
 - **Developed by:** Yu Li, Yifan Chen, Gongye Liu, Fei Yin, Qingyan Bai, Jie Wu, Hongfa Wang, Ruihang Chu, and Yujiu Yang.
 - **Shared by:** creative-graphic-design.
@@ -60,29 +64,52 @@ CGB-DM generates poster layouts from content images, saliency information, and o
 
 - **Repository:** [LayoutDiT repository](https://github.com/yuli0103/LayoutDiT)
 - **Paper:** [CGB-DM: Content and Graphic Balance Layout Generation with Transformer-based Diffusion Model](https://arxiv.org/abs/2407.15233)
-- **Training assets:** [CGB-DM asset release page](https://github.com/yuli0103/CGB-DM)
+- **Earlier repository:** [CGB-DM](https://github.com/yuli0103/CGB-DM)
 
 ## Supported Checkpoints
 
-| Checkpoint              | Hub ID                                            | Status                                                                                                                                                                                                                            |
-| ----------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PKU PosterLayout CGB-DM | `creative-graphic-design/cgb-dm-pku-posterlayout` | local training complete; full-run recipe instability documented in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/cgb-dm/TRAINING.md); Hub publication pending |
-| CGL CGB-DM              | `creative-graphic-design/cgb-dm-cgl`              | local training and full-run practical parity complete; see [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/cgb-dm/TRAINING.md); Hub publication pending          |
+| Checkpoint              | Hub ID                                            | Status        |
+| ----------------------- | ------------------------------------------------- | ------------- |
+| PKU PosterLayout CGB-DM | `creative-graphic-design/cgb-dm-pku-posterlayout` | not-published |
+| CGL CGB-DM              | `creative-graphic-design/cgb-dm-cgl`              | not-published |
+
+Training is complete for both datasets, but the weights are not on the Hub yet. PKU PosterLayout training is unstable, as explained under [Training Procedure](#training-procedure).
 
 ## Uses
 
 ### Direct Use
 
-Use CGB-DM to generate content-aware poster layouts conditioned on a background image, saliency cues, and optional layout constraints.
+Use CGB-DM to propose where text, logos and underlays could go on a poster background. Every call needs an image. `condition_type` sets what else you fix:
 
-```python
-import torch
-from cgb_dm import CGBDMPipeline
+| `condition_type`          | Inputs besides the image | What stays fixed                                                         |
+| ------------------------- | ------------------------ | ------------------------------------------------------------------------ |
+| `content_image` (default) | none                     | nothing                                                                  |
+| `label`                   | `labels`, `bbox`         | element types                                                            |
+| `label_size`              | `labels`, `bbox`         | element types and box sizes                                              |
+| `completion`              | `labels`, `bbox`         | a random part of the given elements, 20% by default (`completion_ratio`) |
+| `refinement`              | `labels`, `bbox`         | currently everything, so the input layout comes back unchanged           |
 
-pipe = CGBDMPipeline.from_pretrained("creative-graphic-design/cgb-dm-pku-posterlayout")
-out = pipe(pixel_values=torch.zeros(1, 4, 384, 256), condition_type="content_image")
-print(out.bbox, out.labels, out.mask)
-```
+### Downstream Use
+
+The boxes can be filled with real text and logos in a poster editor, or used to compare content-aware layout models.
+
+### Out-of-Scope Use
+
+CGB-DM returns boxes, not a finished poster: it does not write text or draw graphics. It cannot generate a layout without a background image.
+
+## Bias, Risks, and Limitations
+
+- On PKU PosterLayout, training often gives a model that never places an underlay. This happened in 3 of 4 runs of the original code and 4 of 5 runs of this package.
+- Refinement does not work yet. The original code adds a little noise to the boxes and then runs six sampling steps with nothing held fixed, so the layout can change. This package holds every input value fixed.
+- For a CGL model, the names in `id2label` do not match the labels. The labels run from 1 to 4, but the names start at 0. For example, the authors' scoring code treats 3 as an underlay, while `id2label` calls it an embellishment. Use the labels 1 to 4 in your input too: an element with label 0 is treated as an empty slot.
+- The model was trained on images with the original text and graphics removed, and with precomputed saliency maps. A plain image without a saliency map differs from its training data.
+- Images are resized to 384×256 pixels (height × width), so posters with another aspect ratio are distorted.
+
+### Recommendations
+
+After training on PKU PosterLayout, check that the model generates underlays before you use it. If it does not, train again with another seed.
+
+## How to Get Started with the Model
 
 Install the package with its shared libraries:
 
@@ -93,64 +120,64 @@ pip install \
   "cgb-dm @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/cgb-dm"
 ```
 
-### Downstream Use
-
-Generated layouts may support poster composition tools, design evaluation, layout reranking, and controlled layout editing workflows after task-specific validation.
-
-### Out-of-Scope Use
-
-Do not use CGB-DM for content-agnostic document layout generation, pixel-level poster rendering, or production designs without reviewing visual quality and input-image rights.
-
-## Bias, Risks, and Limitations
-
-CGB-DM depends on preprocessed inpainted poster images, saliency maps, saliency boxes, and dataset label conventions. No upstream generator checkpoints are released, so users must train checkpoints locally until Hub weights are published.
-
-### Recommendations
-
-Run the agreement-check workflow with `PARITY_REQUIRE=1`, which treats missing local assets as failures, before publishing trained checkpoints or comparing generated metrics. Review generated layouts separately for each poster domain and dataset split.
-
-## How to Get Started with the Model
-
-Clone this repository, install the workspace member, and run the training or conversion steps in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/cgb-dm/REPRODUCING.md). Those steps create converted pipeline directories under `.cache/cgb-dm/converted/`.
+To train a model and convert it for the pipeline, clone the repository and follow [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/cgb-dm/TRAINING.md). [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/cgb-dm/REPRODUCING.md) covers conversion if you already have a trained checkpoint. Both write the result under `.cache/cgb-dm/converted/`.
 
 ```bash
-pip install \
-  "laygen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/laygen" \
-  "posgen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/posgen" \
-  "cgb-dm @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/cgb-dm"
+git clone https://github.com/creative-graphic-design/design-generators.git
+cd design-generators
+uv sync --package cgb-dm
+uv run --package cgb-dm python
 ```
+
+Then generate a layout for one image and its saliency map:
+
+```python
+from cgb_dm import CGBDMPipeline
+
+path = ".cache/cgb-dm/converted/pku"
+# After Hub publication: from_pretrained("creative-graphic-design/cgb-dm-pku-posterlayout")
+pipe = CGBDMPipeline.from_pretrained(path)
+out = pipe(image="poster.png", saliency="saliency.png", seed=0)
+
+print(out.bbox.shape)
+print(out.labels)
+print(out.mask)
+```
+
+`out.bbox` has shape `(1, 16, 4)`. Skip the slots where `out.mask` is `False`.
 
 ## Training Details
 
 ### Training Data
 
-PKU PosterLayout and CGL are supported through the original CGB-DM asset structure. The original asset zip remains authoritative for parity because it includes the image, saliency, saliency-box, and CSV ordering needed to mirror the upstream training loop.
+The authors provide one archive with both datasets, prepared for this model: images with text and graphics removed, saliency maps, saliency boxes and layout annotations. The download link is in the [LayoutDiT README](https://github.com/yuli0103/LayoutDiT#download-data).
+
+| Dataset          | Dataset ID                                                                                                             | Element types                       |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| PKU PosterLayout | [`creative-graphic-design/PKU-PosterLayout`](https://huggingface.co/datasets/creative-graphic-design/PKU-PosterLayout) | text, logo, underlay                |
+| CGL              | [`creative-graphic-design/CGL-Dataset`](https://huggingface.co/datasets/creative-graphic-design/CGL-Dataset)           | logo, text, underlay, embellishment |
 
 ### Training Procedure
 
-Training uses the shared class-path [LightningCLI](https://lightning.ai/docs/pytorch/stable/cli/lightning_cli.html) entry point with package-local YAML configs. Optimizer and scheduler defaults live in `models/cgb-dm/configs/training/*.yaml`.
-
-```bash
-uv run --package cgb-dm --extra training \
-  python -m traingen.lightning.cli fit \
-  --config models/cgb-dm/configs/training/cgb_dm_pku_posterlayout.yaml
-```
+This package can train CGB-DM on both datasets for 500 epochs, as the authors do. On CGL, one model trained here and one trained with the original code score about the same. On PKU PosterLayout, both versions often produce models that never place an underlay, so results depend on the training seed. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/cgb-dm/TRAINING.md) has the commands and full results.
 
 ## Evaluation
 
 ### Parity Results
 
-The original-implementation agreement suite requires local CGB-DM assets and `PARITY_REQUIRE=1`; this setting makes missing assets fail the run instead of allowing an all-skip result.
+Given the same weights and inputs, one pass through the network gives exactly the same output as the original code. The complete 100-step sampling was not compared value by value. The table shows how closely a training step agrees and how fully trained models compare.
 
-| Dataset          | Stage                                                                                                                                           |                                  Cases | Criterion                                                                                                                                                                                                    | Result                                                                                                                                                                                                                                                                                |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PKU PosterLayout | [Training-step agreement](https://github.com/creative-graphic-design/design-generators/blob/main/models/cgb-dm/TRAINING.md) | 1 fixed batch | exact loader replay; forward trace `atol=1e-7, rtol=1e-5`; gradients `atol=1e-9, rtol=1e-5`, post-Adam state `atol=5e-7, rtol=2e-3` | passes locally with `PARITY_REQUIRE=1` |
-| PKU PosterLayout | Full-run metrics | 3 evaluation seeds, 1,000 samples/seed | raw internal classes and boxes evaluated with original metric formulas | not a practical-parity claim: shared no-underlay collapse observed in 3/4 original and 4/5 package runs (see [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/cgb-dm/TRAINING.md)) |
-| CGL | Full-run metrics | 3 seeds, 6,055 samples/seed | raw internal classes and boxes evaluated with original metric formulas | pass: `val=0.999213 +/- 0.000044`, `ove=0.001790 +/- 0.000203`, `undl=0.996399 +/- 0.001292`, `unds=0.987553 +/- 0.002680`, `occ=0.116357 +/- 0.000279`, `rea=0.005971 +/- 0.000115` |
+| Dataset          | What was compared                          | Amount                         | Result                                              |
+| ---------------- | ------------------------------------------ | ------------------------------ | --------------------------------------------------- |
+| PKU PosterLayout | Values during the forward pass and loss    | 1 example                      | equal within `atol=1e-7, rtol=1e-5`                 |
+| PKU PosterLayout | Gradients                                  | 1 example                      | equal within `atol=1e-9, rtol=1e-5`                 |
+| PKU PosterLayout | Weights and optimizer state after one step | 1 example                      | equal within `atol=5e-7, rtol=2e-3`                 |
+| PKU PosterLayout | Fully trained models                       | 4 original and 5 package runs  | not equivalent; most runs of both place no underlay |
+| CGL              | Fully trained models                       | 1 run each, 3 evaluation seeds | ranges overlap for all 6 metrics                    |
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/cgb-dm/REPRODUCING.md) for the commands that download original assets, generate reference outputs, run agreement checks, convert checkpoints, and smoke-test local loading.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/cgb-dm/REPRODUCING.md) converts and loads a checkpoint you trained and reruns the comparison with the original code.
 
 ## License
 
