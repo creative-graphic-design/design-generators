@@ -91,7 +91,7 @@ Compare the converted models with the original code. The script runs the tests m
 bash models/layoutformerpp/reproduce/run-parity-checks.sh
 ```
 
-The tests fall into three groups with different needs:
+Most tests fall into three groups with different needs:
 
 | Tests                                | What they need                                                                                                                                                                                               | Without it                                    |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
@@ -99,7 +99,9 @@ The tests fall into three groups with different needs:
 | Pipeline comparisons on RICO samples | also `test.pt` in the original repository's `LayoutDiffusion/data/raw_datasets/rico/pre_processed_20_25/` directory                                                                                          | skipped; without the original code, they fail |
 | Training comparisons                 | one visible Tesla V100 GPU, the processed datasets, and the environment described in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutformerpp/TRAINING.md) | many fail                                     |
 
-To run only the first two groups, use `uv run --package layoutformerpp --with pytest pytest models/layoutformerpp/tests/vendor_parity/test_reference_logits.py -m vendor_parity -q`. They run on the CPU. Set `LAYOUTFORMERPP_PARITY_DEVICE` to run the RICO sample comparisons on another device.
+The remaining tests check the data loading, the resuming of a training run, and helper code. Two of them need the processed datasets and are skipped without them.
+
+Without the original code, the script stops before it runs any test. To run only the first two groups, use `uv run --package layoutformerpp --with pytest pytest models/layoutformerpp/tests/vendor_parity/test_reference_logits.py -m vendor_parity -q`. They run on the CPU. Set `LAYOUTFORMERPP_PARITY_DEVICE` to run the RICO sample comparisons on another device.
 
 Skipped tests check nothing, so read the skip count as well as the pass count.
 

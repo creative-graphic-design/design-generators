@@ -116,7 +116,7 @@ The boxes can guide a poster renderer or a design tool, or serve as a baseline i
 
 ### Out-of-Scope Use
 
-DS-GAN does not draw the poster, write its text, or lay out documents without an image. You cannot request a number of elements: `num_elements` is accepted but ignored. If you pass both `labels` and `bbox`, they replace the random starting layout, but the model may still change them. Passing only one of them has no effect.
+DS-GAN does not draw the poster, write its text, or lay out documents without an image. You cannot request a number of elements. `num_elements`, `batch_size` and `num_inference_steps` are accepted but ignored; you get one layout per image. If you pass both `labels` and `bbox`, they replace the random starting layout, but the model may still change them. Passing only one of them has no effect.
 
 ## Bias, Risks, and Limitations
 

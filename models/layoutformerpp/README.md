@@ -96,7 +96,7 @@ Pick the checkpoint for your dataset (RICO25 for mobile UI screens, PubLayNet fo
 | `completion`     | `labels` and `bbox` of a few elements | a full layout based on those elements   |
 | `refinement`     | `labels` and `bbox` of a noisy layout | a cleaned-up version of the layout      |
 
-`labels` is one list per layout, such as `labels=[["Text", "Image"]]`. `bbox` has one box per label. Boxes are normalized by default. For pixel boxes, pass `normalized=False` and `canvas_size=(width, height)`.
+`labels` is one list per layout, such as `labels=[["Text", "Image"]]`. If you pass more than one list, also set `batch_size` to their number. It is 1 by default, and the pipeline then uses only the first list, without a warning. `bbox` has one box per label. Boxes are normalized by default. For pixel boxes, pass `normalized=False` and `canvas_size=(width, height)`. `num_elements`, `num_inference_steps` and `return_intermediates` are accepted but have no effect.
 
 Each relation is a tuple `(source_label, source_index, target_label, target_index, relation_type)`. It describes the target compared with the source, for example "the target is above the source".
 

@@ -52,7 +52,7 @@ The authors released trained weights. The converted versions are not on the Hub 
 
 Layout-Corrector refines candidate layouts by running a training-free correction stage on top of [LayoutDM](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-dm/README.md). LayoutDM generates a layout as a sequence of tokens over 100 steps. "Training-free" refers to LayoutDM: its weights do not change. The corrector itself is a trained network.
 
-LayoutDM alone tends to keep early mistakes, because a token that is set rarely changes later. The paper calls this layout sticking. At three chosen steps (10, 20 and 30 by default), the corrector gives each token a score and hides the tokens with low scores. LayoutDM then fills them in again:
+LayoutDM alone tends to keep early mistakes, because a token that is set rarely changes later. The paper calls this layout sticking. The 100 steps are numbered from 99 down to 0. At three chosen steps near the end (30, 20 and 10 by default), the corrector gives each token a score and hides the tokens with low scores. LayoutDM then fills them in again:
 
 ```text
 LayoutDM predicts all tokens of the layout
@@ -88,7 +88,7 @@ The output has up to 25 elements: boxes (`bbox`), integer labels (`labels`), a f
 | PubLayNet  | [`creative-graphic-design/layout-corrector-publaynet`](https://huggingface.co/creative-graphic-design/layout-corrector-publaynet) | not-published |
 | Crello     | [`creative-graphic-design/layout-corrector-crello`](https://huggingface.co/creative-graphic-design/layout-corrector-crello)       | not-published |
 
-The conversion script in the walkthrough builds the RICO25 pipeline. For Crello, only the corrector network can be converted, because the LayoutDM package supports only RICO25 and PubLayNet.
+The conversion script in the walkthrough builds the RICO25 pipeline. The commands for PubLayNet are [below](#how-to-get-started-with-the-model). For Crello, only the corrector network can be converted, because the LayoutDM package supports only RICO25 and PubLayNet.
 
 ## Uses
 
@@ -118,6 +118,7 @@ Layout-Corrector works only with a LayoutDM model of the same dataset. It does n
 
 - Refinement does not work yet. The original code keeps only the types and moves positions and sizes near the given ones. This package keeps the given elements as they are.
 - The number of elements cannot be set. The pipeline accepts `num_elements` but ignores it.
+- `batch_size` works only for `unconditional`. In the other modes you get one layout per list in `labels`.
 - Positions and sizes are rounded to a fixed set of values learned from the training data, so boxes are not exact to the pixel.
 - The model knows only the element types of its dataset.
 - Corrected layouts can still contain overlapping or misaligned elements.
@@ -162,6 +163,19 @@ print(out.mask)
 ```
 
 `out.bbox` has shape `(1, 25, 4)`. Skip the slots where `out.mask` is `False`.
+
+For PubLayNet, run these commands after the conversion step in REPRODUCING.md. The second one loads the result. Then use `.cache/layout-corrector/converted/layout-corrector-publaynet` as the path above.
+
+```bash
+uv run --package layout-corrector --extra convert \
+  models/layout-corrector/scripts/convert_original_checkpoint.py \
+  --dataset publaynet \
+  --corrector-job-dir .cache/layout-corrector/original/layout_corrector_starter_kit/download/pretrained_weights/publaynet/layout_corrector/0 \
+  --layout-dm-dir .cache/layout-corrector/converted/layoutdm/publaynet/0 \
+  --output-dir .cache/layout-corrector/converted/layout-corrector-publaynet
+uv run --package layout-corrector models/layout-corrector/scripts/smoke_from_pretrained.py \
+  --path .cache/layout-corrector/converted/layout-corrector-publaynet
+```
 
 Generate positions and sizes for three given element types. The values in `bbox` are placeholders here, because this mode ignores them:
 

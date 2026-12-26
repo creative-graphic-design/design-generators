@@ -41,7 +41,7 @@ Not applicable: DS-GAN has no standalone data-check script.
 
 ## Generate References
 
-This step runs the original code on the test images with seed 0 and saves its inputs and outputs for the comparison.
+This step runs the original network on the test images with seed 0 and saves its inputs and outputs for the comparison. The images are prepared by code in this repository that reimplements the original preprocessing, not by the original data loader.
 
 ```bash
 bash models/ds-gan/reproduce/generate-references.sh
@@ -76,7 +76,7 @@ bash models/ds-gan/reproduce/run-parity-checks.sh
 ```
 
 - `test_ds_gan_vendor_forward_parity` runs the converted weights on the saved inputs and compares class probabilities and boxes with the original output.
-- `test_ds_gan_processor_matches_vendor_fixture_pixels` compares this package's image preprocessing with the original.
+- `test_ds_gan_processor_matches_vendor_fixture_pixels` compares this package's image preprocessing with that reimplementation. The [training comparison](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/TRAINING.md#how-the-comparison-was-made) checks it against the original data loader.
 - `test_s0_ds_gan_topology_guard` checks the training setup, not the converted checkpoint. It fails unless you have first done the [setup for the training comparison](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/TRAINING.md#rerun-the-comparison) and run the `s4-bridge` command described there.
 
 If you followed only this guide, expect two passes and one failure, from `test_s0_ds_gan_topology_guard`. The first two tests are skipped if their files are missing, so check that pytest reports them as passed.
