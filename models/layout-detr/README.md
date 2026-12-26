@@ -39,19 +39,25 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-LayoutDETR (ECCV 2024) generates content-aware ad-banner layouts by placing foreground text elements over a background image through a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
+LayoutDETR (ECCV 2024) places the text of an ad banner on a background image. You give it the image, the text strings, and a label for each string, such as header or button. It returns one box per string.
+
+This package does not read your text correctly yet. It uses the image, the labels, and the length of each string, but it does not encode the words as the original model expects. [Limitations](#bias-risks-and-limitations) has the details.
 
 ## Model Details
 
 ### Model Description
 
-LayoutDETR generates normalized center `xywh` foreground text boxes for a background image plus per-element text strings and semantic labels. The public schema returns `bbox`, `labels`, `mask`, and `id2label`; optional `intermediates` carry latents, text rows, and postprocessing metadata.
+LayoutDETR joins an image encoder, a BERT text encoder, and a transformer that predicts the boxes in one pass. This package loads the generator with [`🤗transformers`](https://huggingface.co/docs/transformers/index).
+
+The eight labels are header, pre-header, post-header, body text, disclaimer / footnote, button, callout, and logo. One banner can have up to nine elements.
+
+The result has the repository's [common output fields](https://github.com/creative-graphic-design/design-generators/blob/main/docs/conventions.md#public-outputs): normalized center `xywh` boxes, labels, a mask, and `id2label`. There are always nine rows, and `mask` marks the ones that hold your elements.
 
 - **Developed by:** Ning Yu, Chia-Chih Chen, Zeyuan Chen, Rui Meng, Gang Wu, Paul Josel, Juan Carlos Niebles, Caiming Xiong, and Ran Xu.
 - **Shared by:** creative-graphic-design.
 - **Model type:** content-aware; task: single-task; conditioning: none.
-- **Language(s) (NLP):** English ad-banner text strings.
-- **License:** Apache-2.0 for the original LayoutDETR repository; notices cover the components acknowledged by that repository, including [StyleGAN3](https://github.com/NVlabs/stylegan3), [DETR](https://github.com/facebookresearch/detr), [Up-DETR](https://github.com/dddzg/up-detr), [BLIP/BERT](https://github.com/salesforce/BLIP), [LayoutGAN++](https://github.com/ktrk115/const_layout), [Pitt Image Ads](https://people.cs.pitt.edu/~kovashka/ads/), and [LaMa](https://github.com/advimman/lama).
+- **Language(s) (NLP):** English ad text.
+- **License:** Apache-2.0 for the original code.
 
 ### Model Sources
 
@@ -60,50 +66,41 @@ LayoutDETR generates normalized center `xywh` foreground text boxes for a backgr
 
 ## Supported Checkpoints
 
-| Checkpoint                          | Hub ID                                          | Status        |
-| ----------------------------------- | ----------------------------------------------- | ------------- |
-| LayoutDETR Ad Banner `G_ema` pickle | `creative-graphic-design/layout-detr-ad-banner` | not-published |
+The converted weights are not on the Hub yet, so you convert the authors' file yourself.
+
+| Checkpoint | Hub ID                                          | Status        |
+| ---------- | ----------------------------------------------- | ------------- |
+| Ad Banner  | `creative-graphic-design/layout-detr-ad-banner` | not-published |
 
 ## Uses
 
 ### Direct Use
 
-Use LayoutDETR to place foreground text elements (such as headers and buttons) on an ad-banner background image given per-element text strings and semantic labels.
+Use the pipeline to try the released model on your own backgrounds and labels. Every call needs an image, `texts`, and `labels`. The random `seed` changes the layout.
 
-```python
-from PIL import Image
-from layout_detr import LayoutDetrPipeline
-
-pipe = LayoutDetrPipeline.from_pretrained(
-    "creative-graphic-design/layout-detr-ad-banner",
-)
-output = pipe(
-    Image.open("background.jpg").convert("RGB"),
-    texts=["EVERYTHING 10% OFF", "SHOP NOW"],
-    labels=["header", "button"],
-    condition_type="content_image",
-)
-```
+To get the layouts of the original model, use the original repository.
 
 ### Downstream Use
 
-Downstream design tools can render returned boxes on the source background, compare generated layouts, or use `latents` in `intermediates` for deterministic replay.
+The boxes can feed a banner renderer or a layout evaluation script. To repeat a result, set `return_intermediates=True` and pass the returned `latents` back in.
 
 ### Out-of-Scope Use
 
-The package is not intended for text-only layout generation, document layout synthesis, or production ad publishing without human review. LayoutDETR supports only `condition_type="content_image"` because the released generator is background-image conditioned and requires per-element text plus labels.
+LayoutDETR cannot work without a background image, and it cannot keep boxes that you have already placed. It returns boxes and does not draw the text.
 
 ## Bias, Risks, and Limitations
 
-The Ad Banner dataset is distributed via the upstream Google Drive release rather than hosted in this organization. Generated layouts inherit the ad-banner visual style and label vocabulary of that dataset; see [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-detr/REPRODUCING.md) for checkpoint conversion details.
+- The original model turns text into BERT tokens. This package replaces each word with an unrelated token number computed from its spelling. The released weights cannot read these numbers, so results differ from the original.
+- The comparison under [Parity Results](#parity-results) does not show this problem, because it feeds real BERT tokens straight to the model.
+- The model learned from retail ad banners. Other styles, languages, and long texts have not been checked.
 
 ### Recommendations
 
-Run the parity commands on one selected GPU before comparing research numbers, and visually inspect generated boxes when using new brands, image styles, or text lengths.
+Look at each layout before you use it. Do not use this pipeline to judge the quality of LayoutDETR.
 
 ## How to Get Started with the Model
 
-The Hub checkpoint is not published yet. Install the package with its shared workspace dependencies from this repository:
+Install the package and its two shared libraries:
 
 ```bash
 pip install \
@@ -112,54 +109,74 @@ pip install \
   "layout-detr @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/layout-detr"
 ```
 
-Follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-detr/REPRODUCING.md) from a local clone to convert the released weights locally. The conversion creates `.cache/layout-detr/converted/layout-detr-ad-banner`.
+To get the weights, work from a clone and follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-detr/REPRODUCING.md) up to the conversion step. It writes the model to `.cache/layout-detr/converted/layout-detr-ad-banner-strict`.
 
 ```bash
 git clone https://github.com/creative-graphic-design/design-generators.git
 cd design-generators
 uv sync --package layout-detr
-# The conversion creates `.cache/layout-detr/converted/layout-detr-ad-banner`.
+uv run --package layout-detr python
 ```
+
+Then load the model and place two texts on a background:
 
 ```python
+from PIL import Image
+
 from layout_detr import LayoutDetrPipeline
 
-pipe = LayoutDetrPipeline.from_pretrained(
-    ".cache/layout-detr/converted/layout-detr-ad-banner",
-    local_files_only=True,
-)
+path = ".cache/layout-detr/converted/layout-detr-ad-banner-strict"
 # After Hub publication: from_pretrained("creative-graphic-design/layout-detr-ad-banner")
+pipe = LayoutDetrPipeline.from_pretrained(path, local_files_only=True)
+output = pipe(
+    Image.open("background.jpg").convert("RGB"),
+    texts=["EVERYTHING 10% OFF", "SHOP NOW"],
+    labels=["header", "button"],
+    seed=0,
+)
+print(output.bbox[output.mask])
 ```
+
+It prints two boxes, one per text.
 
 ## Training Details
 
 ### Training Data
 
-The released checkpoint was trained on the original Ad Banner distribution, which contains 7,672 samples according to the original README. The data path is isolated behind the package processor and dataset adapter so an organization-hosted dataset mirror can be adopted once available.
+The authors trained the model on their Ad Banner dataset of 7,672 banners. The [original README](https://github.com/salesforce/LayoutDETR#data-preprocessing) links to the download. This organization does not host a copy.
 
 ### Training Procedure
 
-Training follows the original LayoutDETR GAN/DETR objective and environment. This package focuses on conversion and inference; training code is not added.
+This package has no training code. To train the model, use the original repository.
 
 ## Evaluation
 
 ### Parity Results
 
-| Compared target                                   |                           Cases | Criterion                                                                                                 | Result                                                                                                                                                                                                                                                         |
-| ------------------------------------------------- | ------------------------------: | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Released Ad Banner pickle unpickle                |                    1 checkpoint | extract `G_ema` and record conversion report                                                              | passes with conversion-time `transformers` 4.15 compatibility shims; `torch_utils.ops` was imported                                                                                                                                                            |
-| Strict converted state load                       |                    1 checkpoint | all remapped tensors strict-load into `LayoutDetrForConditionalGeneration`                                | passes: 852 source keys, 852 target keys, 852 loaded keys, no missing/unexpected/mismatched keys                                                                                                                                                               |
-| Original-implementation `G_ema` forward reference | 1 fixed CUDA reference fixture | `pytest -m vendor_parity` compares converted raw `bbox_fake` to generated original-implementation tensors | passes with `torch.testing.assert_close(atol=1e-6, rtol=1e-6)` after disabling TF32; manual probes measured GPU `max_abs=1.49e-7`, `mean_abs=3.39e-8` and CPU `max_abs=1.19e-7`, `mean_abs=1.82e-8`; bitwise exact is false from floating-op order differences |
-| Converted `from_pretrained` smoke                 |                1 synthetic case | schema and local load                                                                                     | passes in ordinary tests                                                                                                                                                                                                                                       |
-| Custom-op boundary                                |                               0 | converted runtime imports no `torch_utils.ops`                                                            | documented by parity test hook                                                                                                                                                                                                                                 |
+Given the same prepared input, the converted generator returns the same boxes as the original, up to small rounding differences. This was checked on one example banner. The package's own text preparation was not part of the check.
+
+| Check             |        Cases | Criterion                          | Result                                              |
+| ----------------- | -----------: | ---------------------------------- | --------------------------------------------------- |
+| Weight conversion | 1 checkpoint | every weight is loaded             | 852 loaded keys, none missing or left over          |
+| Boxes             |     1 banner | `atol=1e-6`, `rtol=1e-6`, TF32 off | passed; largest difference `max_abs=1.49e-7` on GPU |
+| Boxes on a CPU    |     1 banner | measured by hand, not in the test  | largest difference `max_abs=1.19e-7`                |
+
+TF32 is a faster and less precise matrix multiplication mode on NVIDIA GPUs.
 
 ## Reproducibility
 
-Reproduce the original-implementation agreement checks by following [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-detr/REPRODUCING.md).
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-detr/REPRODUCING.md) has the commands to download and convert the released weights and to repeat this comparison on one GPU.
 
 ## License
 
-The original LayoutDETR code is Apache-2.0. The original README acknowledges StyleGAN3, DETR, Up-DETR, BLIP, LayoutGAN++, Pitt Image Ads, and LaMa components; keep those notices with any redistributed converted checkpoint.
+The package code is Apache-2.0, like the original LayoutDETR code. The original README credits these projects, so keep their notices if you share converted weights:
+
+- [StyleGAN3](https://github.com/NVlabs/stylegan3)
+- [DETR](https://github.com/facebookresearch/detr) and [Up-DETR](https://github.com/dddzg/up-detr)
+- [BLIP/BERT](https://github.com/salesforce/BLIP)
+- [LayoutGAN++](https://github.com/ktrk115/const_layout)
+- [Pitt Image Ads](https://people.cs.pitt.edu/~kovashka/ads/)
+- [LaMa](https://github.com/advimman/lama)
 
 ## Citation
 

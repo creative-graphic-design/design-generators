@@ -1,27 +1,25 @@
-# Reproducing Parse-Then-Place Agreement Checks
+# Reproducing Parse-Then-Place Agreement
 
-This guide checks converted Parse-Then-Place checkpoints for the RICO finetune placement model. It covers placement output agreement, checkpoint conversion, and local loading. Parser flattening is checked for conversion and loading; full parser parity is not demonstrated.
+This guide downloads the authors' RICO finetune checkpoint, converts it, and checks the placement stage, which turns layout constraints into boxes. The check compares the package with a direct [`🤗transformers`](https://huggingface.co/docs/transformers/index) call on the same checkpoint. It does not run the original project's code.
 
-Run commands from the repository root with the workspace installed. Each wrapper invokes `uv run --package parse-then-place`; no extra package group is required. Before Generate References and Run Parity Checks, set `GPU_ID` to one visible GPU index or UUID (for example, run `export GPU_ID=0`). Those wrappers set `CUDA_VISIBLE_DEVICES` to the selected device. Commands use the package cache under `.cache/parse-then-place/`.
-
-Workflow order: Get Assets, Check Data, Generate References, Convert Checkpoints, Smoke-Test Loading, then Run Parity Checks.
+The parser stage, which turns a description into constraints, is only loaded. The [README](https://github.com/creative-graphic-design/design-generators/blob/main/models/parse-then-place/README.md#bias-risks-and-limitations) explains why its results should not be trusted yet.
 
 ## Prerequisites
 
-| Step                | Availability and required inputs                                                     | Runtime and extras                                                                                                  | Resources and evidence                                   | Outputs                                                                               |
-| ------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Get Assets          | Runnable                                                                             | `uv` workspace; no extra group                                                                                      | Network access and disk space                            | Original assets under `.cache/parse-then-place/assets`                                |
-| Check Data          | Not applicable: no independent data preparation or validation command is documented. | N/A                                                                                                                 | N/A                                                      | No prepared-data output                                                               |
-| Generate References | Runnable                                                                             | `uv` workspace; no extra group                                                                                      | One selected CUDA GPU; seed 42 and one RICO example      | Placement reference files under `.cache/parse-then-place/reference/rico-finetune`     |
-| Convert Checkpoints | Runnable                                                                             | `uv` workspace; [`🤗transformers`](https://huggingface.co/docs/transformers/index) downloads the parser base model | CPU and network access                                   | Converted RICO finetune files under `.cache/parse-then-place/converted/rico-finetune` |
-| Smoke-Test Loading  | Runnable                                                                             | `uv` workspace; no extra group                                                                                      | CPU; converted files must exist                          | Dataset name and component availability on stdout                                     |
-| Run Parity Checks   | Runnable                                                                             | `uv` workspace; no extra group                                                                                      | One selected CUDA GPU; generated reference and assets    | Pytest report for stage-2 placement                                                   |
+Run all commands from the repository root on a machine with `uv`. Two steps need one CUDA GPU. Set `GPU_ID` to its index or UUID, for example with `export GPU_ID=0`. All files stay under `.cache/parse-then-place/`.
 
-Get Assets downloads the parser state, the RICO stage-2 finetune checkpoint, and RICO stage-2 finetune train and test records. Reference generation and parity use the selected GPU.
+| Step                | Availability and required inputs                             | Runtime and extras                  | Resources and evidence | Outputs                                           |
+| ------------------- | ------------------------------------------------------------ | ----------------------------------- | ---------------------- | ------------------------------------------------- |
+| Get Assets          | Runnable                                                     | `uv run --package parse-then-place` | Network                | `.cache/parse-then-place/assets`                  |
+| Check Data          | Not applicable: the test file is used as the authors ship it | None                                | None                   | None                                              |
+| Generate References | Runnable                                                     | `uv run --package parse-then-place` | One GPU                | `.cache/parse-then-place/reference/rico-finetune` |
+| Convert Checkpoints | Runnable                                                     | `uv run --package parse-then-place` | CPU, network           | `.cache/parse-then-place/converted/rico-finetune` |
+| Smoke-Test Loading  | Runnable                                                     | `uv run --package parse-then-place` | CPU                    | One printed line                                  |
+| Run Parity Checks   | Runnable                                                     | `uv run --package parse-then-place` | One GPU                | Pytest result                                     |
 
 ## Get Assets
 
-Download the original assets used by the RICO finetune workflow with [get-assets.sh](https://github.com/creative-graphic-design/design-generators/blob/main/models/parse-then-place/reproduce/get-assets.sh).
+Download the parser weights, the RICO finetune placement model, and its train and test records.
 
 ```bash
 bash models/parse-then-place/reproduce/get-assets.sh
@@ -29,11 +27,11 @@ bash models/parse-then-place/reproduce/get-assets.sh
 
 ## Check Data
 
-Not applicable: the package has no separate data preparation or validation command.
+Not applicable: the authors' test file needs no preparation.
 
 ## Generate References
 
-Generate outputs for one test example with seed 42. The runner retains its defaults of five returned sequences, temperature 0.7, and maximum length 500. The [generate-references.sh](https://github.com/creative-graphic-design/design-generators/blob/main/models/parse-then-place/reproduce/generate-references.sh) wrapper requires the selected GPU ID.
+Load the authors' placement model with `transformers` and generate five layouts for the first test record. The run uses seed 42, temperature 0.7, and at most 500 tokens, as in the original trainer.
 
 ```bash
 bash models/parse-then-place/reproduce/generate-references.sh "$GPU_ID"
@@ -41,28 +39,38 @@ bash models/parse-then-place/reproduce/generate-references.sh "$GPU_ID"
 
 ## Convert Checkpoints
 
-Convert the RICO finetune placement checkpoint and parser state into local pipeline files with [convert-checkpoints.sh](https://github.com/creative-graphic-design/design-generators/blob/main/models/parse-then-place/reproduce/convert-checkpoints.sh).
+Write both stages in the layout that `from_pretrained` expects. The step also downloads the base T5 model for the parser.
 
 ```bash
 bash models/parse-then-place/reproduce/convert-checkpoints.sh
 ```
 
+A successful conversion does not mean that the parser weights were loaded. The script skips every parser weight whose name a plain T5 does not know, without a message. The original code saves names that start with `model.`, and a plain T5 accepts only names without that prefix. The names in the authors' real file were not checked, so the number of weights that load is unknown.
+
 ## Smoke-Test Loading
 
-Load the converted local pipeline with `from_pretrained` and print its dataset name and whether parser and placement components loaded. [smoke-test-loading.sh](https://github.com/creative-graphic-design/design-generators/blob/main/models/parse-then-place/reproduce/smoke-test-loading.sh) does not run inference.
+Load the converted pipeline with `from_pretrained`. The script prints the dataset name and whether the parser and the placement model were found. It does not generate a layout.
 
 ```bash
 bash models/parse-then-place/reproduce/smoke-test-loading.sh
 ```
 
+```text
+rico True True
+```
+
 ## Run Parity Checks
 
-Compare stage-2 placement token IDs and decoded outputs with the generated reference for the stored example using [run-parity-checks.sh](https://github.com/creative-graphic-design/design-generators/blob/main/models/parse-then-place/reproduce/run-parity-checks.sh).
+Generate the same five layouts through the package and compare the token ids and the decoded text with the saved reference.
 
 ```bash
 bash models/parse-then-place/reproduce/run-parity-checks.sh "$GPU_ID"
 ```
 
+The tests are skipped, not failed, if the reference files are missing. Check that pytest reports `2 passed`.
+
 ## Results and Limitations
 
-The reference generator uses the package's `transformers` wrapper, and its metadata records `vendor_code_executed` as false. A passing parity run establishes exact stage-2 token-ID and decoded-text agreement for the stored example, not direct execution of the original implementation. Parser flattening has conversion and loading checks, but this guide does not claim full parser parity.
+All five layouts match exactly, both as token ids and as text.
+
+The check covers one test record. It loads the authors' checkpoint files on both sides, so it does not test the converted copy. The parser, the other checkpoints, and the full path from description to layout are not compared with the original project.
