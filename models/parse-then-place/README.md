@@ -40,26 +40,35 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-Parse-Then-Place (ICCV 2023) generates UI and web layouts from text descriptions. A semantic parser and placement Transformer form its two stages; it provides a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
+Parse-Then-Place (ICCV 2023) turns a text description of a mobile screen or web page into a layout. It works in two stages. A semantic parser turns the description into layout constraints, and a placement model turns the constraints into boxes. Both stages are T5 models, and this package loads them with [`🤗transformers`](https://huggingface.co/docs/transformers/index).
+
+In this package, only the placement stage has been checked. Going straight from a description to a layout is incomplete, as [Limitations](#bias-risks-and-limitations) explains.
 
 ## Model Details
 
 ### Model Description
 
-Parse-Then-Place generates layouts through a two-stage `transformers` pipeline: a semantic parser first extracts layout intent from text, then a placement model predicts element positions. Converted checkpoints include parser and placement subfolders for RICO and Web variants. Public outputs use normalized center `xywh` boxes in `[0, 1]`, dataset-local or request-local integer labels, a valid-element `mask`, and `id2label`.
+The placement model reads constraints as text and writes each element as `label left top width height`. By default it samples five layouts per input, and the pipeline returns the first.
+
+The result has the repository's [common output fields](https://github.com/creative-graphic-design/design-generators/blob/main/docs/conventions.md#public-outputs): normalized center `xywh` boxes, labels, a mask, and `id2label`. The label ids follow the RICO or Web vocabulary of the checkpoint.
 
 - **Developed by:** Jiawei Lin et al.
 - **Shared by:** creative-graphic-design.
 - **Model type:** content-agnostic; task: single-task; conditioning: text.
-- **Language(s) (NLP):** not applicable.
+- **Language(s) (NLP):** English descriptions.
 - **License:** MIT.
 
 ### Model Sources
 
-- **Repository:** [Microsoft LayoutGeneration repository](https://github.com/microsoft/LayoutGeneration)
+- **Repository:** [Microsoft LayoutGeneration Parse-Then-Place](https://github.com/microsoft/LayoutGeneration/tree/main/Parse-Then-Place)
 - **Paper:** [arXiv 2308.12700](https://arxiv.org/abs/2308.12700)
+- **Released weights:** [KyleLin/Parse-Then-Place](https://huggingface.co/datasets/KyleLin/Parse-Then-Place)
 
 ## Supported Checkpoints
+
+The converted weights are not on the Hub yet, so you convert the authors' files yourself. The guide covers the RICO finetune checkpoint. The other three have not been checked.
+
+"Pretrain" checkpoints were trained on unlabeled layouts. "Finetune" checkpoints were then trained on layouts paired with descriptions.
 
 | Checkpoint    | Hub ID                                                                                                                                    | Status        |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
@@ -72,31 +81,45 @@ Parse-Then-Place generates layouts through a two-stage `transformers` pipeline: 
 
 ### Direct Use
 
-Use Parse-Then-Place to generate RICO mobile UI or web layouts directly from natural-language layout descriptions.
+Use this package to run the placement model on layout constraints, such as the `execution` texts in the authors' test files. The [last example](#how-to-get-started-with-the-model) shows how.
 
-The pipeline owns the two-stage text-to-layout workflow: semantic parser -> placement constraint -> placement model -> common `LayoutGenerationOutput`. Full checkpoint inference requires converted `semantic_parser/` and `placement/` subfolders containing standard `AutoModelForSeq2SeqLM` weights.
+Calling the pipeline directly accepts two other kinds of input:
 
-`layout_text` is an offline parser path for pre-generated placement strings; when it is supplied, the pipeline does not use `prompt`, the semantic parser, or the placement model. Use `prompt` without `layout_text` for the full two-stage checkpoint path.
+- `prompt` takes a description and runs both stages. Read the limitations before you rely on the result.
+- `layout_text` takes text that the placement model has already written and converts it to boxes. It uses no model.
+
+Only `condition_type="text"` works. Every other condition raises `NotImplementedError`.
 
 ### Downstream Use
 
-Generated layouts may feed rendering, design tooling, layout evaluation, or downstream content placement systems after task-specific validation.
+The boxes and labels can feed a wireframe renderer, a design tool, or a layout evaluation script.
 
 ### Out-of-Scope Use
 
-Do not use Parse-Then-Place for content-aware poster placement over images, pixel-level rendering, or production UI layouts without accessibility and visual review.
+The model knows mobile screens and web pages. It does not look at images, so it cannot place text around the content of a picture. It returns boxes, not finished screens.
 
 ## Bias, Risks, and Limitations
 
-Generated layouts inherit the text-description distributions, label vocabularies, and annotation limits of the RICO and Web training datasets.
+The path from a description to a layout does not yet match the original project, for two reasons:
+
+- The authors' parser adds adapter layers to T5. The converter uses a plain T5 without these layers and skips every weight whose name it does not know, without a warning. It may skip the other parser weights too, as explained below.
+- The original project translates the parser output into constraints before the placement stage. This package passes the parser output on unchanged.
+
+The original code keeps T5 inside a wrapper, so it saves names that start with `model.`, such as `model.shared.weight`. The converter loads the file into a plain T5, which accepts only names without that prefix, such as `shared.weight`. It does not remove the prefix. Weights that are skipped keep the values of the base T5 model. The names in the authors' real file were not checked, so the number of weights that load is unknown.
+
+Results from `prompt` have not been compared with the original code, so do not use them to judge the method.
+
+When you use `prompt`, `seed` and `generator` stop the call with an error. Call `torch.manual_seed()` first instead.
+
+The placement model reflects the screens and pages in RICO and WebUI and can only use their labels.
 
 ### Recommendations
 
-Re-run the agreement-check suite against the original implementation before publishing converted checkpoints or comparing new results.
+To reproduce the paper's text-to-layout results, run the original project. Use this package when you already have the constraint text.
 
 ## How to Get Started with the Model
 
-Install the package directly from this repository. The command includes shared packages when they are not published on PyPI.
+Install the package and its shared library:
 
 ```bash
 pip install \
@@ -104,14 +127,7 @@ pip install \
   "parse-then-place @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/parse-then-place"
 ```
 
-Clone this repository, install the workspace member, and run the download and conversion steps in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/parse-then-place/REPRODUCING.md). Those steps create `.cache/parse-then-place/converted/rico-finetune`.
-
-```bash
-git clone https://github.com/creative-graphic-design/design-generators.git
-cd design-generators
-uv sync --package parse-then-place
-uv run --package parse-then-place python
-```
+This example needs no weights. It converts one line of layout text into a box. The numbers are left, top, width, and height on the 144x256 RICO canvas.
 
 ```python
 from parse_then_place import ParseThenPlaceConfig, ParseThenPlacePipeline, ParseThenPlaceProcessor
@@ -135,102 +151,76 @@ torch.Size([1, 1, 4])
 text button
 ```
 
-The `layout_text` token format is `label left top width height` in discrete `ltwh` coordinates on the dataset canvas. RICO uses the checkpoint-local label mapping and returns normalized center `xywh` boxes publicly.
+To load the released models, work from a clone and follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/parse-then-place/REPRODUCING.md) up to the conversion step. It writes the models to `.cache/parse-then-place/converted/rico-finetune`.
+
+```bash
+git clone https://github.com/creative-graphic-design/design-generators.git
+cd design-generators
+uv sync --package parse-then-place
+uv run --package parse-then-place python
+```
+
+This example takes the constraints of the first test screen, samples five layouts, and prints the boxes of each one:
 
 ```python
+import json
+from pathlib import Path
+
+import torch
+
 from parse_then_place import ParseThenPlacePipeline
 
 path = ".cache/parse-then-place/converted/rico-finetune"
 # After Hub publication: from_pretrained("creative-graphic-design/parse-then-place-rico-finetune")
 pipe = ParseThenPlacePipeline.from_pretrained(path, local_files_only=True)
-out = pipe(prompt="create a screen with text")
 
-print(out.bbox.shape, out.labels.tolist())
+assets = Path(".cache") / "parse-then-place" / "assets"
+test_file = assets / "data" / "rico" / "stage2" / "finetune" / "test.json"
+constraints = str(json.loads(test_file.read_text())[0]["execution"])
+
+torch.manual_seed(42)
+inputs = pipe.processor.encode_placement_inputs([constraints])
+token_ids = pipe.place(inputs["input_ids"], attention_mask=inputs["attention_mask"])
+layouts = pipe.processor.decode_layout_sequences(token_ids, batch_size=1, num_return_sequences=5)
+for text in layouts[0]:
+    print(pipe(layout_text=text).bbox)
 ```
 
 ## Training Details
 
 ### Training Data
 
-| Dataset | Dataset ID                                                                                     | Notes                                                    |
-| ------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| RICO25  | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico) | ui-screenshots-and-hierarchies-with-semantic-annotations |
-| Web     | unknown                                                                                        | original-implementation web pretraining split            |
+The authors trained separate models on mobile screens and web pages. Their processed files are in [KyleLin/Parse-Then-Place](https://huggingface.co/datasets/KyleLin/Parse-Then-Place).
 
-Datasets are RICO text-to-layout and WebUI as distributed by the original repository. WebUI is not yet mirrored under the `creative-graphic-design` org, so conversion scripts accept the original asset tree as the interim source.
+| Dataset | Dataset ID                                                                                     | Layout type    |
+| ------- | ---------------------------------------------------------------------------------------------- | -------------- |
+| RICO25  | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico) | mobile screens |
+| WebUI   | authors' copy                                                                                  | web pages      |
 
 ### Training Procedure
 
-This package ports released behavior and does not retrain the method in this repository.
-
-#### Preprocessing
-
-Inputs and outputs are normalized to the public layout schema at package boundaries. Boxes, tokens, prompts, or analog bits that follow the original implementation stay inside package adapters and fixtures used for agreement checks.
-
-#### Training Hyperparameters
-
-- **Training regime:** original upstream training; not rerun in this repository.
-
-#### Speeds, Sizes, Times
-
-Training-time and carbon measurements are unknown.
+This package has no training code. To train the model, use the original repository.
 
 ## Evaluation
 
-### Testing Data, Factors & Metrics
-
-#### Testing Data
-
-Agreement checks use local-only generated fixtures and converted checkpoint directories. Large generated tensors, images, weights, and downloaded artifacts are not committed.
-
-#### Factors
-
-Agreement results are reported separately by dataset, checkpoint, condition mode, seed, or prompt fixture where the package has recorded evidence.
-
-#### Metrics
-
-Metrics are exact tensor equality, exact token or byte equality, or an explicitly stated numeric tolerance against the original implementation.
-
 ### Parity Results
 
-| Check                                 |                Cases | Criterion                               | Result |
-| ------------------------------------- | -------------------: | --------------------------------------- | -----: |
-| RICO finetune stage-2 token ids       | 1 prompt x 5 samples | Exact generated token-id sequence match |    5/5 |
-| RICO finetune stage-2 decoded layouts | 1 prompt x 5 samples | Exact decoded layout string match       |    5/5 |
+For one RICO test example, the package's placement stage generates the same five layouts as a direct call to the authors' checkpoint through `transformers`. The settings were copied from the original trainer, but the original project's code was not executed. The parser stage was not compared, and layout quality was not measured.
 
-The current agreement test loads the original stage-2 placement checkpoint through the converted package wrapper and compares it with references produced by a direct `transformers` generation call using hand-copied original generation settings; it does not execute the original trainer path or the converted checkpoint artifact.
+| Check                                |     Cases | Criterion          | Result |
+| ------------------------------------ | --------: | ------------------ | ------ |
+| Placement token ids, RICO finetune   | 5 samples | exact id match     | 5/5    |
+| Placement layout text, RICO finetune | 5 samples | exact string match | 5/5    |
+
+Both sides load the authors' checkpoint files. The converted copy was loaded but not compared.
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/parse-then-place/REPRODUCING.md) for the commands that download original-implementation assets, generate reference outputs, run agreement checks, convert checkpoints, and smoke-test local loading.
-
-## Environmental Impact
-
-No new model training is performed by these conversion packages. Conversion and agreement-check costs depend on the selected checkpoint and local hardware.
-
-## Technical Specifications
-
-### Model Architecture and Objective
-
-Parse-Then-Place runs two seq2seq stages: `semantic_parser/` turns text into layout intent, then `placement/` predicts element positions. Converted directories keep those subfolders separate so parser and placement weights can be loaded and smoke-tested independently.
-
-### Compute Infrastructure
-
-Agreement-check commands are intended for one explicitly selected GPU when the original implementation requires CUDA.
-
-#### Hardware
-
-CPU is sufficient for import and most smoke tests. CUDA is required for heavyweight agreement checks when the original implementation requires it.
-
-#### Software
-
-Use `uv run --package parse-then-place ...` from the repository root so workspace dependency sources and extras resolve correctly.
-
-The original adapter/deepspeed training stack uses legacy pins (`adapter_transformers==3.0.1`, `deepspeed==0.5.10`, `wandb==0.12.10`) that conflict with this workspace's modern Hugging Face stack. Keep those pins in a separate original-implementation environment when flattening stage-1 adapter weights; the published runtime artifact should be standard `transformers` weights.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/parse-then-place/REPRODUCING.md) has the commands to download and convert the released weights, load them, and repeat this comparison on one GPU.
 
 ## License
 
-Repository wrapper code is Apache-2.0. The original implementation is MIT licensed and published in [Microsoft LayoutGeneration Parse-Then-Place](https://github.com/microsoft/LayoutGeneration/tree/main/Parse-Then-Place).
+The package code is Apache-2.0. The original implementation is MIT.
 
 ## Citation
 

@@ -28,18 +28,20 @@ datasets:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=n%2Fa&color=lightgrey&style=flat-square)
 
-LayoutPrompter generates 2D layouts through training-free few-shot LLM prompting with dynamic exemplar selection and structured output parsing. It provides a [`🤖pydantic-ai`](https://ai.pydantic.dev/) agent.
+LayoutPrompter (NeurIPS 2023) generates graphic layouts by asking a large language model to complete a few-shot prompt. For each request it picks the most similar example layouts, writes them into the prompt with your constraints, and reads the answer back as boxes and labels. Nothing is trained, so there are no weights to download. You supply the language model through [`🤖pydantic-ai`](https://ai.pydantic.dev/).
 
 ## Model Details
 
 ### Model Description
 
-LayoutPrompter is a prompt-based layout agent that selects in-context exemplars and asks a language model to complete structured layout coordinates. It has no learned checkpoint; `save_pretrained` stores prompt configuration and parser settings, while `pydantic-ai` supplies the runtime model backend. Public outputs use normalized center `xywh` boxes in `[0, 1]`, request-local integer labels, a valid-element `mask`, and `id2label`.
+You give LayoutPrompter a pool of example layouts and one test record that holds your constraints. It ranks the examples by similarity to the test record, builds a prompt from the best ones, and asks the language model for a list of labeled boxes.
+
+The result has the repository's [common output fields](https://github.com/creative-graphic-design/design-generators/blob/main/docs/conventions.md#public-outputs): normalized center `xywh` boxes, labels, a mask, and `id2label`.
 
 - **Developed by:** Jiawei Lin et al.
 - **Shared by:** creative-graphic-design.
 - **Model type:** content-agnostic; task: task-agnostic; conditioning: label, label_size, completion, refinement, text, relation.
-- **Language(s) (NLP):** English prompts for prompt-only operation.
+- **Language(s) (NLP):** English prompts.
 - **License:** MIT.
 
 ### Model Sources
@@ -49,41 +51,59 @@ LayoutPrompter is a prompt-based layout agent that selects in-context exemplars 
 
 ## Supported Checkpoints
 
-| Checkpoint           | Hub ID | Status                                                                          |
-| -------------------- | ------ | ------------------------------------------------------------------------------- |
-| prompt configuration | n/a    | no learned checkpoint; `save_pretrained` stores reloadable prompt configuration |
+There is no learned checkpoint and no Hub repository. `save_pretrained` writes the prompt settings to `layoutprompter_config.json`, and `from_pretrained` reads them back. The language model is not saved, so pass it again when you load.
 
 ## Uses
 
 ### Direct Use
 
-Use LayoutPrompter to generate graphic and UI layouts via few-shot LLM prompting under label, label-size, relation, completion, refinement, or text conditions.
+Use LayoutPrompter to try layout generation on documents, mobile screens, posters, or web pages when you have example layouts but no trained model.
 
-Pass any `pydantic-ai` model object through `LayoutPrompterConfig.model`. If `model` is omitted, the agent checks `LAYOUTPROMPTER_MODEL`, then `PYDANTIC_AI_MODEL`, and finally falls back to `openai:gpt-4o-mini`.
+Set `condition_type` in `LayoutPrompterConfig`. It decides which fields the new request and the example records need.
 
-Real provider calls require the credentials used by the selected `pydantic-ai` provider. For the default OpenAI provider, set `OPENAI_API_KEY`; for other providers, set the provider-specific API key before running `run_sync()` or the demo script. The `TestModel` example below is an offline stub that returns the canned element supplied in `custom_output_args`; it does not call an LLM.
+| `condition_type` | What you ask for                              | New request needs                          | Each example needs                                            |
+| ---------------- | --------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------- |
+| `label`          | A layout with the given element types         | `labels`                                   | `labels`, `discrete_gold_bboxes`                              |
+| `label_size`     | A layout with the given types and sizes       | `labels`, `bboxes`, `discrete_gold_bboxes` | `labels`, `bboxes`, `discrete_gold_bboxes`                    |
+| `relation`       | A layout that follows pairwise relations      | `labels`, `relations`                      | `labels`, `relations`, `discrete_gold_bboxes`                 |
+| `completion`     | The rest of a layout, given its first element | `labels`, `bboxes`, `discrete_bboxes`      | `labels`, `bboxes`, `discrete_bboxes`, `discrete_gold_bboxes` |
+| `refinement`     | A cleaner version of a noisy layout           | `labels`, `bboxes`, `discrete_bboxes`      | `labels`, `bboxes`, `discrete_bboxes`, `discrete_gold_bboxes` |
+| `text`           | A layout that matches a description           | `text`, `embedding`                        | `labels`, `text`, `embedding`, `discrete_gold_bboxes`         |
 
-`condition_type` accepts the public names and common vendor aliases: `label`, `label_size`, `relation`, `completion`, `refinement`, `text`, `cat_cond`, `gen_t`, `size_cond`, `gen_ts`, `gen_r`, `partial`, and `refine`. The package includes prompt serialization and parsing for `seq` and `html` layouts. String inputs are accepted for dataset names, condition types, prompt formats, output type, and box format.
+The box fields have different roles:
+
+- `bboxes` is used to pick similar examples.
+- `discrete_gold_bboxes` holds the correct boxes of an example. In a `label_size` request, it holds the sizes you want.
+- `discrete_bboxes` holds the partial or noisy boxes shown to the language model.
+
+Each row of `relations` is `[label_b, index_b, label_a, index_a, relation]` and means "A relation B". The index is the position of the element in `labels`, and a negative label stands for the canvas. The relation is a number from 0 to 7: smaller, equal, larger, top, center, bottom, left, right. If you leave out `relations`, the prompt has no relations and you get no error.
+
+For `text`, compute `embedding` from the description with a text encoder of your choice. LayoutPrompter compares embeddings to pick examples.
+
+Choose the language model with `LayoutPrompterConfig(model=...)`, which takes any `pydantic-ai` model. Without it, the agent reads `LAYOUTPROMPTER_MODEL`, then `PYDANTIC_AI_MODEL`, and then uses `openai:gpt-4o-mini`. Set the API key that your provider needs, such as `OPENAI_API_KEY`.
 
 ### Downstream Use
 
-Generated layouts may feed rendering, design tooling, layout evaluation, or downstream content placement systems after task-specific validation.
+The boxes and labels can feed a renderer, a design tool, or a layout evaluation script.
 
 ### Out-of-Scope Use
 
-Do not use LayoutPrompter for pixel-level image rendering, offline weight-based inference without an LLM provider, or production designs without accessibility and visual review.
+LayoutPrompter returns boxes, not images. It cannot run without a language model. The paper also covers poster layouts that avoid the salient parts of an image, but this agent has no `condition_type` for that task.
 
 ## Bias, Risks, and Limitations
 
-The packaged behavior follows the upstream prompt fixtures, parser rules, and datasets. Dataset coverage, label vocabularies, and layout quality inherit the limits of those sources.
+- Layout quality depends on the language model and on the example layouts you provide. This package has no quality measurements for any model.
+- The original code reads boxes from free text. This agent asks the model for structured elements instead, so its results can differ from the paper even with the same prompt.
+- The original code can rank several generated layouts. This agent returns one layout per request and has no ranking step.
+- Labels must come from the vocabulary of the selected dataset: `publaynet`, `rico`, `posterlayout`, or `webui`.
 
 ### Recommendations
 
-Re-run the agreement-check suite against the original implementation before publishing prompt configurations or comparing new results.
+Test a few prompts with your chosen model and check the layouts by eye before you process a large batch. Set `seed` in the config if you need the same examples to be picked and ordered each time.
 
 ## How to Get Started with the Model
 
-Install the package directly from this repository. The command includes shared packages when they are not published on PyPI.
+Install the package and its shared library:
 
 ```bash
 pip install \
@@ -91,7 +111,7 @@ pip install \
   "layoutprompter @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/layoutprompter"
 ```
 
-Clone this repository and install the prompt-only workspace member. LayoutPrompter has no learned checkpoints; the example uses `pydantic-ai`'s `TestModel` so it runs without provider credentials.
+Or work from a clone. There are no learned checkpoints to download.
 
 ```bash
 git clone https://github.com/creative-graphic-design/design-generators.git
@@ -99,6 +119,8 @@ cd design-generators
 uv sync --package layoutprompter
 uv run --package layoutprompter python
 ```
+
+This example runs offline. `TestModel` stands in for a language model and returns the element written in `custom_output_args`. Replace it with a real model to generate layouts.
 
 ```python
 import numpy as np
@@ -126,100 +148,50 @@ print(output.id2label[0])
 text
 ```
 
-LayoutPrompter records are dict-like examples with `labels`, `bboxes`, and `discrete_gold_bboxes`. Labels are dataset-local integer ids; `bboxes` and `discrete_gold_bboxes` are left-top-width-height boxes on the dataset's discrete canvas grid: PubLayNet uses `120x160`, RICO25 uses `90x160`, PosterLayout uses `102x150`, and WebUI uses `120x120`.
+Input boxes are left, top, width, and height on a small canvas grid. The grid is 120x160 for PubLayNet, 90x160 for RICO25, 102x150 for PosterLayout, and 120x120 for WebUI. Labels are the integer ids of the selected dataset.
 
-## Training Details
-
-### Training Data
-
-| Dataset      | Dataset ID                                                                                               | Notes                                                    |
-| ------------ | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| PubLayNet    | [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet) | default                                                  |
-| RICO25       | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico)           | ui-screenshots-and-hierarchies-with-semantic-annotations |
-| PosterLayout | unknown                                                                                                  | built-in label vocabulary                                |
-| WebUI        | unknown                                                                                                  | deterministic local fixture                              |
-
-Built-in label vocabularies are available for `publaynet`, `rico`, `posterlayout`, and `webui`.
-
-### Training Procedure
-
-This package ports released behavior and does not retrain the method in this repository.
-
-#### Preprocessing
-
-Inputs and outputs are normalized to the public layout schema at package boundaries. Boxes, tokens, prompts, or analog bits that follow the original implementation stay inside package adapters and fixtures used for agreement checks.
-
-#### Training Hyperparameters
-
-- **Training regime:** original upstream training; not rerun in this repository.
-
-#### Speeds, Sizes, Times
-
-Training-time and carbon measurements are unknown.
-
-## Evaluation
-
-### Testing Data, Factors & Metrics
-
-#### Testing Data
-
-Agreement checks use local-only generated prompt fixtures and parser-reference JSON. Provider outputs, generated artifacts, and downloaded datasets are not committed.
-
-#### Factors
-
-Agreement results are reported separately by dataset, checkpoint, condition mode, seed, or prompt fixture where the package has recorded evidence.
-
-#### Metrics
-
-Metrics are exact tensor equality, exact token or byte equality, or an explicitly stated numeric tolerance against the original implementation.
-
-### Parity Results
-
-| Check                |                       Cases | Criterion         | Result |
-| -------------------- | --------------------------: | ----------------- | ------ |
-| Prompt byte equality |            1 prompt fixture | exact byte match  | pass   |
-| Exemplar selection   |     2 selected exemplar ids | exact id match    | pass   |
-| Parser golden output | 2 arrays (`labels`, `bbox`) | exact value match | pass   |
-
-## Reproducibility
-
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutprompter/REPRODUCING.md) for the commands that prepare prompt assets, generate reference outputs, run parity checks, save prompt configuration, and smoke-test local loading.
-
-## Environmental Impact
-
-No new model training is performed by this prompt-only package. Parity costs depend on the selected prompt fixtures, provider configuration, and local hardware.
-
-## Technical Specifications
-
-### Model Architecture and Objective
-
-LayoutPrompter serializes few-shot exemplars, calls a configured `pydantic-ai` model, and parses either `seq` or `html` layout text into normalized boxes and request-local labels. `save_pretrained` stores prompt configuration and parser settings rather than learned weights.
-
-The reference implementation is [Microsoft LayoutGeneration LayoutPrompter](https://github.com/microsoft/LayoutGeneration/tree/main/LayoutPrompter). The demo script uses a tiny synthetic WebUI-style example:
+From a clone, this command sends one small synthetic request to a real model. If the model is an OpenAI model and `OPENAI_API_KEY` is not set, it prints a message and stops.
 
 ```bash
 uv run --package layoutprompter models/layoutprompter/scripts/demo.py
 ```
 
-Without `OPENAI_API_KEY`, the demo exits with a skip message.
+## Training Details
 
-### Compute Infrastructure
+### Training Data
 
-Agreement-check commands are deterministic CPU checks for prompt serialization, exemplar selection, and parser behavior.
+There is no training data. The datasets below define the built-in label sets and canvas sizes, and you can take example layouts from them. The original authors provide their processed copies in [KyleLin/LayoutPrompter](https://huggingface.co/datasets/KyleLin/LayoutPrompter).
 
-#### Hardware
+| Dataset      | Dataset ID                                                                                               | Layout type    |
+| ------------ | -------------------------------------------------------------------------------------------------------- | -------------- |
+| PubLayNet    | [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet) | documents      |
+| RICO25       | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico)           | mobile screens |
+| PosterLayout | authors' copy                                                                                            | posters        |
+| WebUI        | authors' copy                                                                                            | web pages      |
 
-CPU is sufficient for import, smoke tests, and recorded agreement checks.
+### Training Procedure
 
-#### Software
+None. The method only builds prompts for an existing language model.
 
-Use `uv run --package layoutprompter ...` from the repository root so workspace dependency sources and extras resolve correctly.
+## Evaluation
 
-The demo script uses a tiny synthetic WebUI-style example.
+### Parity Results
+
+Prompt building, example selection, and answer parsing match the original code exactly on one small `label` request for WebUI. The comparison does not call a language model and does not measure layout quality. The other conditions, the other datasets, and the `html` prompt format were not compared.
+
+| Check              |                 Cases | Criterion         | Result |
+| ------------------ | --------------------: | ----------------- | ------ |
+| Prompt text        |              1 prompt | exact byte match  | pass   |
+| Selected examples  |                 2 ids | exact id match    | pass   |
+| Parsed answer text | 1 answer with 2 boxes | exact value match | pass   |
+
+## Reproducibility
+
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutprompter/REPRODUCING.md) has the commands that repeat this comparison. They run on a CPU and need no API key.
 
 ## License
 
-Repository wrapper code is Apache-2.0. The original Microsoft LayoutGeneration repository is MIT licensed; use any dataset or LLM provider outputs under their own terms.
+The package code is Apache-2.0. The original Microsoft LayoutGeneration code is MIT. Datasets and language model outputs have their own terms.
 
 ## Citation
 

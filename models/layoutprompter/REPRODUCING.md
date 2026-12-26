@@ -1,29 +1,31 @@
 # Reproducing LayoutPrompter Agreement
 
-These deterministic CPU checks compare LayoutPrompter prompt bytes, selected exemplars, and parser outputs with the original implementation for one WebUI generation fixture. They do not call an LLM provider or compare generated layouts.
+This guide checks that the package builds the same prompt, picks the same examples, and parses an answer the same way as the original LayoutPrompter code. The input is one fixed WebUI request that gives the element types and asks for their positions.
 
-| Agreement case | Dataset | Task   | Input and output formats | Checkpoint |
-| -------------- | ------- | ------ | ------------------------ | ---------- |
-| Vendor fixture | WebUI   | `gent` | `seq` → `seq`            | None       |
-
-Workflow order: prepare the original source, generate references, smoke-test prompt configuration loading, then run parity checks.
+The checks take no API key and never call a language model. They say nothing about the quality of generated layouts.
 
 ## Prerequisites
 
-Run the commands from the repository root with `uv` available. No provider credentials, learned checkpoint, or external dataset is required. The reference source is the `ms-layout-generation` Git submodule. Package commands use the `layoutprompter` workspace environment; all checks use ordinary host CPU resources.
+Run all commands from the repository root on a machine with Git and `uv`. A CPU is enough, and there are no weights or datasets to download. The original code is a Git submodule.
 
-| Step                      | Availability and required inputs                                                           | Runtime and extras                                   | Resources and evidence                                                            | Outputs                                                            |
-| ------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Get Assets                | Runnable                                                                                   | Git; no extra inputs                                 | Ordinary host CPU; no model execution                                             | `vendor/ms-layout-generation/`                                     |
-| Check Data                | Not applicable: the parity fixture is stored in the package and needs no data preparation. | None                                                 | No external dataset evidence is required                                          | None                                                               |
-| Generate References       | Runnable                                                                                   | `uv`, `layoutprompter`; initialized source submodule | Ordinary host CPU; executes original prompt, exemplar-selection, and parser paths | `.cache/layoutprompter/vendor-golden.json`                         |
-| Save Prompt Configuration | Not applicable: prompt saving is part of the loading smoke operation.                      | `uv`, `layoutprompter`                               | Ordinary host CPU; the smoke uses `TestModel` without provider calls              | `.cache/layoutprompter/prompt-config/`                             |
-| Smoke-Test Loading        | Runnable                                                                                   | `uv`, `layoutprompter`; no additional input          | Ordinary host CPU; saves and reloads prompt configuration                         | `.cache/layoutprompter/prompt-config/`                             |
-| Run Parity Checks         | Runnable                                                                                   | `uv`, `layoutprompter`; initialized source submodule | Ordinary host CPU; compares prompt bytes, exemplar ids, and parser arrays         | Pytest result; golden data is regenerated in a temporary directory |
+| Step                      | Availability and required inputs                         | Runtime and extras                | Resources and evidence | Outputs                                    |
+| ------------------------- | -------------------------------------------------------- | --------------------------------- | ---------------------- | ------------------------------------------ |
+| Get Assets                | Runnable                                                 | Git                               | Network                | `vendor/ms-layout-generation/`             |
+| Check Data                | Not applicable: the fixed request is part of the package | None                              | None                   | None                                       |
+| Generate References       | Runnable                                                 | `uv run --package layoutprompter` | CPU                    | `.cache/layoutprompter/vendor-golden.json` |
+| Save Prompt Configuration | Not applicable: the loading step also saves              | None                              | None                   | None                                       |
+| Smoke-Test Loading        | Runnable                                                 | `uv run --package layoutprompter` | CPU                    | `.cache/layoutprompter/prompt-config/`     |
+| Run Parity Checks         | Runnable                                                 | `uv run --package layoutprompter` | CPU                    | Pytest result                              |
+
+The reference script does not create its output folder, so create it first:
+
+```bash
+mkdir -p .cache/layoutprompter
+```
 
 ## Get Assets
 
-Initialize the original LayoutPrompter source used by the reference and parity commands.
+Download the original LayoutPrompter code.
 
 ```bash
 bash models/layoutprompter/reproduce/get-assets.sh
@@ -31,35 +33,27 @@ bash models/layoutprompter/reproduce/get-assets.sh
 
 ## Check Data
 
-Not applicable: the deterministic web interface fixture is generated from package-local records and needs no separate data check.
+Not applicable: the fixed request is defined in the package.
 
 ## Generate References
 
-Generate an inspectable JSON reference from the original prompt serializer, exemplar selector, and parser. The parity test generates its own reference in a temporary directory rather than reading this file.
+This step is optional. It runs the original code and saves its prompt, selected example ids, and parsed answer as JSON so that you can read them. The comparison below makes its own copy and does not use this file.
 
 ```bash
 bash models/layoutprompter/reproduce/generate-references.sh
 ```
 
-Generated file:
-
-```text
-.cache/layoutprompter/vendor-golden.json
-```
-
 ## Save Prompt Configuration
 
-Not applicable: the existing load smoke test saves and reloads the prompt configuration in one operation.
+Not applicable: the next step saves the prompt configuration and reloads it.
 
 ## Smoke-Test Loading
 
-Save a prompt configuration and reload it with an offline `TestModel`.
+Save a prompt configuration, reload it with `from_pretrained`, and print its dataset name. An offline stand-in replaces the language model.
 
 ```bash
 bash models/layoutprompter/reproduce/smoke-test-loading.sh
 ```
-
-Output:
 
 ```text
 webui
@@ -67,12 +61,16 @@ webui
 
 ## Run Parity Checks
 
-The vendor parity test compares prompt bytes, selected exemplar ids, and parser labels and bounding boxes. It makes no provider call.
+Run the original code and the package on the same request and compare them. One test covers the prompt bytes, the two selected example ids, and the parsed labels and boxes.
 
 ```bash
 bash models/layoutprompter/reproduce/run-parity-checks.sh
 ```
 
+The test is skipped, not failed, if the original code is missing. Check that pytest reports `1 passed`.
+
 ## Results and Limitations
 
-The recorded fixture results are exact prompt-byte, exemplar-id, and parser-array matches. The package README lists the measured cases in [Parity Results](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutprompter/README.md#parity-results). This workflow covers only the documented WebUI `gent` task with `seq` input and output; it does not test provider-generated layouts or learned checkpoints.
+All three comparisons are exact matches. The [README](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutprompter/README.md#parity-results) lists them.
+
+Only the `label` condition with the `seq` text format on WebUI is covered. The other conditions, the other datasets, and the `html` format are not compared with the original code.
