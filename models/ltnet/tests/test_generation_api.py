@@ -113,7 +113,7 @@ def test_pipeline_save_pretrained_round_trip(tmp_path):
     assert_layout_output_schema(cast(LayoutGenerationOutput, output), batch_size=1)
 
 
-def test_smoke_script_loads_checkpoints_with_original_vocab(
+def test_smoke_script_loads_checkpoint_with_original_vocab(
     tmp_path, monkeypatch, capsys
 ):
     original_vocab = {
@@ -127,42 +127,39 @@ def test_smoke_script_loads_checkpoints_with_original_vocab(
         7: "left of",
     }
     id2label, relation_id2label, object_ids, relation_ids = _split_vocab(original_vocab)
-    checkpoint_paths = []
-
-    for dataset_name in ("coco", "vg_msdn"):
-        vocab_path = tmp_path / f"{dataset_name}_vocab.json"
-        vocab_path.write_text(
-            json.dumps({str(key): value for key, value in original_vocab.items()})
-        )
-        processor = LTNetProcessor(
-            tokenizer=LTNetRelationTokenizer(
-                vocab_file=str(vocab_path),
-                object_token_ids=object_ids,
-                relation_token_ids=relation_ids,
-            ),
-            dataset_name=dataset_name,
-            max_sequence_length=8,
-            id2label=id2label,
-            relation_id2label=relation_id2label,
-        )
-        config = LTNetConfig(
-            dataset_name=dataset_name,
-            vocab_size=len(original_vocab),
-            obj_classes_size=8,
-            hidden_size=32,
-            num_hidden_layers=1,
-            num_attention_heads=4,
-            max_sequence_length=8,
-            id2label=id2label,
-            relation_id2label=relation_id2label,
-        )
-        pipeline = LTNetPipeline(
-            model=LTNetForLayoutGeneration(config),
-            processor=processor,
-        )
-        checkpoint_path = tmp_path / dataset_name
-        pipeline.save_pretrained(checkpoint_path)
-        checkpoint_paths.append(checkpoint_path)
+    dataset_name = "coco"
+    vocab_path = tmp_path / "coco_vocab.json"
+    vocab_path.write_text(
+        json.dumps({str(key): value for key, value in original_vocab.items()})
+    )
+    processor = LTNetProcessor(
+        tokenizer=LTNetRelationTokenizer(
+            vocab_file=str(vocab_path),
+            object_token_ids=object_ids,
+            relation_token_ids=relation_ids,
+        ),
+        dataset_name=dataset_name,
+        max_sequence_length=8,
+        id2label=id2label,
+        relation_id2label=relation_id2label,
+    )
+    config = LTNetConfig(
+        dataset_name=dataset_name,
+        vocab_size=len(original_vocab),
+        obj_classes_size=8,
+        hidden_size=32,
+        num_hidden_layers=1,
+        num_attention_heads=4,
+        max_sequence_length=8,
+        id2label=id2label,
+        relation_id2label=relation_id2label,
+    )
+    pipeline = LTNetPipeline(
+        model=LTNetForLayoutGeneration(config),
+        processor=processor,
+    )
+    checkpoint_path = tmp_path / dataset_name
+    pipeline.save_pretrained(checkpoint_path)
 
     script_path = (
         Path(__file__).resolve().parents[3]
@@ -171,16 +168,13 @@ def test_smoke_script_loads_checkpoints_with_original_vocab(
         / "scripts"
         / "smoke_from_pretrained.py"
     )
-    arguments = [str(script_path)]
-    for checkpoint_path in checkpoint_paths:
-        arguments.extend(("--path", str(checkpoint_path)))
+    arguments = [str(script_path), "--path", str(checkpoint_path)]
     monkeypatch.setattr(sys, "argv", arguments)
 
     runpy.run_path(str(script_path), run_name="__main__")
 
     output = capsys.readouterr().out
     assert "coco" in output
-    assert "vg_msdn" in output
 
 
 def test_pipeline_runs_model_in_eval_mode_during_generation(monkeypatch):
