@@ -79,7 +79,9 @@ def main() -> None:
 
     from canvas_vae.run_metadata import write_run_metadata
 
-    write_run_metadata(args.job_dir / "run-metadata.json", "tensorflow")
+    write_run_metadata(
+        args.job_dir / "run-metadata.json", "tensorflow", training_seed=args.seed
+    )
 
     from canvasvae.main import parse_args
     from canvasvae.train import train_and_evaluate

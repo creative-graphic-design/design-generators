@@ -61,6 +61,7 @@ def test_run_metadata_records_stack_and_complete_pip_freeze(tmp_path, monkeypatc
     assert metadata["stack"]["nccl_runtime"] == "2.29.3"
     assert metadata["stack"]["driver"] == "575.57.08"
     assert metadata["stack"]["gpu"] == "Example GPU 32GB"
+    assert metadata["training_seed"] is None
 
 
 def test_tensorflow_run_metadata_records_build_versions(tmp_path, monkeypatch):
@@ -93,9 +94,10 @@ def test_tensorflow_run_metadata_records_build_versions(tmp_path, monkeypatch):
         ),
     )
 
-    run_metadata.write_run_metadata(output, "tensorflow")
+    run_metadata.write_run_metadata(output, "tensorflow", training_seed=2)
 
     metadata = json.loads(output.read_text(encoding="utf-8"))
+    assert metadata["training_seed"] == 2
     assert metadata["pip_freeze"] == ["tensorflow==2.15.1"]
     assert metadata["stack"]["framework_version"] == "2.15.1"
     assert metadata["stack"]["cuda_build"] == "12.2"
@@ -133,9 +135,10 @@ def test_cpu_run_uses_current_environment_freeze(tmp_path, monkeypatch):
     assert metadata["stack"]["cuda_available"] is False
     assert metadata["stack"]["driver"] is None
     assert metadata["stack"]["gpu"] is None
+    assert metadata["training_seed"] is None
 
     freeze_output[0] = "torch==2.13.0+cu126\n"
-    with pytest.raises(RuntimeError, match="different stack"):
+    with pytest.raises(RuntimeError, match="different run"):
         run_metadata.write_run_metadata(output, "torch")
 
 

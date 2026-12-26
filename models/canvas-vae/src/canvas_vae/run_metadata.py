@@ -95,8 +95,18 @@ def _framework_stack(framework: str) -> dict[str, str | bool | None]:
     return versions
 
 
-def write_run_metadata(path: str | Path, framework: str) -> None:
-    """Create one exclusive JSON record with the active stack and full freeze."""
+def write_run_metadata(
+    path: str | Path, framework: str, training_seed: int | None = None
+) -> None:
+    """Create one exclusive JSON record with the active stack and full freeze.
+
+    Args:
+        path: JSON file to create.
+        framework: Either ``torch`` or ``tensorflow``.
+        training_seed: Seed the training entrypoint applied. Omit it when the
+            record does not belong to a training run or the trainer saves its
+            seed in its own config.
+    """
     freeze_path = os.environ.get("CANVAS_VAE_PIP_FREEZE_FILE")
     if freeze_path:
         pip_freeze = Path(freeze_path).read_text(encoding="utf-8").splitlines()
@@ -111,6 +121,7 @@ def write_run_metadata(path: str | Path, framework: str) -> None:
 
     metadata = {
         "schema_version": 1,
+        "training_seed": training_seed,
         "stack": _framework_stack(framework),
         "pip_freeze": pip_freeze,
     }
@@ -122,7 +133,7 @@ def write_run_metadata(path: str | Path, framework: str) -> None:
             output.write("\n")
     except FileExistsError:
         if json.loads(destination.read_text(encoding="utf-8")) != metadata:
-            raise RuntimeError("existing run metadata describes a different stack")
+            raise RuntimeError("existing run metadata describes a different run")
 
 
 def main() -> None:

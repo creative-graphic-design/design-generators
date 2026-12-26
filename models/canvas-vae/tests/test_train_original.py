@@ -38,6 +38,46 @@ def test_original_adapter_passes_crello_document_dataset_and_paths() -> None:
     ]
 
 
+def test_original_adapter_applies_and_records_the_training_seed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    events: list[tuple[str, int | None]] = []
+    tf = SimpleNamespace(
+        config=SimpleNamespace(list_physical_devices=lambda _kind: []),
+        keras=SimpleNamespace(
+            utils=SimpleNamespace(
+                set_random_seed=lambda seed: events.append(("applied", seed))
+            )
+        ),
+    )
+    modules = {
+        "generate_vendor_reference": SimpleNamespace(
+            import_original=lambda: (tf, None, None),
+            disable_tensorflow_tf32=lambda _tf: None,
+        ),
+        "canvas_vae.run_metadata": SimpleNamespace(
+            write_run_metadata=lambda _path, _framework, training_seed=None: (
+                events.append(("recorded", training_seed))
+            )
+        ),
+        "canvasvae": SimpleNamespace(),
+        "canvasvae.main": SimpleNamespace(parse_args=lambda arguments: arguments),
+        "canvasvae.train": SimpleNamespace(
+            train_and_evaluate=lambda _arguments: events.append(("trained", None))
+        ),
+    }
+    for name, module in modules.items():
+        monkeypatch.setitem(sys.modules, name, module)
+
+    monkeypatch.setattr(
+        sys, "argv", ["train_original.py", "--seed", "2", "--job-dir", str(tmp_path)]
+    )
+
+    TRAIN_ORIGINAL.main()
+
+    assert events == [("applied", 2), ("recorded", 2), ("trained", None)]
+
+
 def test_tensorflow_tf32_helper_disables_and_checks_framework_flag() -> None:
     enabled = True
 
