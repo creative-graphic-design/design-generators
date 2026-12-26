@@ -39,130 +39,113 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 [![hub](https://img.shields.io/static/v1?label=hub&message=published-weights&color=brightgreen&style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co/creative-graphic-design/lama)
 
-LaMa (Large Mask Inpainting) fills masked regions of RGB images with fast Fourier convolutions while preserving unmasked pixels across large or high-resolution holes.
+LaMa (Large Mask Inpainting, WACV 2022) removes parts of an image and fills the holes. You give it an image and a mask of what to remove, and it paints in a matching background. It is built for large holes and high-resolution images. This version loads with [`🤗transformers`](https://huggingface.co/docs/transformers/index).
 
 ## Model Details
 
 ### Model Description
 
-LaMa uses fast Fourier convolutions with an image-wide receptive field to reconstruct missing structures and repeating textures across large masks. It exposes [`🤗transformers`](https://huggingface.co/docs/transformers/index) model and image-processor interfaces (`LamaPipeline`) that preserve unmasked pixels and automatically handle input padding and cropping.
+LaMa uses Fourier convolutions, layers that look at the whole image at once. This helps it continue repeating patterns, such as bricks or fences, across a large hole. Only the masked pixels change; all other pixels stay as they were. The result has the same size as the input image.
 
+- **Developed by:** Roman Suvorov and co-authors.
 - **Shared by:** creative-graphic-design.
 - **Model type:** image generation; task: image-to-image; conditioning: layers.
 - **Language(s) (NLP):** not applicable.
-- **License:** The source repository code is Apache-2.0. The upstream repository does not state a separate checkpoint license; see the [open upstream license question](https://github.com/advimman/lama/issues/368).
+- **License:** The authors' code is Apache-2.0. They do not state a license for the checkpoint; the question is [open in their repository](https://github.com/advimman/lama/issues/368).
 
 ### Model Sources
 
-- **Repository:** [LaMa source repository at the pinned revision](https://github.com/advimman/lama/tree/786f5936b27fb3dacd2b1ad799e4de968ea697e7).
-- **Paper:** [LaMa: Resolution-robust Large Mask Inpainting with Fourier Convolutions](https://arxiv.org/abs/2109.07161).
-- **Released weights:** [`smartywu/big-lama`](https://huggingface.co/smartywu/big-lama), a mirror of the upstream `big-lama` weights.
+- **Repository:** [advimman/lama](https://github.com/advimman/lama)
+- **Paper:** [LaMa: Resolution-robust Large Mask Inpainting with Fourier Convolutions](https://arxiv.org/abs/2109.07161)
+- **Released weights:** [`smartywu/big-lama`](https://huggingface.co/smartywu/big-lama), a copy of the authors' `big-lama` weights
 
 ## Supported Checkpoints
 
-| Checkpoint | Hub ID                                                                                | Status                                                |
-| ---------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| big-lama   | [`creative-graphic-design/lama`](https://huggingface.co/creative-graphic-design/lama) | scheduled for publication after the package is merged |
+| Checkpoint | Hub ID                                                                                | Status            |
+| ---------- | ------------------------------------------------------------------------------------- | ----------------- |
+| big-lama   | [`creative-graphic-design/lama`](https://huggingface.co/creative-graphic-design/lama) | published-weights |
 
 ## Uses
 
 ### Direct Use
 
-Use LaMa to remove unwanted objects, text, or artifacts from RGB images by supplying a grayscale mask over the regions to fill.
+Remove unwanted objects, text, or marks from an image. You provide the mask; LaMa does not find the object for you.
 
 ### Downstream Use
 
-Image-editing applications can call the pipeline with an RGB image and a mask.
+Use LaMa to clear text and graphics from a poster or photo and get a clean background for a new layout.
 
 ### Out-of-Scope Use
 
-Do not use LaMa for prompt-guided image editing, semantic outpainting beyond the masked canvas, or commercial redistribution without verifying the upstream checkpoint and input-image license terms.
+LaMa takes no text prompt, so you cannot tell it what to draw in the hole. It also does not extend an image beyond its borders.
 
 ## Bias, Risks, and Limitations
 
-The checkpoint was trained on Places365-Challenge images. The dataset terms limit dataset use to non-commercial research and education. The upstream repository does not state separate redistribution or use terms for the checkpoint.
+- LaMa fills the hole with background. It is not meant to draw a new, specific object there.
+- The checkpoint was trained on photos of places (Places365-Challenge), so results on other kinds of images, such as illustrations, may be worse.
+- The dataset's terms allow only non-commercial research and education, and the authors do not say whether you may redistribute the checkpoint or use it commercially.
 
 ### Recommendations
 
-Inspect results and confirm the checkpoint and input-image terms fit the intended use.
+Make the mask cover the whole object, including its edges. Every mask pixel that is not pure black is filled, so save masks as PNG: JPEG compression can turn black areas slightly gray. Check the license questions above before commercial use.
 
 ## How to Get Started with the Model
 
-Install the package from the repository source. [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/lama/REPRODUCING.md) explains how to convert a local checkpoint.
+Install the package:
 
 ```bash
 pip install "lama @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/lama"
 ```
 
-To convert a local checkpoint, clone the repository and install the reference dependencies:
-
-```bash
-git clone https://github.com/creative-graphic-design/design-generators.git
-cd design-generators
-uv sync --package lama --extra vendor
-```
-
-Load the converted checkpoint from `.cache/lama/converted/big-lama`:
+Load the checkpoint from the Hub and fill the white area of a mask. The mask must have the same size as the image.
 
 ```python
 from PIL import Image
 
 from lama import LamaPipeline
 
-pipe = LamaPipeline.from_pretrained(".cache/lama/converted/big-lama").to("cuda")
+pipe = LamaPipeline.from_pretrained("creative-graphic-design/lama").to("cuda")
 result = pipe(
     Image.open("input.png").convert("RGB"),
     Image.open("mask.png").convert("L"),
 )
 print(result.images.shape)
-# After Hub publication: from_pretrained("creative-graphic-design/lama")
 ```
 
 ```text
-torch.Size([3, height, width])
+torch.Size([3, 512, 512])
 ```
+
+This is the output for a 512×512 image. `result.images` is an RGB tensor with the size of the input image.
+
+To convert the released weights yourself, follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/lama/REPRODUCING.md).
 
 ## Training Details
 
 ### Training Data
 
-Places365-Challenge is identified as the `big-lama` training source. Its terms limit use to non-commercial research and education; this repository does not host the dataset.
+`big-lama` was trained on Places365-Challenge.
 
 ### Training Procedure
 
-This package converts released weights and does not reproduce training.
+This package has no training code. It runs the weights released by the authors.
 
 ## Evaluation
 
-### Testing Data, Factors & Metrics
-
-#### Testing Data
-
-The agreement suite uses two fixed upstream image/mask pairs and one deterministic odd-sized synthetic case.
-
-#### Factors
-
-Cases cover preprocessing, inference, compositing, padding, and crop-back behavior.
-
-#### Metrics
-
-The criterion is bitwise equality for preprocessed tensors and completed images on the same device, dtype, checkpoint, config, and inputs.
-
 ### Parity Results
 
-| Check                       |              Cases | Criterion        | Result        |
-| --------------------------- | -----------------: | ---------------- | ------------- |
-| Preprocessing and inference | 3 reference inputs | bitwise equality | Bitwise match |
+The converted model gives exactly the same images as the authors' code, bit for bit. The test ran on a CPU with two of the authors' test images and one synthetic image with odd dimensions, which checks that padding is added and removed correctly.
 
-The package matches preprocessing tensors and completed images bit for bit for two upstream image/mask pairs and one deterministic odd-sized input on CPU.
+| What was compared                | Cases | Result      |
+| -------------------------------- | ----: | ----------- |
+| Prepared image and mask          |     3 | Exact match |
+| Final image with the hole filled |     3 | Exact match |
+
+The test shows that the conversion is correct. It does not measure how good the filled areas look.
 
 ## Reproducibility
 
-Follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/lama/REPRODUCING.md) to generate references, compare outputs, and test local loading.
-
-## Environmental Impact
-
-Conversion and parity were run on CPU without an accelerator.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/lama/REPRODUCING.md) has the commands to convert the checkpoint and repeat the comparison.
 
 ## Citation
 
