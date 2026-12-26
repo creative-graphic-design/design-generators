@@ -1,11 +1,20 @@
 from pathlib import Path
 
+import yaml
+from lace import default_model_config
 from lace.training.datamodule import LaceDataModule
 from lace.training.lightning_module import LaceTrainingModule
 from traingen.lightning.cli import lightning_cli_class
 
 
 CONFIG_DIR = Path("models") / "lace" / "configs" / "training"
+
+
+def test_rico25_training_configs_match_dataset_dimension() -> None:
+    expected_dimension = default_model_config("rico25")["dim_transformer"]
+    for filename in ("lace_rico25.yaml", "lace_rico25_deterministic.yaml"):
+        config = yaml.safe_load((CONFIG_DIR / filename).read_text())
+        assert config["model"]["init_args"]["dim_transformer"] == expected_dimension
 
 
 def test_training_configs_instantiate_package_classes() -> None:

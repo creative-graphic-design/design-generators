@@ -24,6 +24,7 @@ def test_default_model_config_matches_dataset() -> None:
     assert publaynet["dim_transformer"] == 1024
     assert rico13["seq_dim"] == 18
     assert rico13["dim_transformer"] == 512
+    assert default_model_config("rico25")["dim_transformer"] == 512
 
 
 def test_dataset_normalization_accepts_aliases_and_rejects_unknown() -> None:
