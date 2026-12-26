@@ -40,15 +40,15 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-LayoutFormer++ (CVPR 2022) is an autoregressive Transformer for constrained RICO25 mobile UI and PubLayNet document layout generation. It provides a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible pipeline.
+LayoutFormer++ (CVPR 2023) generates mobile UI and document layouts from the constraints you give it: element types, sizes, relations between elements, or a partial or noisy layout. It can also generate without any constraint. This package offers it as a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-style pipeline.
 
 ## Model Details
 
 ### Model Description
 
-LayoutFormer++ is a `transformers` layout generator that models layout sequences across label, label-size, relation, refinement, completion, and unconditional tasks. Converted checkpoints use task-specific token vocabularies for RICO25 and PubLayNet while preserving the original-implementation discrete layout representation internally. Public outputs use normalized center `xywh` boxes in `[0, 1]`, dataset-local integer labels, a valid-element `mask`, and `id2label`.
+LayoutFormer++ is an encoder-decoder Transformer that treats a layout as a sequence of tokens. The encoder reads the constraints as text-like tokens. The decoder writes one element at a time: its label, then its left, top, width and height on a 128x128 grid. For label and label-size tasks, decoding only allows tokens that fit the constraints. For relation tasks, it also steps back and tries again when no likely token fits.
 
-Public outputs omit generated elements whose labels cannot be mapped to the selected dataset, and one warning reports the number omitted. The original parser keeps these elements with error label 0 and its parsed box, which may be shifted by truncation; this package deliberately drops them because the public schema has no unknown-label category, so element-count and box metrics may differ from vendor results.
+The output holds boxes (`bbox`), integer labels (`labels`), a flag that marks the valid entries (`mask`), and the label names (`id2label`). Boxes are center `xywh` values between 0 and 1.
 
 - **Developed by:** Zhaoyun Jiang et al.
 - **Shared by:** creative-graphic-design.
@@ -60,8 +60,11 @@ Public outputs omit generated elements whose labels cannot be mapped to the sele
 
 - **Repository:** [Microsoft LayoutGeneration LayoutFormer++](https://github.com/microsoft/LayoutGeneration/tree/main/LayoutFormer%2B%2B)
 - **Paper:** [arXiv 2208.08037](https://arxiv.org/abs/2208.08037)
+- **Released weights:** [jzy124/LayoutFormer](https://huggingface.co/jzy124/LayoutFormer)
 
 ## Supported Checkpoints
+
+There is one checkpoint for each dataset and task. Use each checkpoint only for its own task.
 
 | Checkpoint              | Hub ID                                                                                                                                                    | Status        |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
@@ -82,32 +85,50 @@ Public outputs omit generated elements whose labels cannot be mapped to the sele
 
 ### Direct Use
 
-Use LayoutFormer++ to generate, complete, or refine RICO25 and PubLayNet layouts under unconditional, label, label-size, relation, completion, or refinement constraints.
+Pick the checkpoint for your dataset (RICO25 for mobile UI screens, PubLayNet for document pages) and your task, then call the pipeline with that task's `condition_type`.
 
-Each released task has an incompatible task-specific checkpoint, so Hub ids include the task suffix. Supported public conditions map to tasks in the original implementation as follows: `gen_t` -> `label`, `gen_ts` -> `label_size`, `gen_r` -> `relation`, `refinement` -> `refinement`, `completion` -> `completion`, and `ugen` -> `unconditional`.
+| `condition_type` | What you pass                         | What you get                            |
+| ---------------- | ------------------------------------- | --------------------------------------- |
+| `unconditional`  | nothing                               | a new layout                            |
+| `label`          | `labels`                              | boxes for those elements                |
+| `label_size`     | `labels` and `bbox`                   | positions for elements of those sizes   |
+| `relation`       | `labels` and `relations`              | boxes that aim to satisfy the relations |
+| `completion`     | `labels` and `bbox` of a few elements | those elements plus new ones            |
+| `refinement`     | `labels` and `bbox` of a noisy layout | a cleaned-up version of the layout      |
 
-Task inputs follow the public condition shape for the selected checkpoint:
-`label` takes `labels=[["Text", "Image"]]`; `label_size` adds matching normalized center `xywh` boxes; `relation` takes five-integer relation tuples such as `(0, 1, 2, 3, 1)` for `(subject_index, relation_id, object_index, constraint_id, value)`; `completion` and `refinement` take partial `labels`, `bbox`, and `mask`; `unconditional` needs no layout condition. If `normalized=False`, pass `canvas_size=(width, height)` so pixel boxes can be converted to the internal discrete `ltwh` grid.
+`labels` is one list per layout, such as `labels=[["Text", "Image"]]`. `bbox` has one box per label. Boxes are normalized by default. For pixel boxes, pass `normalized=False` and `canvas_size=(width, height)`.
+
+Each relation is a tuple `(source_label, source_index, target_label, target_index, relation_type)`. It describes the target compared with the source, for example "the target is above the source".
+
+- Labels in a relation are the checkpoint's own ids, which start at 1. They are not the zero-based ids in the output. `layoutformerpp.labels.RICO25_LABEL_TRANSLATION.public_to_sequence` and `PUBLAYNET_LABEL_TRANSLATION` hold the mapping.
+- An index counts elements with the same label, starting at 1.
+- Relation types are 0 smaller, 1 equal size, 2 larger, 3 top, 4 center, 5 bottom, 6 left and 7 right.
+- A source label of `0` means the canvas. `(0, 1, 1, 1, 3)` places the first element with label id 1 at the top of the canvas.
+- The source element must come before the target in `labels`.
 
 ### Downstream Use
 
-Generated layouts may feed rendering, design tooling, layout evaluation, or downstream content placement systems after task-specific validation.
+The boxes and labels can be drawn as wireframes, used to place real UI or document content, or used as a baseline when evaluating other layout models.
 
 ### Out-of-Scope Use
 
-Do not use LayoutFormer++ for content-aware poster placement over images, pixel-level rendering, or production UI layouts without accessibility and visual review.
+LayoutFormer++ sees only boxes and labels. It cannot place elements around the content of a background image, read a text prompt, or produce rendered pixels.
 
 ## Bias, Risks, and Limitations
 
-Generated layouts inherit the task-specific token vocabularies, label coverage, and annotation limits of RICO25 and PubLayNet.
+- Relations are not guaranteed. In models trained with this package, about 15% of the requested relations on RICO25 and 5% on PubLayNet were not met.
+- For relation batches larger than one, the layouts affect each other: when decoding steps back to fix a relation, it cuts every layout in the batch to the same length.
+- Elements whose label is not recognized are dropped, with a warning. The original code keeps them with an error label, so element counts and scores can differ from it.
+- A box can extend past the edge of the canvas, because position and size are predicted separately.
+- Training used layouts of at most 20 elements. The element types and typical arrangements are those of RICO25 and PubLayNet.
 
 ### Recommendations
 
-Re-run the agreement-check suite against the original implementation before publishing converted checkpoints or comparing new results.
+Generate relation layouts one at a time, and check the relations you need in the result. For varied samples, use `unconditional` or `completion`; the other tasks return the same layout every time unless you pass `do_sample=True`.
 
 ## How to Get Started with the Model
 
-Install the package directly from this repository. The command includes shared packages when they are not published on PyPI.
+Install the package with the shared `laygen` library:
 
 ```bash
 pip install \
@@ -115,7 +136,7 @@ pip install \
   "layoutformerpp @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/layoutformerpp"
 ```
 
-Clone this repository, install the workspace member, and run the download and conversion steps in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutformerpp/REPRODUCING.md). Those steps create `.cache/layoutformerpp/converted/rico_gen_t`.
+The converted weights are not on the Hub yet. To create them, clone the repository and follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutformerpp/REPRODUCING.md) through its conversion step. The RICO25 label checkpoint is then in `.cache/layoutformerpp/converted/rico_gen_t`.
 
 ```bash
 git clone https://github.com/creative-graphic-design/design-generators.git
@@ -123,6 +144,8 @@ cd design-generators
 uv sync --package layoutformerpp
 uv run --package layoutformerpp python
 ```
+
+Then generate a mobile UI layout with one text element and one image:
 
 ```python
 from layoutformerpp import LayoutFormerPPPipeline
@@ -137,97 +160,59 @@ print(out.labels)
 print(out.id2label)
 ```
 
+`max_length` counts output tokens. Leave it out for longer layouts.
+
 ## Training Details
 
 ### Training Data
 
-| Dataset   | Dataset ID                                                                                               | Notes                                                    |
-| --------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| RICO25    | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico)           | ui-screenshots-and-hierarchies-with-semantic-annotations |
-| PubLayNet | [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet) | default                                                  |
-
-RICO25 public outputs use zero-based dataset-local ids, while the internal LayoutFormer++ tokenizer uses one-based `label_<id>` tokens. PubLayNet COCO-style document boxes are converted to the internal discrete LayoutFormer++ `ltwh` token grid and returned publicly as normalized center `xywh`.
+| Dataset   | Dataset ID                                                                                               | Notes                                                             |
+| --------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| RICO25    | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico)           | config `ui-screenshots-and-hierarchies-with-semantic-annotations` |
+| PubLayNet | [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet) | default config                                                    |
 
 ### Training Procedure
 
-This package ports released behavior and exposes the package-local training path; current trained-checkpoint reproduction status is recorded in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutformerpp/TRAINING.md).
+The authors trained the released checkpoints. This package can also train all six tasks on both datasets.
 
-#### Preprocessing
-
-Inputs and outputs are normalized to the public layout schema at package boundaries. Boxes, tokens, prompts, or analog bits that follow the original implementation stay inside package adapters and fixtures used for agreement checks.
-
-#### Training Hyperparameters
-
-- **Training regime:** original upstream training; current trained-checkpoint reproduction is not claimed.
-
-#### Speeds, Sizes, Times
-
-Training-time and carbon measurements are unknown.
+We trained every dataset and task with the original code and with this package, using three or four seeds each. For every test metric, the range of scores from this package overlaps the range from the original code. The runs are not identical, because the original code does not fix the seed of its initial weights. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutformerpp/TRAINING.md) has the commands and scores.
 
 ## Evaluation
 
-### Testing Data, Factors & Metrics
+The converted checkpoints behave exactly like the original ones in our tests: same input tokens, same output scores and same generated tokens. These tests use one fixed two-element input per checkpoint and generate at most 12 tokens.
 
-#### Testing Data
+We also compared the two codes on the full test sets of RICO25 and PubLayNet, with one checkpoint per task. All predicted layouts were identical. For PubLayNet we used the authors' released checkpoints. For RICO25 we used checkpoints that we trained with the original code.
 
-Agreement checks use local-only generated fixtures and converted checkpoint directories. Large generated tensors, images, weights, and downloaded artifacts are not committed.
-
-#### Factors
-
-Agreement results are reported separately by dataset, checkpoint, condition mode, seed, or prompt fixture where the package has recorded evidence.
-
-#### Metrics
-
-Metrics are exact tensor equality, exact token or byte equality, or an explicitly stated numeric tolerance against the original implementation.
+The scores of the released PubLayNet checkpoints are in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutformerpp/TRAINING.md#same-checkpoint-through-both-evaluation-paths). We did not score the released RICO25 checkpoints; see the paper.
 
 ### Parity Results
 
-| Checkpoint             | Public checkpoint | Vocab source                                            | Tokenizer | Logits max abs | Logits max rel | Generation                                                                   |
-| ---------------------- | ----------------- | ------------------------------------------------------- | --------: | -------------: | -------------: | ---------------------------------------------------------------------------- |
-| `rico_gen_t`           | present           | `ckpts/rico_gen_t/vocab.json`                           |     exact |            0.0 |            0.0 | exact original-implementation greedy loop; exact label-constrained loop      |
-| `rico_gen_ts`          | present           | synthetic task vocab; no task `vocab.json` is published |     exact |            0.0 |            0.0 | exact original-implementation greedy loop; exact label-size-constrained loop |
-| `rico_gen_r`           | present           | `ckpts/rico_gen_r/vocab.json`                           |     exact |            0.0 |            0.0 | exact original-implementation top-k loop with relation input                 |
-| `rico_refinement`      | present           | synthetic task vocab; no task `vocab.json` is published |     exact |            0.0 |            0.0 | exact original-implementation greedy loop                                    |
-| `rico_completion`      | present           | synthetic task vocab; no task `vocab.json` is published |     exact |            0.0 |            0.0 | exact original-implementation top-k loop                                     |
-| `rico_ugen`            | present           | synthetic task vocab; no task `vocab.json` is published |     exact |            0.0 |            0.0 | exact original-implementation top-k loop                                     |
-| `publaynet_gen_t`      | present           | `ckpts/publaynet_gen_t/vocab.json`                      |     exact |            0.0 |            0.0 | exact original-implementation greedy loop; exact label-constrained loop      |
-| `publaynet_gen_ts`     | present           | synthetic task vocab; no task `vocab.json` is published |     exact |            0.0 |            0.0 | exact original-implementation greedy loop; exact label-size-constrained loop |
-| `publaynet_gen_r`      | present           | `ckpts/publaynet_gen_r/vocab.json`                      |     exact |            0.0 |            0.0 | exact original-implementation top-k loop with relation input                 |
-| `publaynet_refinement` | present           | synthetic task vocab; no task `vocab.json` is published |     exact |            0.0 |            0.0 | exact original-implementation greedy loop                                    |
-| `publaynet_completion` | present           | synthetic task vocab; no task `vocab.json` is published |     exact |            0.0 |            0.0 | exact original-implementation top-k loop                                     |
-| `publaynet_ugen`       | present           | synthetic task vocab; no task `vocab.json` is published |     exact |            0.0 |            0.0 | exact original-implementation top-k loop                                     |
+The table compares each converted checkpoint with the original code. "Score difference" is the largest absolute difference between the raw output scores. Constrained decoding was compared separately for the label and label-size tasks. In total, 28 comparisons passed.
 
-The substantive agreement-check sweep covers 28 checkpoint/check combinations: 12 checkpoint-logit checks, 12 checkpoint-generation checks, and 4 label-constrained generation checks. The separate `FileNotFoundError` loader test is not counted as an agreement case.
+| Dataset   | Task (original name)   | Vocabulary | Input tokens | Score difference | Generated tokens            |
+| --------- | ---------------------- | ---------- | ------------ | ---------------: | --------------------------- |
+| RICO25    | label (`gen_t`)        | published  | identical    |              0.0 | identical, also constrained |
+| RICO25    | label-size (`gen_ts`)  | rebuilt    | identical    |              0.0 | identical, also constrained |
+| RICO25    | relation (`gen_r`)     | published  | identical    |              0.0 | identical, unconstrained    |
+| RICO25    | refinement             | rebuilt    | identical    |              0.0 | identical                   |
+| RICO25    | completion             | rebuilt    | identical    |              0.0 | identical                   |
+| RICO25    | unconditional (`ugen`) | rebuilt    | identical    |              0.0 | identical                   |
+| PubLayNet | label (`gen_t`)        | published  | identical    |              0.0 | identical, also constrained |
+| PubLayNet | label-size (`gen_ts`)  | rebuilt    | identical    |              0.0 | identical, also constrained |
+| PubLayNet | relation (`gen_r`)     | published  | identical    |              0.0 | identical, unconstrained    |
+| PubLayNet | refinement             | rebuilt    | identical    |              0.0 | identical                   |
+| PubLayNet | completion             | rebuilt    | identical    |              0.0 | identical                   |
+| PubLayNet | unconditional (`ugen`) | rebuilt    | identical    |              0.0 | identical                   |
+
+The authors published a vocabulary file only for the label and relation tasks. For the other tasks, the converter rebuilds the vocabulary from the dataset labels.
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutformerpp/REPRODUCING.md) for the commands that download original-implementation assets, generate reference outputs, run agreement checks, convert checkpoints, and smoke-test local loading.
-
-## Environmental Impact
-
-Training, conversion, and agreement-check costs depend on the selected recipe, checkpoint, and local hardware.
-
-## Technical Specifications
-
-### Model Architecture and Objective
-
-LayoutFormer++ uses an encoder-decoder Transformer with task-specific token vocabularies for label, label-size, relation, refinement, completion, and unconditional generation. Optional task prompt embeddings mirror the released checkpoints, while the processor decodes discrete tokens into normalized boxes and dataset labels.
-
-### Compute Infrastructure
-
-Agreement-check commands are intended for one explicitly selected GPU when the original implementation requires CUDA.
-
-#### Hardware
-
-CPU is sufficient for import and most smoke tests. CUDA is required for heavyweight agreement checks against the original implementation.
-
-#### Software
-
-Use `uv run --package layoutformerpp ...` from the repository root so workspace dependency sources and extras resolve correctly.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layoutformerpp/REPRODUCING.md) has the commands to download and convert the checkpoints and compare them with the original code.
 
 ## License
 
-Repository wrapper code is Apache-2.0. The original implementation is MIT licensed in the parent Microsoft LayoutGeneration repository. Converted code in this package is for research conversion and evaluation of the released LayoutFormer++ checkpoints.
+This package's code is licensed under Apache-2.0. The original Microsoft LayoutGeneration repository is licensed under MIT.
 
 ## Citation
 
