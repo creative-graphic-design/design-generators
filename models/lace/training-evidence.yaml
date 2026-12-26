@@ -2,7 +2,10 @@ schema_version: 1
 package: lace
 scopes:
   - dataset: PubLayNet
-    training_seeds: []
+    training_seeds:
+      - 0
+      - 1
+      - 2
     source_commit: 23752e1df1cabb576acc81b43fe69e2ac950d587
     full_run_config: models/lace/configs/training/lace_publaynet.yaml
     stages:
@@ -80,6 +83,7 @@ scopes:
           c07aab089b853ecd991c2faeee836239629054461a6b657aab862e5e2c3500e4.
           Smoke record SHA-256
           f5c7a97d26b62a3816c4c286dae9c253cf62e263eeab5f0929821267326fe5f0.
+          The three-seed production-path loss comparison passed at 1,500 optimizer updates per run. Its exact unsmoothed objective was diffusion plus constraint plus reconstruction loss. Original and package values matched on all 1,500 updates for each seed. Per-seed medians were 19.884963035583496, 18.995970726013184, and 17.537272453308105. The original range was [17.537272453308105, 19.884963035583496]. Its width was 2.3476905822753906. The allowed expanded range was [15.189581871032715, 22.232653617858887]. Comparison record .cache/lace/production-loss-queue/results/publaynet-commit-23752e1d.json. Its SHA-256 is b05957368b11dfb7abad4e61b879ac844390fa57ec672c2d9d472476ea9bd1e1.
         artifact_paths:
           - .cache/lace/stage-evidence/23752e1d-publaynet-runtime-isolated/s3-lockstep/summary.json
           - .cache/lace/stage-evidence/23752e1d-publaynet-runtime-isolated/s3-lockstep/natural.jsonl
@@ -87,6 +91,7 @@ scopes:
           - .cache/lace/stage-evidence/23752e1d-publaynet-runtime-isolated/s3-lockstep/production-wiring/publaynet/trace.json
           - .cache/lace/real-scale-probe/23752e1d/publaynet/result.json
           - .cache/lace/smoke/publaynet-commit-23752e1d/workdir/smoke-result.json
+          - .cache/lace/production-loss-queue/results/publaynet-commit-23752e1d.json
       S4:
         status: complete
         command: >-
@@ -113,14 +118,17 @@ scopes:
           - .cache/lace/stage-evidence/23752e1d-rico25-runtime-isolated/s4-loader-evaluation/publaynet-evaluation/evaluation.json
           - .cache/lace/asset-manifest.json
       S5:
-        status: pending
-        command: "PENDING: Full training has not run to completion; no full-run comparison result is available."
-        result: "PENDING: No full-run metrics have been scored."
-        artifact_paths: []
+        status: complete
+        command: >-
+          uv run --package lace --extra training models/lace/tests/vendor_parity/score_full_runs.py --root
+          .cache/lace/full-runs --criterion .cache/lace/criterion.md --logs-root
+          .cache/lace/full-runs/logs --dataset publaynet
+        result: >-
+          The inclusive unrounded range-intersection rule passed all 19 PubLayNet metrics over seeds 0, 1, and 2. No seed-3 extension was needed. Each run completed 61,700 updates. Original completion used the final vendor epoch and batch. Package completion used Lightning checkpoint global_step. Paired raw-final weight hashes were identical. The largest paired relative metric difference was 4.162965087731446e-16 for refine.maximum_iou at seed 1. Scorer record .cache/lace/verdicts/publaynet.json. Its SHA-256 is 7abac0d46f09ae473c6fe6540cbc450e7083fdba14ac844617c9e1d3b8c126ab. Dataset manifest SHA-256 9560353a825247d554937fe21b75084da00a85c5c1b445911aaa304fdd353ff1. PubLayNet full-run FID ranges are compared with published LACE local values without post-processing. Unconditional FID was 155.2665350538958–189.2163194906907; published value 8.45. Task c FID was 136.66141851357793–144.99838349650042; published value 4.88. Task cwh FID was 140.02308029264003–140.82515859099516; published value 2.80. Complete FID was 147.3495688513969–183.3557831154283; published value 5.86. Refine FID was 93.73299298088986–101.01557978429048; published value 1.65. Released weights were measured here only for task c. The other baselines are published Table 1 and Table 2 values whose settings may differ.
         manifest: .cache/lace/full-runs/publaynet/manifest.json
         evaluation_path_parity: .cache/lace/stage-evidence/23752e1d-rico25-runtime-isolated/s4-loader-evaluation/publaynet-evaluation/evaluation.json
   - dataset: RICO25
-    training_seeds: []
+    training_seeds: [0, 1, 2]
     source_commit: 23752e1df1cabb576acc81b43fe69e2ac950d587
     full_run_config: models/lace/configs/training/lace_rico25.yaml
     stages:
@@ -198,6 +206,14 @@ scopes:
           2922df9d360ca22b9d42dd5e029e4d490f8be69347a6927703b6376c19797164.
           Smoke record SHA-256
           892222b3a82234c261e4cca1a116e9a4b105f869d46f11d57a44488475a67bd8.
+          The three-seed production-path loss comparison passed at 1,500 optimizer
+          updates per run with dimension 512 in both systems. The original and package
+          objectives matched on all 1,500 updates for each seed. Their per-seed medians were 37.158029556274414,
+          34.10836982727051, and 35.65500450134277 for both systems. The original range
+          was [34.10836982727051, 37.158029556274414], with width 3.0496597290039062,
+          expanded to [31.0587100982666, 40.20768928527832]. Comparison record
+          .cache/lace/production-loss-queue/results/rico25-commit-21ea76b0.json
+          SHA-256 6cfe36b0e7947127532090e284c99b3db568860ff91e61e8d90d51a9db78e9d3.
         artifact_paths:
           - .cache/lace/stage-evidence/23752e1d-rico25-runtime-isolated/s3-lockstep/summary.json
           - .cache/lace/stage-evidence/23752e1d-rico25-runtime-isolated/s3-lockstep/natural.jsonl
@@ -205,6 +221,7 @@ scopes:
           - .cache/lace/stage-evidence/23752e1d-rico25-runtime-isolated/s3-lockstep/production-wiring/rico25/trace.json
           - .cache/lace/real-scale-probe/23752e1d/rico25/result.json
           - .cache/lace/smoke/rico25-commit-23752e1d/workdir/smoke-result.json
+          - .cache/lace/production-loss-queue/results/rico25-commit-21ea76b0.json
       S4:
         status: complete
         command: >-
@@ -231,9 +248,12 @@ scopes:
           - .cache/lace/stage-evidence/23752e1d-rico25-runtime-isolated/s4-loader-evaluation/rico25-evaluation/evaluation.json
           - .cache/lace/asset-manifest.json
       S5:
-        status: pending
-        command: "PENDING: Full training has not run to completion; no full-run comparison result is available."
-        result: "PENDING: No full-run metrics have been scored."
-        artifact_paths: []
+        status: complete
+        command: >-
+          uv run --package lace --extra training models/lace/tests/vendor_parity/score_full_runs.py --root
+          .cache/lace/corrected-view --criterion .cache/lace/criterion.md
+          --logs-root .cache/lace/full-runs/logs --dataset rico25
+        result: >-
+          The inclusive unrounded range-intersection rule passed all 19 RICO25 metrics over seeds 0, 1, and 2. No seed-3 extension was needed. Each run completed 70,050 updates. Original completion used the final vendor epoch and batch. Package completion used Lightning checkpoint global_step. Four seed-1 and seed-2 manifest copies were corrected for scoring only. Training records and reconstructed first-batch sample IDs confirm loader seeds 42976 and 42977. The launched manifests remain unchanged. Paired raw-final weight hashes were identical. The largest paired relative metric difference was 2.64218848294326e-16. Verdict SHA-256 8db47de6fcc1fead3b1e2e179a4525646ed2ed106a5151f10a94590c937b4a97. Dataset manifest SHA-256 7328d0146a948854384e659a4dce84a3641e5e2bb08eab1db723ad7f9ff71eb6. Loader-seed correction SHA-256 9fbea758971db834b5eaf901fb57375c438cf7971839dbd897d10a1e1ad18548. RICO25 full-run FID ranges are compared with published LACE local values without post-processing. Unconditional FID was 272.9872348385052–287.36201602002075; published value 4.71. Task c FID was 164.92792767835124–176.2969149607929; published value 3.31. Task cwh FID was 169.5459455746972–176.81420343632738; published value 2.66. Complete FID was 270.439487101553–280.95678760071337; published value 5.09. Refine FID was 98.73845186026898–110.6701917611814; published value 1.79. Released weights were measured here only for task c. The other baselines are published Table 1 and Table 2 values whose settings may differ.
         manifest: .cache/lace/full-runs/rico25/manifest.json
         evaluation_path_parity: .cache/lace/stage-evidence/23752e1d-rico25-runtime-isolated/s4-loader-evaluation/rico25-evaluation/evaluation.json
