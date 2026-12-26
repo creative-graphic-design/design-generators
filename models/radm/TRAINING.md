@@ -31,11 +31,14 @@ uv sync --package radm --extra training --extra vendor
 uv pip install pytest opencv-python-headless
 export RADM_REFERENCE_VENV="$PWD/.venv"
 git submodule update --init vendor/radm
+echo '__pycache__/' >> "$(git -C vendor/radm rev-parse --absolute-git-dir)/info/exclude"
 ```
+
+The last line makes Git ignore Python's cache folders in the original code. The comparison launcher refuses to start if it finds untracked files there, and running the original code creates these folders.
 
 ## Data
 
-Training uses the dataset the RADM authors released as `RADM_dataset.tar.gz`. The public [CGL-Dataset V2 loader][cgl-dataset-v2-loader] downloads the same archive. Its license is unconfirmed. Extract it so that the dataset root contains:
+Training uses the dataset the RADM authors released as `RADM_dataset.tar.gz`. The public [CGL-Dataset V2 loader][cgl-dataset-v2-loader] downloads the same archive. Its license is unconfirmed. Extract the archive so that `.cache/radm/data/cgl/` contains:
 
 ```text
 annotations/train.json       annotations/test.json
@@ -62,7 +65,7 @@ export RADM_CGL_DATA_ROOT="$HOME/radm-cgl"
 export RADM_S4_DATA_ROOT="$RADM_CGL_DATA_ROOT"
 ```
 
-The launcher reads the first variable, and the comparison tests read the second.
+The training loop [below](#train-both-systems-for-the-comparison) passes the first variable to the launcher. The comparison tests read the second.
 
 The dataset names five element types, but the authors' configuration predicts only the first four. This package does the same, so it never predicts the fifth, highlighted text.
 
@@ -78,13 +81,15 @@ The configurations are in `models/radm/configs/training`.
 | `radm_s0_deterministic.yaml` | CGL-Dataset V2, training split                  | Checks the model's initial state; does no training       |
 | `radm_smoke.yaml`            | Small test data in the CGL layout, not included | One training step of a small model on the CPU            |
 
+`radm_cgl_v2.yaml` is meant for [creative-graphic-design/CGL-Dataset-v2](https://huggingface.co/datasets/creative-graphic-design/CGL-Dataset-v2). The license of that dataset is unconfirmed.
+
 `radm_smoke.yaml` does not run on the data described above. It expects text features with 16 numbers instead of 768, and features for every image.
 
 ## Training commands
 
 ### Train the package alone
 
-Put the dataset at `.cache/radm/data/cgl/`. To try the setup, train for two batches. This writes to `.cache/radm/trial/`:
+The configuration reads the dataset from `.cache/radm/data/cgl/`. To try the setup, train for two batches. This writes to `.cache/radm/trial/`:
 
 ```bash
 CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package radm --extra training traingen fit --config models/radm/configs/training/radm_cgl.yaml \
@@ -124,15 +129,13 @@ The launcher `models/radm/scripts/train_cgl_s5.py` trains one system with one se
 
 The launcher only checks that this last file exists and stores its SHA-256. The repository has no script that writes the file; the check itself is `models/radm/tests/vendor_parity/test_s5_evaluation_end_to_end.py`.
 
-The loop below runs six full trainings one after another. An interrupted package run cannot be continued, because the launcher adds no periodic checkpoint.
+The loop below runs six full trainings one after another. An interrupted package run cannot be continued, because the launcher adds no periodic checkpoint. Save the loop as `.cache/radm/train_all.sh`, fill in the two placeholders, and run `bash .cache/radm/train_all.sh` from the repository root.
 
 ```bash
 set -euo pipefail
 export SOURCE_COMMIT="$(git rev-parse HEAD)"
-# Replace both values with the record you made for this commit.
+# Replace this with the record you made for this commit.
 EVALUATION_PATH_PARITY_ARTIFACT="/path/to/evaluation-path-parity.json"
-EVALUATION_PATH_PARITY_ARTIFACT_SHA256="<sha256-of-evaluation-path-parity.json>"
-test "$(shasum -a 256 "$EVALUATION_PATH_PARITY_ARTIFACT" | awk '{print $1}')" = "$EVALUATION_PATH_PARITY_ARTIFACT_SHA256"
 : "${RADM_CGL_DATA_ROOT:?Set this to the visible dot-free CGL data path}"
 for SEED in 1 2 3; do
   for ARM in package original; do
@@ -148,32 +151,54 @@ done
 
 Before training starts, the launcher writes `manifest.json` to the output directory. The file records the code versions, the configuration, the dataset, the hardware, and the command that evaluates the final checkpoint.
 
-Detectron2 0.6 expects an older Pillow. For runs of the original code, the launcher adds `models/radm/scripts/vendor_compat` to `PYTHONPATH`, which restores the missing `PIL.Image.LINEAR` name.
+Detectron2 0.6 expects an older Pillow. For runs of the original code, the launcher adds `models/radm/scripts/vendor_compat` to `PYTHONPATH`, which restores the missing `PIL.Image.LINEAR` name. The original code downloads its own copy of the ResNet-50 starting weights.
 
 ### Evaluate a package checkpoint
 
-This command evaluates the final checkpoint of one package run. It stops if the checkpoint, seed, configuration, or dataset path does not match the run's `manifest.json`. Set `RUN_DIR` to the output directory you used for training.
+This command evaluates the final checkpoint of one package run. It stops if the checkpoint, seed, configuration, or dataset path does not match the run's `manifest.json`. Set `SEED` and `RUN_DIR` to the seed and output directory of that run.
 
 ```bash
-set -euo pipefail
-test -n "$RADM_REFERENCE_VENV"
-test -n "$RADM_CGL_DATA_ROOT"
 SEED=1
-RUN_DIR=".cache/radm/s5/cgl/$(git rev-parse HEAD)/package-seed-$SEED"
-PYTHONPATH="$PWD/models/radm/scripts/vendor_compat:$PWD/models/radm/src:$PWD/lib/traingen/src:$PWD/lib/traingen-parity/src:$PWD/lib/laygen/src:$PWD/lib/posgen/src" "$RADM_REFERENCE_VENV/bin/python" models/radm/tests/vendor_parity/evaluate_radm_checkpoint.py --checkpoint "$RUN_DIR/checkpoints/epoch=0-step=250000.ckpt" --manifest "$RUN_DIR/manifest.json" --seed "$SEED" --data-root "$RADM_CGL_DATA_ROOT" --output-dir "$RUN_DIR/evaluation" --device cuda
+RUN_DIR="$PWD/.cache/radm/s5/cgl/$(git rev-parse HEAD)/package-seed-$SEED"
+CUDA_VISIBLE_DEVICES=<device> PYTHONPATH="$PWD/models/radm/scripts/vendor_compat:$PWD/models/radm/src:$PWD/lib/traingen/src:$PWD/lib/traingen-parity/src:$PWD/lib/laygen/src:$PWD/lib/posgen/src" "$RADM_REFERENCE_VENV/bin/python" models/radm/tests/vendor_parity/evaluate_radm_checkpoint.py --checkpoint "$RUN_DIR/checkpoints/epoch=0-step=250000.ckpt" --manifest "$RUN_DIR/manifest.json" --seed "$SEED" --data-root "$RADM_CGL_DATA_ROOT" --output-dir "$RUN_DIR/evaluation" --device cuda
 ```
 
-The predictions are written to `coco_instances_results.json`. The five layout scores come from the original `metrics.py`, which has fixed paths at its end. Copy it before you edit them, because the launcher refuses to start if a file in `vendor/radm` has changed:
+The original `metrics.py` computes the five layout scores from the predictions. Running the file directly does not work, because it contains fixed paths of its authors. This block calls its main function with your paths instead:
 
 ```bash
-cp vendor/radm/metrics.py .cache/radm/metrics.py
-# At the end of the copy, set test_imgdir, test_label, and test_annotation to absolute paths.
-(cd .cache/radm && "$RADM_REFERENCE_VENV/bin/python" metrics.py)
+PREDICTIONS="$RUN_DIR/evaluation/coco_instances_results.json"
+PYTHONPATH="$PWD/vendor/radm" "$RADM_REFERENCE_VENV/bin/python" - "$RADM_CGL_DATA_ROOT" "$PREDICTIONS" <<'PY'
+import sys
+
+from metrics import main
+
+data, predictions = sys.argv[1:]
+main(f"{data}/annotations/test.json", predictions, f"{data}/images/test", ".cache/radm/vis_example/")
+PY
 ```
 
-The script also draws every layout and writes the pictures to `.cache/radm/vis_example/`.
+The block also draws every layout and writes the pictures to `.cache/radm/vis_example/`.
 
-The original code evaluates its own final checkpoint at the end of training. To repeat that evaluation, run the `evaluator_command` stored in the run's `manifest.json`.
+### Evaluate an original checkpoint
+
+The original code evaluates its final checkpoint at the end of training. The predictions are in the run's output directory, in `inference/coco_instances_results.json`. To score them, set `PREDICTIONS` to that file and run the rest of the scoring block above.
+
+This block repeats the evaluation. It reads the command from the run's `manifest.json` and starts it in the folder that the launcher recorded there, `vendor/radm`. The recorded command sets `PYTHONPATH` itself, including the Pillow fix.
+
+```bash
+RUN_DIR="$PWD/.cache/radm/s5/cgl/$(git rev-parse HEAD)/original-seed-1"
+CUDA_VISIBLE_DEVICES=<device> "$RADM_REFERENCE_VENV/bin/python" - "$RUN_DIR/manifest.json" <<'PY'
+import json
+import subprocess
+import sys
+
+with open(sys.argv[1]) as file:
+    manifest = json.load(file)
+subprocess.run(manifest["evaluator_command"], cwd=manifest["evaluator_cwd"], check=True)
+PY
+```
+
+The new predictions go to `evaluation/inference/coco_instances_results.json` in the same output directory.
 
 ### Rerun the comparison tests
 
