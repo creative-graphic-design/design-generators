@@ -43,21 +43,24 @@ SMARTTEXT_GOOD_URL = f"{HTTPS}{GITHUB_HOST}/intchous/SmartText"
     ("raw_url", "expected_url"),
     [
         (
-            "https://arxiv.org/abs/1234.56789}",
-            "https://arxiv.org/abs/1234.56789",
+            f"{HTTPS}{EXAMPLE_HOST}/abs/1234.56789}}",
+            f"{HTTPS}{EXAMPLE_HOST}/abs/1234.56789",
         ),
         (
-            "https://arxiv.org/abs/1234.56789},",
-            "https://arxiv.org/abs/1234.56789",
-        ),
-        ("https://example.com/path]", "https://example.com/path"),
-        (
-            "https://en.wikipedia.org/wiki/Layout_(computing).",
-            "https://en.wikipedia.org/wiki/Layout_(computing)",
+            f"{HTTPS}{EXAMPLE_HOST}/abs/1234.56789}},",
+            f"{HTTPS}{EXAMPLE_HOST}/abs/1234.56789",
         ),
         (
-            "https://example.com/path([x]}",
-            "https://example.com/path([x]",
+            f"{HTTPS}{EXAMPLE_HOST}/path]",
+            f"{HTTPS}{EXAMPLE_HOST}/path",
+        ),
+        (
+            f"{HTTPS}{EXAMPLE_HOST}/wiki/Layout_(computing).",
+            f"{HTTPS}{EXAMPLE_HOST}/wiki/Layout_(computing)",
+        ),
+        (
+            f"{HTTPS}{EXAMPLE_HOST}/path([x]}}",
+            f"{HTTPS}{EXAMPLE_HOST}/path([x]",
         ),
     ],
 )
