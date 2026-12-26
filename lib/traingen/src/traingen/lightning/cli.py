@@ -44,12 +44,7 @@ def lightning_argument_parser_class() -> type[LightningArgumentParser]:
             subclass_mode: bool = False,
             required: bool = True,
         ) -> list[str]:
-            if (
-                nested_key != "trainer"
-                or subclass_mode
-                or not isinstance(lightning_class, type)
-                or not issubclass(lightning_class, Trainer)
-            ):
+            if lightning_class is not Trainer:
                 return super().add_lightning_class_args(
                     lightning_class, nested_key, subclass_mode, required
                 )
@@ -68,8 +63,6 @@ def lightning_argument_parser_class() -> type[LightningArgumentParser]:
                 sub_configs=True,
             )
             trainer_group = self.groups[nested_key]
-            trainer_doc = lightning_class.__init__.__doc__ or ""
-
             for name in limit_names:
                 # Put int first so jsonargparse preserves counts while accepting fractions.
                 trainer_group.add_argument(
@@ -78,11 +71,7 @@ def lightning_argument_parser_class() -> type[LightningArgumentParser]:
                     if name != "overfit_batches"
                     else Union[int, float],
                     default=trainer_parameters[name].default,
-                    help=next(
-                        line.strip().partition(":")[2].strip()
-                        for line in trainer_doc.splitlines()
-                        if line.strip().startswith(f"{name}:")
-                    ),
+                    help="Fraction as float, number of batches as int.",
                 )
 
             return [*arguments, *(f"{nested_key}.{name}" for name in limit_names)]

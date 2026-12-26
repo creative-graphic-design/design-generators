@@ -65,11 +65,12 @@ def test_fit_preserves_batch_limit_number_types(
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(sys, "argv", [sys.argv[0]])
     BatchCountingModel.batch_counts = [0, 0]
+    configured_limit = limit if source == "config" else 3
     config_path = tmp_path / "fit.yaml"
     config_path.write_text(
         f"""model: {{class_path: {__name__}.BatchCountingModel}}
 data: {{class_path: {__name__}.BatchCountingDataModule}}
-trainer: {{max_epochs: 1, limit_train_batches: {limit}, limit_val_batches: {limit}, num_sanity_val_steps: 0, enable_checkpointing: false, enable_model_summary: false, accelerator: cpu, devices: 1, enable_progress_bar: false, logger: false}}
+trainer: {{max_epochs: 1, limit_train_batches: {configured_limit}, limit_val_batches: {configured_limit}, num_sanity_val_steps: 0, enable_checkpointing: false, enable_model_summary: false, accelerator: cpu, devices: 1, enable_progress_bar: false, logger: false}}
 """,
         encoding="utf-8",
     )
@@ -102,7 +103,7 @@ def test_all_trainer_batch_limits_parse_integer_one_and_keep_defaults() -> None:
     assert type(defaults["overfit_batches"]) is float
     help_text = " ".join(parser.format_help().split())
     assert "--trainer.limit_train_batches" in help_text
-    assert "float = fraction, int = num_batches" in help_text
+    assert "Fraction as float, number of batches as int." in help_text
 
 
 def test_lightning_cli_class_imports_lightning_lazily(monkeypatch) -> None:
