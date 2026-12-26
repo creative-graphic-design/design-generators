@@ -39,6 +39,38 @@ SMARTTEXT_BAD_URL = f"{HTTPS}{GITHUB_HOST}/chenqi008/SmartText"
 SMARTTEXT_GOOD_URL = f"{HTTPS}{GITHUB_HOST}/intchous/SmartText"
 
 
+@pytest.mark.parametrize(
+    ("raw_url", "expected_url"),
+    [
+        (
+            f"{HTTPS}{EXAMPLE_HOST}/abs/1234.56789}}",
+            f"{HTTPS}{EXAMPLE_HOST}/abs/1234.56789",
+        ),
+        (
+            f"{HTTPS}{EXAMPLE_HOST}/abs/1234.56789}},",
+            f"{HTTPS}{EXAMPLE_HOST}/abs/1234.56789",
+        ),
+        (
+            f"{HTTPS}{EXAMPLE_HOST}/path]",
+            f"{HTTPS}{EXAMPLE_HOST}/path",
+        ),
+        (
+            f"{HTTPS}{EXAMPLE_HOST}/wiki/Layout_(computing).",
+            f"{HTTPS}{EXAMPLE_HOST}/wiki/Layout_(computing)",
+        ),
+        (
+            f"{HTTPS}{EXAMPLE_HOST}/path([x]}}",
+            f"{HTTPS}{EXAMPLE_HOST}/path([x]",
+        ),
+    ],
+)
+def test_normalize_url_only_removes_unbalanced_trailing_brackets(
+    raw_url: str,
+    expected_url: str,
+) -> None:
+    assert check_changed_urls.normalize_url(raw_url) == expected_url
+
+
 def test_extract_urls_from_added_lines_only_reads_added_external_urls() -> None:
     diff_text = "\n".join(
         [
