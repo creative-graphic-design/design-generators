@@ -124,7 +124,7 @@ The order matters when the feature map does not divide evenly into windows. At 1
 
 Attention can be computed in separate steps or with PyTorch's combined [`scaled_dot_product_attention`](https://docs.pytorch.org/docs/main/generated/torch.nn.functional.scaled_dot_product_attention.html). The formula is the same, but the two can round differently. The authors' code uses the combined function when `SDPA_enabled=True`, and this package uses it too.
 
-The table shows the difference at each backbone stage when the authors' code used the combined function and timm used separate steps. Each cell gives the largest absolute difference, then the largest relative difference. With the combined function on both sides, the stages inspected and the final masks were identical for the cluttered image, the only one tested this way.
+The table shows the difference at each backbone stage when the authors' code used the combined function and timm used separate steps. Each cell gives the largest absolute difference, then the largest relative difference, as defined in the [original record](https://github.com/creative-graphic-design/design-generators/blob/418f17935f69962980e0a4b9b695cb094e234dba/models/birefnet/REPRODUCING.md). With the combined function on both sides, the stages inspected and the final masks were identical for the cluttered image, the only one tested this way.
 
 | Backbone | Stage 1               | Stage 2               | Stage 3               | Stage 4               |
 | -------- | --------------------- | --------------------- | --------------------- | --------------------- |

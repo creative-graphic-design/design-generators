@@ -27,7 +27,7 @@ Replace `<gpu-id>` with the index of a free GPU.
 To run only the package tests, which need no checkpoint or GPU:
 
 ```bash
-uv run --package basnet pytest models/basnet/tests -m "not vendor_parity"
+uv run --package basnet --with pytest --with pytest-cov pytest models/basnet/tests -m "not vendor_parity"
 ```
 
 ## Get Assets
@@ -85,6 +85,8 @@ bash models/basnet/reproduce/smoke-test-loading.sh
 This step runs two `pytest` tests. The first compares the converted BASNet with the saved maps from the original code. The second runs the converted SmartText pipeline and compares it with results from the original SmartText code.
 
 For the second test, first run the Generate References and Convert Checkpoints steps of the [SmartText guide](https://github.com/creative-graphic-design/design-generators/blob/main/models/smarttext/REPRODUCING.md). The test fails if their files are missing.
+
+This script does not read `GPU_ID`. To use the GPU you chose, first run `export CUDA_VISIBLE_DEVICES="$GPU_ID"`.
 
 ```bash
 bash models/basnet/reproduce/run-parity-checks.sh
