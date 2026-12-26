@@ -206,7 +206,7 @@ The table compares each converted checkpoint with the original code. "Score diff
 | PubLayNet | completion             | rebuilt    | identical    |              0.0 | identical                   |
 | PubLayNet | unconditional (`ugen`) | rebuilt    | identical    |              0.0 | identical                   |
 
-"Rebuilt" means that the authors published no vocabulary file, so the converter rebuilds it from the dataset labels.
+"Rebuilt" means that the comparison built the vocabulary from the dataset labels, because it had no vocabulary file for that task. The authors' repository has files for all PubLayNet tasks, and for the rebuilt ones the contents are identical.
 
 ## Reproducibility
 

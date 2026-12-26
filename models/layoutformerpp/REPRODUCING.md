@@ -50,7 +50,7 @@ Convert all twelve checkpoints into [`🤗transformers`](https://huggingface.co/
 bash models/layoutformerpp/reproduce/convert-checkpoints.sh
 ```
 
-The authors published `vocab.json` only for `gen_t` and `gen_r`. For the other tasks, the converter rebuilds the vocabulary from the dataset labels.
+The converter uses the authors' `vocab.json` if there is one. The authors published it for all PubLayNet tasks, but for RICO25 only for `gen_t` and `gen_r`. For the other four RICO25 tasks, the converter rebuilds the vocabulary from the dataset labels.
 
 The converter also stores each task's original settings in the model config. The last column links to the lines they come from.
 
