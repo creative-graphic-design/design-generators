@@ -42,7 +42,7 @@ model-index:
 
 RADM (Relation-Aware Diffusion Model, CIKM 2023) arranges logos, text, underlays, and embellishments on a poster background image. It takes the background, and optionally features of the text to place, and returns element boxes and labels as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline.
 
-No trained weights are available to download: the authors released none, and this project has not published any. You can train the model as described in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/TRAINING.md), but the conversion script does not accept the result. [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/REPRODUCING.md#results-and-limitations) has a short script that does.
+No trained weights are available to download: the authors released none, and this project has not published any. You can train the model as described in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/TRAINING.md).
 
 ## Model Details
 
@@ -148,7 +148,7 @@ torch.Size([1, 100])
 
 ### Training Data
 
-Training uses the poster annotations, images, and text features of CGL-Dataset V2, as released by the RADM authors. The package does not download them. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/TRAINING.md#data) describes the expected directory layout.
+Training uses the poster annotations, images, and text features of CGL-Dataset V2, as released by the RADM authors. The package does not download them. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/TRAINING.md#data) names the download source.
 
 ### Training Procedure
 

@@ -74,8 +74,6 @@ This step writes a pipeline directory that `from_pretrained` can load. It stops 
 bash models/radm/reproduce/convert-checkpoints.sh
 ```
 
-Checkpoints trained with this package or with the authors' configuration stop here. Use the script for [four-class checkpoints](#results-and-limitations) instead of this step.
-
 ## Smoke-Test Loading
 
 This step loads the converted pipeline and runs two sampling steps on a blank 32×32 image. It prints the directory name, the box and label shapes, and the output type:
@@ -98,22 +96,32 @@ bash models/radm/reproduce/run-parity-checks.sh "$GPU_ID"
 
 Without the `training` extra, the step stops with `ModuleNotFoundError: No module named 'lightning'`. Most tests whose files are missing are skipped, so read the skip summary.
 
-Some tests fail even when everything above is in place:
+Two tests fail in the current code, whatever is installed:
 
-| Test                                                   | Why it fails                                                                                                                                                                            |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `test_scheduler_ddim_step_matches_vendor_coefficients` | It expects box values limited to 0–1. Neither this package nor the original code limits them in this step.                                                                              |
-| `test_s1_radm_fixed_batch_pre_optimizer_parity`        | It stops with `Float did not match Double`, because it compares 64-bit values from the original code with 32-bit copies from the package.                                               |
-| Both tests in `test_s4_radm_loader_stream.py`          | They need the real dataset and the variables listed in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/TRAINING.md#training-commands). |
-| `test_s3_radm_production_traingen_fit_wiring`          | It needs a usable GPU.                                                                                                                                                                  |
+- `test_scheduler_ddim_step_matches_vendor_coefficients` expects box values limited to 0–1. Neither this package nor the original code limits them in this step.
+- `test_s1_radm_fixed_batch_pre_optimizer_parity` needs Detectron2 to run, and then stops with `Float did not match Double`. It compares 64-bit values from the original code with 32-bit copies from the package.
 
-To turn missing files into failures, run `export PARITY_REQUIRE=1` first. Some tests then need more files and environment variables than this guide sets up.
+Three more tests fail unless you have the real dataset and a GPU. The dataset is `RADM_dataset.tar.gz`; [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/TRAINING.md#data) names its source. Its `annotations`, `images`, and `text_features` directories each need a training and a test part.
 
-The tests that need only the original source code compare these parts:
+- `test_s3_radm_production_traingen_fit_wiring` trains for two steps on the dataset in `.cache/radm/data/cgl`.
+- `test_s4_aligned_train_mapper_fixture_matches_vendor` and `test_s4_radm_loader_stream_parity` compare the data loading. They also need Detectron2 and these environment variables:
+
+| Variable                 | Value                                                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PARITY_REQUIRE`         | `1`, which also turns missing files into failures in the other tests                                                                                    |
+| `RADM_S4_DATA_ROOT`      | Path of the extracted dataset. No directory name in the full path may contain a dot, so use a link to `.cache/radm/data/cgl` whose own path has no dot. |
+| `RADM_S4_ALLOW_MISSING`  | `1`, which accepts images without text features                                                                                                         |
+| `RADM_S4_ARCHIVE_SHA256` | SHA-256 of `RADM_dataset.tar.gz`. The test only records it.                                                                                             |
+
+With `PARITY_REQUIRE=1`, some of the other tests need more files and environment variables than this guide sets up.
+
+Some tests need only the original source code. They load parts of it and compare:
 
 - the noise schedule and the step that adds noise to boxes
-- the order of score filtering and duplicate removal
-- the time embedding, box update, and overlap-loss calculations
+- the time embedding, the box update, and the overlap loss
+- the geometry relation between boxes
+
+The test for score filtering and duplicate removal does not read the original source. It compares the package with a copy of that procedure written in the test file.
 
 One test, `test_denoiser_architecture_parity_requires_vendor_dynamic_head`, does less than its name says. It checks that Detectron2 is installed and that the original source defines the expected classes. It does not compare the two networks.
 
