@@ -67,13 +67,13 @@ The output has up to nine elements per layout: boxes (`bbox`), integer labels (`
 
 ## Supported Checkpoints
 
-| Checkpoint | Hub ID                                            | Status                       |
-| ---------- | ------------------------------------------------- | ---------------------------- |
-| RICO13     | `creative-graphic-design/layout-action-rico13`    | not-published                |
-| PubLayNet  | `creative-graphic-design/layout-action-publaynet` | not-published                |
-| InfoPPT    | `creative-graphic-design/layout-action-infoppt`   | original weights unavailable |
+| Checkpoint | Hub ID                                            | Status        |
+| ---------- | ------------------------------------------------- | ------------- |
+| RICO13     | `creative-graphic-design/layout-action-rico13`    | not-published |
+| PubLayNet  | `creative-graphic-design/layout-action-publaynet` | not-published |
+| InfoPPT    | `creative-graphic-design/layout-action-infoppt`   | not-published |
 
-You can convert the RICO13 and PubLayNet weights yourself. The converted weights stay off the Hub while the license of the originals is unresolved.
+You can convert the RICO13 and PubLayNet weights yourself. The converted weights stay off the Hub while the license of the originals is unresolved. InfoPPT cannot be converted: the authors have not released its weights, and it still waits for license and data approval.
 
 ## Uses
 
@@ -152,7 +152,7 @@ The first call returns boxes of shape `(2, 9, 4)`. Skip the entries where `out.m
 
 ### Training Data
 
-The authors trained separate checkpoints on RICO with 13 label types ([dataset](https://huggingface.co/datasets/creative-graphic-design/Rico)), PubLayNet ([dataset](https://huggingface.co/datasets/creative-graphic-design/PubLayNet)) and InfoPPT, a slide dataset that was not public when the authors released their code.
+The authors trained separate checkpoints on RICO with 13 label types ([dataset](https://huggingface.co/datasets/creative-graphic-design/Rico)), PubLayNet ([dataset](https://huggingface.co/datasets/creative-graphic-design/PubLayNet)) and InfoPPT, a slide dataset. The [original README](https://github.com/BERYLSHEEP/LayoutActionProject/blob/5f92caf128d9aa6d5a4f10b3a31fa8af7e02e7c1/README.md) says that the InfoPPT resources will be released after the dataset's author makes them public.
 
 ### Training Procedure
 

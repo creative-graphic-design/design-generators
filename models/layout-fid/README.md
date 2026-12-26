@@ -145,7 +145,7 @@ fid = evaluator.compute_fid(
 print(fid)
 ```
 
-`fid` is a single number. If your layouts come from a pipeline in this repository, pass its output as `layouts=out` instead of the separate tensors.
+`fid` is a single number. Keep the local path for `compute_fid`: with a Hub ID, the reference statistics are not loaded and the call fails. If your layouts come from a pipeline in this repository, pass its output as `layouts=out` instead of the separate tensors.
 
 ## Training Details
 
