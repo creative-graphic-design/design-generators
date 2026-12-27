@@ -66,8 +66,15 @@ WeightSourceConfig = TypedDict(
 
 
 def load_config(package_directory: Path) -> PublisherConfig:
-    config = tomllib.loads((package_directory / "pyproject.toml").read_text())
-    return config["tool"]["design-generators"]["hub-publisher"]
+    project = tomllib.loads((package_directory / "pyproject.toml").read_text())
+    config = project["tool"]["design-generators"]["hub-publisher"]
+    # The preparation of the weights does not need these two. Without this check,
+    # a missing one would only stop the upload, after the merge.
+    for name, table in (("repo-id", config), ("README.md", config["files"])):
+        if name not in table:
+            raise ValueError(f"{package_directory.name}: Hub publisher needs {name!r}")
+
+    return config
 
 
 def prepare_upload_files(
@@ -227,7 +234,7 @@ def prepare_weight_files(
                 )
 
             model_directory = prepared_directory / source["output-directory"]
-            model_directory.mkdir(parents=True)
+            model_directory.mkdir(parents=True, exist_ok=True)
             _run_package_script(
                 converter,
                 [
