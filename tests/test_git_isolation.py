@@ -16,6 +16,7 @@ CHECK = REPO_ROOT / "scripts" / "check_git_repository_unchanged.py"
         ("git rev-parse HEAD", 0),
         ("exit 5", 5),
         ("git config user.name planted", 1),
+        ('cd "$(mktemp -d)" && git init --quiet', 1),
     ],
 )
 def test_changed_repository_and_failed_command_are_reported(

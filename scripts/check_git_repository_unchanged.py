@@ -4,6 +4,8 @@
 Git hooks set `GIT_DIR`, and it takes precedence over the working directory. A test
 that creates a temporary repository then changes the repository of the hook instead.
 The command gets a temporary clone, so your own repository is never at risk.
+`GIT_DIR` names a linked worktree of the clone, as in a hook that runs in one. There,
+even `git init` alone can change the settings of the main repository.
 """
 
 import os
@@ -30,15 +32,22 @@ def main(command: list[str]) -> int:
     }
 
     with tempfile.TemporaryDirectory() as directory:
-        subprocess.run(
-            ["git", "clone", "--quiet", "--depth=1", ROOT.as_uri(), directory],
-            check=True,
-            env=environment,
-        )
-        repository = Path(directory) / ".git"
+        clone = Path(directory) / "clone"
+        worktree = Path(directory) / "worktree"
+        for arguments in (
+            ["clone", "--quiet", "--depth=1", ROOT.as_uri(), clone],
+            ["-C", clone, "worktree", "add", "--quiet", "--detach", worktree],
+        ):
+            subprocess.run(["git", *arguments], check=True, env=environment)
+
+        repository = clone / ".git"
         before = _contents(repository)
         returncode = subprocess.run(
-            command, env={**environment, "GIT_DIR": str(repository)}
+            command,
+            env={
+                **environment,
+                "GIT_DIR": str(repository / "worktrees" / worktree.name),
+            },
         ).returncode
         after = _contents(repository)
 
