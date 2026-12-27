@@ -8,6 +8,8 @@
 #   Set `MEMBER_TEST_COVERAGE_XML_DIR` to write pytest-cov XML for CI Codecov
 #   upload. Known test extras such as training are enabled when the member
 #   declares them.
+#   `scripts/check_git_repository_unchanged.py` starts pytest and fails if the
+#   tests change the repository that `GIT_DIR` points to.
 #   Set `MEMBER_TEST_XDIST_JOBS` to a positive integer to run pytest with
 #   xdist. The default is off so CI member coverage semantics stay unchanged.
 # @arg $1 member_dir Workspace member directory such as `models/layout-dm`.
@@ -176,4 +178,5 @@ PY
   fi
 fi
 
-uv run --locked "${uv_run_args[@]}" pytest "${pytest_args[@]}"
+uv run --locked "${uv_run_args[@]}" scripts/check_git_repository_unchanged.py \
+  pytest "${pytest_args[@]}"
