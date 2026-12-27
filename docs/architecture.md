@@ -61,7 +61,7 @@ A model package is published to the Hugging Face Hub when its `pyproject.toml` h
 
 `--dry-run` lists the declared weight files without downloading checkpoints or converting them.
 
-Pull requests test the preparation of every publisher with `tests/test_hub_publishers.py`. The test starts the real package scripts, but it replaces each download and skips the conversion. Pull requests that change only Markdown files do not run it.
+Pull requests test the preparation of every publisher with `tests/test_hub_publishers.py`. The test runs the install and preparation steps of the publishing workflow for each package, in the environment of the publishing job. `tests/hub_publisher_stand_ins` replaces the download and the comparison of its digest, and ends the package scripts once they have accepted their options. Conversion, loading and upload are not tested. Pull requests that change only Markdown files do not run it.
 
 The Hub README is the package README with at most two changes. Links to the `main` source archive are pinned to the published commit. Packages that set `remove-readme-license = true` lose the `license` line in the frontmatter.
 

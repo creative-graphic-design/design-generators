@@ -357,8 +357,8 @@ jobs:
           uv sync --all-packages --locked
 
       - name: Check that every declared Hub publisher can prepare its upload
-        # The package scripts import their models, so this test needs the
-        # all-packages environment from the previous step.
+        # The test installs the environment of the publishing job for each package.
+        # The previous step has already downloaded nearly all of their dependencies.
         run: uv run --locked --no-sync --all-packages pytest tests/test_hub_publishers.py
 
       - name: Upload root coverage to Codecov

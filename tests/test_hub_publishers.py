@@ -1,111 +1,103 @@
-"""Prepare every declared Hub package with its real scripts.
+"""Run the preparation steps of the publishing job for every declared Hub package.
 
-The test needs the packages of the whole workspace, but no network, weights, token, or GPU.
+The steps and their commands come from the workflow, and each package gets the environment
+that the job installs. Only the parts in `hub_publisher_stand_ins` are replaced, so the
+test needs no weights, token, or GPU. uv may download packages that are not in its cache.
 """
 
-import argparse
-import hashlib
+import os
+import re
 import subprocess
-import sys
-from io import BytesIO
+import tomllib
 from pathlib import Path
-from runpy import run_path
-from types import SimpleNamespace
 
 import pytest
+import yaml
 from devharness.hub_publishers import HubPublisher, discover_publishers
+
+from scripts.publish_to_hub import _prepared_weight_root, load_prepared_weight_files
 
 pytestmark = pytest.mark.integration
 
 ROOT = Path(__file__).resolve().parents[1]
-CHECKPOINT = b"checkpoint"
+STAND_INS = Path(__file__).with_name("hub_publisher_stand_ins")
+WORKFLOW = ROOT / ".github" / "workflows" / "hub-publish.yml"
+STEPS = ("Install package environment", "Prepare converted model weights")
 
 
-class OptionsAccepted(Exception):
-    """Stop a package script as soon as it has accepted its options."""
-
-
-class Download(BytesIO):
-    def geturl(self) -> str:
-        return "https://example.com/checkpoint"
+@pytest.fixture(scope="module")
+def environment_directory(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    # `uv sync` removes what the next package does not declare, so one folder is enough.
+    return tmp_path_factory.mktemp("publisher") / "environment"
 
 
 @pytest.mark.parametrize(
-    "package", discover_publishers(ROOT), ids=lambda package: package.package
+    "publisher", discover_publishers(ROOT), ids=lambda publisher: publisher.package
 )
 def test_every_declared_publisher_prepares_its_upload(
-    package: HubPublisher, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    publisher: HubPublisher, tmp_path: Path, environment_directory: Path
 ) -> None:
-    publisher = SimpleNamespace(**run_path(str(ROOT / "scripts" / "publish_to_hub.py")))
-    config = publisher.load_config(ROOT / package.directory)
-    sources = config["weights"]["sources"] if package.publishes_weights else []
-    output_files = {source["name"]: source["output-files"] for source in sources}
-    for source in sources:
-        source["source-sha256"] = hashlib.sha256(CHECKPOINT).hexdigest()
-
-    parse_options = argparse.ArgumentParser.parse_args
-
-    def accept_options(parser: argparse.ArgumentParser) -> None:
-        parse_options(parser)
-        raise OptionsAccepted
-
-    def start_script(
-        script: Path, arguments: list[str], _environment: dict[str, str]
-    ) -> None:
-        with monkeypatch.context() as patch:
-            patch.syspath_prepend(str(script.parent))
-            patch.setattr(sys, "argv", [str(script), *arguments])
-            patch.setattr(
-                argparse.ArgumentParser,
-                "parse_args",
-                lambda parser, *_args, **_kwargs: accept_options(parser),
-            )
-            with pytest.raises(OptionsAccepted):
-                run_path(str(script), run_name="__main__")
-
-        options = dict(zip(arguments[::2], arguments[1::2], strict=True))
-        if "--output-dir" not in options:
-            return
-
-        for filename in output_files[options["--checkpoint"]]:
-            path = Path(options["--output-dir"]) / filename
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(filename)
-
-    main_globals = publisher.main.__globals__
-    monkeypatch.setitem(main_globals, "load_config", lambda _directory: config)
-    monkeypatch.setitem(
-        main_globals, "urlopen", lambda _url, timeout: Download(CHECKPOINT)
-    )
-    monkeypatch.setitem(main_globals, "_run_package_script", start_script)
+    config = tomllib.loads(
+        (ROOT / publisher.directory / "pyproject.toml").read_text(encoding="utf-8")
+    )["tool"]["design-generators"]["hub-publisher"]
+    weights = config.get("weights", {"sources": []})
+    values = {
+        "matrix.package": publisher.package,
+        "matrix.directory": publisher.directory.as_posix(),
+        "matrix.prepare_group": publisher.prepare_group or "",
+        "runner.temp": str(tmp_path),
+    }
     revision = subprocess.run(
         ["git", "-C", str(ROOT), "rev-parse", "HEAD"],
         check=True,
         capture_output=True,
         text=True,
     ).stdout.strip()
-    prepared_directory = tmp_path / "prepared"
+    job = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["publish"]
+    steps = {step["name"]: step for step in job["steps"]}
 
-    result = publisher.main(
-        [
-            "--package-directory",
-            str(package.directory),
-            "--revision",
-            revision,
-            "--prepare-weights",
-            "--prepared-weight-directory",
-            str(prepared_directory),
-        ]
-    )
+    output = ""
+    for name in STEPS:
+        variables = {
+            variable: re.sub(
+                r"\$\{\{ (\S+) \}\}", lambda match: values[match[1]], value
+            )
+            for variable, value in steps[name]["env"].items()
+        }
+        result = subprocess.run(
+            ["bash", "-e", "-c", steps[name]["run"]],
+            cwd=ROOT,
+            env={
+                **os.environ,
+                **variables,
+                "PACKAGE_DIRECTORY": values["matrix.directory"],
+                "GITHUB_SHA": revision,
+                "PYTHONPATH": str(STAND_INS),
+                "UV_PROJECT_ENVIRONMENT": str(environment_directory),
+            },
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        output += result.stdout
+        assert result.returncode == 0, output
 
-    assert result == 0
-    expected_files = [
-        (Path(source["output-directory"]) / filename).as_posix()
-        for source in sources
-        for filename in source["output-files"]
+    accepted = re.findall(r"^options accepted: (\S+)$", output, re.MULTILINE)
+    assert accepted == [
+        Path(weights[script]).name
+        for _source in weights["sources"]
+        for script in ("converter", "smoke-test")
     ]
-    weight_paths = publisher.load_prepared_weight_files(
-        prepared_directory, expected_files
+
+    # The upload step reads the prepared files with these two functions.
+    prepared_directory = tmp_path / f"hub-publish-{publisher.package}"
+    prepared_files = load_prepared_weight_files(
+        prepared_directory,
+        [
+            (Path(source["output-directory"]) / filename).as_posix()
+            for source in weights["sources"]
+            for filename in source["output-files"]
+        ],
     )
-    if weight_paths:
-        assert publisher._prepared_weight_root(weight_paths) == prepared_directory
+    if prepared_files:
+        assert _prepared_weight_root(prepared_files) == prepared_directory
