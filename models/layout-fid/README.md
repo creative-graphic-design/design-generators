@@ -41,13 +41,15 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=tolerance-verified&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-Layout FID (FIDNet/LayoutNet) extracts layout features and computes Fréchet Inception Distance (FID) for generated 2D layouts through a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible interface.
+Layout FID (FIDNet/LayoutNet) scores generated 2D layouts by how closely they resemble real ones. A neural network turns each layout into a feature vector, and the score is the Fréchet Inception Distance (FID) between the vectors of your layouts and those of a real dataset. Lower is better. This package offers the evaluator in the style of [`🤗transformers`](https://huggingface.co/docs/transformers/index).
 
 ## Model Details
 
 ### Model Description
 
-Layout FID is a feature-extraction and scoring package for normalized layout tensors. It accepts public `bbox`, `labels`, `mask`, and `id2label` inputs, converts them to the model tensor convention selected by config, extracts layout features, and computes Frechet distance against stored real-distribution statistics.
+The evaluator is a small Transformer that reads the boxes and labels of a layout and returns 256 numbers that describe it. It does not look at rendered images.
+
+Each converted checkpoint also contains the mean and covariance of these features for the real validation and test layouts, so you do not need the dataset to compute a score. Input boxes are center `xywh` values between 0 and 1 by default.
 
 - **Developed by:** Kotaro Kikuchi, Edgar Simo-Serra, Mayu Otani, and Kota Yamaguchi.
 - **Converted and maintained by:** creative-graphic-design.
@@ -58,11 +60,9 @@ Layout FID is a feature-extraction and scoring package for normalized layout ten
 
 ### Model Sources
 
-- **FIDNet/LayoutNet paper:** [Constrained Graphic Layout Generation via Latent Optimization](https://arxiv.org/abs/2108.00871)
-- **LayoutFlow source:** [LayoutFlow repository](https://github.com/julianguerreiro/LayoutFlow)
-- **LayoutDM source:** [layout-dm repository](https://github.com/CyberAgentAILab/layout-dm)
-- **RALF FIDNetV3 source:** [CyberAgentAILab/RALF](https://github.com/CyberAgentAILab/RALF) (`image2layout/train/fid/model.py`)
-- **LayoutFlow checkpoint host:** [JulianGuerreiro/LayoutFlow](https://huggingface.co/JulianGuerreiro/LayoutFlow)
+- **Paper:** [Constrained Graphic Layout Generation via Latent Optimization](https://arxiv.org/abs/2108.00871)
+- **Repository:** [LayoutFlow](https://github.com/julianguerreiro/LayoutFlow), the source of the weights and statistics converted here
+- **Planned sources:** [LayoutDM](https://github.com/CyberAgentAILab/layout-dm) and [RALF](https://github.com/CyberAgentAILab/RALF)
 
 ## Supported Checkpoints
 
@@ -75,55 +75,39 @@ Layout FID is a feature-extraction and scoring package for normalized layout ten
 | PKU10 RALF FIDNetV3            | `creative-graphic-design/layout-fid-pku10-ralf`           | Planned; not yet converted |
 | CGL RALF FIDNetV3              | `creative-graphic-design/layout-fid-cgl-ralf`             | Planned; not yet converted |
 
-### Checkpoint Families
-
-`LayoutFIDConfig.architecture` records the encoder topology, while `LayoutFIDConfig.source` records the checkpoint family and provenance. The source suffix is not the generation method being evaluated; it identifies which released evaluator weights, label convention, bbox convention, sequence length, and reference-statistics path the artifact follows.
-
-| Source family | Architecture | Datasets          | Internal boxes |          Max length | Status                                                                                                                                                                                  |
-| ------------- | ------------ | ----------------- | -------------- | ------------------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `layoutflow`  | `layoutnet`  | RICO25, PubLayNet | `ltrb`         |                  20 | The package converts LayoutFlow-hosted LayoutNet/FIDNet assets and released `FIDNet_musig_{val,test}_*.pt` statistics.                                                                  |
-| `layoutdm`    | `fidnet_v3`  | RICO25, PubLayNet | `xywh`         |                  25 | The package plans to rebuild the LayoutDM FIDNetV3 variants from original assets; they are not yet converted, and the 2024 Hub repos are only secondary tensor-for-tensor cross-checks. |
-| `ralf`        | `fidnet_v3`  | PKU10, CGL        | `xywh`         | checkpoint-specific | The package plans to rebuild the RALF FIDNetV3 variants from the vendored RALF FID model and corresponding weights; they are not yet converted.                                         |
-
-The conversion CLI accepts `--source layoutflow` for the converted LayoutFlow family and keeps `--source layoutdm` for the planned FIDNetV3 path. RALF is documented as a planned checkpoint family but is not a selectable conversion source because its checkpoints are not yet converted.
-
-### Artifact Provenance
-
-No checkpoint, statistics, generated tensor, or downloaded archive is committed in the repository. Each row records where a family is expected to come from before conversion.
-
-| Source family          | Primary source                                                                                                                                                                                                                                                   | Expected local files                                                                                                         | Package uses                                                                            |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `layoutflow`           | [JulianGuerreiro/LayoutFlow source repository](https://github.com/julianguerreiro/LayoutFlow) and [JulianGuerreiro/LayoutFlow checkpoint host](https://huggingface.co/JulianGuerreiro/LayoutFlow)                                                                | `fid_rico.pth.tar`, `fid_publaynet.pth.tar`, and `FIDNet_musig_{val,test}_{rico,publaynet}.pt`                               | Yes, for local conversion and agreement checks only.                                    |
-| `layoutdm`             | [CyberAgentAILab/layout-dm release `v1.0.0`](https://github.com/CyberAgentAILab/layout-dm/releases/tag/v1.0.0), archive `layoutdm_starter.zip`                                                                                                                   | `fid_weights/FIDNetV3/...` after unpacking the release archive                                                               | No; planned and not yet converted.                                                      |
-| `layoutdm` cross-check | 2024 repos [`layout-fidnet-v3-layoutdm-rico25`](https://huggingface.co/creative-graphic-design/layout-fidnet-v3-layoutdm-rico25) and [`layout-fidnet-v3-layoutdm-publaynet`](https://huggingface.co/creative-graphic-design/layout-fidnet-v3-layoutdm-publaynet) | `model.safetensors` from each Hub repo                                                                                       | No; secondary tensor-for-tensor check planned after conversion, not the primary source. |
-| `ralf`                 | Original RALF FIDNetV3 source in [CyberAgentAILab/RALF](https://github.com/CyberAgentAILab/RALF) (`image2layout/train/fid/model.py`); the exact original weight release must be recorded before conversion                                                       | PKU10 and CGL FIDNetV3 weights selected for conversion                                                                       | No; planned and not yet converted.                                                      |
-| `ralf` cross-check     | 2024 repos [`layout-fidnet-v3-ralf-pku10`](https://huggingface.co/creative-graphic-design/layout-fidnet-v3-ralf-pku10) and [`layout-fidnet-v3-ralf-cgl`](https://huggingface.co/creative-graphic-design/layout-fidnet-v3-ralf-cgl)                               | `model.safetensors` from each Hub repo                                                                                       | No; secondary tensor-for-tensor check planned after conversion, not the primary source. |
+The last part of the name says which project released the evaluator weights. It does not limit which generator you can score: `layout-fid-rico25-layoutflow` works for RICO25 layouts from any model.
 
 ## Uses
 
 ### Direct Use
 
-Use this evaluator to score generated RICO25 or PubLayNet layouts against the matching LayoutFlow-family reference statistics. The benchmark path should pass `reference_split="test"` explicitly.
+Use Layout FID to score a set of generated RICO25 or PubLayNet layouts against the real test layouts, for example to compare two generators on the same dataset.
 
 ### Downstream Use
 
-Generator packages, training callbacks, and statistical-equivalence checks can call `LayoutFIDEvaluator.extract_features`, `compute_statistics`, or `compute_fid` without importing original implementation source trees.
+`LayoutFIDEvaluator` can also be called during training, or in steps: `extract_features` returns the feature vectors and `compute_statistics` returns their mean and covariance. `layout_fid.metrics` has functions for the Alignment, Overlap and IoU metrics, which need no weights.
 
 ### Out-of-Scope Use
 
-Do not compare scores across checkpoint families unless feature-level equivalence has been established for the same dataset, label mapping, max length, bbox convention, and reference-statistics split.
+- Do not compare scores from evaluators released by different projects. Their networks and conventions differ, so the numbers are on different scales.
+- Do not score layouts from other datasets. Each evaluator only knows the labels and typical layouts of its own dataset.
+- The score describes a set of layouts. It cannot rate a single one.
 
 ## Bias, Risks, and Limitations
 
-Scores inherit the label vocabularies, sequence lengths, reference splits, and dataset preprocessing choices of the selected checkpoint family. Converted LayoutFlow statistics are local-use artifacts until publication; LayoutDM and RALF FIDNetV3 variants are planned and not yet converted.
+- `compute_fid` needs the evaluator loaded from a folder on your computer. Reference statistics are not read from a Hub ID, so it raises `ValueError` there.
+- `compute_fid` needs at least two layouts and raises `ValueError` for one. A meaningful score needs many more.
+- Only the first 20 elements of a layout are used. The rest are dropped without a warning.
+- Label ids must follow the evaluator's own order. Ids in another order give a wrong score without an error, unless you also pass `id2label`, which is checked.
+- A good score means that the layouts look typical for the dataset. It does not show that each one is usable.
 
 ### Recommendations
 
-Report the checkpoint family, dataset, reference split, and `label_id_offset` with every score. Re-run the agreement-check suite against the original implementation before using newly converted artifacts in benchmark tables.
+Pass `id2label` with your layouts, and set `reference_split="test"` explicitly. Report the evaluator checkpoint, dataset and split with every score, as well as `label_id_offset` if you changed it from 0.
 
 ## How to Get Started with the Model
 
-Install the package directly from this repository. The command includes `laygen` because it is a shared workspace library.
+Install the package with the shared `laygen` library:
 
 ```bash
 pip install \
@@ -131,15 +115,16 @@ pip install \
   "layout-fid @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/layout-fid"
 ```
 
-Clone this repository, install the workspace member, and run the conversion steps in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-fid/REPRODUCING.md). Those steps create `.cache/layout-fid/converted/layout-fid-rico25-layoutflow`.
+The converted weights are not on the Hub yet. To create them, clone the repository and follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-fid/REPRODUCING.md) through its conversion step, which writes `.cache/layout-fid/converted/layout-fid-rico25-layoutflow` and `.cache/layout-fid/converted/layout-fid-publaynet-layoutflow`. A GPU is not needed.
 
 ```bash
 git clone https://github.com/creative-graphic-design/design-generators.git
 cd design-generators
 uv sync --package layout-fid
-uv run --package layout-fid models/layout-fid/scripts/smoke_from_pretrained.py \
-  --model-id .cache/layout-fid/converted/layout-fid-rico25-layoutflow
+uv run --package layout-fid python
 ```
+
+Then score a set of layouts. This example uses two, which is enough to run but too few for a meaningful score:
 
 ```python
 from layout_fid import LayoutFIDEvaluator
@@ -147,92 +132,56 @@ from layout_fid import LayoutFIDEvaluator
 path = ".cache/layout-fid/converted/layout-fid-rico25-layoutflow"
 # After Hub publication: from_pretrained("creative-graphic-design/layout-fid-rico25-layoutflow")
 evaluator = LayoutFIDEvaluator.from_pretrained(path)
+
 fid = evaluator.compute_fid(
-    bbox=[[[0.5, 0.5, 0.2, 0.2], [0.25, 0.25, 0.1, 0.1]]],
-    labels=[[0, 1]],
-    mask=[[True, True]],
+    bbox=[
+        [[0.5, 0.5, 0.2, 0.2], [0.25, 0.25, 0.1, 0.1]],
+        [[0.5, 0.05, 1.0, 0.1], [0.5, 0.5, 0.8, 0.6]],
+    ],
+    labels=[[0, 1], [2, 3]],
+    mask=[[True, True], [True, True]],
     reference_split="test",
 )
-
 print(fid)
 ```
+
+`fid` is a single number. Keep the local path for `compute_fid`: with a Hub ID, the reference statistics are not loaded and the call fails. If your layouts come from a pipeline in this repository, pass its output as `layouts=out` instead of the separate tensors.
 
 ## Training Details
 
 ### Training Data
 
-| Dataset   | Dataset ID                                                                                               | Notes                                                    |
-| --------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| RICO25    | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico)           | ui-screenshots-and-hierarchies-with-semantic-annotations |
-| PubLayNet | [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet) | default                                                  |
-
-Reference statistics are converted from the released LayoutFlow real-distribution statistics for each dataset.
+| Dataset   | Dataset ID                                                                                               | Notes                                                             |
+| --------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| RICO25    | [`creative-graphic-design/Rico`](https://huggingface.co/datasets/creative-graphic-design/Rico)           | config `ui-screenshots-and-hierarchies-with-semantic-annotations` |
+| PubLayNet | [`creative-graphic-design/PubLayNet`](https://huggingface.co/datasets/creative-graphic-design/PubLayNet) | default config                                                    |
 
 ### Training Procedure
 
-This evaluator is not trained in this package. It converts released FIDNet/LayoutNet weights and real-distribution statistics into local `from_pretrained` directories.
-
-#### Speeds, Sizes, Times
-
-Feature extraction is CPU-capable for small batches. Large benchmark runs should batch calls through `LayoutFIDEvaluator.extract_features`.
+The weights and the statistics of the real layouts are the ones released with LayoutFlow. This package has no training code.
 
 ## Evaluation
 
-### Testing Data, Factors & Metrics
-
-#### Testing Data
-
-Agreement checks use local-only LayoutFlow FID checkpoints, released real-distribution statistics, and deterministic synthetic layout batches. No generated tensors, checkpoints, or statistics are committed.
-
-#### Factors
-
-Agreement results are reported separately by dataset, checkpoint family, reference split, bbox convention, and label-offset setting.
-
-#### Metrics
-
-Metrics include feature tensor allclose, Frechet distance equality, reference-statistics conversion equality, and Alignment, Overlap, and mIoU metadata compatible with the full-run comparison described in the [training reproduction protocol](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md).
+The converted evaluators return the same features as the original LayoutFlow code, with no difference on the layouts compared. The distance calculation agrees with the `pytorch-fid` library within 5e-5.
 
 ### Parity Results
 
-| Dataset                  | Compared path                                                                           |                     Cases | Assertion                                                              | Result                                                                                                                  |
-| ------------------------ | --------------------------------------------------------------------------------------- | ------------------------: | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| RICO25                   | LayoutFlow `LayoutNet.extract_features` vs. converted `LayoutFIDModel.extract_features` | 1 deterministic CPU batch | `atol=1e-6`, `rtol=1e-5`                                               | max_abs 0.0, max_rel 0.0                                                                                                |
-| PubLayNet                | LayoutFlow `LayoutNet.extract_features` vs. converted `LayoutFIDModel.extract_features` | 1 deterministic CPU batch | `atol=1e-6`, `rtol=1e-5`                                               | max_abs 0.0, max_rel 0.0                                                                                                |
-| RICO25 statistics        | `FIDNet_musig_test_rico.pt` and `FIDNet_musig_val_rico.pt` row conversion               |             2 stats files | exact `float64` array equality; Frechet implementation delta `<= 5e-5` | `FID(test,val)` 2.0987218740                                                                                            |
-| PubLayNet statistics     | `FIDNet_musig_test_publaynet.pt` and `FIDNet_musig_val_publaynet.pt` row conversion     |             2 stats files | exact `float64` array equality; Frechet implementation delta `<= 5e-5` | `FID(test,val)` 8.1038132169                                                                                            |
-| Full-run RICO25 metadata | LayoutFlow vendor and package final checkpoints                                         |             2 checkpoints | FID values                                                             | Vendor: 6.5372; package: 5.0896 ([issue #149](https://github.com/creative-graphic-design/design-generators/issues/149)) |
+Features were compared on one small batch of made-up layouts per dataset, with `atol=1e-6` and `rtol=1e-5`.
 
-The LayoutFlow `label_id_offset` default is `0`. The agreement-check suite includes an offset fixture and records any evidence before changing that config value.
+| Dataset   | Largest feature difference | Validation statistics | FID of real test against real validation layouts |
+| --------- | -------------------------: | --------------------- | -----------------------------------------------: |
+| RICO25    |                          0 | identical             |                                     2.0987218740 |
+| PubLayNet |                          0 | identical             |                                     8.1038132169 |
+
+The last column shows how far apart two sets of real layouts are with this evaluator. The two datasets are on different scales, so do not compare scores between them.
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-fid/REPRODUCING.md) for the commands that download original-implementation assets, generate reference outputs, run agreement checks, convert checkpoints, and smoke-test local loading.
-
-## Environmental Impact
-
-No model training is performed by this evaluator package. Conversion and parity costs depend on the selected checkpoint and local hardware.
-
-## Technical Specifications
-
-### Model Architecture and Objective
-
-`LayoutFIDModel` implements the FIDNetV3/LayoutNet encoder family as a `transformers.PreTrainedModel`. `LayoutFIDProcessor` converts public normalized center `xywh` boxes and dataset-local labels to the checkpoint's internal bbox and label convention, while padding remains mask-only.
-
-### Compute Infrastructure
-
-Conversion and feature agreement checks run on CPU for LayoutFlow artifacts. Large generator benchmark scoring may benefit from CUDA but does not require it.
-
-#### Hardware
-
-CPU is sufficient for unit tests, conversion, LayoutFlow feature agreement checks, and local `from_pretrained` smoke tests.
-
-#### Software
-
-Use `uv run --package layout-fid ...` from the repository root so workspace dependency sources and package metadata resolve correctly.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-fid/REPRODUCING.md) has the commands to convert the evaluators and compare them with the original code.
 
 ## License
 
-Repository code is Apache-2.0. The LayoutFlow source repository is MIT licensed; LayoutDM and RALF source repositories are Apache-2.0 licensed. Converted Layout FID artifacts are not published on the Hub.
+This package's code is licensed under Apache-2.0. The original LayoutFlow repository is licensed under MIT; LayoutDM and RALF are licensed under Apache-2.0.
 
 ## Citation
 

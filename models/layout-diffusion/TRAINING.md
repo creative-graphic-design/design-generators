@@ -1,8 +1,12 @@
 # LayoutDiffusion Training
 
-This guide covers package-local LightningCLI training configs and the staged S0-S5 reproduction protocol for LayoutDiffusion. It follows the repository [training reproduction protocol](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md).
+This package can train LayoutDiffusion on RICO25 and PubLayNet, but its models have a worse FID than those of the original code. FID measures how far the generated layouts are from real ones (lower is better). Over three training seeds, FID is 2.13 against 1.85 on RICO25 and 8.16 against 7.67 on PubLayNet. On PubLayNet, elements also line up less well: the alignment score is 1.7 times as high (lower is better). These gaps are several times larger than the variation between seeds, and their cause is not known. [Reproduction Results](#reproduction-results) has all scores.
 
-Run commands from the repository root. Training data, logs, generated checkpoints, converted local pipelines, and evaluation artifacts stay under `.cache/layout-diffusion`.
+The recorded package models may also not come from the end of training: see [Which Checkpoint Was Scored](#which-checkpoint-was-scored).
+
+To generate layouts, use the converted released weights from [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-diffusion/REPRODUCING.md).
+
+Run all commands from the repository root unless a step says otherwise. Data, checkpoints and results go under `.cache/layout-diffusion/`, which git ignores.
 
 ## Install
 
@@ -10,57 +14,175 @@ Run commands from the repository root. Training data, logs, generated checkpoint
 uv sync --package layout-diffusion --extra training
 ```
 
-Install the `vendor` extra only when rerunning staged parity against the original LayoutDiffusion checkout.
+Test the installation. This needs no data and runs on the CPU:
 
 ```bash
-uv sync --package layout-diffusion --extra training --extra vendor
+uv run --package layout-diffusion --extra training --with pytest pytest \
+  models/layout-diffusion/tests/test_training_configs.py \
+  models/layout-diffusion/tests/test_training_utils.py \
+  models/layout-diffusion/tests/test_training_lightning.py -q
+CUDA_VISIBLE_DEVICES="" uv run --package layout-diffusion --extra training \
+  traingen fit \
+  --config models/layout-diffusion/configs/training/smoke.yaml
 ```
 
 ## Data
 
-The training datamodule supports two data sources:
+Train on the prepared token files that the authors publish. Download them, about 1.5 GB together with the released weights, then copy them to the names the configs expect. The vocabulary file sets which number stands for which element type, so it must come from the same source.
 
-- `hf`: approved Hugging Face datasets for development and smoke checks. Do not combine this source with `vocab_file`; Hugging Face numeric labels would be interpreted under the `id2label` mapping injected for the original-implementation corpus order.
-- `processed`: preprocessed LayoutDiffusion token streams under `.cache/layout-diffusion/original-data`. Use this source with `vocab_file` for S4/S5 so package-local training and the original-code training path consume the same `ltrb_lex` stream and vocabulary order. The S5 configs set `preconsume_train_batches: 1` so the package train stream starts after the same initial train-batch read performed before the original training loop begins.
+```bash
+bash models/layout-diffusion/reproduce/get-assets.sh
+original=.cache/layout-diffusion/original
+data=.cache/layout-diffusion/original-data
+for stream in RICO_ltrb_lex PublayNet_ltrb_lex; do
+  mkdir -p "$data/$stream"
+  cp "$original/data/processed_datasets/$stream/src1_train.txt" "$data/$stream/train.txt"
+  cp "$original/data/processed_datasets/$stream/src1_valid.txt" "$data/$stream/val.txt"
+  cp "$original/data/processed_datasets/$stream/src1_test.txt" "$data/$stream/test.txt"
+done
+cp "$original/results/checkpoint/discrete_gaussian_pow2.5_aux_lex_ltrb_200_fine_4e5/vocab.json" "$data/RICO_ltrb_lex/"
+cp "$original/results/checkpoint/gaussian_refine_pow2.5_aux_lex_ltrb_200_5e5_pub/vocab.json" "$data/PublayNet_ltrb_lex/"
+```
 
-| Dataset   | Source                              | Config / stream                                                                                            |
-| --------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| RICO25    | `creative-graphic-design/Rico`      | `ui-screenshots-and-hierarchies-with-semantic-annotations`; original-implementation stream `RICO_ltrb_lex` |
-| PubLayNet | `creative-graphic-design/PubLayNet` | default; original-implementation stream `PublayNet_ltrb_lex`                                               |
-
-The `smoke.yaml` config uses a synthetic local dataset and does not download RICO25 or PubLayNet.
+| Dataset   | Source                                                                                 | Config or path                                             |
+| --------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| RICO25    | the authors' [Hugging Face repository](https://huggingface.co/Junyi42/layoutdiffusion) | `.cache/layout-diffusion/original-data/RICO_ltrb_lex`      |
+| PubLayNet | the authors' [Hugging Face repository](https://huggingface.co/Junyi42/layoutdiffusion) | `.cache/layout-diffusion/original-data/PublayNet_ltrb_lex` |
 
 ## Configs
 
-Training configs live under `models/layout-diffusion/configs/training`.
+The configs are in `models/layout-diffusion/configs/training`.
 
-| Config                                          | Dataset             | Seed mode       | Purpose                                          |
-| ----------------------------------------------- | ------------------- | --------------- | ------------------------------------------------ |
-| `layout_diffusion_rico25.yaml`                  | RICO25              | `default`       | Regular package-local training.                  |
-| `layout_diffusion_publaynet.yaml`               | PubLayNet           | `default`       | Regular package-local training.                  |
-| `layout_diffusion_rico25_deterministic.yaml`    | RICO25              | `deterministic` | Deterministic short run for parity/debug checks. |
-| `layout_diffusion_publaynet_deterministic.yaml` | PubLayNet           | `deterministic` | Deterministic short run for parity/debug checks. |
-| `smoke.yaml`                                    | PubLayNet synthetic | `deterministic` | CPU smoke config for CLI wiring.                 |
+| Config                                          | Dataset           | Seed mode     | Purpose                                                                   |
+| ----------------------------------------------- | ----------------- | ------------- | ------------------------------------------------------------------------- |
+| `layout_diffusion_rico25.yaml`                  | RICO25            | default       | Full training                                                             |
+| `layout_diffusion_publaynet.yaml`               | PubLayNet         | default       | Full training                                                             |
+| `layout_diffusion_rico25_deterministic.yaml`    | RICO25            | deterministic | Two training batches and a validation on the CPU, with repeatable results |
+| `layout_diffusion_publaynet_deterministic.yaml` | PubLayNet         | deterministic | Two training batches and a validation on the CPU, with repeatable results |
+| `smoke.yaml`                                    | generated layouts | deterministic | A short run on the CPU, to test the installation without data             |
+
+## Training Commands
+
+The configs alone train for one epoch. The options below set the same number of steps as in the recorded runs. Run the command once per dataset and seed. The recorded runs use the seeds 102, 103 and 104.
+
+```bash
+dataset=rico25 # or publaynet
+steps=175000 # or 400000 for publaynet
+seed=102 # then 103 and 104
+TRANSFORMERS_NO_TORCHVISION=1 CUDA_VISIBLE_DEVICES=<gpu-index> \
+  uv run --package layout-diffusion --extra training traingen fit \
+  --config "models/layout-diffusion/configs/training/layout_diffusion_$dataset.yaml" \
+  --seed_everything="$seed" \
+  --trainer.default_root_dir=".cache/layout-diffusion/training-runs/$dataset-seed$seed" \
+  --trainer.accelerator=gpu --trainer.devices=1 \
+  --trainer.max_epochs=-1 --trainer.max_steps="$steps" \
+  --trainer.callbacks.init_args.monitor=null \
+  --trainer.enable_progress_bar=false
+```
+
+The model after the last step is saved as `lightning_logs/version_0/checkpoints/last.ckpt` in the run directory. A second run with the same settings writes to `version_1`.
+
+Keep `--trainer.callbacks.init_args.monitor=null`. Without it, `last.ckpt` is written only when the validation loss improves, so it holds the model with the lowest validation loss and not the last one.
+
+The conversion script reads only the authors' format, so a trained checkpoint cannot be loaded with `from_pretrained` yet. The export script in [Score the Models](#score-the-models) generates layouts from it.
+
+## Reproduction Results
+
+The scores are for layouts generated from scratch. FID and mIoU compare them with the test set. Values are the mean and standard deviation over three training seeds, rounded.
+
+- **FID:** the distance between generated and real layouts, measured on the features of a small pretrained network. Lower is better.
+- **Alignment:** how far each element's edges and center are from lining up with another element, times 100. Lower is better.
+- **Overlap:** how much of each element is covered by other elements. Lower is better. On RICO25, list items, cards, background images and modals are left out.
+- **mIoU:** how well the boxes match those of the most similar real layouts with the same element types. Higher is better.
+
+`s5-practical-reproduction` is this repository's [status code](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md#dataset-coverage) for full-training scores within an accepted threshold. No threshold was recorded before these runs, so here it only means that the comparison is complete. It does not mean that the scores are equal: the FID of this package is worse than the original's, and on PubLayNet the alignment is worse too. The generated table under [Stage Evidence](#stage-evidence) still marks S5 as in progress.
+
+| Dataset   | System   | Status                      | Seed scope        |           FID |       Alignment |         Overlap |          mIoU |
+| --------- | -------- | --------------------------- | ----------------- | ------------: | --------------: | --------------: | ------------: |
+| RICO25    | original | `s5-practical-reproduction` | training-seed n=3 | 1.851 ± 0.029 |   0.123 ± 0.004 |   0.516 ± 0.006 | 0.608 ± 0.002 |
+| RICO25    | package  | `s5-practical-reproduction` | training-seed n=3 | 2.125 ± 0.043 |   0.133 ± 0.013 |   0.514 ± 0.006 | 0.612 ± 0.004 |
+| PubLayNet | original | `s5-practical-reproduction` | training-seed n=3 | 7.673 ± 0.045 | 0.0361 ± 0.0004 | 0.0065 ± 0.0002 | 0.409 ± 0.000 |
+| PubLayNet | package  | `s5-practical-reproduction` | training-seed n=3 | 8.162 ± 0.094 | 0.0623 ± 0.0009 | 0.0059 ± 0.0002 | 0.421 ± 0.001 |
+
+No statistical test was run, and three seeds are few. For these scores, the ranges of one standard deviation around the two means do not overlap:
+
+- **RICO25:** FID, which is 15% higher (worse) with this package.
+- **PubLayNet:** all four. With this package, FID is 6% higher and alignment is 1.7 times as high (both worse). Overlap and mIoU are better.
+
+For the other three RICO25 scores, these ranges overlap.
+
+The comparisons of single training steps, of the first batch and of the first loss found no difference that explains the gaps. They cover only the start of training, and they do not compare the training loop of this package with the original one.
+
+All scores come from the original evaluation script, with 3,728 generated layouts per model for RICO25 and 10,998 for PubLayNet. Both versions use the averaged weights (EMA). Each version generated its layouts with its own code. Generation from given types (`label`) and refinement were not scored.
+
+### Which Checkpoint Was Scored
+
+The recorded package scores come from `last.ckpt`. The training command recorded in [Stage Evidence](#stage-evidence) does not set `monitor=null`, and with the locked Lightning version `last.ckpt` is then the model with the lowest validation loss. The original models come from the last step. The recorded package models may therefore have been trained for fewer steps than the original ones. The repository does not record their step, and it was not tested whether this contributes to the gaps.
+
+### Scores of the Released Weights
+
+The same measurement on the one checkpoint per dataset that the authors released:
+
+| Dataset   |   FID | Alignment | Overlap |  mIoU |
+| --------- | ----: | --------: | ------: | ----: |
+| RICO25    | 1.838 |     0.103 |   0.499 | 0.626 |
+| PubLayNet | 7.457 |     0.033 |   0.005 | 0.411 |
+
+The released weights were saved at step 175,000 for RICO25 and 400,000 for PubLayNet, the number of steps set for the runs above. Their learning rate decreased more slowly: it was set to reach zero at 300,000 and 500,000 steps.
 
 ## Scheduler and Recipe Notes
 
-LayoutDiffusion uses the original AdamW recipe with linear learning-rate annealing
-per optimizer step and EMA updates after each optimizer step. S5 configs use
-`time_sampler: uniform` because the original GPU training path leaves diffusion
-state on CPU and therefore never activates its effective-uniform sampler update
-buffers. The processed-stream S5 configs set `preconsume_train_batches: 1` to
-match the original pre-loop `next(data)` read before training begins.
+| Setting                | RICO25                         | PubLayNet                      |
+| ---------------------- | ------------------------------ | ------------------------------ |
+| Training steps         | 175,000                        | 400,000                        |
+| Batch size             | 64                             | 64                             |
+| Learning rate          | 4e-5, decreasing linearly to 0 | 5e-5, decreasing linearly to 0 |
+| Optimizer              | AdamW, no weight decay         | AdamW, no weight decay         |
+| Weight averaging (EMA) | 0.9999                         | 0.9999                         |
+| Diffusion steps        | 200                            | 200                            |
+| Auxiliary loss weight  | 0.001                          | 0.001                          |
+| Vocabulary size        | 159                            | 139                            |
 
-The currently verified GPU setup used driver `575.57.08`, which is
-compatible with CUDA 12.9-era torch wheels. Keep repository dependency metadata
-unchanged; install driver-compatible torch wheels only as local runtime setup
-when running GPU training in that environment.
+Three settings follow the original code. Keep them if you want comparable results:
+
+- `time_sampler: uniform` draws all diffusion steps equally often. The original code has a sampler that prefers steps with a high loss, but it never becomes active in GPU training, because its loss history is written to a temporary copy. Do not turn it on for PubLayNet: in earlier runs here, training degenerated once it became active.
+- `preconsume_train_batches: 1` skips the first batch, because the original code reads one batch before training starts. This package skips one batch in every epoch, while the original code skips one only once. Whether this affects the scores was not tested.
+- `processed_stream_rng_warmup: true` draws some unused random numbers before the data is shuffled, as the original code does. Without it, the data comes in another order.
 
 ## Seed Policy
 
-S0-S4 parity uses fixed deterministic seeds inside fixtures for agreement checks with the original implementation (`models/layout-diffusion/tests/vendor_parity`). S5 is reported at `training-seed n=3` for RICO25 and PubLayNet with training seeds `102`, `103`, and `104` on both original and package systems. Unconditional sample export uses sampling seed `101` for every reported S5 run.
+- **Training:** seeds 102, 103 and 104 for both versions.
+- **Generating layouts for the scores:** seed 101 for every model. The original script has this value built in.
+
+## Validation Stages
+
+The comparison with the original code had six stages, named S0 to S5. S1 to S3 use a very small model and generated data.
+
+| Stage | What it checks                                                                       | Result                                            |
+| ----- | ------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| S0    | Model structure, one forward pass, noise schedule, optimizer settings and vocabulary | 12 tests pass                                     |
+| S1    | Intermediate values and the loss of one step                                         | equal within `atol=2e-5, rtol=2e-6`               |
+| S2    | Loss, total size of the gradients, learning rate, and weights over three steps       | within the limits described below                 |
+| S3    | The same steps, run by the original training loop and one by one with this package   | same test and limits as S2                        |
+| S4    | The first training batch from the real data, against the expected order              | equal                                             |
+| S5    | Fully trained models                                                                 | see [Reproduction Results](#reproduction-results) |
+
+**Limits of S2 and S3.** The learning rate must be equal, the losses must agree within `rel=2e-5, abs=2e-4`, and the total size (norm) of the gradients within `rel=5e-5, abs=2e-4`. Single gradients and the optimizer state are not compared, although the S2 row under [Stage Evidence](#stage-evidence) names both. The weights and averaged weights must agree within `atol=3e-4, rtol=1e-4`. This says little, because the learning rates of the three steps add up to only 2.25e-4, so even wrong updates could stay within the limit.
+
+**Limits of S4.** The test does not run the data loader of the original code. It rebuilds the expected order with PyTorch and reads the authors' file with the tokenizer of this package.
+
+No test compares the training loop of this package, which `traingen fit` uses, with the original one. A test of this package alone checks that the loop updates the learning rate and the averaged weights after every step and saves the averaged weights.
+
+The loss of the first training step was also compared for the full model on real data. The original code logs only three digits.
+
+| Dataset   | Package loss | Original loss | Package auxiliary loss | Original auxiliary loss |
+| --------- | -----------: | ------------: | ---------------------: | ----------------------: |
+| RICO25    |       87,105 |        87,100 |                  185.8 |                     186 |
+| PubLayNet |       84,603 |        84,600 |                  178.1 |                     178 |
 
 ## Stage Evidence
+
+This table lists the recorded command and output file for each stage. It still marks S5 as in progress, and its S5 text is outdated: the results are not "statistically equivalent". For S5, use the results and the commands above.
 
 <!-- training-stage-evidence:generated:start -->
 | Stage | Status      | Command                                                                                                                                                                                                                                                                                                                                                          | Checkpoint Smoke Command | Full-run Config | Artifact                                                                               | Result                                                                                                                                                                                                                                                                                                  | Checkpoint Path | Checkpoint SHA-256 |
@@ -73,24 +195,136 @@ S0-S4 parity uses fixed deterministic seeds inside fixtures for agreement checks
 | S5    | in-progress | `CUDA_VISIBLE_DEVICES=<gpu-index> TRANSFORMERS_NO_TORCHVISION=1 uv run --package layout-diffusion --extra training traingen fit --config models/layout-diffusion/configs/training/layout_diffusion_<rico25\|publaynet>.yaml --seed_everything=<seed> --trainer.accelerator=gpu --trainer.devices=1 --trainer.max_epochs=-1 --trainer.max_steps=<175000\|400000>` | not required             | not required    | `.cache/layout-diffusion/s5/eval/summary.json`                                         | Training-seed n=3 statistical comparison under the original evaluation stack; RICO25 statistically equivalent, PubLayNet structural metrics equivalent with small FID/Alignment endpoint residuals (tables below). Training runs live under .cache/layout-diffusion/s5/full-run-final-20260801-144316/. | not required    | not required       |
 <!-- training-stage-evidence:generated:end -->
 
-## Reproduction Results
+## Rerun the Comparison
 
-Overall S5 verdict: RICO25 package-local training is statistically equivalent to the original implementation at training-seed n=3 (mIoU and Overlap match within seed noise; Alignment overlaps; FID is close with a small residual). PubLayNet is accepted with an interpretation note at training-seed n=3: mIoU and Overlap match or favor the package, while FID (+6.4%) and Alignment (0.062 vs 0.036) carry small trained-weight endpoint residuals. Staged gates S0-S4, released inference parity, and the one-step processed-stream probe all pass on the same code; the residuals are endpoint-level, not training-dynamics defects.
+All steps in this section need a GPU, except the scoring itself.
 
-| Dataset   | System   | Status                      | Seed scope        | FID           | mIoU          | Alignment       | Overlap         |
-| --------- | -------- | --------------------------- | ----------------- | ------------- | ------------- | --------------- | --------------- |
-| RICO25    | original | `s5-practical-reproduction` | training-seed n=3 | 1.851 ± 0.029 | 0.608 ± 0.002 | 0.123 ± 0.004   | 0.516 ± 0.006   |
-| RICO25    | package  | `s5-practical-reproduction` | training-seed n=3 | 2.125 ± 0.043 | 0.612 ± 0.004 | 0.133 ± 0.013   | 0.514 ± 0.006   |
-| PubLayNet | original | `s5-practical-reproduction` | training-seed n=3 | 7.673 ± 0.045 | 0.409 ± 0.000 | 0.0361 ± 0.0004 | 0.0065 ± 0.0002 |
-| PubLayNet | package  | `s5-practical-reproduction` | training-seed n=3 | 8.162 ± 0.094 | 0.421 ± 0.001 | 0.0623 ± 0.0009 | 0.0059 ± 0.0002 |
+### Prepare the Original Code
 
-Evaluation protocol: unconditional generation with the original evaluation stack (`json2metrics.py`, layout-feature FID) over the original test-set sample counts (RICO25 3728, PubLayNet 10998 per seed), EMA weights on both systems (original `ema_0.9999_*` checkpoints, package `layout_diffusion_ema_state_dict` from `last.ckpt`), training seeds 102/103/104 per system per dataset, sampling seed 101.
+The original code needs a small change to run with current PyTorch versions. [Generate References](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-diffusion/REPRODUCING.md#generate-references) makes that change in a copy, `.cache/layout-diffusion/vendor_run/improved-diffusion`. Run that step once, then correct the link to the data next to the copy, and install the extras. Leave out the second line if you already have the copy.
 
-Interpretation: structural quality metrics (mIoU, Overlap) are equivalent on both datasets. FID is slightly higher for the package on both datasets (RICO25 +0.27, PubLayNet +0.49) with per-seed spreads far smaller than the gap, indicating a small systematic trained-weight endpoint residual rather than seed noise; the staged S0-S3 lockstep evidence (loss/gradient/parameter/EMA agreement) and the aligned one-step probe rule out training-dynamics divergence as the cause. PubLayNet package Alignment is higher in absolute terms but both values are in the strong range for the method.
+```bash
+git submodule update --init vendor/ms-layout-generation
+bash models/layout-diffusion/reproduce/generate-references.sh <gpu-index>
+ln -sfn ../original/data .cache/layout-diffusion/vendor_run/data
+uv sync --package layout-diffusion --extra training --extra vendor
+```
 
-### Authors' Released-Checkpoint Reference
+### Check the Training Steps
 
-Use the authors' released checkpoints from the [Junyi42/layoutdiffusion Hugging Face release](https://huggingface.co/Junyi42/layoutdiffusion) or its [Google Drive mirror](https://drive.google.com/drive/folders/1J3JBky7A0IVtgXiO2H3EhGLjeWiHNVUs?usp=sharing). RICO25 uses `ema_0.9999_175000.pt`; PubLayNet uses `ema_0.9999_400000.pt`. Each checkpoint has an adjacent `training_args.json`; SHA-256 values are listed below. The reference uses the pinned [Microsoft LayoutGeneration vendor commit](https://github.com/microsoft/LayoutGeneration/tree/1498ff300710b4fc204aece537582d37ca447fc7). Sample each EMA checkpoint once with the original `text_sample.py` and `json2metrics.py`, using release args, `--top_p -1.0`, `--constrained ungen`, and `--multistep False`. Use the original test sizes: 3,728 RICO25 and 10,998 PubLayNet samples. The sampling seed is 101, hard-coded in `vendor/ms-layout-generation/LayoutDiffusion/improved-diffusion/scripts/text_sample.py:45`. The separate S5 comparison aggregates training seeds 102/103/104. Release run names use `fine` for RICO25 and `refine` for PubLayNet. Both release configurations set `diffusion_steps=200` and `noise_schedule=gaussian_refine_pow2.5`. Release LR-anneal steps are 300,000 and 500,000, compared with 175,000 and 400,000 on the S5 original side. Sampling follows release configurations with `--multistep False`, EMA checkpoints, and seed 101.
+The first command records training steps of the original code. The second runs the tests of stages S0 to S4. Both need the files from [Data](#data).
+
+```bash
+CUDA_VISIBLE_DEVICES=<gpu-index> \
+  uv run --package layout-diffusion --extra training --extra vendor \
+  models/layout-diffusion/tests/vendor_parity/layout_diffusion_training_reference.py
+CUDA_VISIBLE_DEVICES=<gpu-index> PARITY_REQUIRE=1 \
+  uv run --package layout-diffusion --extra training --extra vendor --with pytest pytest \
+  models/layout-diffusion/tests/vendor_parity/test_layout_diffusion_training_parity.py \
+  -m "vendor_parity and training" -rs
+```
+
+### Train the Original Code
+
+This is the training command of the [original README](https://github.com/microsoft/LayoutGeneration/tree/main/LayoutDiffusion), with one process instead of two (RICO25) or four (PubLayNet). Every process uses its own batch of 64, so only one process gives the batch size of this package. The repository does not record how many processes the original runs in the table used.
+
+```bash
+root=$PWD
+dataset=rico25 # or publaynet
+stream=RICO_ltrb_lex # or PublayNet_ltrb_lex
+steps=175000 # or 400000
+lr=4e-5 # or 5e-5
+vocab_size=159 # or 139
+seed=102 # then 103 and 104
+cd .cache/layout-diffusion/vendor_run/improved-diffusion
+CUDA_VISIBLE_DEVICES=<gpu-index> PYTHONPATH="$PWD" \
+  uv --project "$root" run --package layout-diffusion --extra vendor \
+  --with spacy --with pyyaml --with sacremoses \
+  scripts/train.py \
+  --checkpoint_path "$root/.cache/layout-diffusion/training-runs/original-$dataset-seed$seed" \
+  --model_arch transformer --modality e2e-tgt --experiment random \
+  --e2e_train "../data/processed_datasets/$stream" \
+  --save_interval 50000 --lr "$lr" --lr_anneal_steps "$steps" \
+  --batch_size 64 --seed "$seed" --dropout 0.1 --weight_decay 0.0 \
+  --diffusion_steps 200 --noise_schedule gaussian_refine_pow2.5 \
+  --use_kl False --learn_sigma False --aux_loss True --alignment_loss False \
+  --rescale_timesteps False --predict_xstart True --training_mode discrete1 \
+  --seq_length 121 --num_channels 128 --padding_mode pad \
+  --vocab_size "$vocab_size" --submit False
+cd "$root"
+```
+
+The original code uses MPI, so an MPI library such as Open MPI must be installed. The averaged weights are saved as `ema_0.9999_175000.pt` for RICO25 and `ema_0.9999_400000.pt` for PubLayNet.
+
+### Score the Models
+
+First generate layouts from a trained package checkpoint. The script reads the vocabulary from the converted released weights, which use the same one. [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-diffusion/REPRODUCING.md#convert-checkpoints) explains how to create them. The output path for PubLayNet must contain `pub`, because the original script uses the path to recognize the dataset.
+
+```bash
+dataset=rico25 # or publaynet
+count=3728 # or 10998 for publaynet
+seed=102 # the training seed: 102, 103 or 104
+TRANSFORMERS_NO_TORCHVISION=1 CUDA_VISIBLE_DEVICES=<gpu-index> \
+  uv run --package layout-diffusion --extra training \
+  models/layout-diffusion/scripts/export_training_checkpoint_samples.py \
+  --checkpoint ".cache/layout-diffusion/training-runs/$dataset-seed$seed/lightning_logs/version_0/checkpoints/last.ckpt" \
+  --dataset "$dataset" \
+  --config ".cache/layout-diffusion/converted/layout-diffusion-$dataset/tokenizer/layout_config.json" \
+  --output ".cache/layout-diffusion/evaluation/package-$dataset-seed$seed/samples.json" \
+  --weights ema --num-samples "$count" --batch-size 64 --seed 101
+```
+
+For a checkpoint of the original code, generate the same number of layouts with its own script. It always uses seed 101.
+
+```bash
+root=$PWD
+dataset=rico25 # or publaynet
+count=3728 # or 10998 for publaynet
+steps=175000 # or 400000
+seed=102 # the training seed: 102, 103 or 104
+mkdir -p ".cache/layout-diffusion/evaluation/original-$dataset-seed$seed"
+cd .cache/layout-diffusion/vendor_run/improved-diffusion
+CUDA_VISIBLE_DEVICES=<gpu-index> PYTHONPATH="$PWD" \
+  uv --project "$root" run --package layout-diffusion --extra vendor \
+  --with spacy --with pyyaml --with sacremoses \
+  scripts/text_sample.py \
+  --model_path "$root/.cache/layout-diffusion/training-runs/original-$dataset-seed$seed/ema_0.9999_$steps.pt" \
+  --out_dir "$root/.cache/layout-diffusion/evaluation/original-$dataset-seed$seed" \
+  --batch_size 64 --num_samples "$count" \
+  --top_p -1.0 --constrained ungen --multistep False
+cd "$root"
+```
+
+The layouts are in the file whose name ends in `_elem1.json`.
+
+Score either file with the original evaluation script. It reads its files from the current directory, so make a copy with the downloaded data next to it:
+
+```bash
+root=$PWD
+evaluation="$root/.cache/layout-diffusion/vendor_run/evaluation"
+mkdir -p "$evaluation"
+cp -r vendor/ms-layout-generation/LayoutDiffusion/{json2metrics.py,eval_src} "$evaluation"
+ln -sfn "$root/.cache/layout-diffusion/original/data" "$evaluation/data"
+cd "$evaluation"
+PYTHONPATH="$PWD:$PWD/eval_src" \
+  uv --project "$root" run --package layout-diffusion --extra vendor \
+  json2metrics.py "$root/<samples>.json"
+cd "$root"
+```
+
+It prints mIoU, overlap, alignment and FID, and writes `processed.pt` next to the layouts.
+
+## Regeneration Metadata
+
+Trained models, scores and test outputs are not in the repository. The recorded results were written to:
+
+```text
+.cache/layout-diffusion/s5/full-run-final-20260801-144316/
+.cache/layout-diffusion/s5/eval/summary.json
+.cache/layout-diffusion/training-parity/
+```
+
+The scores of the released weights use the files below from the authors' [Hugging Face repository](https://huggingface.co/Junyi42/layoutdiffusion), which are also on [Google Drive](https://drive.google.com/drive/folders/1J3JBky7A0IVtgXiO2H3EhGLjeWiHNVUs?usp=sharing), and [this version of the original code](https://github.com/microsoft/LayoutGeneration/tree/1498ff300710b4fc204aece537582d37ca447fc7). Compare the output of `sha256sum` with the table:
 
 | File                             | SHA-256                                                            |
 | -------------------------------- | ------------------------------------------------------------------ |
@@ -99,225 +333,4 @@ Use the authors' released checkpoints from the [Junyi42/layoutdiffusion Hugging 
 | PubLayNet `ema_0.9999_400000.pt` | `2bdf8ebecb84b4690a967d086fe6c6642f13b3321afc0ef54fbb044564a74da9` |
 | PubLayNet `training_args.json`   | `73cf5a10462fcb5c77803d0d1fc818476c576ebe55c8cd3f6c70f0dede5cd59b` |
 
-Verify downloaded files with `sha256sum -c` using these table values.
-
-These values are reference only and are excluded from the package/original statistical test.
-
-| Dataset   |   FID |  mIoU | Alignment | Overlap |
-| --------- | ----: | ----: | --------: | ------: |
-| RICO25    | 1.838 | 0.626 |     0.103 |   0.499 |
-| PubLayNet | 7.457 | 0.411 |     0.033 |   0.005 |
-
-Reference interpretation: the released-checkpoint reference is a single authors' checkpoint per dataset and is not part of the package/original training-seed statistical test. It was sampled with `--multistep False` per the original README protocol.
-
-The original loss update in `discrete_diffusion.py` lines 800-803 writes `Lt_history` and `Lt_count` through `.to(model.device)` temporary CUDA copies when the diffusion module stays on CPU. Those buffers never update, so importance sampling stays inactive. Package S5 configs use `time_sampler: uniform` for faithful reproduction. Package-side importance sampling is invalid for PubLayNet because it degenerates after the activation threshold.
-
-Until S5 is confirmed for a claimed dataset, PRs should remain draft and trained checkpoints should not be published as reproduced. The upstream LayoutDiffusion checkout does not provide a LayoutDiffusion-specific top-level license, so trained checkpoints must not claim an OSS license until upstream confirms the license status.
-
-## Regeneration Metadata
-
-The current artifact paths are listed in the generated Stage Evidence table. No full-run S5 manifest is recorded because this document makes no S5 reproduction claim.
-
-## S5 Prelaunch Gate
-
-Do not launch S5 until all of these checks pass in the same worktree and with the same processed stream mirror that the S5 configs will use:
-
-1. Regular training config tests confirm `auxiliary_loss_weight: 0.001`, `preconsume_train_batches: 1`, and matching model/data `vocab_file` paths for every processed S5 config. The current CPU suite passes these config guards.
-2. S3 short-step checks compare loss trajectory, learning-rate cadence, gradients, updated parameters, and EMA within the documented test tolerances. The LayoutDiffusion training-parity suite passes 12 S0 tests, 4 S1 tests, and 2 S3 tests using the original `TrainLoop` fixture.
-3. S4 processed-stream order agreement checks that the package first trained batch after `preconsume_train_batches: 1` equals the original first trained batch after the pre-loop `next(data)` read. The LayoutDiffusion training-parity suite passes 2 S4 tests, and the released-checkpoint inference-agreement suite passes 8 tests.
-4. A one-step processed-stream package/original train-metric probe compares `train_loss`, KL, auxiliary, and total loss for RICO25 and PubLayNet before any full S5 launch:
-
-   | Dataset   | Package total | Original-implementation total | Total ratio | Package KL  | Original-implementation KL | KL ratio | Package aux | Original-implementation aux | Aux ratio |
-   | --------- | ------------- | ----------------------------- | ----------- | ----------- | -------------------------- | -------- | ----------- | --------------------------- | --------- |
-   | RICO25    | 87104.96875   | 87100.0                       | 1.000057    | 86919.15625 | 86900.0                    | 1.000220 | 185.81418   | 186.0                       | 0.999001  |
-   | PubLayNet | 84603.28125   | 84600.0                       | 1.000039    | 84425.15625 | 84400.0                    | 1.000298 | 178.12349   | 178.0                       | 1.000694  |
-
-Launch full S5 only after reviewing the probe results and receiving a separate launch order.
-
-## Training Commands
-
-The following commands reproduce local CI checks, staged evidence, full S5
-training, sample export, and original-stack scoring.
-
-### Reproducing Current Checks
-
-Run local CI training checks.
-
-```bash
-uv run --package layout-diffusion --extra training --with pytest pytest \
-  models/layout-diffusion/tests/test_training_configs.py \
-  models/layout-diffusion/tests/test_training_utils.py \
-  models/layout-diffusion/tests/test_training_lightning.py -q
-CUDA_VISIBLE_DEVICES="" uv run --package layout-diffusion --extra training \
-  python -m traingen.lightning.cli fit \
-  --config models/layout-diffusion/configs/training/smoke.yaml
-```
-
-Generate lightweight package S3/S4 evidence artifacts for a synthetic smoke stream or a processed stream.
-
-```bash
-TRANSFORMERS_NO_TORCHVISION=1 uv run --package layout-diffusion --extra training \
-  models/layout-diffusion/scripts/generate_training_gate_evidence.py \
-  --dataset publaynet --steps 3
-TRANSFORMERS_NO_TORCHVISION=1 uv run --package layout-diffusion --extra training \
-  models/layout-diffusion/scripts/generate_training_gate_evidence.py \
-  --dataset publaynet \
-  --processed-data-dir .cache/layout-diffusion/original-data \
-  --steps 3
-```
-
-Generate the shortest deterministic package-side S0-S3 evidence run.
-
-```bash
-CUDA_VISIBLE_DEVICES="" uv run --package layout-diffusion --extra training python - <<'PY'
-from pathlib import Path
-
-import torch
-from lightning.fabric.plugins.environments import LightningEnvironment
-from lightning.pytorch import Trainer, seed_everything
-from lightning.pytorch.callbacks import ModelCheckpoint
-
-from layout_diffusion import LayoutDiffusionConfig
-from layout_diffusion.training.datamodule import LayoutDiffusionDataModule
-from layout_diffusion.training.lightning_module import LayoutDiffusionTrainingModule
-
-out_dir = Path(".cache/layout-diffusion/training-evidence/package-smoke")
-out_dir.mkdir(parents=True, exist_ok=True)
-seed_everything(102, workers=True)
-config = LayoutDiffusionConfig(
-    dataset_name="publaynet",
-    seq_length=19,
-    max_num_elements=3,
-    diffusion_steps=10,
-    num_channels=8,
-    hidden_size=16,
-    num_attention_heads=4,
-    num_hidden_layers=1,
-    intermediate_size=32,
-)
-dm = LayoutDiffusionDataModule(
-    dataset_name="publaynet",
-    config=config,
-    batch_size=2,
-    synthetic_size=4,
-    num_workers=0,
-)
-module = LayoutDiffusionTrainingModule(
-    config=config,
-    learning_rate=5e-5,
-    scheduler="linear_anneal",
-    lr_anneal_steps=4,
-    time_sampler="importance",
-    seed_mode="deterministic",
-)
-ckpt = ModelCheckpoint(
-    dirpath=out_dir / "checkpoints",
-    filename="package-step-{step}",
-    save_last=True,
-    every_n_train_steps=1,
-    save_top_k=-1,
-)
-trainer = Trainer(
-    accelerator="cpu",
-    devices=1,
-    precision="32-true",
-    deterministic=True,
-    max_epochs=1,
-    limit_train_batches=2,
-    limit_val_batches=0,
-    num_sanity_val_steps=0,
-    logger=False,
-    enable_progress_bar=False,
-    enable_model_summary=False,
-    callbacks=[ckpt],
-    plugins=[LightningEnvironment()],
-)
-trainer.fit(module, datamodule=dm)
-optimizer = trainer.optimizers[0]
-torch.save(
-    {
-        "seed": 102,
-        "global_step": trainer.global_step,
-        "trace": module.latest_step_trace,
-        "lt_history": module.lt_history.detach().clone(),
-        "lt_count": module.lt_count.detach().clone(),
-        "ema": module.ema_state_dict(),
-        "model_state": {k: v.detach().cpu() for k, v in module.model.state_dict().items()},
-        "optimizer_state": optimizer.state_dict(),
-        "checkpoint_callback_last": ckpt.last_model_path,
-    },
-    out_dir / "package_s0_s3_evidence.pt",
-)
-PY
-```
-
-Run staged agreement checks against the original implementation after local assets are available.
-
-```bash
-git submodule update --init vendor/ms-layout-generation
-CUDA_VISIBLE_DEVICES=<gpu-index> PARITY_REQUIRE=1 \
-  uv run --package layout-diffusion --extra training --extra vendor --with pytest pytest \
-  models/layout-diffusion/tests/vendor_parity/test_layout_diffusion_training_parity.py \
-  -m "vendor_parity and training" -rs
-```
-
-### Reproducing The S5 Results
-
-Full-run package-local training per dataset and seed (seeds 102/103/104; RICO25 175000 steps, PubLayNet 400000 steps):
-
-```bash
-TRANSFORMERS_NO_TORCHVISION=1 CUDA_VISIBLE_DEVICES=<gpu-index> \
-  uv run --package layout-diffusion --extra training traingen fit \
-  --config models/layout-diffusion/configs/training/layout_diffusion_rico25.yaml \
-  --seed_everything=<seed> \
-  --trainer.default_root_dir=.cache/layout-diffusion/s5/<run-root>/runs/package-rico25-seed<seed> \
-  --trainer.accelerator=gpu --trainer.devices=1 \
-  --trainer.max_epochs=-1 --trainer.max_steps=175000 \
-  --trainer.enable_progress_bar=false
-```
-
-Original-implementation training per dataset and seed uses the original-implementation README command shape (`improved-diffusion/scripts/train.py`, `--seed <seed>`, `--lr_anneal_steps 175000/400000`) against the same processed streams; run it from the patched original-implementation copy used by the parity tooling.
-
-Export unconditional samples from a package checkpoint (EMA weights) in the original-implementation JSON format. The `--config` JSON must embed the original-implementation corpus-order vocabulary used in training (see `.cache/layout-diffusion/s5/eval/configs/` generation in the evaluation driver); PubLayNet sample paths must contain lowercase `pub` for the original evaluator's dataset branch:
-
-```bash
-TRANSFORMERS_NO_TORCHVISION=1 CUDA_VISIBLE_DEVICES=<gpu-index> \
-  uv run --package layout-diffusion --extra training \
-  models/layout-diffusion/scripts/export_training_checkpoint_samples.py \
-  --checkpoint <run-root>/runs/package-<dataset>-seed<seed>/lightning_logs/version_0/checkpoints/last.ckpt \
-  --dataset <dataset> --config <vendor-vocab-config.json> \
-  --output .cache/layout-diffusion/s5/eval/package-<dataset-dir>-seed<seed>/samples.json \
-  --weights ema --num-samples <3728|10998> --batch-size 64 --seed 101
-```
-
-Original-side sampling uses the patched original-implementation `text_sample.py` with `--model_path <run>/ema_0.9999_<steps>.pt --top_p -1.0 --constrained ungen` and the same sample counts.
-
-Score any samples JSON with the original evaluation stack (run from the original-implementation LayoutDiffusion root; `seaborn` is required at runtime by `eval_src`):
-
-```bash
-cd vendor/ms-layout-generation/LayoutDiffusion
-PYTHONPATH="$PWD:$PWD/eval_src" \
-  uv --project <repo-root> run --with seaborn --no-sync \
-  --package layout-diffusion --extra vendor \
-  python json2metrics.py <samples.json>
-```
-
-Start a regular RICO25 package-local training run.
-
-```bash
-CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-diffusion --extra training \
-  python -m traingen.lightning.cli fit \
-  --config models/layout-diffusion/configs/training/layout_diffusion_rico25.yaml \
-  --trainer.accelerator=gpu --trainer.devices=1 \
-  --trainer.default_root_dir=.cache/layout-diffusion/training-runs/rico25
-```
-
-Start a regular PubLayNet package-local training run.
-
-```bash
-CUDA_VISIBLE_DEVICES=<gpu-index> uv run --package layout-diffusion --extra training \
-  python -m traingen.lightning.cli fit \
-  --config models/layout-diffusion/configs/training/layout_diffusion_publaynet.yaml \
-  --trainer.accelerator=gpu --trainer.devices=1 \
-  --trainer.default_root_dir=.cache/layout-diffusion/training-runs/publaynet
-```
+It is not confirmed which license covers the original LayoutDiffusion code and weights. Do not publish a trained checkpoint under an open-source license until the authors confirm it.

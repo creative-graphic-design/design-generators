@@ -1,43 +1,50 @@
-# Reproducing MVANet inference agreement
+# Reproducing MVANet conversion and parity
 
-This guide helps package users convert the released `Model_80.pth` checkpoint and compare MVANet predictions with the pinned source implementation. Parity runs on CPU and covers deterministic synthetic images and a redistributable forest photograph.
+This guide converts the authors' `Model_80.pth` checkpoint and compares the converted model with the authors' code. The converted model passed on all three test images, on a CPU: no mask probability differed by more than `2.3e-6`, and every pixel agreed after applying a 0.5 threshold. The numbers are under [Results and Limitations](#results-and-limitations).
 
 Workflow order: Get Assets, Check Data, Generate References, Convert Checkpoints, Smoke-Test Loading, then Run Parity Checks.
 
 ## Prerequisites
 
-Run the commands from the repository root with Git, `uv`, and `curl` available. The parity wrapper requires a CPU-only runtime and needs the source submodule, converted checkpoint, released checkpoint, and forest image prepared by Get Assets and Convert Checkpoints. The wrappers keep generated files under `.cache/mvanet/`.
+You need Git, `uv`, `curl`, and network access. Run every command from the repository root. All generated files go to `.cache/mvanet/`.
 
-| Step                | Availability and required inputs                                                                        | Runtime and extras                                            | Resources and evidence                                                          | Outputs                                                                                |
-| ------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Get Assets          | Runnable                                                                                                | `git`, `uv run --package mvanet --extra download`, and `curl` | Network access and disk space; initializes the pinned source and fetches assets | Source submodule, `.cache/mvanet/Model_80.pth`, and `.cache/mvanet/natural_forest.jpg` |
-| Check Data          | Not applicable: Get Assets fetches the source and parity assets; no separate data-check wrapper exists. | No separate command or extra.                                 | Run Parity Checks requires the converted model and all downloaded inputs.       | No separate outputs.                                                                   |
-| Generate References | Not applicable: Run Parity Checks generates source references internally for each input case.           | No separate command or extra.                                 | Runs on CPU as part of the final comparison.                                    | Temporary phase tensors are removed after each case comparison.                        |
-| Convert Checkpoints | Runnable                                                                                                | `uv run --package mvanet`                                     | Host CPU and memory for loading the released checkpoint                         | `.cache/mvanet/converted/`                                                             |
-| Smoke-Test Loading  | Runnable                                                                                                | `uv run --package mvanet`                                     | Loads the local model and image processor without running inference             | Successful local `from_pretrained` loading                                             |
-| Run Parity Checks   | Runnable                                                                                                | `uv run --package mvanet --with pytest --with ttach==0.0.3`   | CPU runtime; compares source and package outputs for all three input cases      | Aggregate and per-case JSON reports under `.cache/mvanet/`                             |
+The comparison only runs on a CPU and stops if it can see a GPU. On a machine with a GPU, run `export CUDA_VISIBLE_DEVICES=` first.
+
+| Step                | Availability and required inputs                                | Runtime and extras                     | Resources and evidence | Outputs                                                     |
+| ------------------- | --------------------------------------------------------------- | -------------------------------------- | ---------------------- | ----------------------------------------------------------- |
+| Get Assets          | Runnable                                                        | Git; `curl`; `mvanet` with `download`  | Network                | The authors' code, `Model_80.pth`, and `natural_forest.jpg` |
+| Check Data          | Not applicable: there is no dataset to check.                   | None                                   | None                   | None                                                        |
+| Generate References | Not applicable: the parity check runs the authors' code itself. | None                                   | None                   | None                                                        |
+| Convert Checkpoints | Runnable                                                        | `mvanet`                               | CPU                    | `.cache/mvanet/converted/`                                  |
+| Smoke-Test Loading  | Runnable                                                        | `mvanet`                               | CPU                    | None                                                        |
+| Run Parity Checks   | Runnable                                                        | `mvanet`, `pytest`, and `ttach==0.0.3` | CPU                    | `.cache/mvanet/parity.json` and one JSON file per image     |
 
 ## Get Assets
 
-This initializes the pinned source checkout, downloads the released checkpoint with `gdown`, and fetches the CC0 forest photograph from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Image_of_a_forest.jpg). The wrapper records the asset locations and download commands in [get-assets.sh](https://github.com/creative-graphic-design/design-generators/blob/main/models/mvanet/reproduce/get-assets.sh).
+This step downloads the [authors' code at a fixed commit](https://github.com/qianyu-dlut/MVANet/commit/edecec5db30c1c40d5204c630ec3779a428795ee), their checkpoint, and a [CC0 forest photograph](https://commons.wikimedia.org/wiki/File:Image_of_a_forest.jpg).
 
 ```bash
 bash models/mvanet/reproduce/get-assets.sh
 ```
 
-The checkpoint is saved as `.cache/mvanet/Model_80.pth`; the photograph is saved as `.cache/mvanet/natural_forest.jpg`.
+The script does not check the downloads. Compare their `sha256sum` output with these values:
+
+| File                               | SHA-256                                                            |
+| ---------------------------------- | ------------------------------------------------------------------ |
+| `.cache/mvanet/Model_80.pth`       | `ffec20a382b0a1832786438475e8b912a03be727a0e3197e7ab039153fb3bc46` |
+| `.cache/mvanet/natural_forest.jpg` | `fad0d6b48507ac4d6792430a01470b60f926aae1ab8097ae85d8bea55d036819` |
 
 ## Check Data
 
-Not applicable: Get Assets supplies the source, checkpoint, and forest image; Run Parity Checks verifies that inputs and converted model are available, and the image is 4160 × 3120 pixels.
+Not applicable: the comparison uses only the photograph from Get Assets and two images that it generates itself.
 
 ## Generate References
 
-Not applicable: Run Parity Checks creates source and package tensors for each planned input, compares them, and removes the temporary tensors.
+Not applicable: the parity check runs the authors' code for each image, compares the results, and then removes its temporary files.
 
 ## Convert Checkpoints
 
-Convert the released checkpoint to the package format. The wrapper uses the DIS5K checkpoint mapping and writes the model files under `.cache/mvanet/converted/`; see [convert-checkpoints.sh](https://github.com/creative-graphic-design/design-generators/blob/main/models/mvanet/reproduce/convert-checkpoints.sh).
+This step converts `Model_80.pth` into a model folder that `from_pretrained` can load.
 
 ```bash
 bash models/mvanet/reproduce/convert-checkpoints.sh
@@ -45,7 +52,7 @@ bash models/mvanet/reproduce/convert-checkpoints.sh
 
 ## Smoke-Test Loading
 
-Load the converted model and image processor from the local directory. This checks `from_pretrained` loading only and does not run inference; see [smoke-test-loading.sh](https://github.com/creative-graphic-design/design-generators/blob/main/models/mvanet/reproduce/smoke-test-loading.sh).
+This step checks that the converted model and image processor load from disk with `from_pretrained`. It does not run the model on an image.
 
 ```bash
 bash models/mvanet/reproduce/smoke-test-loading.sh
@@ -53,33 +60,34 @@ bash models/mvanet/reproduce/smoke-test-loading.sh
 
 ## Run Parity Checks
 
-Run the three-case CPU comparison with [run-parity-checks.sh](https://github.com/creative-graphic-design/design-generators/blob/main/models/mvanet/reproduce/run-parity-checks.sh). The wrapper uses deterministic synthetic cases. Their dimensions are 1024 × 1024 and 517 × 381 pixels, as defined in the [parity runner](https://github.com/creative-graphic-design/design-generators/blob/main/models/mvanet/scripts/run_vendor_parity.py#L179-L180). The downloaded forest image is used at its original size. For each case, it compares source and package outputs on one normalized input, preprocessing tensors, and final masks after six-view test-time augmentation, sigmoid, and bilinear resizing. The runner maps the source's hard-coded CUDA selections to CPU without changing tensor operations. Preprocessing uses the source PIL bilinear resize and torchvision conversion and normalization, and must match exactly. Mask error must be at most `1e-4` and binary agreement at least `99.99%` at threshold `0.5`; see [the parity criteria](https://github.com/creative-graphic-design/design-generators/issues/591#issuecomment-7373636067). Serialized 8-bit differences are diagnostic only. The JSON records input and checkpoint hashes and per-case metrics.
+This step compares the converted model with the authors' code on three images: two of random noise (1024 × 1024 and 517 × 381) and the forest photograph at its original size (4160 × 3120).
 
 ```bash
 bash models/mvanet/reproduce/run-parity-checks.sh
 ```
 
-The shared [`laygen.nn.swin_transformer`](https://github.com/creative-graphic-design/design-generators/blob/main/lib/laygen/src/laygen/nn/swin_transformer.py) adapter preserves the source's pad, shift, mask, reverse-shift, and crop order with mask value `-100`. MVANet uses manual attention (`use_sdpa=False`) because the original MVANet Swin implementation computes scaled QKᵀ, adds relative-position bias and the shifted-window mask, then applies softmax and attention dropout. See [BiRefNet's explanation of the shared Swin attention paths](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md#swin-numerical-correspondence).
+The test passes when all of these hold for every image:
+
+- the preprocessed images are identical;
+- the largest difference in mask probability is at most `1e-4`;
+- at least 99.99% of pixels agree at a 0.5 threshold.
+
+The mask is checked twice: once with both models given the same preprocessed image, and once for the full pipeline. The pipeline averages six flipped and scaled views and resizes the mask to the original size. The authors' code asks for a GPU in several places, so the [test script](https://github.com/creative-graphic-design/design-generators/blob/main/models/mvanet/scripts/run_vendor_parity.py) redirects those calls to the CPU without changing the calculation.
 
 ## Results and Limitations
 
-The CPU High-RAM Colab run tested two deterministic synthetic inputs and the CC0 forest photograph at its original size. The synthetic dimensions follow the [parity runner's case definitions](https://github.com/creative-graphic-design/design-generators/blob/main/models/mvanet/scripts/run_vendor_parity.py#L179-L180). Source and package preprocessing tensors were exactly equal in all cases. Its measured results were:
+All three images passed, and their preprocessed versions were identical. Differences are rounded to three digits.
 
-| Input case                     | Same-tensor maximum error | End-to-end maximum error | Binary agreement | Returned 8-bit differences |
-| ------------------------------ | ------------------------: | -----------------------: | ---------------: | -------------------------: |
-| Synthetic 1024 × 1024          |           `1.66893005e-6` |          `3.87430191e-7` |           `100%` |                   8 pixels |
-| Synthetic 517 × 381            |           `1.96695328e-6` |          `4.47034836e-7` |           `100%` |                   0 pixels |
-| Natural forest (original size) |           `2.26497650e-6` |          `9.83476639e-7` |           `100%` |                  70 pixels |
+| Image              | Largest difference, same preprocessed image | Largest difference, full pipeline | Pixels agreeing at 0.5 | Pixels that differ after rounding to 8 bits |
+| ------------------ | ------------------------------------------: | --------------------------------: | ---------------------: | ------------------------------------------: |
+| Noise, 1024 × 1024 |                                   `1.67e-6` |                         `3.87e-7` |                   100% |                                           8 |
+| Noise, 517 × 381   |                                   `1.97e-6` |                         `4.47e-7` |                   100% |                                           0 |
+| Forest photograph  |                                   `2.26e-6` |                         `9.83e-7` |                   100% |                                          70 |
 
-The returned 8-bit masks differed at 78 pixels across all cases, with a maximum float difference of `0.0039215721`; this diagnostic is separate from the acceptance criteria. All three CPU comparisons meet the parity criteria.
+The last column is for information and does not affect whether the test passes. Those pixels differ by one of the 256 gray levels.
 
-| Asset                     | SHA-256                                                            |
-| ------------------------- | ------------------------------------------------------------------ |
-| Natural forest image      | `fad0d6b48507ac4d6792430a01470b60f926aae1ab8097ae85d8bea55d036819` |
-| `Model_80.pth` checkpoint | `ffec20a382b0a1832786438475e8b912a03be727a0e3197e7ab039153fb3bc46` |
+**Your numbers can differ slightly.** The run used a Colab high-memory CPU runtime, one CPU thread, Python 3.11.18, PyTorch 2.13.0, torchvision 0.28.0, NumPy 2.4.6, Pillow 12.3.0, and `ttach` 0.0.3. PyTorch also picks different code for different CPUs. On one AMD EPYC 7B12 machine, turning off its AVX2 code with `ATEN_CPU_CAPABILITY=default` changed the first row to `1.52e-6`, `3.58e-7`, 100%, and 4 pixels.
 
-The three-case run used Python `3.11.18`, PyTorch `2.13.0+cu130`, NumPy `2.4.6`, Pillow `12.3.0`, torchvision `0.28.0+cu130`, and `ttach==0.0.3`; the parity runner sets one PyTorch thread. A controlled repeat of the 1024 × 1024 case on an AMD EPYC 7B12 CPU changed only PyTorch CPU dispatch: AVX2 produced same-tensor and end-to-end maximum errors of `1.6689300537109375e-6` and `3.8743019104003906e-7`, with 8 differing 8-bit pixels; `ATEN_CPU_CAPABILITY=default` produced `1.519918441772461e-6` and `3.5762786865234375e-7`, with 4 differing pixels. Both had exact preprocessing, `100%` binary agreement, and passed. PyTorch used MKL and NumPy used OpenBLAS `0.3.31.188.0`. These results demonstrate that low-`1e-6` error values and 8-bit diagnostic counts can vary with CPU dispatch. Acceptance uses the maximum absolute float-mask error limit of `1e-4` and the binary-agreement minimum of `99.99%`; 8-bit pixel counts are not a criterion.
+**What this does not cover.** The comparison does not measure accuracy on DIS5K and does not cover GPU inference. The authors do not say which part of DIS5K was used to train `Model_80.pth`, and they do not state a license for it. Their code is under the MIT license.
 
-The source repository is pinned to the [MVANet source commit](https://github.com/qianyu-dlut/MVANet/commit/edecec5db30c1c40d5204c630ec3779a428795ee). The upstream source code is MIT licensed. The authors published `Model_80.pth`, but the release materials do not state a separate license for the checkpoint. The released checkpoint's training subset is not identified, so no subset-specific claim is made.
-
-Reference tensors, converted files, and downloaded weights are local generated assets. They are not committed.
+**Attention in the Swin backbone.** MVANet uses the same shared [Swin adapter](https://github.com/creative-graphic-design/design-generators/blob/main/lib/laygen/src/laygen/nn/swin_transformer.py) as BiRefNet. Two settings match the authors' code: attention is computed in separate steps (`use_sdpa=False`), and blocked positions use the value `-100`. The [BiRefNet guide](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md#results-and-limitations) explains why these settings matter.

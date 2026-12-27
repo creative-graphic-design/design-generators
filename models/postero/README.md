@@ -27,56 +27,69 @@ datasets:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=n%2Fa&color=lightgrey&style=flat-square)
 
-PosterO (CVPR 2025) generates content-aware poster layouts by prompting language models with structured layout trees and parsing SVG outputs, exposed as a [`🤖pydantic-ai`](https://ai.pydantic.dev/) agent.
+PosterO (CVPR 2025) places text, logos, and other elements on a poster background with a large language model (LLM). It shows the LLM a few similar posters, written as SVG code, and asks for a new layout in the same form.
+
+This package is an agent built on [`🤖pydantic-ai`](https://ai.pydantic.dev/). It selects the examples, writes the prompt, calls the LLM you choose, and turns the SVG answer into boxes. It does not read images. You describe the empty areas of the background yourself.
 
 ## Model Details
 
 ### Model Description
 
-PosterO is a CVPR 2025 method for generalized content-aware poster layout generation with structured layout-tree prompts. This package stores prompt/parser configuration and returns `bbox`, `labels`, `mask`, and `id2label` through `laygen.modeling_outputs.LayoutGenerationOutput`.
+Each poster is a `PosterORecord` with the empty areas of the background and, for examples, the boxes and labels of its layout. Examples can be ranked by image features, labels, or empty areas, or in random order. Ranking by image features is the default. You compute the features yourself. Without them, the package ranks by labels and gives no warning.
 
+The result has the repository's [common output fields](https://github.com/creative-graphic-design/design-generators/blob/main/docs/conventions.md#public-outputs): normalized center `xywh` boxes, labels, a mask, and `id2label`.
+
+- **Developed by:** HsiaoYuan Hsu and Yuxin Peng.
+- **Shared by:** creative-graphic-design.
 - **Model type:** content-aware; task: single-task; conditioning: retrieval.
-- **Language(s) (NLP):** English.
-- **License:** Apache-2.0.
+- **Language(s) (NLP):** English prompts.
+- **License:** Apache-2.0 for this package; the original repository states no license.
 
 ### Model Sources
 
-- Paper: [PosterO: Structuring Layout Trees to Enable Language Models in Generalized Content-Aware Layout Generation](https://openaccess.thecvf.com/content/CVPR2025/html/Hsu_PosterO_Structuring_Layout_Trees_to_Enable_Language_Models_in_Generalized_CVPR_2025_paper.html)
-- Source repository: <https://github.com/theKinsley/PosterO-CVPR2025>
+- **Paper:** [PosterO: Structuring Layout Trees to Enable Language Models in Generalized Content-Aware Layout Generation](https://openaccess.thecvf.com/content/CVPR2025/html/Hsu_PosterO_Structuring_Layout_Trees_to_Enable_Language_Models_in_Generalized_CVPR_2025_paper.html)
+- **Original implementation:** [PosterO-CVPR2025](https://github.com/theKinsley/PosterO-CVPR2025)
 
 ## Supported Checkpoints
 
-PosterO has no learned checkpoints in this package. `save_pretrained()` writes prompt and parser state to `postero_config.json`; no `model.safetensors` is produced.
-
-| Artifact              | Contents                                                                                        |
-| --------------------- | ----------------------------------------------------------------------------------------------- |
-| `postero_config.json` | prompt structure, parser settings, sampling settings, canvas size, dataset name, and `id2label` |
+There are no weights to download. The original project uses existing LLMs such as Llama 3.1 8B. `save_pretrained()` writes the prompt and parser settings to `postero_config.json`.
 
 ## Uses
 
 ### Direct Use
 
-Use PosterO to generate content-aware poster layouts via LLM providers with structured layout-tree exemplars, or to build prompts and parse SVG layout trees into normalized bounding boxes.
+Use the agent when you have posters with known layouts and want a layout for a new background. You need:
+
+- an LLM, passed as `model=` or set in the `POSTERO_MODEL` or `PYDANTIC_AI_MODEL` environment variable
+- records of the example posters
+- a record of the new poster with its empty areas
+- the labels to place, given as `labels` or as elements of the new record
+
+Set `n_valid_layouts=1` to get one layout from the first valid answer. The [limitations](#bias-risks-and-limitations) explain why.
 
 ### Downstream Use
 
-Downstream systems can store prompt configs with `save_pretrained()`, load them with `from_pretrained()`, and pass provider output through the shared layout schema.
+The boxes and labels can feed a poster renderer or a layout evaluation script.
 
 ### Out-of-Scope Use
 
-Do not use PosterO for pixel-level poster rendering, non-rectangular SVG shape generation, or unreviewed production publishing.
+The agent does not draw posters or find empty areas in an image. The original repository has a separate model that finds them. This package reads only rectangles, so it does not cover the paper's layouts with other shapes.
 
 ## Bias, Risks, and Limitations
 
-Output quality depends on the selected language model, exemplar set, and prompt template. Current SVG parsing supports rectangular elements using configured PKU/CGL label vocabularies.
+- With the default settings, one call can return a mix of several layouts. The agent asks the LLM again until it has at least 10 boxes in total or has made 10 calls. It skips answers it cannot use, such as text without an SVG. It returns all boxes together, so you can get more or fewer than 10.
+- If no answer can be used, the agent raises `RuntimeError`. If an answer contains an SVG with broken XML, the call stops at once with `xml.etree.ElementTree.ParseError`, without asking again. Catch both.
+- `bbox`, `mask`, and `num_elements` are accepted but ignored.
+- Each call handles one poster. The canvas size must match the configuration, which is 513x750 by default.
+- Layout quality depends on the LLM and on the examples.
 
 ### Recommendations
 
-Use deterministic fake providers in CI. Treat real provider runs as integration checks, and keep generated provider text outside git.
+Try the prompt with `build_prompt()` before you pay for LLM calls. Look at each layout before you use it.
 
 ## How to Get Started with the Model
 
-Install directly from this repository.
+Install the package and its two shared libraries:
 
 ```bash
 pip install \
@@ -85,16 +98,7 @@ pip install \
   "postero @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/postero"
 ```
 
-Use a local checkout for development and offline smoke tests.
-
-PosterO has no learned checkpoints in this package; the local command below loads only prompt configuration.
-
-```bash
-git clone https://github.com/creative-graphic-design/design-generators.git
-cd design-generators
-uv sync --package postero
-uv run --package postero models/postero/scripts/smoke_from_pretrained.py
-```
+PosterO has no learned checkpoints, so this example runs right after installation, without a network connection. A stand-in model returns a fixed answer, so it shows the data flow and not a real layout. To generate layouts, replace `model` with the [name of a real one](https://ai.pydantic.dev/models/overview/).
 
 ```python
 from pydantic_ai.models.test import TestModel
@@ -110,44 +114,70 @@ model = TestModel(
 agent = PosterOAgent(model=model, config=PosterOConfig(sample_size=1, n_valid_layouts=1))
 query, candidates = fixture_records()
 output = agent(query_record=query, candidate_records=candidates)
-print(output.bbox.shape)
+
+print(output.bbox)
+print(output.labels)
+print(output.id2label)
+```
+
+It prints:
+
+```text
+tensor([[[0.0487, 0.0533, 0.0585, 0.0533]]])
+tensor([[1]])
+{1: 'text', 2: 'logo', 3: 'underlay'}
+```
+
+`fixture_records()` returns one new poster and two example posters. Print them to see the record format.
+
+To work from a clone:
+
+```bash
+git clone https://github.com/creative-graphic-design/design-generators.git
+cd design-generators
+uv sync --package postero
+uv run --package postero models/postero/scripts/demo_postero.py
 ```
 
 ## Training Details
 
 ### Training Data
 
-This prompt-config package uses in-memory records for tests. User data can follow the PKU-PosterLayout and CGL label mappings stored in `PosterOConfig`.
+Nothing is trained. The paper takes its example posters from [PKU-PosterLayout](https://huggingface.co/datasets/creative-graphic-design/PKU-PosterLayout) and [CGL](https://huggingface.co/datasets/creative-graphic-design/CGL-Dataset). This package has the label names of both datasets but does not load them.
 
 ### Training Procedure
 
-There is no training procedure in this package because generation is provider-backed prompting over no learned checkpoints.
+There is no training step.
 
 ## Evaluation
 
 ### Parity Results
 
-| Check              | Cases | Criterion                                    | Result |
-| ------------------ | ----: | -------------------------------------------- | ------ |
-| Prompt bytes       |     1 | SHA-256 metadata match                       | 1/1    |
-| Exemplar selection |     1 | selected id list exact match                 | 1/1    |
-| SVG parser         |     1 | label ids and pixel `ltrb` boxes exact match | 1/1    |
-| Retry policy       |     1 | invalid response skipped before valid SVG    | 1/1    |
+On one small made-up case, the package writes the same prompt, picks the same example, and reads the same box as the original code. Layouts from a real LLM were not compared.
+
+| Check             |     Cases | Criterion                                   | Result |
+| ----------------- | --------: | ------------------------------------------- | ------ |
+| Prompt text       |  1 prompt | same text                                   | 1/1    |
+| Example selection |  1 poster | same example chosen                         | 1/1    |
+| SVG parser        |  1 answer | same label and pixel box                    | 1/1    |
+| Retry             | 1 failure | same number of LLM calls after a bad answer | 1/1    |
+
+The case ranks examples by label and uses the flat prompt form. The default settings, which rank by features and use the nested form, were not compared.
 
 ## Reproducibility
 
-Reproduce the PosterO prompt, selection, parser, retry, and `save_pretrained` checks with [models/postero/REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/postero/REPRODUCING.md).
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/postero/REPRODUCING.md) has the commands to repeat this comparison without an LLM account.
 
 ## License
 
-This package is released under the repository Apache-2.0 license. Source reuse beyond prompt/config behavior requires license review of the source repository.
+The package code is Apache-2.0. The original repository has no license file, so check with the authors before you reuse their code.
 
 ## Citation
 
 ```bibtex
 @inproceedings{hsu2025postero,
   title = {PosterO: Structuring Layout Trees to Enable Language Models in Generalized Content-Aware Layout Generation},
-  author = {Hsu, Hsiao Yuan and Chen, Jianan and Yang, Xi and Hsu, Wen-Huang},
+  author = {Hsu, HsiaoYuan and Peng, Yuxin},
   booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition},
   year = {2025}
 }

@@ -7,11 +7,11 @@ tags:
 
 # PixelVAE Training
 
-The original TensorFlow PixelVAE and package recipe each use 250 epochs for Crello v1. Original validation reconstruction was `184.70` at epoch 250 using deterministic posterior means. The package value `193.7491` at epoch 249 uses sampled-posterior validation and is not comparable. Both values are references only. Current `validation_step` passes `sample=False`, so package validation uses deterministic posterior means.
+This guide shows how to train PixelVAE on Crello and export the image encoder that CanvasVAE uses.
 
-S5 (full-run training and test evaluation in the [protocol](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md)) has not run. PixelVAE S5 is not claimed, and PixelVAE training reproduction is not verified. The planned S5 three-seed trainings for both systems are deferred because their estimated compute exceeds the available limit; see the [issue #31 compute-budget discussion](https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6719758806). The shared-cache CanvasVAE comparison uses embeddings generated from untrained original PixelVAE weights and does not evaluate package PixelVAE training.
+It is not yet known whether training with this package gives the same quality as the original TensorFlow code. One 250-epoch run of each system has finished, with seed 0, but neither was evaluated on the test set. The planned comparison with three runs per system is [deferred because of its compute cost](https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6719758806). On CPU, single training steps from the same weights stay within fixed limits of the original code, but some of these limits are large.
 
-Run commands from the repository root. Keep source records, logs, checkpoints, conversion outputs, and embeddings under `.cache/pixel-vae/`; these artifacts are private and are not committed.
+Run commands from the repository root. Data, logs, checkpoints, and embeddings go under `.cache/pixel-vae/` and are not committed.
 
 ## Install
 
@@ -19,23 +19,25 @@ Run commands from the repository root. Keep source records, logs, checkpoints, c
 uv sync --package pixel-vae --extra training
 ```
 
-The training extra installs Lightning, LightningCLI support, the TFRecord reader, and the shared `traingen` optimizer. Add `vendor` and `parity` only when running original TensorFlow checks.
+To also run the original TensorFlow code for the comparison, add two extras:
 
 ```bash
 uv sync --package pixel-vae --extra training --extra vendor --extra parity
 ```
 
+The `vendor` extra installs TensorFlow, which makes training stop with an error. Before you train, run the first command again to remove it.
+
 ## Data
 
-| Dataset   | Source                                                                                                                                                                                  | Config or path                                                                                                        |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Crello v1 | [Pinned original GCS archive](https://storage.googleapis.com/ailab-public/canvas-vae/crello-dataset-v1.zip), SHA-256 `f6cab2d0c4d888f5082e3b19cfa841c6f483cecdfcbc02a30bc87bd3393cf91e` | Filtered image-record export under `.cache/pixel-vae/data/crello-image/`; derived records stay local and uncommitted. |
+Training reads the original Crello v1 archive, not the hosted dataset.
 
-The data module reads `count.json` and `train-*.tfrecord`/`val-*.tfrecord` records emitted by the original image-record transform. That transform selects `imageElement`, `maskElement`, and `svgElement` and deduplicates identical PNG bytes within each split. Each TFRecord example contains one `image` byte feature. The pinned GCS source archive is public; keep derived image records local and uncommitted.
+| Dataset   | Source                                                                                                                                                                       | Training / validation images | Prepared files                        |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------- |
+| Crello v1 | [Original archive](https://storage.googleapis.com/ailab-public/canvas-vae/crello-dataset-v1.zip), SHA-256 `f6cab2d0c4d888f5082e3b19cfa841c6f483cecdfcbc02a30bc87bd3393cf91e` | 89,545 / 11,690              | `.cache/pixel-vae/data/crello-image/` |
 
 ### Build the Filtered Crello Image Records
 
-The [pinned shell entry point](https://github.com/CyberAgentAILab/canvas-vae/blob/bc1e2072ba3a253f1b099e8b0c604f6051e787da/bin/generate_crello_image.sh) invokes `python -m preprocess crello-image`. The command is implemented by [the image transform](https://github.com/CyberAgentAILab/canvas-vae/blob/bc1e2072ba3a253f1b099e8b0c604f6051e787da/src/preprocess/preprocess/transforms/generate_crello_image.py). It reads raw split `SequenceExample` shards and writes image-only `Example` shards. Use Python 3.11, TensorFlow 2.15.1, and Apache Beam 2.76.0 from the locked `canvas-vae` vendor extra. Run the DirectRunner on CPU with these commands from the repository root:
+These commands download the 3 GB archive and run the [original image preprocessing](https://github.com/CyberAgentAILab/canvas-vae/blob/bc1e2072ba3a253f1b099e8b0c604f6051e787da/src/preprocess/preprocess/transforms/generate_crello_image.py) on CPU. It keeps the PNG previews of `imageElement`, `maskElement`, and `svgElement`, and removes exact duplicates within each split. They use the `canvas-vae` package because its `vendor` extra installs the TensorFlow and Apache Beam versions that the original code needs.
 
 ```bash
 git submodule update --init vendor/canvas-vae
@@ -53,88 +55,137 @@ PYTHONPATH=vendor/canvas-vae/src/preprocess CUDA_VISIBLE_DEVICES='' TF_ENABLE_ON
   --runner DirectRunner --direct_num_workers 0 --direct_running_mode multi_threading
 ```
 
-The zip contains raw `train-*`, `val-*`, and `test-*` TFRecords at its root. The transform writes `count.json` and one or more matching split shards under `.cache/pixel-vae/data/crello-image/`; each count is the number of unique selected image payloads. This is the layout consumed by `PixelVAEDataModule`.
+Then install the training environment again. This removes the TensorFlow packages, which make training stop with an error:
 
-Beam 2.76.0 defines `DirectRunner` as `SwitchingDirectRunner`; supported pipelines run with Prism. The versioned [Beam runner source](https://beam.apache.org/releases/pydoc/2.76.0/_modules/apache_beam/runners/direct/direct_runner.html) confirms this selection. The tiny run with the documented flags logged `PrismRunner`.
+```bash
+uv sync --package pixel-vae --extra training
+```
 
-The data module indexes each unique image payload's TFRecord offset without decoding PNGs, then the sampler determines the package-deterministic shuffle order in the main process. A map-style PyTorch dataset reads and decodes records in that order; PyTorch's `DataLoader` preserves it when `num_workers` is greater than zero. The Crello recipe uses six workers and pinned memory; persistent workers are enabled whenever workers are active. Worker seeds use a separate CPU generator. Each `DataLoader` iterator consumes one CPU int64 base-seed value from PyTorch's default RNG. The training module makes one matching draw at each training and validation epoch boundary, keeping later CPU random values aligned.
+The output directory contains `count.json`, with the number of images per split, and TFRecord files with one `image` field per example. Do not redistribute the archive or the images.
 
-A report-only loader benchmark on an eight-vCPU CPU measured 7.754, 10.676, 18.213, and 22.009 batches per second with 0, 2, 4, and 6 workers. It used 20 order-check batches and measured 128 batches per setting. Six workers were fastest. The throughput probe used `pin_memory: false`. The regression test checks the recipe's pinned-memory setting and matches the first 20 deterministic batches at epochs 1 and 11. These CPU results do not establish GPU throughput.
+## Training Commands
 
-## Configs
+### Train the Model
 
-Training configs live under `models/pixel-vae/configs/training/`.
+```bash
+uv run --package pixel-vae --extra training traingen fit \
+  --config models/pixel-vae/configs/training/pixel_vae_crello.yaml
+```
 
-| Config                  | Dataset   | Seed mode            | Purpose                             |
-| ----------------------- | --------- | -------------------- | ----------------------------------- |
-| `pixel_vae_crello.yaml` | Crello v1 | deterministic seed 0 | Original 250-epoch training recipe. |
+This trains for 250 epochs of 1,400 batches on one GPU. Checkpoints are saved under `.cache/pixel-vae/training-runs/crello/lightning_logs/version_N/checkpoints/`:
 
-## Scheduler and Recipe Notes
+- `best.ckpt` has the weights with the lowest validation reconstruction loss. Use it for the encoder.
+- `last.ckpt` has the latest weights and the optimizer state. Use it to resume training.
 
-The package uses batch size 64 for 250 epochs, `KerasAdam` at a constant learning rate of `1e-4`, KL weight 100, L2 weight `1e-6`, float32, and validation after every epoch. The shared PixelVAE model computes the alpha-masked RGB and alpha reconstruction objective, weighted KL divergence, and variational-head L2 penalty. The best checkpoint minimizes `val_reconstruction` and stores weights only; a separate full-state `last.ckpt` stores optimizer and epoch state at every epoch boundary for resuming segmented runs.
+Set `PIXELVAE_EPOCH_TIMING_FILE` to a file path to record the duration of each epoch.
 
-The training config includes an epoch timing callback. Set `PIXELVAE_EPOCH_TIMING_FILE` to write one JSONL record per epoch. Each record stores train-and-validation duration and UTC start/end timestamps; the segment runner summarizes GPU use from those timestamps.
-
-The original image-record transform selects `imageElement`, `maskElement`, and `svgElement` images, then deduplicates identical PNG bytes within each split. [The Crello amendment records this selection.](https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6065470695)
-
-## Segment Acceptance
-
-Use `scripts/audit_hub_checkpoint.py` to audit a completed segment's `last.ckpt` after reading it back from the Hugging Face Hub. The runner writes `reports/segment-eNNN.json`; the audit script does not read it. The script pins one Hub revision and checks metadata against downloaded checkpoint bytes. It checks `--expected-sha256` when supplied, requires `global_step > --minimum-step`, and requires CUDA to be unavailable. Manually compare the audit's `checkpoint_sha256` with `checkpoints.last_sha256` and its `global_step` with `segment.global_step` in the runner report. A successful training exit code alone does not confirm that every artifact reached the Hub. The best checkpoint stores weights only and cannot resume optimizer state; continue segmented training from the verified full-state `last.ckpt`.
-
-Scheduler cadence — not applicable: the source and package use a constant learning rate. Importance sampler — not applicable: the loop has no timestep or importance sampler. EMA — not applicable: the loop has no exponential moving average. AMP — not applicable: the recipe uses float32. Multi-worker loader — applied: the sampler fixes record order in the main process. The six-worker persistent loader with pinned memory preserved the first 20 batch tensor hashes at epochs 1 and 11 in the CPU regression test.
-
-## Completed Crello v1 PixelVAE Run
-
-The package checkpoint rule selects minimum `val_reconstruction` (`mode=min`, top-k 1). The selected `best.ckpt` is from epoch 249 and uses sampled-posterior validation, unlike the original's deterministic-mean selection. The exported encoder depends on that choice. `PixelVAEEncoder.from_pretrained` loads the CPU-exported encoder with 2,880,032 parameters. Export with:
-
-| File                         | SHA-256                                                            |
-| ---------------------------- | ------------------------------------------------------------------ |
-| Epoch-249 `best.ckpt`        | `1f2db7a9013ad296307ec1413701392596884dcd80c49e863e901dfba2d27c65` |
-| Exported `model.safetensors` | `b7925fe15d057925d2b3c28cebe920aa7bb5b88d9988d29e450610b7ba5c9c22` |
+### Export the Encoder
 
 ```bash
 uv run --package pixel-vae --extra training models/pixel-vae/scripts/export_trained_encoder.py \
-  --checkpoint /path/to/epoch-249-best.ckpt \
-  --output-dir .cache/pixel-vae/encoder-best-e249-20261108
+  --checkpoint .cache/pixel-vae/training-runs/crello/lightning_logs/version_0/checkpoints/best.ckpt \
+  --output-dir .cache/pixel-vae/encoder-trained
 ```
 
-The final epoch-250 `last.ckpt` stores the final training state. The current cache contains 114,007 × 256 float32 rows from that checkpoint's encoder, not the re-exported epoch-249 best encoder. CanvasVAE uses a separate cache from untrained original weights, so its comparison is unaffected; see the [Crello results](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/tests/vendor_parity/metadata/crello_s5_fc432/results.json).
+Lightning numbers each new run, so change `version_0` if you train more than once. The exported encoder has 2,880,032 parameters and loads with `PixelVAEEncoder.from_pretrained`.
 
-| File                               | SHA-256                                                            |
-| ---------------------------------- | ------------------------------------------------------------------ |
-| Epoch-250 `last.ckpt`              | `ab2c0249f08302c5fd81e5fdaf01cf1d16e9c866e2877fe69311077e32eaae87` |
-| Epoch-250 `last.ckpt` encoder file | `dd8ed8e8a85bae96eeba8a2cbf5cfdad7b5e23a5456f856039db63ef279a53f2` |
-| Existing cache array               | `33f1d1757bc8ae1a6e46d0dd8bd1230c21b133d881a65dfcf1f012ff9738bb3e` |
-| Existing cache encoder state       | `1c3345e75e57add7fc529dd02fee01a5550f48ac09b8e798e51ca570fa9ac62e` |
+### Resume Training
 
-The training artifacts use PyTorch `2.13.0+cu130` and `2.13.0+cu126`; use the latter when the available driver cannot initialize the locked CUDA 13.0 build. Eighteen package records differ between the environments, all Torch or CUDA runtime distributions.
+To resume, add `--ckpt_path` with the path of `last.ckpt`, `--trainer.max_epochs=-1`, and `--trainer.max_steps=350000`, which is the number of steps of the full run. Lightning's restored epoch counter can be ahead of the real epoch, so an epoch limit can stop training too early.
 
-| File                                    | SHA-256                                                            |
-| --------------------------------------- | ------------------------------------------------------------------ |
-| PyTorch 2.13.0+cu126 environment freeze | `67127ccc31819828846e2cd41bada86d37800801436cb47461aff4d4a248f149` |
-| PyTorch 2.13.0+cu130 environment freeze | `5edbe286b3b2851230c36f3b92c659e95923e8e3f7780810f5d52c2e97cc274a` |
+Also set `--data.init_args.sampler_start_epoch` to the number of finished epochs and `--data.init_args.sampler_start_global_step` to the step of the checkpoint, 1,400 per epoch. The data loader starts to read ahead at once, so it must know the epoch before it starts.
 
-Lightning increments `fit_loop.epoch_progress.processed` at train-epoch end before saving a boundary checkpoint, and restored counters can run ahead of absolute epochs. Resume with `--trainer.max_epochs=-1` and use the absolute `max_steps` target for completion.
-Set the configured sampler epoch before creating the `DataLoader` iterator because worker prefetch can consume data first. `PixelVAEDataModule.setup()` applies this ordering, and `test_trainer_resume_starts_with_the_configured_sampler_epoch` verifies resumed order with a two-worker Trainer.
+A resumed run writes to a new `version_N` directory and starts a new `best.ckpt` there. Before you export the encoder, compare the lowest `val_reconstruction` in the logs of both runs, and use the `best.ckpt` of the better run.
 
-The recipe sets `precision=32-true` and leaves Torch's TF32 backend flags unchanged. With Torch 2.13.0 defaults, matmul TF32 is disabled and cuDNN TF32 is enabled; `32-true` disables autocast but does not disable cuDNN TF32. A GPU with TF32 support may therefore use TF32 for convolution.
+### Run the CPU Comparison
 
-## Seed Policy
+This command checks single training steps against the original code. [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/REPRODUCING.md) explains the steps and the output. First move or remove `.cache/pixel-vae/crello-dataset-v1.zip` and `.cache/pixel-vae/crello-v1-tfrecords`. The script stops if either of them or its output directory exists. Replace `<full-sha>` with the output of `git rev-parse HEAD`. The script installs TensorFlow, so run the first command under [Install](#install) again before you train.
 
-The checked-in recipe fixes the training seed at 0. It describes one run, not the planned S5 comparison. S5 uses three full training runs per system. CPU parity uses a deterministic seed-0 untrained TensorFlow state copied to PyTorch and is not training-seed evidence.
+```bash
+PIXELVAE_PARITY_DIR=.cache/pixel-vae/parity/run-<full-sha> \
+  bash models/pixel-vae/scripts/run_cpu_parity_acceptance.sh
+```
+
+### Train in Segments on Colab
+
+[`run_crello_training_segment.sh`](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/scripts/run_crello_training_segment.sh) splits the 250 epochs over several Google Colab sessions. It is for maintainers: it needs input files on the Hugging Face Hub and a wrapper command, `colab-gpu-run`, which are not public. Everyone else should use the training command above.
+
+The script needs `uv` 0.12.22, one GPU, and batch size 64. It takes its inputs as `--hub-input name=location`:
+
+| Name                | When                           | Input                                                                                                                                                  |
+| ------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `source`            | Always                         | GitHub archive of this repository at a full commit SHA                                                                                                 |
+| `data_tar`          | Always                         | `hf://models/<owner>/<repo>/<file>` archive with the image records under `original-run-2/crello-image/`                                                |
+| `attribution`       | Always                         | `hf://models/<owner>/<repo>/<file>` report of the 300-step comparison, with SHA-256 `99030e6a1b53303898851707cb1f31b67a681e59b295f20408635b89738d1b17` |
+| `resume` and `best` | Every segment except the first | `hf://models/<owner>/<repo>/<file>` `last.ckpt` and `best.ckpt` of the previous segment                                                                |
+
+`PIXELVAE_RESUME_FROM` and `PIXELVAE_BEST_FROM` can name local copies of the two checkpoints instead.
+
+- **Job name:** `pixelvae-<commit>-e<end-epoch>-a<attempt>`, with a 40-character commit and a three-digit end epoch, such as `e068`. The script reads the end epoch from this name.
+- **Length:** plan at most 68 epochs per segment. The script does not check this limit.
+- **Token:** put a Hub token in the file named by `PIXELVAE_HF_TOKEN_PATH`.
+- **Working directory:** `PIXELVAE_WORK_ROOT`, which defaults to the current directory. `COLAB_JOB_WORK_ROOT` must contain exactly one `<job-name>/logs/job.log`.
+- **Comparison with the original code:** the first segment also runs 300 steps of both systems side by side and records the differences, without a limit. After a change to the training code, update the report's SHA-256 in the script and set `PIXELVAE_RUN_LOCKSTEP=1` to repeat this.
+
+The script does not upload its results. After you upload a segment, check the uploaded `last.ckpt`:
+
+```bash
+CUDA_VISIBLE_DEVICES= uv run --package pixel-vae --extra training \
+  models/pixel-vae/scripts/audit_hub_checkpoint.py \
+  --repo <owner>/<repo> --checkpoint <file-in-repo> --revision <commit> \
+  --minimum-step <last-step-of-the-previous-segment> \
+  --output .cache/pixel-vae/segment-audit.json
+```
+
+It needs a stored Hub token, and it fails if it sees a GPU or if the checkpoint's step is not above `--minimum-step`; use 0 for the first segment. Compare the SHA-256 and step that it prints with `checkpoints.last_sha256` and `segment.global_step` in the segment's report, `reports/segment-eNNN.json`. Then start the next segment from that file.
+
+## Configs
+
+There is one config, in `models/pixel-vae/configs/training/`.
+
+| Config                  | Dataset   | Purpose                                                       |
+| ----------------------- | --------- | ------------------------------------------------------------- |
+| `pixel_vae_crello.yaml` | Crello v1 | Original training settings: 250 epochs, batch size 64, seed 0 |
+
+## Reproduction Results
+
+The full comparison with the original code has not been run, so there are no test scores.
+
+| Dataset   | System   | Status                                                                                                                                                                     | Seed scope      | Primary metrics | Loss evidence                                                                                  | Artifact summary                                                            |
+| --------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | --------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Crello v1 | original | `not-yet-run (planned S5 three-seed trainings deferred for compute limit: https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6719758806)` | Training seed 0 | No test scores  | 250 epochs finished. Validation reconstruction loss 184.70 at epoch 250, from latent means     | None                                                                        |
+| Crello v1 | package  | `not-yet-run (planned S5 three-seed trainings deferred for compute limit: https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6719758806)` | Training seed 0 | No test scores  | 250 epochs finished. Validation reconstruction loss 193.7491 at epoch 249, from random latents | Not published; checksums in [Regeneration Metadata](#regeneration-metadata) |
+
+Do not compare the two loss values. The original code computes validation from the mean of the latent distribution. The package run drew random latent vectors instead, which also affected the choice of its best checkpoint. The package now uses the mean, like the original.
+
+The [CanvasVAE comparison on Crello](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/TRAINING.md) does not test PixelVAE training. It uses embeddings from the original PixelVAE before any training.
+
+### Comparison Scope
+
+The planned comparison follows the original evaluation.
+
+| Dataset   | System | Evaluator                                                               | Test split     | Checkpoint-selection rule             | Sample count  |
+| --------- | ------ | ----------------------------------------------------------------------- | -------------- | ------------------------------------- | ------------- |
+| Crello v1 | both   | Reconstruction loss, KL divergence, and total loss of the original code | Crello v1 test | Lowest validation reconstruction loss | 11,428 images |
 
 ## Validation Stages
 
-| Stage | Scope                                      | Purpose                                                                                                                                                     |
-| ----- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S0    | Static config and initialized state parity | Check source config and one-to-one TensorFlow weight mapping.                                                                                               |
-| S1    | Fixed-batch pre-optimizer trace parity     | Compare decoder output, posterior statistics, and source loss terms.                                                                                        |
-| S2    | One optimizer-step parity                  | Compare gradients, Keras Adam moments, and updated parameters.                                                                                              |
-| S3    | Short deterministic multi-batch run        | Compare the existing three-step CPU model trace.                                                                                                            |
-| S4    | Crello source and loader checks            | Check source selection, PNG decoding, record filtering and order, and posterior-mean save/load.                                                             |
-| S5    | Full-run test evaluation                   | The original evaluates test reconstruction, KL, and total loss from the validation-selected best checkpoint; the planned three-seed comparison has not run. |
+The package is compared with the original code in stages, as defined in the [training-reproduction guide](https://github.com/creative-graphic-design/design-generators/blob/main/docs/training-reproduction.md). S0 to S4 pass.
+
+| Stage | What is compared                                                                  |
+| ----- | --------------------------------------------------------------------------------- |
+| S0    | Configuration, weight names, and converted initial weights                        |
+| S1    | Outputs and losses for one batch                                                  |
+| S2    | Gradients, optimizer state, and weights after one training step                   |
+| S3    | Losses, outputs, and weights over three training steps                            |
+| S4    | Image selection, PNG decoding, batch order, and saving and loading of the encoder |
+| S5    | Test losses after full training; not run                                          |
+
+[PARITY_PROTOCOL.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/PARITY_PROTOCOL.md) has the measured differences and limits for S1 to S4. The batch order in S4 is checked against the package's own fixed order, not against the shuffling of the original code.
 
 ## Stage Evidence
+
+This table is generated from [`training-evidence.yaml`](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/training-evidence.yaml). It gives the command and result of each stage.
 
 <!-- training-stage-evidence:generated:start -->
 | Stage | Status   | Command                                                                                                                               | Checkpoint Smoke Command | Full-run Config                                           | Artifact                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Result                                                                                                                                                                                                                                                                                                                                                                    | Checkpoint Path | Checkpoint SHA-256 |
@@ -147,74 +198,49 @@ The checked-in recipe fixes the training seed at 0. It describes one run, not th
 | S5    | pending  | `uv run --package pixel-vae --extra training traingen fit --config models/pixel-vae/configs/training/pixel_vae_crello.yaml`           | not required             | `models/pixel-vae/configs/training/pixel_vae_crello.yaml` | pending                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Not run; see Reproduction Results.                                                                                                                                                                                                                                                                                                                                        | not required    | not required       |
 <!-- training-stage-evidence:generated:end -->
 
-## Reproduction Results
+## Scheduler and Recipe Notes
 
-Original validation reconstruction is `184.70` at epoch 250 using deterministic posterior means. The package reference value is `193.7491` at epoch 249 using sampled-posterior validation and is not comparable. Current package validation uses deterministic posterior means. Both values are references only, not S5 results.
+- **Optimizer:** Adam with the Keras update rule and a constant learning rate of 1e-4. There is no schedule or warmup.
+- **Loss:** reconstruction of alpha, and of RGB where alpha is at least 16 out of 255, plus 100 times the KL divergence. An L2 penalty of 1e-6 applies to the two dense layers that predict the latent distribution.
+- **Validation:** after every epoch.
+- **Precision:** 32-bit floats, without mixed precision. PyTorch still lets the GPU use the lower-precision TF32 format for convolutions, which is its default.
+- **Not used:** there is no timestep sampler and no moving average of the weights.
 
-PixelVAE S5 is not claimed. Its status is `not-yet-run (PixelVAE trainings deferred for compute budget: https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6719758806)`. The validation values are references only. The original and current package code use deterministic posterior means; the package reference value uses sampled-posterior validation and is not comparable. PixelVAE training reproduction is not verified.
+### Data Loading
 
-| Dataset   | System   | Status                                                                                                                                                                     | Seed scope                                                  | Primary metrics                                                                                  | Loss evidence                                                                                | Artifact summary                                                                                                                                                                                                                                                                                         |
-| --------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Crello v1 | original | `not-yet-run (planned S5 three-seed trainings deferred for compute limit: https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6719758806)` | PixelVAE training seed 0; no PixelVAE evaluation seed scope | Deterministic validation reference only: `184.70` at epoch 250                                   | Original training finished; the planned PixelVAE test evaluation was not run.                | No PixelVAE S5 test artifact.                                                                                                                                                                                                                                                                            |
-| Crello v1 | package  | `not-yet-run (planned S5 three-seed trainings deferred for compute limit: https://github.com/creative-graphic-design/design-generators/issues/31#issuecomment-6719758806)` | PixelVAE training seed 0; no PixelVAE evaluation seed scope | Sampled-posterior validation reference only, not comparable to original: `193.7491` at epoch 249 | Package training finished at epoch 250 / step 350,000; PixelVAE test evaluation was not run. | Best `1f2db7a9013ad296307ec1413701392596884dcd80c49e863e901dfba2d27c65`; last `ab2c0249f08302c5fd81e5fdaf01cf1d16e9c866e2877fe69311077e32eaae87`; best encoder `b7925fe15d057925d2b3c28cebe920aa7bb5b88d9988d29e450610b7ba5c9c22`; cache from epoch-250 last encoder; no cache from best (hashes above). |
+The main process fixes the shuffle order, so the number of workers does not change it. A test checks that the first 20 batches are the same with six workers at epochs 1 and 11.
 
-### Downstream CanvasVAE Comparison (Separate Scope)
+Six workers are the default because they were the fastest in a test on a machine with eight virtual CPUs: 22.009 batches per second, against 7.754, 10.676, and 18.213 with 0, 2, and 4 workers. Each value was measured over 128 batches. The GPU speed was not measured.
 
-The CanvasVAE systems use the same full-size cache from untrained original PixelVAE weights with seed 0; see the [Crello results](https://github.com/creative-graphic-design/design-generators/blob/main/models/canvas-vae/tests/vendor_parity/metadata/crello_s5_fc432/results.json). Their three-seed ranges intersect for Sreconst, layout mIoU, KL, and Sgen. This comparison evaluates CanvasVAE training on shared inputs; it does not evaluate package PixelVAE training.
+## Seed Policy
 
-### Comparison Scope
+The config sets the training seed to 0. Both finished runs used this seed. The planned comparison needs three seeds per system.
 
-| Dataset   | System | Evaluator                                                   | Test split | Checkpoint-selection rule                                                                | Sample count                                                               |
-| --------- | ------ | ----------------------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Crello v1 | both   | CanvasVAE evaluator, separate from PixelVAE test evaluation | test       | CanvasVAE final checkpoints; both systems use the same untrained-original-PixelVAE cache | 2,278 documents per CanvasVAE evaluation; PixelVAE test evaluation not run |
+The CPU comparison uses TensorFlow's initial weights for seed 0, copied to PyTorch.
 
 ## Regeneration Metadata
 
-Record the original archive digest, source commit, seed, input IDs, TensorFlow version, original artifact hashes, and encoder-state digest with the results. Keep parity reports, archive audits, checkpoints, and derived embeddings outside Git. Record artifact hashes and aggregate metrics without copying private artifact locations.
+The generated files are in these directories:
 
 ```text
-.cache/pixel-vae/data/crello-image/
-.cache/pixel-vae/parity/
-.cache/pixel-vae/training-runs/crello/
+.cache/pixel-vae/data/crello-image/          filtered training images
+.cache/pixel-vae/parity/                     reports of the CPU comparison
+.cache/pixel-vae/training-runs/crello/       logs and checkpoints
 ```
 
-## Training Commands
+The package run used PyTorch 2.13.0 with CUDA 13.0 and with CUDA 12.6. If your GPU driver is too old for the locked CUDA 13.0 build, use the CUDA 12.6 build.
 
-Run the existing CPU model and vendor parity checks:
+The files of that run are not published. The checksums identify them if you have a copy:
 
-```bash
-PIXELVAE_PARITY_DIR=.cache/pixel-vae/parity/run-<full-sha> \
-  bash models/pixel-vae/scripts/run_cpu_parity_acceptance.sh
-```
+| File                                                      | SHA-256                                                            |
+| --------------------------------------------------------- | ------------------------------------------------------------------ |
+| `best.ckpt`, epoch 249                                    | `1f2db7a9013ad296307ec1413701392596884dcd80c49e863e901dfba2d27c65` |
+| Encoder exported from `best.ckpt`, `model.safetensors`    | `b7925fe15d057925d2b3c28cebe920aa7bb5b88d9988d29e450610b7ba5c9c22` |
+| `last.ckpt`, epoch 250                                    | `ab2c0249f08302c5fd81e5fdaf01cf1d16e9c866e2877fe69311077e32eaae87` |
+| Encoder file from `last.ckpt`                             | `dd8ed8e8a85bae96eeba8a2cbf5cfdad7b5e23a5456f856039db63ef279a53f2` |
+| Embeddings of 114,007 images from the `last.ckpt` encoder | `33f1d1757bc8ae1a6e46d0dd8bd1230c21b133d881a65dfcf1f012ff9738bb3e` |
+| Encoder weights that made these embeddings                | `1c3345e75e57add7fc529dd02fee01a5550f48ac09b8e798e51ca570fa9ac62e` |
+| Package list with PyTorch for CUDA 12.6                   | `67127ccc31819828846e2cd41bada86d37800801436cb47461aff4d4a248f149` |
+| Package list with PyTorch for CUDA 13.0                   | `5edbe286b3b2851230c36f3b92c659e95923e8e3f7780810f5d52c2e97cc274a` |
 
-### Reader-Reproducible Training
-
-The reader-reproducible path is the direct `traingen fit` command. Build `.cache/pixel-vae/data/crello-image/` from the public archive with the commands in [Build the Filtered Crello Image Records](#build-the-filtered-crello-image-records). The training command uses the checked-in 250-epoch Crello recipe and needs no launcher or Hub inputs.
-
-```bash
-uv run --package pixel-vae --extra training traingen fit \
-  --config models/pixel-vae/configs/training/pixel_vae_crello.yaml
-```
-
-The config sets `default_root_dir` to `.cache/pixel-vae/training-runs/crello` and leaves the checkpoint callback's `dirpath` unset. Lightning writes `best.ckpt` under `lightning_logs/version_N/checkpoints/` beneath that root; use that file as the input to the encoder-export command above.
-
-### Segmented Colab Runner
-
-The segmented route uses the [runner](https://github.com/creative-graphic-design/design-generators/blob/main/models/pixel-vae/scripts/run_crello_training_segment.sh) and private Colab CLI wrapper `colab-gpu-run`, which launches a Colab job. It requires private staged Hub inputs; readers without them should use the direct command above. The runner requires `uv 0.12.22` and syncs the locked training dependencies. Production runs use batch size 64 and one visible CUDA device.
-
-The segmented runner reads the cumulative endpoint from the job name and checks only that it follows the resume epoch and is at most 250. It does not enforce the planned sequence or the header limit of 68 epochs per segment. It sets `max_epochs=-1` and stops at the absolute `max_steps` target.
-
-The runner expects exactly one `<job-name>/logs/job.log` beneath `COLAB_JOB_WORK_ROOT`. If unset, that directory is `$PIXELVAE_WORK_ROOT/colab-jobs`; `PIXELVAE_WORK_ROOT` defaults to the current directory. The job name is `pixelvae-<40-hex-source-sha>-e<3-digit-end-epoch>-a<unique-attempt-id>`. The runner checks that its commit matches the source archive and reads the epoch endpoint from the name. A token file must exist at `HF_TOKEN_PATH`; the runner defaults that path under `PIXELVAE_WORK_ROOT`, and `PIXELVAE_HF_TOKEN_PATH` can set another path.
-
-| `--hub-input` name  | Required when                                                                                   | Purpose                                                                                                                                                                                       |
-| ------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `source`            | Every invocation                                                                                | HTTPS archive for the exact 40-character source commit.                                                                                                                                       |
-| `data_tar`          | Every production run and normal CPU rehearsal; omitted only when preparing the tiny CPU fixture | `hf://models/<owner>/<repo>/<file>` archive of filtered Crello image records.                                                                                                                 |
-| `attribution`       | Every production run and normal CPU rehearsal; omitted only when preparing the tiny CPU fixture | `hf://models/<owner>/<repo>/<file>` lockstep attribution report; the runner verifies its SHA-256 against the pinned value `99030e6a1b53303898851707cb1f31b67a681e59b295f20408635b89738d1b17`. |
-| `resume` and `best` | Together on every resumed segment; omit both for the first segment                              | `hf://models/<owner>/<repo>/<file>` full-state `last.ckpt` and validation-best `best.ckpt`; local fallbacks are `PIXELVAE_RESUME_FROM` and `PIXELVAE_BEST_FROM`, which must both exist.       |
-
-The source input is the only `--hub-input` value that is not an `hf://` model-repository URI. The data archive keeps records under `original-run-2/crello-image/`, including `count.json` and the train, validation, and test TFRecord shards. The runner strips those two leading path components, leaving `count.json` and the records directly in its data directory. A resumed job downloads both checkpoint inputs from the preceding attempt or reads both local fallback files; it requires the full-state checkpoint to end at an epoch boundary.
-
-The first production segment runs a 300-step lockstep, which records matched updates from both systems without a pass/fail gate. After changing the training path, update the pinned attribution-report SHA-256 and set `PIXELVAE_RUN_LOCKSTEP=1`. Later segments check that hash and skip the lockstep unless this setting requests another run. The runner scans its detailed log and evidence files for token-shaped strings before reporting completion; it does not upload Hub files itself.
-
-The direct command trains with the full 250-epoch config in one process. Segmented training selects the checkpoint with minimum `val_reconstruction`; the exported encoder's `model.safetensors` checksum is listed in the completed-training table above. For S5 status, see Reproduction Results.
+The embeddings come from `last.ckpt`, not from `best.ckpt`. The CanvasVAE comparison does not use them.

@@ -1,45 +1,58 @@
-# Reproducing Layout FID Parity
+# Reproducing Layout FID
 
-This guide helps contributors rerun the Layout-FID evaluator's unit and original-implementation agreement checks. The runnable conversion steps cover the LayoutFlow-hosted RICO25 and PubLayNet LayoutNet checkpoints; here, `--source` identifies checkpoint provenance rather than the layout-generation method.
+This walkthrough converts the RICO25 and PubLayNet evaluators released with LayoutFlow and compares them with the original code. If everything works, the last step passes without skipped tests: the converted evaluators return the same features as the original ones.
 
-Workflow order: get assets, check data, generate references, convert checkpoints, smoke-test local loading, then run parity checks.
+Run the steps in the order below, from the repository root. No GPU is needed.
 
 ## Prerequisites
 
-Run commands from the repository root. Keep the original sources under `vendor/` read-only; generated reference batches and converted evaluators are written under `.cache/layout-fid`.
+Check out the original code of LayoutFlow and LayoutDM. The LayoutFlow repository already contains the weights and statistics to convert; LayoutDM is only used to compare the metric functions.
 
-| Step                | Availability and required inputs                                                                         | Runtime and extras        | Resources and evidence                                                       | Outputs                                                              |
-| ------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Get Assets          | Runnable                                                                                                 | CPU; `layout-fid`         | Stage the source checkout and released files under `vendor/`                 | Printed source URLs and expected local paths                         |
-| Check Data          | Not applicable: this workflow uses precomputed reference statistics and has no dataset preparation step. | None                      | None                                                                         | None                                                                 |
-| Generate References | Runnable                                                                                                 | CPU; `layout-fid`         | No original assets required; deterministic two-layout batch                  | `.cache/layout-fid/references/tiny-layout-batch.pt`                  |
-| Convert Checkpoints | Runnable                                                                                                 | CPU; `layout-fid[vendor]` | LayoutFlow checkpoints and statistics under `vendor/layout-flow/pretrained/` | Converted evaluator directories under `.cache/layout-fid/converted/` |
-| Smoke-Test Loading  | Runnable                                                                                                 | CPU; `layout-fid`         | Both converted evaluator directories; one feature extraction each            | Printed feature shapes                                               |
-| Run Parity Checks   | Runnable                                                                                                 | CPU; `layout-fid[vendor]` | Staged original sources and checkpoints; fail-closed parity tests            | Pytest pass, skip, or failure results                                |
+```bash
+git submodule update --init vendor/layout-flow vendor/layout-dm
+```
+
+All generated files go under `.cache/layout-fid` and are not committed.
+
+| Step                | Availability and required inputs   | Runtime and extras   | Resources and evidence | Outputs                                             |
+| ------------------- | ---------------------------------- | -------------------- | ---------------------- | --------------------------------------------------- |
+| Get Assets          | Runnable                           | `uv`                 | CPU                    | Printed list of expected files                      |
+| Check Data          | Not applicable: no dataset is used | None                 | None                   | None                                                |
+| Generate References | Runnable                           | `uv`                 | CPU                    | `.cache/layout-fid/references/tiny-layout-batch.pt` |
+| Convert Checkpoints | Runnable                           | `uv`, `vendor` extra | CPU                    | `.cache/layout-fid/converted/`                      |
+| Smoke-Test Loading  | Runnable                           | `uv`                 | CPU                    | Printed feature shapes                              |
+| Run Parity Checks   | Runnable                           | `uv`, `vendor` extra | CPU                    | Pytest results                                      |
 
 ## Get Assets
 
-The asset script prints source URLs and expected local paths; it does not download files. Stage the LayoutFlow checkout and its released FID checkpoint and statistics files at the listed locations before converting. The LayoutDM and RALF FIDNetV3 families remain outside these LayoutFlow conversion steps.
-
-| Source family          | Original source                                                                                                                                                                                                                                                             | Local files used by the workflow                                                                                             |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `layoutflow`           | [LayoutFlow source repository](https://github.com/julianguerreiro/LayoutFlow) and [checkpoint host](https://huggingface.co/JulianGuerreiro/LayoutFlow)                                                                                                                      | `vendor/layout-flow/pretrained/fid_rico.pth.tar`, `fid_publaynet.pth.tar`, and `FIDNet_musig_{val,test}_{rico,publaynet}.pt` |
-| `layoutdm`             | [LayoutDM release `v1.0.0`](https://github.com/CyberAgentAILab/layout-dm/releases/tag/v1.0.0), asset `layoutdm_starter.zip`                                                                                                                                                 | `vendor/layout-dm/download/fid_weights/FIDNetV3/...`; not used by this workflow                                              |
-| `layoutdm` cross-check | 2024 Hub repositories [`layout-fidnet-v3-layoutdm-rico25`](https://huggingface.co/creative-graphic-design/layout-fidnet-v3-layoutdm-rico25) and [`layout-fidnet-v3-layoutdm-publaynet`](https://huggingface.co/creative-graphic-design/layout-fidnet-v3-layoutdm-publaynet) | `model.safetensors`; secondary tensor-for-tensor check outside this workflow                                                 |
-| `ralf`                 | Vendored source path `vendor/ralf/image2layout/train/fid/model.py`; record the original weight release before conversion                                                                                                                                                    | PKU10 and CGL FIDNetV3 weights; not used by this workflow                                                                    |
-| `ralf` cross-check     | 2024 Hub repositories [`layout-fidnet-v3-ralf-pku10`](https://huggingface.co/creative-graphic-design/layout-fidnet-v3-ralf-pku10) and [`layout-fidnet-v3-ralf-cgl`](https://huggingface.co/creative-graphic-design/layout-fidnet-v3-ralf-cgl)                               | `model.safetensors`; secondary tensor-for-tensor check outside this workflow                                                 |
+This prints the files that the next steps expect. It does not download or check anything.
 
 ```bash
 bash models/layout-fid/reproduce/get-assets.sh
 ```
 
+Make sure that these six files are in `vendor/layout-flow/pretrained`:
+
+```text
+fid_rico.pth.tar
+fid_publaynet.pth.tar
+FIDNet_musig_val_rico.pt
+FIDNet_musig_test_rico.pt
+FIDNet_musig_val_publaynet.pt
+FIDNet_musig_test_publaynet.pt
+```
+
+The first two are the weights. The others hold the mean and covariance of the features of real layouts. If a file is missing, get it from [JulianGuerreiro/LayoutFlow](https://huggingface.co/JulianGuerreiro/LayoutFlow).
+
+The script also prints locations for LayoutDM and RALF evaluators. These are not converted yet, and you can ignore them here.
+
 ## Check Data
 
-Not applicable: this workflow scores layouts against precomputed reference statistics and does not prepare a dataset.
+Not applicable: the real layouts are already summarized in the released statistics, so no dataset is needed.
 
 ## Generate References
 
-Generate a deterministic CPU batch for parity debugging. The batch is written locally and is not committed.
+This writes a small batch of two made-up layouts for debugging. The checks below do not read it; they run the original code directly.
 
 ```bash
 bash models/layout-fid/reproduce/generate-references.sh
@@ -47,7 +60,7 @@ bash models/layout-fid/reproduce/generate-references.sh
 
 ## Convert Checkpoints
 
-Convert the LayoutFlow RICO25 and PubLayNet evaluator checkpoints and their validation and test reference statistics. Each command preserves the original converter arguments and writes a `save_pretrained` directory.
+This writes `.cache/layout-fid/converted/layout-fid-rico25-layoutflow` and `.cache/layout-fid/converted/layout-fid-publaynet-layoutflow`. Each contains the weights and the statistics for the validation and test splits.
 
 ```bash
 bash models/layout-fid/reproduce/convert-checkpoints.sh
@@ -55,20 +68,35 @@ bash models/layout-fid/reproduce/convert-checkpoints.sh
 
 ## Smoke-Test Loading
 
-Load both converted evaluators from their local directories and extract a feature vector.
+This loads both converted evaluators and extracts the features of one layout.
 
 ```bash
 bash models/layout-fid/reproduce/smoke-test-loading.sh
 ```
 
+It should print the feature shape once per evaluator:
+
+```text
+(1, 256)
+(1, 256)
+```
+
 ## Run Parity Checks
 
-Run ordinary package tests followed by gated vendor parity tests. The wrapper sets `PARITY_REQUIRE=1`, so missing required original assets fail the parity run instead of being reported as skips.
+This runs the package's ordinary tests, then five tests against the original code. Missing original files make the second part fail instead of being skipped.
 
 ```bash
 bash models/layout-fid/reproduce/run-parity-checks.sh
 ```
 
+The five tests are:
+
+- Two tests, one per dataset, load the released weights into the original LayoutFlow network and into this package. They compare the features of one small batch, check that the validation statistics are read unchanged, and compare the FID calculation with the `pytorch-fid` library.
+- Two tests compare this package's Alignment, Overlap, average IoU and FID calculations with those of LayoutDM. They must be identical.
+- One test only confirms that two FID values from earlier LayoutFlow training runs are still recorded in `models/layout-fid/tests/vendor_parity/metadata/s5_rico25.json`. It computes nothing.
+
 ## Results and Limitations
 
-Record the actual pass, skip, and failure counts from each run. A passing command suite establishes only the checks represented by those tests; it does not claim a new full-run training result.
+The recorded run found no difference in the features for either dataset. The [README](https://github.com/creative-graphic-design/design-generators/blob/main/models/layout-fid/README.md#parity-results) lists the results.
+
+The tests read the original files directly, so the converted folders are only checked by the loading step. The test-split statistics are used in the FID calculation but not compared with the original file. The LayoutDM and RALF evaluators are not covered.

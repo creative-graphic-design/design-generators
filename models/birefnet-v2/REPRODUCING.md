@@ -1,41 +1,56 @@
-# Reproducing BiRefNet-V2 DIS5K
+# Reproducing BiRefNet-V2 conversion and parity
 
-This guide converts a selected BiRefNet-V2 checkpoint and compares it with the original inference implementation at the [pinned source revision](https://github.com/ZhengPeng7/BiRefNet-V2/tree/48156c6d3e6966f61755604aa681a423e2e68d49). The package commands use the repository workspace lock and require Python 3.11 or later. The upstream code is MIT-licensed. The weights contain DINOv3-derived weights; DINOv3 License section 1(b)(i) permits redistribution only under that agreement with a copy of the license. See the [pinned upstream MIT license](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/LICENSE) and the [DINOv3 License](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md).
+This guide converts one BiRefNet-V2 checkpoint at a time and compares it with the authors' code. All nine checkpoints passed on three synthetic images, on a CPU with one thread: no mask probability differed by more than `1e-4`, and every pixel agreed after applying a 0.5 threshold. The numbers are under [Results and Limitations](#results-and-limitations).
 
-The converted model and processor use [`🤗transformers`](https://huggingface.co/docs/transformers/index) interfaces.
-
-Run these steps in order: install the locked environment, fetch pinned assets, run checkpoint-free tests, generate deterministic inputs, convert and round-trip weights, and compare outputs. The `birefnet-v2` workspace dependency on `birefnet` provides the shared image-processor implementation; the V2 subclass keeps its serialized class name.
+The steps are: get the authors' code, run the package tests, draw the test images, convert a checkpoint, check that it loads, and compare the outputs.
 
 ## Prerequisites
 
-Run from the repository root in a Python 3.11 or later environment with `uv` installed. The first step regenerates the workspace lock and installs `birefnet-v2`, its `birefnet` workspace dependency, and the original-source inference dependencies. The recorded parity ran on Colab CPU High-RAM.
+You need Git, `uv`, network access, and Python 3.11 or later. Run every command from the repository root, and set these variables first. This example uses `dis5k_l`:
 
-| Step                | Availability and required inputs | Runtime and extras                                | Resources and evidence                                 | Outputs                                  |
-| ------------------- | -------------------------------- | ------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------- |
-| Get Assets          | Runnable                         | CPU; `birefnet-v2` vendor extra                   | Pinned source commit                                   | `.cache/birefnet-v2/reference`           |
-| Check Data          | Runnable                         | Locked package development group and vendor extra | Checkpoint-free tests and coverage-free fixture checks | Passing package tests                    |
-| Generate References | Runnable                         | Locked package vendor extra                       | Fixed seed and deterministic geometry                  | Three reproducible RGB PNG inputs        |
-| Convert Checkpoints | Runnable                         | Locked package vendor extra; `drive` extra for 7B | Strict key and shape validation; checkpoint SHA-256    | `transformers` model and processor files |
-| Smoke-Test Loading  | Runnable                         | Locked package environment                        | Exact safetensors hash after save and reload           | Round-trip report                        |
-| Run Parity Checks   | Runnable                         | Locked package vendor extra; CPU High-RAM         | Sequential model loading; three generated inputs       | Per-input parity JSON                    |
+```bash
+export CHECKPOINT_NAME=dis5k_l
+export CHECKPOINT_PATH=.cache/birefnet-v2/source/BiRefNet-V2-DIS-epoch_32.pth
+export OUTPUT_DIR=.cache/birefnet-v2/converted/$CHECKPOINT_NAME
+export CONVERTED_DIR=$OUTPUT_DIR
+```
 
-| Record         | Filename                                         | Task       | Backbone  | Image size |
-| -------------- | ------------------------------------------------ | ---------- | --------- | ---------- |
-| `dis5k_l`      | `BiRefNet-V2-DIS-epoch_32.pth`                   | DIS5K      | DINOv3-L  | 1024×1024  |
-| `cod_l`        | `BiRefNet-V2-COD-epoch_12.pth`                   | COD        | DINOv3-L  | 1024×1024  |
-| `hrsod_duts_l` | `BiRefNet-V2-HRSOD_DUTS-epoch_10.pth`            | HRSOD-DUTS | DINOv3-L  | 1024×1024  |
-| `hrsod_hu_l`   | `BiRefNet-V2-HRSOD_HU-epoch_16.pth`              | HRSOD-HU   | DINOv3-L  | 1024×1024  |
-| `hrsod_dhu_l`  | `BiRefNet-V2-HRSOD_DHU-epoch_16.pth`             | HRSOD-DHU  | DINOv3-L  | 1024×1024  |
-| `dis5k_s_plus` | `BiRefNet-V2-DIS-bb_dino_v3_s_plus-epoch_36.pth` | DIS5K      | DINOv3-S+ | 1024×1024  |
-| `dis5k_b`      | `BiRefNet-V2-DIS-bb_dino_v3_b-epoch_32.pth`      | DIS5K      | DINOv3-B  | 1024×1024  |
-| `dis5k_h_plus` | `BiRefNet-V2-DIS-bb_dino_v3_h_plus-epoch_30.pth` | DIS5K      | DINOv3-H+ | 1024×1024  |
-| `dis5k_7b`     | `BiRefNet-V2-DIS-bb_dino_v3_7b-epoch_32.pth`     | DIS5K      | DINOv3-7B | 1024×1024  |
+`CHECKPOINT_PATH` is where the conversion step saves the authors' file. For another checkpoint, change `CHECKPOINT_NAME` and the file name at the end of `CHECKPOINT_PATH`:
 
-Checkpoint names, tasks, and files follow the pinned [upstream model zoo](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/README.md#L278-L300). Backbone IDs and output indices come from upstream [`dino_v3.py`](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/models/backbones/dino_v3.py#L4-L20). Feature widths come from upstream [`configs/model.py`](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/configs/model.py#L121-L132). The decoder neck is defined in upstream [`decoder.py`](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/models/birefnet_v2/decoder.py#L38-L46). Input size is set in upstream [`configs/data.py`](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/configs/data.py#L1-L14). The 7B checkpoint is distributed in the [upstream Google Drive folder](https://drive.google.com/drive/folders/1L1tbFVygoH4Yck_9W9L29aSZ4Kr9DGeo), and its file is selected by exact filename.
+| Checkpoint name | File name                                        | Training data name | Backbone  |
+| --------------- | ------------------------------------------------ | ------------------ | --------- |
+| `dis5k_l`       | `BiRefNet-V2-DIS-epoch_32.pth`                   | DIS5K              | DINOv3-L  |
+| `cod_l`         | `BiRefNet-V2-COD-epoch_12.pth`                   | COD                | DINOv3-L  |
+| `hrsod_duts_l`  | `BiRefNet-V2-HRSOD_DUTS-epoch_10.pth`            | HRSOD-DUTS         | DINOv3-L  |
+| `hrsod_hu_l`    | `BiRefNet-V2-HRSOD_HU-epoch_16.pth`              | HRSOD-HU           | DINOv3-L  |
+| `hrsod_dhu_l`   | `BiRefNet-V2-HRSOD_DHU-epoch_16.pth`             | HRSOD-DHU          | DINOv3-L  |
+| `dis5k_s_plus`  | `BiRefNet-V2-DIS-bb_dino_v3_s_plus-epoch_36.pth` | DIS5K              | DINOv3-S+ |
+| `dis5k_b`       | `BiRefNet-V2-DIS-bb_dino_v3_b-epoch_32.pth`      | DIS5K              | DINOv3-B  |
+| `dis5k_h_plus`  | `BiRefNet-V2-DIS-bb_dino_v3_h_plus-epoch_30.pth` | DIS5K              | DINOv3-H+ |
+| `dis5k_7b`      | `BiRefNet-V2-DIS-bb_dino_v3_7b-epoch_32.pth`     | DIS5K              | DINOv3-7B |
+
+`dis5k_7b` needs a large machine. These figures come from one Google Colab high-memory CPU runtime with 8 CPUs, 51 GiB of memory, and 242 GB of free disk. They are not tested minimums.
+
+| Step for `dis5k_7b`                     | Time (h:mm:ss) | Peak memory |
+| --------------------------------------- | -------------: | ----------: |
+| Convert, including the 13.5 GB download |        0:06:42 |     40.2 GB |
+| Load and save again                     |        0:05:49 |     16.7 GB |
+| Compare with the authors' code          |        1:58:12 |     40.3 GB |
+
+| Step                | Availability and required inputs | Runtime and extras                                       | Resources and evidence | Outputs                                             |
+| ------------------- | -------------------------------- | -------------------------------------------------------- | ---------------------- | --------------------------------------------------- |
+| Get Assets          | Runnable                         | `birefnet-v2` with `vendor`                              | Network                | The authors' code in `.cache/birefnet-v2/reference` |
+| Check Data          | Runnable                         | `birefnet-v2` with `vendor` and the `dev` group          | CPU                    | Test results                                        |
+| Generate References | Runnable                         | `birefnet-v2` with `vendor`                              | CPU                    | Three images in `.cache/birefnet-v2/inputs`         |
+| Convert Checkpoints | Runnable                         | `birefnet-v2` with `vendor`; also `drive` for `dis5k_7b` | CPU; network           | The converted model in `$OUTPUT_DIR`                |
+| Smoke-Test Loading  | Runnable                         | `birefnet-v2`                                            | CPU                    | A second copy in `.cache/birefnet-v2/roundtrip`     |
+| Run Parity Checks   | Runnable                         | `birefnet-v2` with `vendor`                              | CPU                    | `.cache/birefnet-v2/parity/$CHECKPOINT_NAME.json`   |
+
+The authors' code is under the [MIT license](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/LICENSE). The weights are derived from DINOv3 and fall under the [DINOv3 License](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md). If you redistribute them, section 1(b)(i) requires you to use the same terms and include a copy of the license.
 
 ## Get Assets
 
-Fetch the original implementation at the pinned commit. The conversion command downloads the selected checkpoint and verifies its recorded SHA-256 digest. Then regenerate and check `uv.lock` before synchronizing the package environment.
+This step downloads the [authors' code at a fixed commit](https://github.com/ZhengPeng7/BiRefNet-V2/tree/48156c6d3e6966f61755604aa681a423e2e68d49) and installs the package. It runs `uv lock`, which can change `uv.lock` in your checkout.
 
 ```bash
 bash models/birefnet-v2/reproduce/get-assets.sh
@@ -43,7 +58,7 @@ bash models/birefnet-v2/reproduce/get-assets.sh
 
 ## Check Data
 
-Run the checkpoint-free package suite in the locked development environment. The deterministic-input test verifies that repeated generation produces byte-identical image files.
+This step runs the package tests that need no checkpoint. One of them checks that the test images come out byte for byte the same each time.
 
 ```bash
 bash models/birefnet-v2/reproduce/check-data.sh
@@ -51,7 +66,7 @@ bash models/birefnet-v2/reproduce/check-data.sh
 
 ## Generate References
 
-Generate `subject.png`, `fine-edges.png`, and `clutter.png` from fixed geometry and NumPy seed `20261207`. No external image asset is used.
+This step draws the three 1024×1024 test images: `subject.png`, `fine-edges.png`, and `clutter.png`. It then prints their SHA-256 values.
 
 ```bash
 bash models/birefnet-v2/reproduce/generate-references.sh
@@ -59,59 +74,68 @@ bash models/birefnet-v2/reproduce/generate-references.sh
 
 ## Convert Checkpoints
 
-The converter checks the source checkpoint SHA-256, validates every model key and tensor shape, loads strictly, and writes `config.json`, safetensors weights, `preprocessor_config.json`, and `DINOV3-LICENSE.md`. `transformers` 5 uses a 50 GB default shard limit; the approximately 27 GB float32 7B model is saved as one `model.safetensors` file. The converter releases the source state dictionary after loading model parameters. The maintained `gdown` library is isolated in the `drive` extra because only Google Drive source acquisition needs folder listing and exact-file selection; inference does not need it.
-
-The DIS5K DINOv3-7B checkpoint record pins the measured SHA-256 for verification before conversion. One Colab CPU High-RAM runtime had 54,750,392,320 bytes total RAM (about 51.0 GiB) and 242,380,091,392 bytes available disk; these are observed conditions, not guaranteed minimums. The 13,475,749,713-byte source file downloaded and converted in 6:42, including download, with peak resident memory of about 40.2 GB. The 5:49 round-trip smoke test used about 16.7 GB peak resident memory, and the 1:58:12 parity run used about 40.3 GB on 8 CPUs. The converted directory contains one `model.safetensors` file of 26,950,951,068 bytes.
-
-Run the conversion command in a Colab checkout with the repository and dependencies installed. Set `CHECKPOINT_NAME=dis5k_7b` and `OUTPUT_DIR=.cache/birefnet-v2/converted/dis5k_7b`. The converter downloads only the file with the exact checkpoint filename, verifies its recorded SHA-256, validates the model keys and shapes, and saves the converted model. Other records use the same command without the `drive` extra.
+This step downloads the authors' file, checks its SHA-256, and converts it. It stops if any weight is missing, unexpected, or the wrong shape.
 
 ```bash
 bash models/birefnet-v2/reproduce/convert-checkpoints.sh "$CHECKPOINT_NAME" "$OUTPUT_DIR"
 ```
 
+The output folder contains `config.json`, `model.safetensors`, `preprocessor_config.json`, and `DINOV3-LICENSE.md`. For `dis5k_7b`, `model.safetensors` is one 27 GB file. That checkpoint comes from the authors' [Google Drive folder](https://drive.google.com/drive/folders/1L1tbFVygoH4Yck_9W9L29aSZ4Kr9DGeo) and the others from their GitHub releases.
+
 ## Smoke-Test Loading
 
-Load the converted checkpoint with `from_pretrained`, save it with `save_pretrained`, reload it, and require identical serialized weights.
+This step loads the converted model with `from_pretrained`, saves it with `save_pretrained`, loads the copy, and checks that the two weight files are identical.
 
 ```bash
 bash models/birefnet-v2/reproduce/smoke-test-loading.sh "$CHECKPOINT_NAME"
 ```
 
+It reads `.cache/birefnet-v2/converted/$CHECKPOINT_NAME`, so keep `OUTPUT_DIR` as set above.
+
 ## Run Parity Checks
 
-Compare the pinned original implementation and converted package through the marked `tests/vendor_parity` pytest test on three 1024×1024 RGB inputs. The runner verifies the reference checkout revision and rejects tracked changes before importing it. It runs the reference model, retains only predictions and input tensors, releases the model, then loads and runs the converted model. The CPU parity runner enables PyTorch deterministic algorithms and uses one CPU thread for the measured protocol. `PARITY_REQUIRE=1` makes missing reference, checkpoint, converted model, or input assets fail instead of skip. The acceptance limits are a sigmoid-mask maximum absolute error of `1e-4` and thresholded pixel agreement of `99.99%`. The “Conversion, parity, and tests” section of the [BiRefNet-V2 implementation issue](https://github.com/creative-graphic-design/design-generators/issues/690) states these limits. They match the criterion in [BiRefNet's reproduction guide](https://github.com/creative-graphic-design/design-generators/blob/main/models/birefnet/REPRODUCING.md). The test checks the generated parity report, exact input tensors, and both acceptance limits.
-
-With default multi-threaded CPU execution, one Colab runtime measured the clutter input's maximum absolute error at `1.009e-4`. This exceeds the `1e-4` limit by `9.11e-7`, with 100% thresholded agreement. The parity runner uses one thread and deterministic algorithms. The single-thread deterministic run is reported below. A separate single-thread run on another runtime measured different maximum errors.
+This step runs a `pytest` test that compares the converted model with the authors' code on the three images. It loads one model at a time to save memory.
 
 ```bash
 bash models/birefnet-v2/reproduce/run-parity-checks.sh "$CHECKPOINT_NAME" "$CHECKPOINT_PATH" "$CONVERTED_DIR"
 ```
 
-Set `CHECKPOINT_NAME=dis5k_7b`, `CHECKPOINT_PATH=.cache/birefnet-v2/source/BiRefNet-V2-DIS-bb_dino_v3_7b-epoch_32.pth`, and `CONVERTED_DIR=.cache/birefnet-v2/converted/dis5k_7b` for this checkpoint.
+The test passes when all of these hold:
+
+- the preprocessed images are identical;
+- the largest difference in mask probability is at most `1e-4`;
+- at least 99.99% of pixels agree at a 0.5 threshold.
+
+It fails if a file is missing or if the authors' code has been edited. It runs on one CPU thread with PyTorch's deterministic algorithms, because results vary more with several threads.
 
 ## Results and Limitations
 
-The eight smaller records and the 7B record passed CPU float32 parity on three fixed inputs each. Runs used Intel(R) Xeon(R) CPU @ 2.20GHz, Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. Earlier checkpoint times are rounded to 0.1 second, the 7B wall times are shown to the nearest second, and errors are rounded to five significant digits.
+Every checkpoint passed on all three images. The preprocessed images were identical, and all pixels agreed at the 0.5 threshold. The table shows the largest difference in mask probability over the three images, rounded to five digits. Times are for one run and are rounded.
 
-| Checkpoint     | Maximum absolute probability-mask error | Binary pixel agreement | Result |      Conversion time | Parity time |
-| -------------- | --------------------------------------: | ---------------------: | ------ | -------------------: | ----------: |
-| `cod_l`        |                             `5.2452e-6` |                 `100%` | pass   |               21.3 s |     614.0 s |
-| `hrsod_duts_l` |                             `3.6955e-6` |                 `100%` | pass   |               33.4 s |     640.1 s |
-| `hrsod_hu_l`   |                             `5.4836e-6` |                 `100%` | pass   |               23.5 s |     643.2 s |
-| `hrsod_dhu_l`  |                             `4.0829e-6` |                 `100%` | pass   |               25.8 s |     652.0 s |
-| `dis5k_s_plus` |                             `9.4175e-6` |                 `100%` | pass   |                8.3 s |     147.1 s |
-| `dis5k_b`      |                             `8.3447e-6` |                 `100%` | pass   |               11.1 s |     237.4 s |
-| `dis5k_h_plus` |                             `2.3931e-5` |                 `100%` | pass   |               47.6 s |    1185.3 s |
-| `dis5k_7b`     |                             `1.2904e-5` |                 `100%` | pass   | 6:42 (with download) |     1:58:12 |
+| Checkpoint     | Largest difference |   Conversion time |   Comparison time |
+| -------------- | -----------------: | ----------------: | ----------------: |
+| `dis5k_l`      |        `2.5153e-5` |      not recorded |      not recorded |
+| `cod_l`        |        `5.2452e-6` |            21.3 s |           614.0 s |
+| `hrsod_duts_l` |        `3.6955e-6` |            33.4 s |           640.1 s |
+| `hrsod_hu_l`   |        `5.4836e-6` |            23.5 s |           643.2 s |
+| `hrsod_dhu_l`  |        `4.0829e-6` |            25.8 s |           652.0 s |
+| `dis5k_s_plus` |        `9.4175e-6` |             8.3 s |           147.1 s |
+| `dis5k_b`      |        `8.3447e-6` |            11.1 s |           237.4 s |
+| `dis5k_h_plus` |        `2.3931e-5` |            47.6 s |          1185.3 s |
+| `dis5k_7b`     |        `1.2904e-5` | see Prerequisites | see Prerequisites |
 
-The `dis5k_l` checkpoint passed on three fixed inputs on Colab CPU High-RAM with Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. The parity runner enabled PyTorch deterministic algorithms and used one CPU thread. Both models ran in float32 without autocast. The checkpoint stores BF16 weights, which were loaded into float32 model parameters. Preprocessing tensors matched exactly.
+Differences per image were recorded for two checkpoints. In both, the cluttered image gives the largest one. A second `dis5k_l` run on another machine gave slightly different numbers, so expect yours to vary too:
 
-| Input            | Maximum absolute mask error | Thresholded pixel agreement |
-| ---------------- | --------------------------: | --------------------------: |
-| `subject.png`    |              `4.4703484e-7` |                      `100%` |
-| `fine-edges.png` |              `5.9604645e-7` |                      `100%` |
-| `clutter.png`    |              `2.5153160e-5` |                      `100%` |
+| Image            | `dis5k_l`, first run | `dis5k_l`, second run |  `dis5k_7b` |
+| ---------------- | -------------------: | --------------------: | ----------: |
+| `subject.png`    |          `4.4703e-7` |           `4.1723e-7` | `3.5763e-7` |
+| `fine-edges.png` |          `5.9605e-7` |           `7.4506e-7` | `2.9802e-7` |
+| `clutter.png`    |          `2.5153e-5` |           `2.0564e-5` | `1.2904e-5` |
 
-A second single-thread deterministic run on another Colab CPU High-RAM runtime measured maximum errors of `4.1723251e-7` for `subject.png`, `7.4505806e-7` for `fine-edges.png`, and `2.0563602e-5` for `clutter.png` using the same input hashes and pinned source revision. The maximum errors differ between runtimes at this magnitude; thresholded agreement was `100%` in both runs. Both runs used Python 3.11.18, PyTorch 2.13.0+cu130, `transformers` 5.13.0, and `timm` 1.0.27. The CPU model was not recorded for either run.
+All runs used Colab high-memory CPU runtimes with Python 3.11.18, PyTorch 2.13.0, [`🤗transformers`](https://huggingface.co/docs/transformers/index) 5.13.0, and `timm` 1.0.27. The CPU was an Intel Xeon at 2.20 GHz, except for the two `dis5k_l` runs, where it was not recorded. The authors' files store bf16 weights, and both models ran in float32.
 
-These CPU results do not establish parity for upstream's CUDA BF16 autocast path.
+- **Several CPU threads can fail the check.** One `dis5k_l` run with PyTorch's default threads reached `1.009e-4` on `clutter.png`, just over the `1e-4` limit. All pixels still agreed at the 0.5 threshold.
+- **GPU inference was not compared.** The authors' code normally runs in bf16 precision on a GPU.
+- **Synthetic images only.** The test shows that the two implementations agree, not how good the masks are on real photos.
+
+The model settings come from these files in the authors' code: [backbones](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/models/backbones/dino_v3.py#L4-L20), [feature widths](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/configs/model.py#L121-L132), [decoder](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/models/birefnet_v2/decoder.py#L38-L46), and [input size](https://github.com/ZhengPeng7/BiRefNet-V2/blob/48156c6d3e6966f61755604aa681a423e2e68d49/configs/data.py#L1-L14).

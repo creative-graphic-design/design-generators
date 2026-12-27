@@ -6,21 +6,24 @@
 ![runtime](https://img.shields.io/static/v1?label=runtime&message=torch&color=informational&style=flat-square)
 [![docs](https://img.shields.io/static/v1?label=docs&message=online&color=brightgreen&style=flat-square&logo=readthedocs&logoColor=white)](https://creative-graphic-design.github.io/design-generators/)
 
-`traingen` contains shared training utilities for [design-generators](https://github.com/creative-graphic-design/design-generators) packages that train models locally. It keeps reusable [PyTorch Lightning](https://lightning.ai/docs/pytorch/stable/) CLI integration points out of individual model packages while leaving model-specific data modules, losses, and training loops in `models/*`.
+`traingen` holds the training code that the model packages in [design-generators](https://github.com/creative-graphic-design/design-generators) share. Use it to start training from a YAML file, or to write a training module for a new package. Data loading, losses, and training loops for one model stay in `models/*`.
 
-Use `traingen` for generic training infrastructure such as [LightningCLI](https://lightning.ai/docs/pytorch/stable/cli/lightning_cli.html) helpers. Use [`traingen-parity`](https://github.com/creative-graphic-design/design-generators/tree/main/lib/traingen-parity) for deterministic trace capture and reference/target comparison reports.
+- `traingen fit` trains any model that a YAML file describes, through [LightningCLI](https://lightning.ai/docs/pytorch/stable/cli/lightning_cli.html).
+- `traingen.lightning` has helpers for the CLI, loss logging, and loss reduction in [PyTorch Lightning](https://lightning.ai/docs/pytorch/stable/).
+- `traingen.checkpointing` saves and restores training state in checkpoints that load with PyTorch's `weights_only` mode.
+- `traingen.optim.KerasAdam` is Adam as Keras 2 computes it, with its update order and epsilon placement. CanvasVAE, PixelVAE, and Flex-DM use it because their original code uses TensorFlow.
 
-`traingen.optim.KerasAdam` implements the update order and epsilon placement used by Keras 2 Adam. CanvasVAE and PixelVAE use it when comparing TensorFlow training updates with their PyTorch models.
+To compare a training run with the original code, use [`traingen-parity`](https://github.com/creative-graphic-design/design-generators/tree/main/lib/traingen-parity).
 
 ## Install
 
-Install from outside the workspace with pip's direct-reference subdirectory form:
+Install directly from this repository:
 
 ```bash
 pip install "traingen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/traingen"
 ```
 
-From a workspace checkout:
+In a clone of the repository, use `uv`:
 
 ```bash
 uv sync --package traingen
@@ -28,8 +31,7 @@ uv sync --package traingen
 
 ## API
 
-Run a model-agnostic LightningCLI from a training YAML that declares
-`model.class_path` and `data.class_path`.
+Train from a YAML file that names the model and data classes in `model.class_path` and `data.class_path`.
 
 ```bash
 uv run --package layout-flow --extra training \
@@ -37,8 +39,7 @@ uv run --package layout-flow --extra training \
   --config models/layout-flow/configs/training/smoke.yaml
 ```
 
-Create package-local LightningCLI subclasses only when a model package needs
-custom CLI arguments or defaults that cannot live in YAML.
+Subclass the CLI in a model package only when it needs command-line arguments or defaults that YAML cannot express.
 
 ```bash
 uv run --package traingen python
@@ -52,7 +53,7 @@ class MyLightningCLI(lightning_cli_class()):
     pass
 ```
 
-Use `traingen.lightning.steps` for generic Lightning loss reduction and logging in model training steps.
+Reduce and log losses inside a Lightning module with `traingen.lightning.steps`.
 
 ```python
 from traingen.lightning.steps import finish_training_step, log_validation_loss
@@ -74,9 +75,12 @@ def validation_step(self, batch, batch_idx):
 
 - Keep reusable training utilities here only when more than one package that trains models locally can use them.
 - Keep dataset-specific modules, model losses, condition policies, and checkpoint conversion in each model package.
-- Keep deterministic comparison logic in `traingen-parity` so regular training helpers do not depend on parity-only behavior.
+- Keep code that compares two training runs in `traingen-parity`, so that `traingen` does not depend on it.
 
 ## Pointers
 
 - [Documentation site](https://creative-graphic-design.github.io/design-generators/)
 - [API reference](https://creative-graphic-design.github.io/design-generators/api/libraries/traingen/)
+- [Shared library architecture](https://github.com/creative-graphic-design/design-generators/blob/main/docs/architecture.md): what belongs in each library
+- [Conventions](https://github.com/creative-graphic-design/design-generators/blob/main/docs/conventions.md) for outputs and arguments
+- [Data sources](https://github.com/creative-graphic-design/design-generators/blob/main/docs/data-sources.md) and [roadmap](https://github.com/creative-graphic-design/design-generators/blob/main/docs/roadmap.md)

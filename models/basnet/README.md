@@ -38,19 +38,19 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=bit-exact&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-BASNet is a [`🤗transformers`](https://huggingface.co/docs/transformers/index)-compatible model for salient object detection that predicts boundary-aware foreground saliency maps from RGB images.
+BASNet (CVPR 2019) takes an RGB image and predicts a saliency map: a grayscale map that is bright where the eye-catching objects are. It is trained to keep the edges of those objects sharp. This version loads as a [`🤗transformers`](https://huggingface.co/docs/transformers/index) model.
 
 ## Model Details
 
 ### Model Description
 
-BASNet uses a predict-refine encoder-decoder architecture to localize salient foreground regions and sharpen object boundaries in RGB images. It exposes `BASNetModel`, `BASNetConfig`, and `BASNetImageProcessor` to load converted checkpoints with `from_pretrained` and return saliency maps aligned to the input image size.
+BASNet works in two stages. The first network predicts a rough saliency map, and the second one refines it and sharpens the object edges. The image processor resizes the input to 256×256, and resizes the finished map back to the size of your image. Values run from 0 (background) to 1 (most salient).
 
 - **Developed by:** Xuebin Qin, Zichen Zhang, Chenyang Huang, Masood Dehghan, Osmar R. Zaiane, and Martin Jagersand.
 - **Shared by:** creative-graphic-design.
 - **Model type:** content-aware; task: saliency; conditioning: saliency.
 - **Language(s) (NLP):** not applicable.
-- **License:** Apache-2.0 for repository code; checkpoint redistribution depends on the checkpoint source license.
+- **License:** Apache-2.0 for the code in this package. The released checkpoint has its own terms, which this package does not cover. Check them before you redistribute the weights.
 
 ### Model Sources
 
@@ -63,57 +63,41 @@ BASNet uses a predict-refine encoder-decoder architecture to localize salient fo
 | ---------- | ------------------------------------ | ------------- |
 | GDI BASNet | `creative-graphic-design/basnet-gdi` | not-published |
 
+This is the BASNet checkpoint that the [SmartText](https://github.com/intchous/SmartText) authors released with their text-placement model. You need to download and convert it yourself; see [How to Get Started](#how-to-get-started-with-the-model).
+
 ## Uses
 
 ### Direct Use
 
-Use BASNet to estimate foreground saliency maps from RGB content images for graphic design, background analysis, or text-placement workflows.
-
-```python
-import torch
-from PIL import Image
-
-from basnet import BASNetImageProcessor, BASNetModel
-
-model = BASNetModel.from_pretrained(".cache/basnet/converted/basnet-gdi")
-processor = BASNetImageProcessor.from_pretrained(".cache/basnet/converted/basnet-gdi")
-
-image = Image.open("example.png").convert("RGB")
-encoded = processor(image)
-with torch.no_grad():
-    output = model(encoded["pixel_values"])
-
-saliency = processor.postprocess_saliency(
-    output.saliency[0],
-    output_size=tuple(encoded["image_sizes"][0].tolist()),
-)
-```
+Find the parts of a photo that draw attention, for example to keep text and logos away from them.
 
 ### Downstream Use
 
-Downstream packages can use the returned saliency tensor as content-image evidence, for example when filtering candidate regions or placing text over images. SmartText uses this package as the shared BASNet implementation behind its saliency preprocessing path.
+The [SmartText package](https://github.com/creative-graphic-design/design-generators/tree/main/models/smarttext) uses BASNet's saliency maps to choose where to place text on a photo.
 
 ### Out-of-Scope Use
 
-The package is not intended for general image segmentation benchmarks, training new BASNet checkpoints, or safety-critical publishing automation. It does not publish weights from the GDI checkpoint source.
+BASNet does not name the objects it finds or tell them apart. For clean, high-resolution cutouts, use a segmentation model such as [BiRefNet](https://github.com/creative-graphic-design/design-generators/tree/main/models/birefnet) instead.
 
 ## Bias, Risks, and Limitations
 
-The converted checkpoint path depends on local assets that are not redistributed here. Saliency maps reflect the visual domain of the checkpoint source and can underrepresent small text, transparent objects, or graphic elements outside the source distribution.
+- The model sees a 256×256 copy of the image, so it can miss small text and thin shapes.
+- Maps can be unreliable on images unlike the photos the checkpoint was trained on, such as flat graphics or transparent objects.
+- Input images are resized with scikit-image if it is installed, and with Pillow otherwise. The two can give different maps. The comparison under [Evaluation](#evaluation) used scikit-image; run `pip install scikit-image` to match it.
 
 ### Recommendations
 
-Run the parity commands before comparing downstream layout results, and inspect saliency maps on the target design domain before using them as placement constraints.
+Look at the saliency maps for a few of your own images before using them to decide where to place text.
 
 ## How to Get Started with the Model
 
-Install the package directly from this repository.
+Install the package:
 
 ```bash
 pip install "basnet @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/basnet"
 ```
 
-The Hub checkpoint is not published yet. Follow [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/basnet/REPRODUCING.md) to convert a released checkpoint locally and load the converted directory:
+The converted checkpoint is not on the Hub. Clone the repository and follow the Get Assets and Convert Checkpoints steps in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/basnet/REPRODUCING.md):
 
 ```bash
 git clone https://github.com/creative-graphic-design/design-generators.git
@@ -122,40 +106,56 @@ uv sync --package basnet
 # The conversion creates `.cache/basnet/converted/basnet-gdi`.
 ```
 
+Then load the converted folder and predict a saliency map:
+
 ```python
-from basnet import BASNetModel
+import torch
+from PIL import Image
+
+from basnet import BASNetImageProcessor, BASNetModel
 
 model = BASNetModel.from_pretrained(".cache/basnet/converted/basnet-gdi")
-
 # After Hub publication: from_pretrained("creative-graphic-design/basnet-gdi")
+model = model.to("cuda").eval()
+processor = BASNetImageProcessor.from_config(model.config)
+
+image = Image.open("example.png").convert("RGB")
+encoded = processor(image)
+with torch.no_grad():
+    output = model(encoded["pixel_values"].to("cuda"))
+
+saliency = processor.postprocess_saliency(
+    output.saliency[0],
+    output_size=tuple(encoded["image_sizes"][0].tolist()),
+)
 ```
+
+`saliency` is a (height, width) tensor with the size of the input image.
 
 ## Training Details
 
 ### Training Data
 
-Training data is not included in this workspace member. The conversion and parity checks use the SmartText demo assets as a small content-image fixture.
+The training data of the released checkpoint is not documented here. The `smarttext-demo` dataset named on this page is only a set of SmartText demo photos used for the comparison.
 
 ### Training Procedure
 
-Training is not implemented in this workspace member. The package focuses on architecture implementation, checkpoint conversion, saliency preprocessing, and parity inference.
+This package has no training code. It runs released weights.
 
 ## Evaluation
 
 ### Parity Results
 
-| Check                   |                                   Cases | Criterion                                                                                                 | Result |
-| ----------------------- | --------------------------------------: | --------------------------------------------------------------------------------------------------------- | ------ |
-| BASNet saliency maps    | 3 SmartText demo images / 196608 values | Bit-exact, `max_abs_diff=0.0`, `pearson_corr=1.0`, `rtol=0`, `atol=0`, same-device comparison             | Passed |
-| SmartText consumer path | 3 SmartText demo images / 43 candidates | Bit-exact saliency, scorer inputs, scores, selected boxes, and text color after CUDA reference generation | Passed |
+On three SmartText demo photos, the converted model gave exactly the same saliency maps as the original code. Used inside the SmartText package, it also led to exactly the same text placements. Both sides must run on the same kind of device: results on a CPU and on a GPU differ slightly.
+
+| What was compared                                                       | Cases                            | Result      |
+| ----------------------------------------------------------------------- | -------------------------------- | ----------- |
+| Saliency maps from BASNet, given the same prepared images               | 3 photos                         | Exact match |
+| SmartText saliency maps, candidate scores, chosen boxes, and text color | 3 photos, 43 candidate positions | Exact match |
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/basnet/REPRODUCING.md) to reproduce the original-implementation agreement checks by downloading or staging the released weights, generating references, converting checkpoints, running parity checks, and smoke-testing local loading.
-
-## License
-
-This package code is Apache-2.0. Checkpoint redistribution depends on the checkpoint source license and is not granted by this package.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/basnet/REPRODUCING.md) has the commands to download and convert the checkpoint and to repeat the comparison with the original code.
 
 ## Citation
 

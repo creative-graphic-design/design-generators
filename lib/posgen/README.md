@@ -7,9 +7,15 @@
 ![status](https://img.shields.io/static/v1?label=status&message=skeleton&color=lightgrey&style=flat-square)
 [![docs](https://img.shields.io/static/v1?label=docs&message=online&color=brightgreen&style=flat-square&logo=readthedocs&logoColor=white)](https://creative-graphic-design.github.io/design-generators/)
 
-[`posgen`](https://github.com/creative-graphic-design/design-generators/tree/main/lib/posgen) provides shared utilities for poster-generation and content-aware placement packages. Its current public surface is intentionally small: `DatasetName` identifies supported poster/content datasets, `PositionContent` carries position tensors plus masks, and label helpers normalize dataset-specific class names.
+`posgen` holds what the poster models in this repository share: the names of their datasets, the labels in each dataset, and a small container for element positions. Poster models place elements on an existing image, so their labels differ from those of general layout models.
 
-Use `posgen` for poster or content-aware placement concerns such as Crello-style element categories and position-content summaries. Use [`laygen`](https://github.com/creative-graphic-design/design-generators/tree/main/lib/laygen) for general layout-generation schemas, bbox conversion, scheduler adapters, and model-card helpers. The package is still a skeleton until more poster models need shared behavior, so model-specific saliency, retrieval, ranking, and rendering logic should stay in model packages.
+The library is small on purpose:
+
+- `DatasetName` lists the supported poster datasets.
+- The label helpers list and normalize the class names of a dataset, such as the Crello element types.
+- `PositionContent` holds position tensors and their masks.
+
+For output classes, box conversion, schedulers, and model cards, use [`laygen`](https://github.com/creative-graphic-design/design-generators/tree/main/lib/laygen).
 
 ## Install
 
@@ -19,13 +25,15 @@ Install directly from this repository.
 pip install "posgen @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=lib/posgen"
 ```
 
-For local development in a checkout, use uv workspace commands.
+In a clone of the repository, use `uv`:
 
 ```bash
 uv sync --package posgen
 ```
 
 ## API
+
+List the labels of a dataset, normalize a label name, and summarize positions:
 
 ```bash
 uv run --package posgen python
@@ -61,19 +69,18 @@ anchor_point
 
 ## Scope
 
-- Keep generic position content containers, label normalization, schema tests, and lightweight summaries here.
-- Use `posgen` for poster/content-aware placement concerns.
-- Keep saliency, retrieval, ranking, and dataset-specific placement logic in model packages until there is proven reuse.
-- `posgen` is a root project dependency with eight declaring consumers.
+- Keep generic position containers, label normalization, output checks for tests, and short summaries here.
+- Use `posgen` only for poster and content-aware models.
+- Keep saliency, retrieval, ranking, rendering, and dataset-specific placement logic in the model packages until its reuse is proven.
 
 ## Dependency Direction
 
-`posgen` may depend on [`laygen`](https://github.com/creative-graphic-design/design-generators/tree/main/lib/laygen) when poster/content-aware placement packages need shared layout primitives. `laygen` must not depend on `posgen`.
+`posgen` may depend on [`laygen`](https://github.com/creative-graphic-design/design-generators/tree/main/lib/laygen) when poster packages need shared layout code; today only its tests do. `laygen` must not depend on `posgen`.
 
 ```mermaid
 graph LR
     laygen["laygen"] --> model_packages["model packages"]
-    laygen -. "optional; currently unused" .-> posgen["posgen"]
+    laygen -. "test dependency" .-> posgen["posgen"]
     posgen --> poster_models["poster or content-aware model packages"]
 ```
 
@@ -81,9 +88,12 @@ The arrows point from a library to the packages that import it.
 
 ## Growth Rule
 
-Add to `posgen` only when a second package needs the same behavior, or when a first consumer needs a stable public contract before other poster/content-aware placement packages arrive.
+Add to `posgen` only when a second package needs the same behavior, or when the first package needs a stable public interface before other poster or content-aware packages arrive.
 
 ## Pointers
 
 - [Documentation site](https://creative-graphic-design.github.io/design-generators/)
 - [API reference](https://creative-graphic-design.github.io/design-generators/api/libraries/posgen/)
+- [Shared library architecture](https://github.com/creative-graphic-design/design-generators/blob/main/docs/architecture.md): what belongs in each library
+- [Conventions](https://github.com/creative-graphic-design/design-generators/blob/main/docs/conventions.md) for outputs and arguments
+- [Data sources](https://github.com/creative-graphic-design/design-generators/blob/main/docs/data-sources.md) and [roadmap](https://github.com/creative-graphic-design/design-generators/blob/main/docs/roadmap.md)

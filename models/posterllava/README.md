@@ -47,54 +47,67 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=cpu-contract&color=success&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=n/a&color=lightgrey&style=flat-square)
 
-PosterLLaVA is a LLaVA-style multimodal model that generates content-aware poster layouts as JSON from a background image and layout instructions.
+PosterLLaVA places elements such as headlines and logos on a poster background. It is a 13B vision-language model based on LLaVA 1.5. It looks at the background image and answers with a JSON list of labels and boxes.
+
+This package writes PosterLLaVA prompts, prepares images, and reads the JSON answers. It cannot load the released weights, so use the [original repository](https://github.com/PosterLLaVA/PosterLLaVA) to generate layouts.
 
 ## Model Details
 
 ### Model Description
 
-PosterLLaVA conditions a vision-language model on a poster background image and element constraints to emit structured layout JSON. `PosterLLaVAProcessor` parses that JSON into normalized center `xywh` boxes, integer labels, a valid-element `mask`, and `id2label`.
+The prompt states how many elements to place and can include known labels, boxes, and texts. `PosterLlavaProcessor` builds this prompt and parses the answer. The result has the repository's [common output fields](https://github.com/creative-graphic-design/design-generators/blob/main/docs/conventions.md#public-outputs): normalized center `xywh` boxes, labels, a mask, and `id2label`.
 
+- **Developed by:** Tao Yang, Yingmin Luo, Zhongang Qi, Yang Wu, Ying Shan, and Chang Wen Chen.
+- **Shared by:** creative-graphic-design.
 - **Model type:** content-aware; task: single-task; conditioning: none.
 - **Language(s) (NLP):** English.
-- **License:** Upstream license review needed; see the [PosterLLaVA source repository](https://github.com/PosterLLaVA/PosterLLaVA).
+- **License:** unclear for the weights; the original code is CC-BY-NC-4.0.
 
 ### Model Sources
 
-- Paper: [PosterLLaVA](https://arxiv.org/abs/2406.02884)
-- Original implementation: [PosterLLaVA source repository](https://github.com/PosterLLaVA/PosterLLaVA)
-- Upstream checkpoint: `posterllava/posterllava_v0`
+- **Paper:** [PosterLLaVa: Constructing a Unified Multi-modal Layout Generator with LLM](https://arxiv.org/abs/2406.02884)
+- **Original implementation:** [PosterLLaVA repository](https://github.com/PosterLLaVA/PosterLLaVA)
+- **Released weights:** [posterllava/posterllava_v0](https://huggingface.co/posterllava/posterllava_v0)
 
 ## Supported Checkpoints
 
-| Checkpoint                               | Status                  | Notes                                                 |
-| ---------------------------------------- | ----------------------- | ----------------------------------------------------- |
-| `posterllava/posterllava_v0`             | local loading supported | Upstream LLaVA-style checkpoint.                      |
-| `creative-graphic-design/posterllava-v0` | blocked                 | Org redistribution is blocked pending license review. |
+No checkpoint loads with this package.
+
+| Checkpoint                               | Status  | Notes                                                 |
+| ---------------------------------------- | ------- | ----------------------------------------------------- |
+| `posterllava/posterllava_v0`             | public  | Authors' weights, about 25 GiB, for the original code |
+| `creative-graphic-design/posterllava-v0` | blocked | Not published because the license is unclear          |
 
 ## Uses
 
 ### Direct Use
 
-Use this package locally with an upstream PosterLLaVA checkpoint to generate or parse poster layout JSON from a background image and requested element count.
+Use `PosterLlavaProcessor` to write prompts for PosterLLaVA and to turn its JSON answers into boxes and labels.
 
 ### Downstream Use
 
-The normalized boxes, labels, and masks can feed poster-design tooling, layout evaluation, or controlled rendering pipelines that perform their own visual and licensing review.
+The boxes and labels can feed a poster renderer or a layout evaluation script.
 
 ### Out-of-Scope Use
 
-Do not use this package as an image renderer, OCR model, accessibility verifier, or unreviewed production design system. The model emits layout structure only and can produce overlapping or implausible boxes.
+`PosterLlavaPipeline` needs a model object that you supply. It has been tested only with stand-in models, so do not expect it to run the released weights.
+
+The method returns boxes, not finished posters. It does not write text, and it does not check whether text on the image is readable.
 
 ## Bias, Risks, and Limitations
 
-The Hugging Face metadata for `posterllava/posterllava_v0` lists Apache-2.0, whereas the upstream repository specifies CC-BY-NC-4.0 and non-commercial use. Because of this license discrepancy, weights are not redistributed under `creative-graphic-design`; review upstream terms before downloading or using the checkpoint.
+- The authors saved the weights for their own version of LLaVA. The [`🤗transformers`](https://huggingface.co/docs/transformers/index) version used here does not accept that model type as a language model.
+- Boxes can overlap or cover important parts of the image.
+- The model may use any label word. The processor numbers the labels it finds in each answer.
+- The Hugging Face page of the weights says Apache-2.0, but the original repository says CC-BY-NC-4.0, which forbids commercial use.
 
 ### Recommendations
 
-Review generated layouts before downstream use, validate boxes against application constraints, and run domain-specific evaluation on the target poster data.
+Ask the authors which license applies before you use the weights commercially. Look at each layout before you use it.
 
 ## How to Get Started with the Model
+
+Install the package and its two shared libraries:
 
 ```bash
 pip install \
@@ -103,52 +116,69 @@ pip install \
   "posterllava @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/posterllava"
 ```
 
-```python
-from PIL import Image
+This example needs no weights. It writes a prompt for two elements, then parses a sample answer. The model gives boxes as left, top, right, and bottom.
 
-from posterllava import PosterLlavaConfig, PosterLlavaPipeline, PosterLlavaProcessor
+```python
+from posterllava import PosterLlavaConfig, PosterLlavaProcessor
 
 config = PosterLlavaConfig(dataset_name="ad_banner")
-processor = PosterLlavaProcessor.from_config(
-    dataset_name=config.dataset_name,
-    id2label=config.id2label,
-    prompt_template=config.prompt_template,
-)
-pipe = PosterLlavaPipeline.from_pretrained(
-    "posterllava/posterllava_v0",
-    config=config,
-    components={"processor": processor},
-)
+processor = PosterLlavaProcessor.from_config(dataset_name=config.dataset_name)
 
-image = Image.open("poster-background.png").convert("RGB")
-output = pipe(images=image, num_elements=5, do_sample=False)
+prompt = processor.build_prompt(num_elements=2, canvas_size=(320, 180))
+layout = processor.decode_layout("[{'label': 'headline', 'box': [0.2, 0.3, 0.8, 0.9]}]")
+
+print("place 2 foreground elements" in prompt)
+print(layout.bbox)
+print(layout.id2label)
+```
+
+It prints:
+
+```text
+True
+tensor([[[0.5000, 0.6000, 0.6000, 0.6000]]])
+{0: 'headline'}
 ```
 
 ## Training Details
 
 ### Training Data
 
-The released checkpoint documentation names Ad Banner, CGL, PosterLayout, and QB-Poster. Ad Banner and QB-Poster are not yet mirrored in the `creative-graphic-design` Hugging Face org, so local reproduction uses the original distribution paths.
+The authors fine-tuned LLaVA 1.5 on about 71,000 layouts. The counts come from the [original README](https://github.com/PosterLLaVA/PosterLLaVA).
+
+| Data                 | Layouts | Type                                     |
+| -------------------- | ------: | ---------------------------------------- |
+| Ad Banner            |      7k | banners                                  |
+| CGL and PosterLayout |     60k | commercial posters with text constraints |
+| QB-Poster            |      4k | social media posters                     |
 
 ### Training Procedure
 
-The package does not train or fine-tune PosterLLaVA. It provides local processor, parsing, and inference components for the released checkpoint.
+This package has no training code. The original repository has the training scripts.
 
 ## Evaluation
 
 ### Parity Results
 
-| Check               | Cases | Match Criterion                                                                                                                                                                                  | Result                                                                                |
-| ------------------- | ----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| Prompt bytes        |     2 | Exact match against original `conv_templates` output, including `<image>` placement                                                                                                              | Pass in vendor-parity CPU comparison against the original implementation              |
-| Prompt token ids    |     1 | Exact `IMAGE_TOKEN_INDEX=-200` insertion against original `tokenizer_image_token`                                                                                                                | Pass in CPU agreement check against the original implementation                       |
-| JSON parser         |     3 | Exact parsed objects against original `cli_multi.py` JSON-slice behavior on supported outputs                                                                                                    | Pass in CPU agreement check against the original implementation                       |
-| Image preprocessing |     1 | Exact tensor match against original square-pad CLIP preprocessing                                                                                                                                | Pass in CPU agreement check against the original implementation                       |
-| Full 13B generation |   513 | Deterministic original-code run on QB-Poster validation with `seed=0`, TF32 disabled, and greedy decoding; 492 layouts parsed and 21 samples matched the original parser's empty-output behavior | Pass in validation against the original implementation with the required local assets |
+Prompts, token positions, image preparation, and JSON parsing match the original code exactly on small test inputs. The package has not generated layouts with the released model, so generation was not compared.
+
+| Check               | Cases | Criterion                                      | Result                                       |
+| ------------------- | ----: | ---------------------------------------------- | -------------------------------------------- |
+| Prompt text         |     2 | same text as the original conversation formats | 2/2 in the vendor-parity CPU comparison      |
+| Prompt token ids    |     1 | same ids and image position, toy tokenizer     | 1/1                                          |
+| Image preprocessing |     1 | same tensor, 4x2 test image                    | 1/1                                          |
+| JSON parser         |     3 | same objects as the original parser            | 3/3                                          |
+| Original answers    |   513 | the package can read each saved layout         | 492 read; 21 had no layout from the original |
+
+For the last row, the original code generated one answer for each QB-Poster validation image. The package only parsed those answers.
 
 ## Reproducibility
 
-See [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/posterllava/REPRODUCING.md) for the commands that reproduce prompt, parser, image-preprocessing, full-generation agreement with the original implementation and required local assets, and local smoke checks.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/posterllava/REPRODUCING.md) has the commands to run the original model on one GPU and to repeat these checks.
+
+## License
+
+The package code is Apache-2.0. The original repository is CC-BY-NC-4.0. The [limitations](#bias-risks-and-limitations) describe the conflict about the weights.
 
 ## Citation
 
