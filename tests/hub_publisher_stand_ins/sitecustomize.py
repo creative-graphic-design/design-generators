@@ -24,7 +24,7 @@ WeightSource = TypedDict(
 
 
 def _sources() -> list[WeightSource]:
-    pyproject = Path(os.environ["PACKAGE_DIRECTORY"]) / "pyproject.toml"
+    pyproject = Path(os.environ["STAND_IN_PACKAGE_DIRECTORY"]) / "pyproject.toml"
     tool = tomllib.loads(pyproject.read_text(encoding="utf-8"))["tool"]
     return tool["design-generators"]["hub-publisher"]["weights"]["sources"]
 
@@ -83,6 +83,6 @@ if len(sys.orig_argv) > 1:
     if started_script.name == "publish_to_hub.py":
         _replace_download()
     elif started_script.is_relative_to(
-        Path(os.environ["PACKAGE_DIRECTORY"]).resolve() / "scripts"
+        Path(os.environ["STAND_IN_PACKAGE_DIRECTORY"]).resolve() / "scripts"
     ):
         _stop_after_options(started_script)

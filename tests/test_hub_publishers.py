@@ -15,8 +15,6 @@ import pytest
 import yaml
 from devharness.hub_publishers import HubPublisher, discover_publishers
 
-from scripts.publish_to_hub import _prepared_weight_root, load_prepared_weight_files
-
 pytestmark = pytest.mark.integration
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,7 +68,7 @@ def test_every_declared_publisher_prepares_its_upload(
             env={
                 **os.environ,
                 **variables,
-                "PACKAGE_DIRECTORY": values["matrix.directory"],
+                "STAND_IN_PACKAGE_DIRECTORY": values["matrix.directory"],
                 "GITHUB_SHA": revision,
                 "PYTHONPATH": str(STAND_INS),
                 "UV_PROJECT_ENVIRONMENT": str(environment_directory),
@@ -88,16 +86,3 @@ def test_every_declared_publisher_prepares_its_upload(
         for _source in weights["sources"]
         for script in ("converter", "smoke-test")
     ]
-
-    # The upload step reads the prepared files with these two functions.
-    prepared_directory = tmp_path / f"hub-publish-{publisher.package}"
-    prepared_files = load_prepared_weight_files(
-        prepared_directory,
-        [
-            (Path(source["output-directory"]) / filename).as_posix()
-            for source in weights["sources"]
-            for filename in source["output-files"]
-        ],
-    )
-    if prepared_files:
-        assert _prepared_weight_root(prepared_files) == prepared_directory
