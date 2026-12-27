@@ -3944,6 +3944,9 @@ dev = [
     { name = "beartype" },
     { name = "pytest" },
 ]
+test = [
+    { name = "traingen-parity" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -3981,6 +3984,7 @@ dev = [
     { name = "beartype", specifier = ">=0.22.9,<0.23" },
     { name = "pytest", specifier = ">=8.3" },
 ]
+test = [{ name = "traingen-parity", editable = "lib/traingen-parity" }]
 
 [[package]]
 name = "fonttools"

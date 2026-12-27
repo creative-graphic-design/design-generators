@@ -40,6 +40,7 @@ vendor-tf = [
 
 [dependency-groups]
 dev = ["beartype>=0.22.9,<0.23", "pytest>=8.3"]
+test = ["traingen-parity"]
 
 [tool.uv.sources]
 laygen = { workspace = true }

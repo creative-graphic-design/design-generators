@@ -8,6 +8,9 @@
 #   Set `MEMBER_TEST_COVERAGE_XML_DIR` to write pytest-cov XML for CI Codecov
 #   upload. Known test extras such as training are enabled when the member
 #   declares them.
+#   Afterwards, `tests/test_git_isolation.py` runs the member's test files that
+#   create Git repositories, including those marked `vendor_parity`, and fails
+#   if they change another repository.
 #   Set `MEMBER_TEST_XDIST_JOBS` to a positive integer to run pytest with
 #   xdist. The default is off so CI member coverage semantics stay unchanged.
 # @arg $1 member_dir Workspace member directory such as `models/layout-dm`.
@@ -177,3 +180,6 @@ PY
 fi
 
 uv run --locked "${uv_run_args[@]}" pytest "${pytest_args[@]}"
+
+GIT_ISOLATION_MEMBER="${member_dir}" \
+  uv run --locked "${uv_run_args[@]}" pytest tests/test_git_isolation.py -q

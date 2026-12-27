@@ -152,7 +152,7 @@ def test_objective_hook_survives_disabled_wandb_init_calls(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("WANDB_MODE", "disabled")
-    import wandb
+    wandb = pytest.importorskip("wandb")
 
     monkeypatch.setattr(wandb, "init", wandb.init)
     monkeypatch.setattr(wandb, "log", wandb.log)
