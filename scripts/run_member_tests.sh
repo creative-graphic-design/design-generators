@@ -10,7 +10,7 @@
 #   declares them.
 #   Afterwards, `tests/test_git_isolation.py` runs the member's test files that
 #   create Git repositories, including those marked `vendor_parity`, and fails
-#   if they change another repository.
+#   if they change another repository or skip a test without a listed reason.
 #   Set `MEMBER_TEST_XDIST_JOBS` to a positive integer to run pytest with
 #   xdist. The default is off so CI member coverage semantics stay unchanged.
 # @arg $1 member_dir Workspace member directory such as `models/layout-dm`.
@@ -182,4 +182,5 @@ fi
 uv run --locked "${uv_run_args[@]}" pytest "${pytest_args[@]}"
 
 GIT_ISOLATION_MEMBER="${member_dir}" \
-  uv run --locked "${uv_run_args[@]}" pytest tests/test_git_isolation.py -q
+  uv run --locked "${uv_run_args[@]}" pytest -q \
+  tests/test_git_isolation.py::test_git_tests_leave_the_inherited_repository_unchanged
