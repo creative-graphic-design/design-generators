@@ -356,6 +356,11 @@ jobs:
           # environment after the root-tooling test has run in isolation.
           uv sync --all-packages --locked
 
+      - name: Check that every declared Hub publisher can prepare its upload
+        # The package scripts import their models, so this test needs the
+        # all-packages environment from the previous step.
+        run: uv run --locked --no-sync --all-packages pytest tests/test_hub_publishers.py
+
       - name: Upload root coverage to Codecov
         if: github.event_name != 'merge_group'
         uses: codecov/codecov-action@v5
