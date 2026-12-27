@@ -22,6 +22,10 @@ For most models you first download the authors' checkpoint and convert it with t
 - 📐 **One layout format**: every layout model returns the same fields for boxes, labels, and padding. Tensor shapes are written in the type annotations with [`jaxtyping`](https://docs.kidger.site/jaxtyping/).
 - ✅ **Compared with the original code**: each package README says [what was compared](#reproducibility) and how closely it matches.
 
+## Code quality
+
+Python cognitive/cyclomatic complexity is measured with [cccc](https://github.com/moznion/cccc) and tracked by [octocov](https://github.com/k1LoW/octocov) on pull requests and `main`. See the [code-quality metrics guide](docs/code-quality-metrics.md) for scope, reports, and local commands. Per-model test coverage continues to be measured by Codecov.
+
 ## Models
 
 Each model name opens its README, which covers the framework, datasets, and checkpoints. How to read the badges:
