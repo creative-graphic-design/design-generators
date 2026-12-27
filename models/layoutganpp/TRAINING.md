@@ -318,7 +318,9 @@ for dataset in magazine rico13 publaynet; do
 done
 ```
 
-The best checkpoint is in `<run root>/<dataset>/package-seed-<seed>/checkpoints/`. These commands use the package environment, where only a few updates were tested. To train as in the recorded runs, use the second environment from [Install](#install): replace `uv run --package layoutganpp --extra training traingen` with `"$LAYOUTGANPP_AUDIT_VENV/bin/python" -m traingen.lightning.cli`.
+The best checkpoint is in `<run root>/<dataset>/package-seed-<seed>/checkpoints/`. `LayoutGANPPPipeline` cannot load it yet, because the conversion script reads only the format of the original code. The commands under [Score the package runs](#score-the-package-runs) generate layouts for the test set with it.
+
+These commands use the package environment, where only a few updates were tested. To train as in the recorded runs, use the second environment from [Install](#install): replace `uv run --package layoutganpp --extra training traingen` with `"$LAYOUTGANPP_AUDIT_VENV/bin/python" -m traingen.lightning.cli`.
 
 ### Rerun the step-by-step checks
 

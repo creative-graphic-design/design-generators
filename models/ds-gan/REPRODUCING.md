@@ -83,7 +83,7 @@ If you followed only this guide, expect two passes and one failure, from `test_s
 
 ## Results and Limitations
 
-- The converted model matched the original exactly: no class probability, box, or preprocessed pixel differed on any of the 905 images.
+- The converted model matched the original exactly: no class probability or box differed on any of the 905 images. No preprocessed pixel differed from the reimplementation used in Generate References.
 - The check covers one checkpoint and one dataset. It runs the network directly from the original checkpoint file, not through the saved pipeline.
 - A separate comparison of the saved pipeline with the original inference and scoring code also matched exactly. It is described in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/TRAINING.md#layout-scores-of-the-released-checkpoint).
 - This guide does not cover training. Training with this package does not fully match the original code; see [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/ds-gan/TRAINING.md).

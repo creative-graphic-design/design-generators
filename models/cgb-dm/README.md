@@ -103,7 +103,7 @@ CGB-DM returns boxes, not a finished poster: it does not write text or draw grap
 
 - On PKU PosterLayout, training often gives a model that never places an underlay. This happened in 3 of 4 runs of the original code and 4 of 5 runs of this package.
 - Refinement does not work yet. The original code adds a little noise to the boxes and then runs six sampling steps with nothing held fixed, so the layout can change. This package holds every input value fixed.
-- For a CGL model, the names in `id2label` do not match the labels. The labels run from 1 to 4, but the names start at 0. In the authors' drawing and scoring code, 1 is text, 2 is logo, 3 is underlay and 4 is embellishment. Use these numbers in your input too: an element with label 0 is treated as an empty slot.
+- For a CGL model, the names in `id2label` do not match the labels. The labels run from 1 to 4, but the names start at 0. In the authors' drawing code, 1 is text, 2 is logo, 3 is underlay and 4 is embellishment. Their scoring code also treats 1 as text and 3 as underlay. Use these numbers in your input too: an element with label 0 is treated as an empty slot.
 - The model was trained on images with the original text and graphics removed, and with precomputed saliency maps. A plain image without a saliency map differs from its training data.
 - Images are resized to 384×256 pixels (height × width), so posters with another aspect ratio are distorted.
 

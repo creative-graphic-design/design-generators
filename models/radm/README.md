@@ -40,25 +40,31 @@ model-index:
 ![vendor-parity](https://img.shields.io/static/v1?label=vendor-parity&message=not-verified&color=lightgrey&style=flat-square)
 ![hub](https://img.shields.io/static/v1?label=hub&message=not-published&color=orange&style=flat-square&logo=huggingface&logoColor=white)
 
-RADM (Relation-Aware Diffusion Model) generates poster layouts conditioned on background images and optional text features. It provides a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index)-compatible pipeline.
+RADM (Relation-Aware Diffusion Model, CIKM 2023) arranges logos, text, underlays, and embellishments on a poster background image. It takes the background, and optionally features of the text to place, and returns element boxes and labels as a [`🧨diffusers`](https://huggingface.co/docs/diffusers/index) pipeline.
+
+No trained weights are available to download: the authors released none, and this project has not published any. You can train the model as described in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/TRAINING.md).
 
 ## Model Details
 
 ### Model Description
 
-RADM is a proposal-box diffusion pipeline for content-aware poster layout generation. The public pipeline accepts a content image plus optional RADM text-feature tensors, runs reverse diffusion over normalized proposal boxes, and returns normalized center `xywh` boxes, dataset-local labels, a valid-element `mask`, `id2label`, scores, and optional denoising trajectory metadata.
+RADM starts from 100 random boxes and removes the noise step by step. At each step it relates every box to the image and text features (visual-textual relations) and to the other boxes (geometric relations). Low-scoring and duplicate boxes are then dropped.
 
-- **Developed by:** RADM authors.
+The background image is required. Text features are 768-dimensional vectors, with up to 20 vectors per poster. You have to compute them yourself, because this package contains no text encoder.
+
+The output holds one row per candidate box. `mask` marks the rows to keep, and can be empty if every score is low. `bbox` holds center `xywh` boxes scaled to `[0, 1]`, and `id2label` names the integer labels.
+
+- **Developed by:** the RADM authors.
 - **Shared by:** creative-graphic-design.
 - **Model type:** content-aware; task: single-task; conditioning: none.
 - **Language(s) (NLP):** not applicable.
-- **License:** unconfirmed for the checked original source and any user-supplied or converted weights.
+- **License:** unconfirmed; the original repository has no license file.
 
 ### Model Sources
 
 - **Repository:** [RADM repository](https://github.com/JD-GenX/RADM)
 - **Paper:** [arXiv 2306.09086](https://arxiv.org/abs/2306.09086)
-- **Original checkpoint host:** the checked RADM README publishes dataset and testing-feature assets only; no released checkpoint is published.
+- **Released weights:** none; the authors' repository links only the dataset and test text features.
 
 ## Supported Checkpoints
 
@@ -71,29 +77,34 @@ RADM is a proposal-box diffusion pipeline for content-aware poster layout genera
 
 ### Direct Use
 
-Use RADM to generate content-aware poster layouts from a background image and optional text features after supplying a locally trained or converted checkpoint.
+Generate a layout for a poster background. Pass the background as `images`, or as `content["image"]`. Pass `text_features` and `text_mask` as well if the layout should take the text into account.
 
-The first public condition is `content_image`. `images` or `content["image"]` is required; `text_features` and `text_mask` are auxiliary payload fields under the same content-image condition.
+For a poster without text, pass `text_features=torch.zeros(1, 1, 768)` and `text_mask=torch.zeros(1, 1, dtype=torch.bool)`. This marks the text as missing, as in training. If you leave both arguments out, the pipeline instead passes one all-zero vector that is marked as real text.
+
+Pass `num_inference_steps=1`, `class_threshold=0.25`, and `nms_threshold=0.15` to use the settings behind the scores in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/TRAINING.md). The pipeline's defaults are different: 50 steps, 0.30, and 0.50. There are no scores for more than one step. With several steps, the pipeline also leaves out two parts of the original method: it does not replace low-scoring boxes between steps, and it does not merge the predictions of all steps.
 
 ### Downstream Use
 
-Generated poster layouts may feed research evaluation, poster composition studies, or downstream rendering systems after dataset, license, and quality review.
+The boxes can guide a poster renderer or a design tool, or serve as a baseline in poster-layout research.
 
 ### Out-of-Scope Use
 
-Do not use RADM for content-agnostic document layout generation, pixel-level poster rendering, or weight redistribution before checkpoint provenance and upstream license terms are confirmed.
+RADM does not draw the poster, write its text, or lay out documents without a background image. It cannot complete or refine a layout you supply. The arguments `labels`, `bbox`, `mask`, `num_elements`, `box_format`, `normalized`, and `canvas_size` are accepted but ignored.
 
 ## Bias, Risks, and Limitations
 
-The upstream RADM repository publishes dataset and testing-feature assets only; no public checkpoint or source license file is provided. Users must train or supply local checkpoints and verify upstream license and dataset terms before redistribution.
+- The training results here cover only CGL-Dataset V2 posters. Behavior on other kinds of image is unknown.
+- About a third of the training images in the released dataset have no text features, so models learn those posters without any text information.
+- Trained models let elements overlap almost twice as much as the paper reports (`R_ove` of about 0.085, against 0.046). This holds for the original code as well as this package.
+- The licenses of the original code, the dataset, and any weights trained from them are unconfirmed.
 
 ### Recommendations
 
-Use explicit local paths for user-supplied checkpoints, datasets, text features, and vendor source. Run the gated parity workflow before comparing generated layouts against the original method.
+Check generated layouts for overlapping elements. Confirm the license terms before you redistribute weights or generated material.
 
 ## How to Get Started with the Model
 
-Install the package directly from this repository. The command includes shared packages when they are not published on PyPI.
+Install the package from this repository.
 
 ```bash
 pip install \
@@ -102,7 +113,9 @@ pip install \
   "radm @ git+https://github.com/creative-graphic-design/design-generators.git#subdirectory=models/radm"
 ```
 
-Clone this repository, install the workspace member, and run the conversion steps in [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/REPRODUCING.md). Those steps create `.cache/radm/converted/cgl`.
+The example below loads a converted checkpoint from `.cache/radm/converted/cgl`. [REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/REPRODUCING.md) explains how to create that directory.
+
+**The conversion script accepts only checkpoints with five classes.** The authors' CGL configuration and the full training configurations here use four. For a model trained with either code, use the [short script for four classes](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/REPRODUCING.md#results-and-limitations) instead.
 
 ```bash
 git clone https://github.com/creative-graphic-design/design-generators.git
@@ -120,9 +133,9 @@ path = ".cache/radm/converted/cgl"
 pipe = RADMPipeline.from_pretrained(path)
 out = pipe(Image.new("RGB", (512, 768)), seed=0)
 
-print(out.bbox)
-print(out.labels)
-print(out.mask)
+print(out.bbox.shape)
+print(out.labels.shape)
+print(out.mask.shape)
 ```
 
 ```text
@@ -135,83 +148,53 @@ torch.Size([1, 100])
 
 ### Training Data
 
-The package-local adapter accepts explicit CGL and CGL-v2 COCO-style annotation,
-image, and precomputed 768-dimensional text-feature paths. It does not download
-data. Data provenance and the CGL-v2 license remain unresolved; see
-[TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/TRAINING.md) for the current gate status.
+Training uses the poster annotations, images, and text features of CGL-Dataset V2, as released by the RADM authors. The package does not download them. [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/TRAINING.md#data) names the download source.
 
 ### Training Procedure
 
-The CGL LightningCLI recipe predicts four classes while preserving the five-entry source vocabulary in its captured class mapping. It initializes ResNet-50 from Detectron2’s torchvision ImageNet checkpoint, which the Model Zoo lists under [CC BY-SA 3.0](https://github.com/facebookresearch/detectron2/blob/main/MODEL_ZOO.md#imagenet-pretrained-models). The three-seed, 1,500-step production runs verify the configured training path only. The full 250,000-step CGL training run has not been reproduced, so no trained-checkpoint reproduction is claimed; see [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/TRAINING.md).
+The package can train RADM on CGL-Dataset V2 for the authors' 250,000 steps. The package and the original code were each trained with three seeds. Their score ranges overlap on all five layout metrics, but the trained weights are not identical. The separate CGL-v2 configuration has never been trained. See [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/TRAINING.md) for scores and commands.
+
+Training starts from a ResNet-50 backbone trained on ImageNet, which Detectron2 distributes under [CC BY-SA 3.0](https://github.com/facebookresearch/detectron2/blob/main/MODEL_ZOO.md#imagenet-pretrained-models).
 
 ## Evaluation
 
-### Testing Data, Factors & Metrics
-
-#### Testing Data
-
-Vendor parity requires local original-code outputs generated from a user-supplied checkpoint, CGL dataset root, text-feature root, and one selected GPU. Large generated tensors, images, weights, and downloaded artifacts are not committed.
-
-#### Factors
-
-Parity is disaggregated by checkpoint hash, config hash, seed, timestep sequence, proposal noise, denoiser logits, denoised boxes, post-threshold boxes, labels, scores, and NMS indices.
-
-#### Metrics
-
-Metrics are exact scheduler/timestep agreement, exact tensor equality where the converted and original paths share operations, and explicit tolerance only after dtype, TF32, operation-order, and Detectron2 versus torchvision differences are diagnosed.
-
 ### Parity Results
 
-| Dataset         | Compared path                                                | Cases | Assertion                                                                                                                              |
-| --------------- | ------------------------------------------------------------ | ----: | -------------------------------------------------------------------------------------------------------------------------------------- |
-| CGL             | original Detectron2 RADM path vs. converted `diffusers` path |     0 | not run; vendor parity is not verified, and the recorded evaluation-path artifact is diagnosis evidence, not an accepted parity result |
-| Synthetic smoke | randomly initialized RADM pipeline save/load                 |     1 | schema smoke only, no original-code parity claim                                                                                       |
+There is no released RADM checkpoint to compare against, so vendor parity is not verified for this pipeline. Whether it returns the same layouts as the original code from the same weights is unknown for one sampling step. With several steps, the two sampling methods differ, as described under [Direct Use](#direct-use).
 
-No accepted original-code inference parity number is available yet. The package includes a gated parity harness that fails under `PARITY_REQUIRE=1` when required local assets are absent.
+| Check                                                                    | Cases | Result                  |
+| ------------------------------------------------------------------------ | ----: | ----------------------- |
+| Pipeline output against the original code, same weights                  |     0 | not run                 |
+| Saving and reloading a randomly initialized pipeline (output shape only) |     1 | passed; no quality test |
+
+Models trained with this package and with the original code are compared in [TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/TRAINING.md#reproduction-results).
 
 ## Reproducibility
 
-Reproduce original-implementation agreement by supplying an approved local
-checkpoint and data assets, capturing the original Detectron2 reference state,
-running the gated parity tests, converting the checkpoint, and smoke-testing
-`from_pretrained` as described in
-[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/REPRODUCING.md).
-Training-stage status and the future member-scoped training commands are in
-[TRAINING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/TRAINING.md).
-
-## Environmental Impact
-
-No model weights are included. Conversion, reference generation, and parity costs depend on the selected checkpoint and local hardware.
+[REPRODUCING.md](https://github.com/creative-graphic-design/design-generators/blob/main/models/radm/REPRODUCING.md) has the commands to convert a checkpoint, load it, and run the available comparisons with the original code.
 
 ## Technical Specifications
 
 ### Model Architecture and Objective
 
-RADM samples proposal boxes and denoises them with relation-aware image and text conditioning. The package-level runtime keeps the image/text feature processor, proposal scheduler, denoiser, and postprocessing separate so converted artifacts can load through `diffusers` component folders.
+The network is a ResNet-50 with a feature pyramid, followed by six repeated box-refinement heads. It is trained to recover the ground-truth boxes from noisy ones, with classification, box-distance, and box-overlap losses.
 
 ### Compute Infrastructure
 
-Vendor parity commands are intended for one explicitly selected GPU when the original Detectron2 path is available.
-
-#### Hardware
-
-CPU is sufficient for import, tiny random-weight smoke tests, and config round trips. CUDA is required for heavyweight original-code parity.
-
-#### Software
-
-Use `uv run --package radm ...` from the repository root so workspace dependency sources and extras resolve correctly.
+Training uses one CUDA GPU, and the original code also needs Detectron2. The pipeline runs without a GPU too, but its default 50 steps are slow there.
 
 ## License
 
-Repository wrapper code is Apache-2.0. The checked original RADM source has no license file, and weight redistribution is blocked until license and checkpoint provenance are confirmed.
+The code in this package is Apache-2.0. The original RADM repository has no license file, so do not redistribute converted weights until their terms are confirmed.
 
 ## Citation
 
 ```bibtex
-@inproceedings{zhang2023radm,
+@inproceedings{li2023radm,
   title={Relation-Aware Diffusion Model for Controllable Poster Layout Generation},
-  author={Zhang, Yiheng and others},
+  author={Li, Fengheng and Liu, An and Feng, Wei and Zhu, Honghe and Li, Yaoyu and Zhang, Zheng and Lv, Jingjing and Zhu, Xin and Shen, Junjie and Lin, Zhangang and Shao, Jingping},
   booktitle={Proceedings of the 32nd ACM International Conference on Information and Knowledge Management},
+  pages={1249--1258},
   year={2023}
 }
 ```
