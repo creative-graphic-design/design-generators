@@ -341,7 +341,8 @@ jobs:
         run: |
           mkdir -p coverage-root
           COVERAGE_FILE=coverage-root/.coverage \
-            uv run --locked --no-sync --package design-generators coverage run \
+            uv run --locked --no-sync --package design-generators \
+            scripts/check_git_repository_unchanged.py coverage run \
             --rcfile=/dev/null --include='scripts/*.py' \
             -m pytest tests -m "not integration" --import-mode=importlib
           COVERAGE_FILE=coverage-root/.coverage \
