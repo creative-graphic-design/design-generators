@@ -2,6 +2,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 CONFIG_DIR = Path("models") / "layout-diffusion" / "configs" / "training"
 REFERENCE_GENERATOR = (
@@ -105,6 +106,29 @@ def test_s5_training_configs_pin_layout_diffusion_settings() -> None:
         assert "    preconsume_train_batches: 1" in text
         assert "    processed_stream_rng_warmup: true" in text
         assert "    train_transforms: [LexicographicOrder]" in text
+
+
+def test_full_config_changes_only_the_trainer() -> None:
+    base, full = (
+        yaml.safe_load((CONFIG_DIR / name).read_text(encoding="utf-8"))
+        for name in (
+            "layout_diffusion_rico25.yaml",
+            "layout_diffusion_rico25_full.yaml",
+        )
+    )
+    trainer = full.pop("trainer")
+    base_trainer = base.pop("trainer")
+
+    assert full == base
+    assert trainer["max_steps"] == base["model"]["init_args"]["lr_anneal_steps"]
+    changed = {"callbacks", "max_epochs"}
+    added = {"default_root_dir", "enable_progress_bar", "max_steps"}
+    assert trainer.keys() - base_trainer.keys() == added
+    assert all(
+        trainer[key] == value
+        for key, value in base_trainer.items()
+        if key not in changed
+    )
 
 
 def test_processed_s5_training_configs_pin_preconsume() -> None:

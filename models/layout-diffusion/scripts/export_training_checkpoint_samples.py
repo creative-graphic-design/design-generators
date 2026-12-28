@@ -1,15 +1,23 @@
-"""Export package-trained LayoutDiffusion checkpoint samples for vendor metrics."""
+"""Export package-trained LayoutDiffusion checkpoint samples for vendor metrics.
+
+The original script does not draw the number of elements per layout. It takes the
+numbers from the test set, in file order and in full batches. It drops the last
+incomplete batch, starts again at the first layout when more layouts are needed,
+and cuts the result to the requested number. This script does the same, so equal
+weights and an equal seed give an identical file on the same GPU model.
+"""
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal, cast
 
 import torch
-from jaxtyping import Shaped
+from jaxtyping import Int, Shaped
 from layout_diffusion import (
     LayoutDiffusionConfig,
     LayoutDiffusionPipeline,
@@ -18,6 +26,8 @@ from layout_diffusion import (
     LayoutDiffusionTransformer,
 )
 from layout_diffusion.sampling import LayoutDiffusionSamplingConfig
+from layout_diffusion.training.config import LayoutDiffusionTrainingDatasetName
+from layout_diffusion.training.dataset import LayoutDiffusionProcessedDataset
 from layout_diffusion.training.lightning_module import EMA_CHECKPOINT_KEY
 
 DATASET_SAMPLE_COUNTS = {
@@ -39,6 +49,12 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         default=None,
         help="Optional LayoutDiffusionConfig JSON file for non-default model shapes.",
+    )
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        required=True,
+        help="Directory with the prepared token files; the test set sets the element counts.",
     )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
@@ -66,6 +82,7 @@ def main() -> None:
     export_training_checkpoint_samples(
         checkpoint_path=args.checkpoint,
         dataset=args.dataset,
+        data_dir=args.data_dir,
         output_path=args.output,
         config_path=args.config,
         weights=cast(Literal["ema", "raw"], args.weights),
@@ -81,7 +98,8 @@ def main() -> None:
 def export_training_checkpoint_samples(
     *,
     checkpoint_path: Path,
-    dataset: Literal["rico25", "publaynet"] | str,
+    dataset: LayoutDiffusionTrainingDatasetName,
+    data_dir: Path,
     output_path: Path,
     config_path: Path | None = None,
     weights: Literal["ema", "raw"] = "ema",
@@ -115,6 +133,20 @@ def export_training_checkpoint_samples(
             "Checkpoint weights do not match LayoutDiffusionTransformer: "
             f"missing={missing}, unexpected={unexpected}"
         )
+    sample_count = num_samples or DATASET_SAMPLE_COUNTS[dataset]
+    test_data = LayoutDiffusionProcessedDataset(
+        dataset_name=dataset,
+        config=config,
+        processed_data_dir=data_dir,
+        split="test",
+        tokenizer=tokenizer,
+    )
+    count_batches = element_count_batches(
+        test_data.rows,
+        config=config,
+        batch_size=batch_size,
+        sample_count=sample_count,
+    )
     device = resolve_device(device_name)
     torch.nn.Module.to(transformer, device)
     scheduler = LayoutDiffusionScheduler.from_layout_config(config)
@@ -123,32 +155,51 @@ def export_training_checkpoint_samples(
         name=sampling_name,
         num_inference_steps=num_inference_steps,
     )
-    sample_count = num_samples or DATASET_SAMPLE_COUNTS[str(dataset)]
     generator = torch.Generator(device=device).manual_seed(seed)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    written = 0
-    with output_path.open("w", encoding="utf-8") as handle:
-        while written < sample_count:
-            current_batch = min(batch_size, sample_count - written)
-            output = pipe(
-                batch_size=current_batch,
-                generator=generator,
-                condition_type="unconditional",
-                sampling=sampling,
-                return_intermediates=True,
-            )
-            sequences = output.sequences
-            if sequences is None:
-                raise RuntimeError("Pipeline did not return token sequences")
-            for line in format_vendor_json_lines(
-                tokenizer.token_ids_to_text(sequences)
-            ):
-                handle.write(line)
-            written += current_batch
+    lines: list[str] = []
+    for element_counts in count_batches:
+        output = pipe(
+            batch_size=batch_size,
+            num_elements=element_counts,
+            generator=generator,
+            condition_type="unconditional",
+            sampling=sampling,
+            return_intermediates=True,
+        )
+        if output.sequences is None:
+            raise RuntimeError("Pipeline did not return token sequences")
+
+        lines += format_vendor_json_lines(tokenizer.token_ids_to_text(output.sequences))
+
+    lines = lines[:sample_count]
+    output_path.write_text("".join(lines), encoding="utf-8")
     print(f"wrote={output_path}")
-    print(f"samples={written}")
+    print(f"samples={len(lines)}")
     print(f"weights={weights}")
     return output_path
+
+
+def element_count_batches(
+    rows: Int[torch.Tensor, "layouts tokens"],
+    *,
+    config: LayoutDiffusionConfig,
+    batch_size: int,
+    sample_count: int,
+) -> list[Int[torch.Tensor, "batch"]]:
+    """Return the element counts of the original's full test batches."""
+    full_batches = rows.shape[0] // batch_size
+    if full_batches == 0:
+        raise ValueError(
+            f"The test set has {rows.shape[0]} layouts, fewer than one batch of {batch_size}"
+        )
+
+    # Every element starts with its type token, six tokens after the previous one.
+    type_tokens = rows[:, 1::6][:, : config.max_num_elements]
+    counts = type_tokens.ne(config.pad_token_id).sum(dim=1)
+    batches = counts[: full_batches * batch_size].split(batch_size)
+    needed = math.ceil(sample_count / batch_size)
+    return [batches[index % full_batches] for index in range(needed)]
 
 
 def load_export_config(

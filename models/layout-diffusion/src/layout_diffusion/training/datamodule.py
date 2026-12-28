@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import itertools
 import json
-from collections.abc import Iterator, Sequence, Sized
+from collections.abc import Callable, Iterator, Sequence, Sized
 from pathlib import Path
 from typing import cast
 
 import torch
-from jaxtyping import Shaped
+from jaxtyping import Shaped, UInt8
 from laygen.common.bbox import BoxFormat
 from lightning.pytorch import LightningDataModule
 from torch.utils.data import (
@@ -36,19 +37,63 @@ from .dataset import (
 from .vocab import build_training_tokenizer
 
 
-class _PreconsumeBatchSampler(Sampler[list[int]]):
-    def __init__(self, sampler: BatchSampler[int], *, batches: int) -> None:
-        self.sampler = sampler
-        self.batches = batches
+# The reference training starts one validation batch every 2,000 updates, from update 1.
+_REFERENCE_VALIDATION_INTERVAL = 2_000
 
-    def __iter__(self) -> Iterator[list[int]]:
-        iterator = iter(self.sampler)
-        for _ in range(self.batches):
-            next(iterator, None)
-        yield from iterator
+
+class _TrainingStreamBatchSampler(Sampler[list[int]]):
+    """Read one endless stream of batches, as the reference training does.
+
+    The reference reads pass after pass over the data and skips batches only once,
+    before the first update. The stream is therefore not cut at the epochs of the
+    trainer. Each iteration starts at the first batch that is not trained yet and
+    yields as many batches as one pass has.
+
+    The order depends only on ``rng_state`` and the number of trained batches. The
+    validation, the worker processes and a restart do not change it.
+    """
+
+    def __init__(
+        self,
+        batches: BatchSampler[int],
+        *,
+        skipped: int,
+        rng_state: UInt8[torch.Tensor, "state"],
+        trained_batches: Callable[[], int],
+        draws_before_pass: Callable[[int, int, int], None],
+    ) -> None:
+        self.batches = batches
+        self.skipped = skipped
+        self.trained_batches = trained_batches
+        self.draws_before_pass = draws_before_pass
+        self._first_pass = (0, -skipped, rng_state)
+        self._current_pass = self._first_pass
 
     def __len__(self) -> int:
-        return max(0, len(self.sampler) - self.batches)
+        return len(self.batches)
+
+    def __iter__(self) -> Iterator[list[int]]:
+        start = self.trained_batches()
+        return itertools.islice(self._from(start), len(self))
+
+    def _from(self, start: int) -> Iterator[list[int]]:
+        """Yield the stream from one training batch on, without an end."""
+        if start < self._current_pass[1]:
+            self._current_pass = self._first_pass
+
+        number, first, state = self._current_pass
+        while len(self) > 0:
+            self._current_pass = (number, first, state)
+            with torch.random.fork_rng(devices=[]):
+                torch.set_rng_state(state)
+                self.draws_before_pass(number, first - len(self), first)
+                # A data loader draws a seed for its workers before every pass.
+                torch.empty((), dtype=torch.int64).random_()
+                batches = list(self.batches)
+                state = torch.get_rng_state()
+
+            yield from batches[max(0, start - first) :]
+            number, first = number + 1, first + len(self)
 
 
 class LayoutDiffusionDataModule(LightningDataModule):
@@ -115,6 +160,7 @@ class LayoutDiffusionDataModule(LightningDataModule):
             )
 
         self.tokenizer = build_training_tokenizer(self.config, vocab_file=vocab_file)
+        self._stream_rng_state: UInt8[torch.Tensor, "state"] | None = None
         self.train_dataset: (
             Dataset[dict[str, Shaped[torch.Tensor, ...] | str]] | None
         ) = None
@@ -132,6 +178,19 @@ class LayoutDiffusionDataModule(LightningDataModule):
             self.val_dataset = self._dataset("validation")
         if stage in {None, "test"}:
             self.test_dataset = self._dataset("test")
+
+    def state_dict(self) -> dict[str, UInt8[torch.Tensor, "state"]]:
+        """Return the random state that fixes the order of the training batches."""
+        if self._stream_rng_state is None:
+            return {}
+
+        return {"stream_rng_state": self._stream_rng_state}
+
+    def load_state_dict(
+        self, state_dict: dict[str, UInt8[torch.Tensor, "state"]]
+    ) -> None:
+        """Continue the training batches of the checkpointed training."""
+        self._stream_rng_state = state_dict["stream_rng_state"]
 
     def train_dataloader(
         self,
@@ -228,14 +287,52 @@ class LayoutDiffusionDataModule(LightningDataModule):
             sampler = RandomSampler(sized_dataset)
         else:
             sampler = SequentialSampler(sized_dataset)
-        batch_sampler = BatchSampler(sampler, self.batch_size, drop_last=drop_last)
+        if self._stream_rng_state is None:
+            self._stream_rng_state = torch.get_rng_state()
+
         return DataLoader(
             dataset,
-            batch_sampler=_PreconsumeBatchSampler(
-                batch_sampler, batches=preconsume_batches
+            batch_sampler=_TrainingStreamBatchSampler(
+                BatchSampler(sampler, self.batch_size, drop_last=drop_last),
+                skipped=preconsume_batches,
+                rng_state=self._stream_rng_state,
+                trained_batches=self._trained_batches,
+                draws_before_pass=self._reference_draws_before_pass,
             ),
             num_workers=self.num_workers,
         )
+
+    def _trained_batches(self) -> int:
+        if self.trainer is None:
+            return 0
+
+        return self.trainer.global_step * self.trainer.accumulate_grad_batches
+
+    def _reference_draws_before_pass(
+        self, number: int, previous_first: int, first: int
+    ) -> None:
+        """Repeat what the reference draws from the CPU random state between passes.
+
+        Args:
+            number: Number of the pass, from 0.
+            previous_first: Training batches before the previous pass.
+            first: Training batches before this pass.
+        """
+        if not self.processed_stream_rng_warmup or number == 0:
+            return
+
+        if number == 1:
+            # Before its first update, the reference creates its unused embedding twice.
+            for _ in range(2):
+                torch.nn.Embedding(self.config.vocab_size - 1, 8)
+
+        # The reference starts a pass over the shuffled validation set when it needs
+        # one. That draws a seed for the workers and a seed for the order.
+        validation_batches = len(cast(Sized, self.val_dataset)) // self.batch_size
+        interval = _REFERENCE_VALIDATION_INTERVAL * max(1, validation_batches)
+        for batch in range(max(0, previous_first), first):
+            if batch % interval == 0:
+                torch.empty(2, dtype=torch.int64).random_()
 
 
 def _warmup_processed_stream_rng(vocab_size: int) -> None:

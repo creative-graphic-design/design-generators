@@ -7,7 +7,6 @@ from typing import TypedDict, cast
 
 import pytest
 import torch
-from torch.utils.data import DataLoader, Dataset
 from transformers import BertConfig
 
 pytest.importorskip("traingen_parity")
@@ -17,7 +16,6 @@ from layout_diffusion import LayoutDiffusionConfig
 from layout_diffusion.conversion import remap_transformer_state_dict
 from layout_diffusion.modeling_layout_diffusion import LayoutDiffusionTransformer
 from layout_diffusion.training.config import LayoutDiffusionTrainingDatasetName
-from layout_diffusion.training.datamodule import LayoutDiffusionDataModule
 from layout_diffusion.training.lightning_module import LayoutDiffusionTrainingModule
 from layout_diffusion.training.parity import (
     TRACE_POINTS,
@@ -35,6 +33,12 @@ from layout_diffusion_training_reference import (
     reference_s3_s4_fixture_path,
     tiny_reference_batch,
     tiny_training_config,
+)
+from training_batch_streams import (
+    STREAM_NAMES,
+    original_batches,
+    original_data_files,
+    package_batches,
 )
 from traingen_parity.compare import TensorTolerance
 from traingen_parity.trace import StepTrace, build_step_trace
@@ -61,18 +65,6 @@ class ReferenceS3S4Fixture(TypedDict):
     model_state_after: dict[str, torch.Tensor]
     ema_state_after: dict[str, torch.Tensor]
     metadata: dict[str, str | int | float]
-
-
-class _InputIdsDataset(Dataset[dict[str, torch.Tensor]]):
-    def __init__(self, rows: torch.Tensor) -> None:
-        self.rows = rows
-
-    def __len__(self) -> int:
-        return int(self.rows.shape[0])
-
-    def __getitem__(self, index: int) -> dict[str, torch.Tensor]:
-        row = self.rows[index].long()
-        return {"input_ids": row, "attention_mask": row.ne(3), "mask": row.ne(3)}
 
 
 @pytest.mark.parametrize("dataset_name", REFERENCE_DATASETS)
@@ -492,35 +484,45 @@ def test_s3_repeated_training_matches_original_fixture(dataset_name: str) -> Non
         )
 
 
-@pytest.mark.parametrize("dataset_name", REFERENCE_DATASETS)
-def test_s4_processed_stream_first_trained_batch_matches_original_order(
-    dataset_name: str,
+@pytest.mark.parametrize(
+    ("dataset_name", "seed", "updates"),
+    [
+        ("rico25", 102, 1_501),
+        ("rico25", 103, 1_501),
+        ("rico25", 104, 1_501),
+        ("rico25", 105, 1_501),
+        ("rico25", 106, 1_501),
+        ("publaynet", 102, 10_000),
+    ],
+)
+def test_s4_processed_stream_matches_original_over_three_passes(
+    dataset_name: str, seed: int, updates: int, tmp_path: Path
 ) -> None:
-    seed = 102
-    reference = _reference_processed_stream_batch(dataset_name, seed=seed)
+    """Both commands read the same batches, across three pass boundaries on RICO25."""
     package_root = PROJECT_ROOT / ".cache" / "layout-diffusion" / "original-data"
+    package_folder = package_root / STREAM_NAMES[dataset_name]
+    original_files = original_data_files(dataset_name)
     _require_paths(
-        [package_root],
-        "LayoutDiffusion processed package stream mirror is missing.",
+        [
+            VENDOR_ROOT,
+            *original_files,
+            package_folder / "train.txt",
+            package_folder / "val.txt",
+            package_folder / "vocab.json",
+        ],
+        "The original source or the prepared data for the batch order is missing.",
         "Run models/layout-diffusion/scripts/download_original.py first.",
     )
-    torch.manual_seed(seed)
-    checked_dataset_name = _checked_dataset_name(dataset_name)
-    config = _full_training_config(checked_dataset_name)
-    module = LayoutDiffusionTrainingModule(config=config)
-    del module
-    dm = LayoutDiffusionDataModule(
-        dataset_name=checked_dataset_name,
-        config=config,
-        batch_size=64,
-        dataset_source="processed",
-        processed_data_dir=str(package_root),
-        preconsume_train_batches=1,
-        processed_stream_rng_warmup=True,
-        num_workers=0,
+    rows = original_files[0].read_text(encoding="utf-8").splitlines()
+    assert updates > 2 * (len(rows) // 64), "the test must cross two pass boundaries"
+    original = original_batches(
+        dataset_name, seed=seed, updates=updates, output=tmp_path / "original"
     )
-    package_batch = cast(dict[str, torch.Tensor], next(iter(dm.train_dataloader())))
-    assert torch.equal(package_batch["input_ids"], reference)
+    package = package_batches(
+        dataset_name, seed=seed, updates=updates, output=tmp_path / "package"
+    )
+    different = (original != package).flatten(1).any(1).nonzero().flatten()
+    assert len(different) == 0, f"first different update: {int(different[0]) + 1}"
 
 
 def _build_vendor_training_components(
@@ -625,51 +627,6 @@ def _load_or_generate_s3_s4_reference(dataset_name: str) -> ReferenceS3S4Fixture
         ReferenceS3S4Fixture,
         torch.load(fixture, map_location="cpu", weights_only=False),
     )
-
-
-def _reference_processed_stream_batch(dataset_name: str, *, seed: int) -> torch.Tensor:
-    stream_name = {
-        "rico25": "RICO_ltrb_lex",
-        "publaynet": "PublayNet_ltrb_lex",
-    }[dataset_name]
-    source_path = (
-        PROJECT_ROOT
-        / ".cache"
-        / "layout-diffusion"
-        / "original"
-        / "data"
-        / "processed_datasets"
-        / stream_name
-        / "src1_train.txt"
-    )
-    _require_paths(
-        [source_path],
-        "LayoutDiffusion original processed training stream is missing.",
-        "Run models/layout-diffusion/scripts/download_original.py first.",
-    )
-    config = _full_training_config(_checked_dataset_name(dataset_name))
-    tokenizer = build_training_tokenizer(
-        config, vocab_file=str(_vendor_s5_vocab_path(dataset_name))
-    )
-    rows = tokenizer.text_to_token_ids(
-        source_path.read_text(encoding="utf-8").splitlines()
-    )
-    torch.manual_seed(seed)
-    module = LayoutDiffusionTrainingModule(config=config)
-    del module
-    random_embedding = torch.nn.Embedding(config.vocab_size - 1, 8)
-    torch.nn.init.normal_(random_embedding.weight)
-    del random_embedding
-    loader = DataLoader(
-        _InputIdsDataset(rows),
-        batch_size=64,
-        shuffle=True,
-        num_workers=0,
-        drop_last=True,
-    )
-    iterator = iter(loader)
-    next(iterator)
-    return cast(dict[str, torch.Tensor], next(iterator))["input_ids"]
 
 
 def _checked_dataset_name(dataset_name: str) -> LayoutDiffusionTrainingDatasetName:
